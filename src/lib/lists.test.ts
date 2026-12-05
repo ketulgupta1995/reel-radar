@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  activeLists,
   addItem,
   addList,
+  addTodoToList,
+  archiveList,
+  listsBackup,
   moveTodoToList,
+  reorderItems,
+  reorderLists,
+  restoreLists,
   cleanLink,
   clearDone,
   deleteItem,
@@ -237,5 +244,79 @@ describe("moving a task to a list", () => {
     const plain = { id: "p", text: "Plain", completed: false, createdAt: "" };
     saveTodos([plain], day);
     expect(moveTodoToList(plain, day, list.id).note).toBeUndefined();
+  });
+});
+
+describe("adding a task to a list", () => {
+  it("puts a copy in the list and leaves the task on its day", () => {
+    const day = "2026-03-01";
+    const list = addList("Someday");
+    const task = { id: "t", text: "Learn piano", completed: false, createdAt: "", note: "Buy keyboard", subtasks: [{ id: "1", text: "Find teacher", done: false }] };
+    saveTodos([task], day);
+    expect(addTodoToList(task, list.id)).toMatchObject({ text: "Learn piano", note: "Buy keyboard\n- Find teacher", listId: list.id });
+    expect(loadTodos(day)).toEqual([task]);
+    expect(addTodoToList({ id: "p", text: "Plain", completed: false, createdAt: "" }, list.id).note).toBeUndefined();
+  });
+});
+
+describe("archiving and arranging", () => {
+  it("archives a list out of the active ones, keeping its items, and brings it back", () => {
+    const a = addList("Wishlist");
+    const b = addList("Old trip");
+    addItem(b.id, "Passport");
+    archiveList(b.id, true);
+    expect(activeLists().map((l) => l.name)).toEqual(["Wishlist"]);
+    expect(loadLists().find((l) => l.id === b.id)!.archivedAt).toEqual(expect.any(Number));
+    expect(loadItems(b.id).map((i) => i.text)).toEqual(["Passport"]);
+    archiveList(b.id, false);
+    expect(loadLists().find((l) => l.id === b.id)).not.toHaveProperty("archivedAt");
+    expect(activeLists().map((l) => l.id)).toEqual([a.id, b.id]);
+  });
+
+  it("keeps the order lists were arranged in, with newer lists after them", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    const a = addList("A");
+    const b = addList("B");
+    const c = addList("C");
+    reorderLists([c.id, a.id, b.id]);
+    vi.spyOn(Date, "now").mockReturnValue(2000);
+    const d = addList("D");
+    expect(loadLists().map((l) => l.name)).toEqual(["C", "A", "B", "D"]);
+    expect(d).not.toHaveProperty("order");
+  });
+
+  it("keeps the order items were arranged in: pinned first, newer items on top, done ones last", () => {
+    const list = addList("L");
+    const other = addList("Other");
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    const a = addItem(list.id, "a");
+    vi.spyOn(Date, "now").mockReturnValue(2000);
+    const b = addItem(list.id, "b");
+    vi.spyOn(Date, "now").mockReturnValue(3000);
+    const c = addItem(list.id, "c");
+    expect(loadItems(list.id).map((i) => i.text)).toEqual(["c", "b", "a"]);
+    reorderItems([a.id, c.id, b.id]);
+    expect(loadItems(list.id).map((i) => i.text)).toEqual(["a", "c", "b"]);
+    vi.spyOn(Date, "now").mockReturnValue(4000);
+    addItem(list.id, "new");
+    updateItem(b.id, { pinned: true });
+    toggleItem(c.id);
+    expect(loadItems(list.id).map((i) => i.text)).toEqual(["b", "new", "a", "c"]);
+    // A place in one list means nothing in another.
+    updateItem(a.id, { listId: other.id });
+    expect(getItem(a.id)).not.toHaveProperty("order");
+  });
+
+  it("keeps order and archive in a backup", () => {
+    const list = addList("L");
+    const item = addItem(list.id, "x");
+    reorderLists([list.id]);
+    reorderItems([item.id]);
+    archiveList(list.id, true);
+    const backup = JSON.parse(JSON.stringify(listsBackup()));
+    localStorage.clear();
+    restoreLists(backup);
+    expect(loadLists()[0]).toMatchObject({ order: 0, archivedAt: expect.any(Number) });
+    expect(getItem(item.id)).toMatchObject({ order: 0 });
   });
 });

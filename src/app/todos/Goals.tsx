@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { computeGoalProgress } from "@/lib/plannerInsights";
-import { addGoal, deleteGoal, setGoalDone, tagColor, tagLabel, updateGoal, useGoals, type Goal } from "@/lib/plannerSettings";
+import { addGoal, deleteGoal, reorderGoals, setGoalDone, tagColor, tagLabel, updateGoal, useGoals, type Goal } from "@/lib/plannerSettings";
 import { weekStart } from "@/lib/plannerStats";
 import { parseQuickAdd } from "@/lib/quickAdd";
 import { addTodo, getTodayDate, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos";
+import { Arrange } from "./Arrange";
 import { daysUntil } from "./Deadlines";
 import { fmtDuration, formatDate, formatShortDate } from "./planner";
 import { repeatLabel } from "./RepeatPicker";
@@ -30,6 +31,7 @@ export function Goals({ onOpenDay, onMessage }: { onOpenDay: (date: string) => v
   const [by, setBy] = useState("");
   const [problem, setProblem] = useState("");
   const [showAchieved, setShowAchieved] = useState(false);
+  const [arranging, setArranging] = useState(false);
 
   // Today comes from the browser, so it's read after the first render. Steps can be on any day: pull them all.
   useEffect(() => {
@@ -62,8 +64,15 @@ export function Goals({ onOpenDay, onMessage }: { onOpenDay: (date: string) => v
         {problem && <p className="basis-full text-xs font-semibold text-bf-late">{problem}</p>}
       </form>
 
+      {active.length > 1 && !arranging && (
+        <button onClick={() => setArranging(true)} className="self-end font-bfm text-xs font-bold text-bf-muted underline">
+          Arrange goals
+        </button>
+      )}
+      {arranging && active.length > 0 && <Arrange label="Arrange goals" rows={active} onOrder={reorderGoals} onDone={() => setArranging(false)} />}
+
       {today && active.length === 0 && <p className="rounded-[14px] border-2 border-dashed border-bf-line p-6 text-center text-sm text-bf-muted">No goals yet. Add one, then link tasks and repeats to it.</p>}
-      {today && (
+      {today && !arranging && (
         <ul className="grid gap-2 sm:grid-cols-2">
           {active.map((g) => (
             <GoalTile key={g.id} goal={g} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />

@@ -88,3 +88,43 @@ describe("ClockTimePicker", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("a bedtime", () => {
+  const bed = (value = "") => {
+    const onChange = vi.fn();
+    render(<ClockTimePicker label="Went to sleep" value={value} fallback="22:30" bedtime onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Went to sleep:/ }));
+    return onChange;
+  };
+  const pickAndSave = (hour: number) => {
+    fireEvent.click(screen.getByLabelText(`${hour} o'clock`));
+    fireEvent.click(screen.getByLabelText("30 minutes"));
+    fireEvent.click(screen.getByText("Done"));
+  };
+
+  it("reads 12 to 5 as after midnight and 6 to 11 as the evening, from a PM start", () => {
+    const onChange = bed();
+    pickAndSave(12);
+    expect(onChange).toHaveBeenLastCalledWith("00:30");
+    fireEvent.click(screen.getByRole("button", { name: /^Went to sleep:/ }));
+    pickAndSave(2);
+    expect(onChange).toHaveBeenLastCalledWith("02:30");
+    fireEvent.click(screen.getByRole("button", { name: /^Went to sleep:/ }));
+    pickAndSave(11);
+    expect(onChange).toHaveBeenLastCalledWith("23:30");
+  });
+
+  it("still lets AM or PM be chosen by hand, and says when a time is after midnight", () => {
+    const onChange = bed("01:15");
+    expect(screen.getAllByText("after midnight").length).toBe(1);
+    fireEvent.click(screen.getByText("PM"));
+    fireEvent.click(screen.getByText("Done"));
+    expect(onChange).toHaveBeenCalledWith("13:15");
+  });
+
+  it("says nothing extra for an evening bedtime or an ordinary time", () => {
+    render(<ClockTimePicker label="Went to sleep" value="23:00" fallback="22:30" bedtime onChange={vi.fn()} />);
+    render(<ClockTimePicker label="Woke up" value="06:00" fallback="07:00" onChange={vi.fn()} />);
+    expect(screen.queryByText("after midnight")).toBeNull();
+  });
+});

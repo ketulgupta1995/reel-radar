@@ -32,10 +32,12 @@ import {
 } from "@/lib/todos";
 import { computeTimeFit, suggestBlockLength } from "@/lib/plannerInsights";
 import { allTags, loadGoals, tagColor, useTags } from "@/lib/plannerSettings";
+import { STARTER_LISTS, activeLists, addList, addTodoToList, type RememberList } from "@/lib/lists";
 import { ClockTimePicker } from "./ClockTimePicker";
 import { RepeatPicker } from "./RepeatPicker";
 import { DURATIONS, fmtDuration, formatShortDate, getRelativeDateLabel, toInputTime, fromInputTime } from "./planner";
 
+const NEW_LIST = "new";
 const LABEL = "font-bfm text-[11px] uppercase tracking-[.06em] text-bf-muted";
 const FIELD = "min-w-0 rounded-lg bg-bf-s2 px-2 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
 const BTN = "rounded-[10px] bg-bf-s2 px-3 py-2 text-[13px] font-bold";
@@ -79,7 +81,10 @@ export function TaskDetails({
   const [note, setNote] = useState(todo.note ?? "");
   const [step, setStep] = useState("");
   const [sendTo, setSendTo] = useState(shiftDate(date, 1));
+  const [lists, setLists] = useState<RememberList[]>([]);
+  const [listId, setListId] = useState("");
   const tags = useTags();
+  useEffect(() => setLists(activeLists()), []);
   useEffect(() => {
     setText(todo.text);
     setNote(todo.note ?? "");
@@ -123,6 +128,15 @@ export function TaskDetails({
     onChanged();
     onRemoved(todo, date, `Deleted “${todo.text}”`);
     onClose();
+  };
+  // A copy goes in the list (steps still open go into its note); the task stays on its day.
+  const toList = () => {
+    const list = listId === NEW_LIST ? addList(STARTER_LISTS[1].name, STARTER_LISTS[1].icon) : lists.find((l) => l.id === listId);
+    if (!list) return;
+    addTodoToList(todo, list.id);
+    setListId("");
+    setLists(activeLists());
+    onMessage(`Added “${todo.text}” to ${list.name}`);
   };
   const send = async (mode: "move" | "copy") => {
     // Pull the target day first, so the task lands in its latest copy.
@@ -323,6 +337,24 @@ export function TaskDetails({
               </option>
             ))}
           </select>
+        </Section>
+
+        <Section label="Add to a list">
+          <div className="flex flex-wrap gap-1.5">
+            <select value={listId} onChange={(e) => setListId(e.target.value)} aria-label="List to add it to" className={FIELD}>
+              <option value="">Choose a list…</option>
+              {lists.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.icon ?? "📌"} {l.name}
+                </option>
+              ))}
+              {!lists.length && <option value={NEW_LIST}>{STARTER_LISTS[1].icon} {STARTER_LISTS[1].name} (new)</option>}
+            </select>
+            <button onClick={toList} disabled={!listId} className={`${BTN} disabled:opacity-40`}>
+              Add to list
+            </button>
+          </div>
+          <p className="text-xs text-bf-muted">The task stays here too.</p>
         </Section>
 
         <Section label="Move or copy">

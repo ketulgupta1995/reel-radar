@@ -45,3 +45,21 @@ export function useListReorder(onCommit: (id: string, before: string | null) => 
 
   return { drag, listRef, start };
 }
+
+// `ids` with `id` taken out and put back in front of `before` (null = at the end).
+export function moveBefore(ids: string[], id: string, before: string | null): string[] {
+  const rest = ids.filter((x) => x !== id);
+  const at = before === null ? rest.length : rest.indexOf(before);
+  return at < 0 ? ids : [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
+// `ids` with `id` moved `by` places (−1 up, +1 down), stopping at either end.
+export function moveBy(ids: string[], id: string, by: number): string[] {
+  const from = ids.indexOf(id);
+  const to = Math.max(0, Math.min(ids.length - 1, from + by));
+  if (from < 0 || from === to) return ids;
+  const next = [...ids];
+  next.splice(from, 1);
+  next.splice(to, 0, id);
+  return next;
+}

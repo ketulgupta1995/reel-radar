@@ -20,18 +20,23 @@ export function formatClock(value: string): string {
   return `${t.h % 12 || 12}:${pad(t.m)} ${t.h < 12 ? "AM" : "PM"}`;
 }
 
+// A bedtime before noon was after midnight: the night that began on this day, not the one before it.
+export const afterMidnight = (value: string) => (parse(value)?.h ?? 12) < 12;
+
 export function ClockTimePicker({
   label,
   value,
   onChange,
   fallback,
   popoverRight,
+  bedtime,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   fallback: string; // where the clock starts when no time is set yet
   popoverRight?: boolean; // open the clock against the right edge, for a tile in the right-hand column
+  bedtime?: boolean; // a time to go to bed: tapping 12 to 5 means after midnight (AM), 6 to 11 the evening (PM)
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(parse(fallback)!);
@@ -66,7 +71,9 @@ export function ClockTimePicker({
 
   const pm = draft.h >= 12;
   const setHour = (h12: number) => {
-    setDraft({ ...draft, h: (h12 % 12) + (pm ? 12 : 0) });
+    // Nobody goes to bed at 12:30 in the afternoon: for a bedtime the hour picks the half of the day too.
+    const toPm = bedtime ? h12 >= 6 && h12 <= 11 : pm;
+    setDraft({ ...draft, h: (h12 % 12) + (toPm ? 12 : 0) });
     setMode("minute");
   };
   const setMinute = (m: number) => setDraft({ ...draft, m: (m + 60) % 60 });
@@ -96,6 +103,7 @@ export function ClockTimePicker({
         <span className={`text-sm font-semibold tabular-nums ${value ? "text-bf-ink" : "text-bf-muted"}`}>
           {value ? formatClock(value) : "Set time"}
         </span>
+        {bedtime && value && afterMidnight(value) && <span className="font-bfm text-[10.5px] text-bf-muted">after midnight</span>}
       </button>
 
       {open && (

@@ -25,7 +25,7 @@ export const BUILTIN_TAGS: TagDef[] = ["Work", "Home", "Health", "Personal", "Le
 export type TemplateItem = { text: string; note?: string; priority?: Priority; tag?: string; start?: number; duration?: number; subtasks?: string[] };
 export type DayTemplate = { id: string; name: string; items: TemplateItem[]; createdAt: number };
 
-export type Goal = { id: string; name: string; by?: string; createdAt: number; doneAt?: number }; // by: YYYY-MM-DD; doneAt: when it was achieved
+export type Goal = { id: string; name: string; by?: string; createdAt: number; doneAt?: number; order?: number }; // by: YYYY-MM-DD; doneAt: when it was achieved; order: its place once arranged
 
 // Something to tick off or count in each day's log. Like a tag, a removed item keeps its entry, so its
 // history still shows.
@@ -213,8 +213,16 @@ export function deleteTemplate(id: string): void {
 const MAX_GOAL_NAME = 80;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Every goal, achieved ones too, oldest first. Tasks keep the id of a deleted goal, and it just stops matching.
-export const loadGoals = (): Goal[] => (typeof window === "undefined" ? [] : allGoals().sort((a, b) => a.createdAt - b.createdAt));
+// Every goal, achieved ones too: in the order arranged, otherwise oldest first (a goal added after arranging has
+// no order, and its createdAt puts it last). Tasks keep the id of a deleted goal, and it just stops matching.
+const goalKey = (g: Goal) => g.order ?? g.createdAt;
+export const loadGoals = (): Goal[] => (typeof window === "undefined" ? [] : allGoals().sort((a, b) => goalKey(a) - goalKey(b) || a.createdAt - b.createdAt));
+
+// Put the goals in this order (ids from first to last); goals left out keep theirs.
+export function reorderGoals(ids: string[]): void {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  storeGoals(allGoals().map((g) => (at.has(g.id) ? { ...g, order: at.get(g.id)! } : g)));
+}
 
 function storeGoals(goals: Goal[]): void {
   save(storedTags(), allTemplates(), goals);
@@ -398,6 +406,7 @@ export function restoreSettings(backup: unknown): { tags: number; templates: num
       createdAt: typeof g.createdAt === "number" ? g.createdAt : Date.now(),
       ...(typeof g.by === "string" && DATE_RE.test(g.by) ? { by: g.by } : {}),
       ...(typeof g.doneAt === "number" ? { doneAt: g.doneAt } : {}),
+      ...(typeof g.order === "number" && Number.isFinite(g.order) ? { order: g.order } : {}),
     }];
   });
   const logItems = (Array.isArray(b.logItems) ? b.logItems : []).flatMap((raw): LogItemDef[] => {

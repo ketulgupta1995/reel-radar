@@ -78,4 +78,8 @@ describe("dayMarks", () => {
     expect(marks.find((m) => m.key === "done-Gym")).toMatchObject({ time: "7:50 AM", tone: "emerald", title: "Gym · done 7:50 AM" });
     expect(dayMarks({}, [], D)).toEqual([]);
   });
+
+  it("puts a bedtime after midnight at the end of the day, not the start", () => {
+    expect(dayMarks({ sleep: "00:30" }, [], D)).toEqual([{ key: "sleep", at: 1425, text: "😴 Sleep 12:30 AM (after midnight)", tone: "violet" }]);
+  });
 });

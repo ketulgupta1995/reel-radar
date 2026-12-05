@@ -10,7 +10,8 @@ import { MAX_ITEM_MEDIA, MEDIA_ID, MEDIA_TYPES, type MediaRef } from "@/lib/medi
 // books to read). Lists and their items are one synced doc, "planner-lists". Photos and voice
 // notes are uploaded separately (lib/media.ts); items only keep references to them.
 
-export type RememberList = { id: string; name: string; icon?: string; createdAt: number };
+// order: where it sits among the lists once they've been arranged (lower first); archivedAt: put away, kept but out of sight.
+export type RememberList = { id: string; name: string; icon?: string; createdAt: number; order?: number; archivedAt?: number };
 
 export type ListItem = {
   id: string;
@@ -24,6 +25,7 @@ export type ListItem = {
   pinned?: boolean;
   media?: MediaRef[];
   createdAt: number;
+  order?: number; // its place in the list once arranged; without one, newest first
 };
 
 export const STARTER_LISTS: { name: string; icon: string }[] = [
@@ -106,9 +108,36 @@ const compact = <T extends object>(o: T): T =>
 
 // ---------------- Lists ----------------
 
+// Every list, archived ones too: in the order they were arranged, otherwise oldest first. A list made after
+// arranging has no order yet, and its createdAt puts it at the end.
+const listKey = (l: RememberList) => l.order ?? l.createdAt;
 export function loadLists(): RememberList[] {
   if (typeof window === "undefined") return [];
-  return allLists().sort((a, b) => a.createdAt - b.createdAt);
+  return allLists().sort((a, b) => listKey(a) - listKey(b) || a.createdAt - b.createdAt);
+}
+
+// The lists that aren't archived: the ones to show and to offer as a place for things.
+export const activeLists = (): RememberList[] => loadLists().filter((l) => !l.archivedAt);
+
+// Put the lists in this order (ids from first to last); lists left out keep theirs.
+export function reorderLists(ids: string[]): void {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  save(
+    allLists().map((l) => (at.has(l.id) ? { ...l, order: at.get(l.id)! } : l)),
+    allItems()
+  );
+}
+
+// Archive a list, or bring it back. Its items stay, and so do their photos and voice notes.
+export function archiveList(id: string, archived: boolean): void {
+  save(
+    allLists().map((l) => {
+      if (l.id !== id) return l;
+      const { archivedAt: _a, ...rest } = l;
+      return archived ? { ...rest, archivedAt: Date.now() } : rest;
+    }),
+    allItems()
+  );
 }
 
 export function addList(name: string, icon?: string): RememberList {
@@ -137,14 +166,25 @@ export function deleteList(id: string): MediaRef[] {
 
 // ---------------- Items ----------------
 
-// Pinned first, then what's still to do (newest first), then done ones (most recently done first).
+// Pinned first, then what's still to do (in the order arranged, else newest first), then done ones (most
+// recently done first). An item added after arranging has no order, and -createdAt puts it at the top.
+const itemKey = (i: ListItem) => i.order ?? -i.createdAt;
 export function sortItems(items: ListItem[]): ListItem[] {
   return [...items].sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1;
     if (a.done) return (b.doneAt ?? 0) - (a.doneAt ?? 0);
     if (!a.pinned !== !b.pinned) return a.pinned ? -1 : 1;
-    return b.createdAt - a.createdAt;
+    return itemKey(a) - itemKey(b) || b.createdAt - a.createdAt;
   });
+}
+
+// Put a list's items in this order (ids from first to last); items left out keep theirs.
+export function reorderItems(ids: string[]): void {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  save(
+    allLists(),
+    allItems().map((i) => (at.has(i.id) ? { ...i, order: at.get(i.id)! } : i))
+  );
 }
 
 export function loadItems(listId: string): ListItem[] {
@@ -239,6 +279,7 @@ export function updateItem(id: string, changes: ItemChanges): void {
     allItems().map((i) => {
       if (i.id !== id) return i;
       const next = { ...i, ...changes, text: changes.text?.trim() || i.text };
+      if (changes.listId && changes.listId !== i.listId) delete next.order; // its place meant nothing in the other list
       if (!next.media?.length) delete next.media;
       if (!next.pinned) delete next.pinned;
       return compact(next);
@@ -278,12 +319,17 @@ export function planItem(item: ListItem, date = getTodayDate()): void {
   addTodo(item.text, date, undefined, undefined, undefined, note || undefined);
 }
 
-// Turn a day's task into a list item, for something that no longer belongs to a day. Steps still
-// open go into the note, so they aren't lost.
-export function moveTodoToList(todo: Todo, date: string, listId: string): ListItem {
+// Put a copy of a day's task in a list; the task stays where it is. Steps still open go into the note,
+// so they aren't lost.
+export function addTodoToList(todo: Todo, listId: string): ListItem {
   const steps = (todo.subtasks ?? []).filter((s) => !s.done).map((s) => `- ${s.text}`);
   const note = [todo.note, ...steps].filter(Boolean).join("\n");
-  const item = addItem(listId, todo.text, note ? { note } : {});
+  return addItem(listId, todo.text, note ? { note } : {});
+}
+
+// Turn a day's task into a list item, for something that no longer belongs to a day.
+export function moveTodoToList(todo: Todo, date: string, listId: string): ListItem {
+  const item = addTodoToList(todo, listId);
   deleteTodo(todo.id, date);
   return item;
 }
@@ -306,7 +352,7 @@ const isMediaRef = (m: unknown): m is MediaRef => {
 function cleanBackupList(raw: unknown): RememberList | null {
   const l = raw as Partial<RememberList> | null;
   if (typeof l?.id !== "string" || typeof l.name !== "string") return null;
-  return compact({ id: l.id, name: l.name, icon: str(l.icon), createdAt: num(l.createdAt) ?? Date.now() });
+  return compact({ id: l.id, name: l.name, icon: str(l.icon), createdAt: num(l.createdAt) ?? Date.now(), order: num(l.order), archivedAt: num(l.archivedAt) });
 }
 
 function cleanBackupItem(raw: unknown): ListItem | null {
@@ -326,6 +372,7 @@ function cleanBackupItem(raw: unknown): ListItem | null {
     pinned: i.pinned === true ? true : undefined,
     media: media.length ? media : undefined,
     createdAt: num(i.createdAt) ?? Date.now(),
+    order: num(i.order),
   });
 }
 

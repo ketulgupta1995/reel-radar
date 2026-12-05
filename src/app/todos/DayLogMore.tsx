@@ -31,7 +31,7 @@ export function DayLogMore({ date, log, onChange }: { date: string; log: DayLog;
     <div className="mt-2 space-y-2.5 rounded-[14px] bg-bf-s2/60 p-2.5">
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <ClockTimePicker label="Woke up" value={log.wake ?? ""} fallback="07:00" onChange={(v) => onChange(updateDayLog(date, { wake: v || undefined }))} />
-        <ClockTimePicker label="Went to sleep" value={log.sleep ?? ""} fallback="22:30" popoverRight onChange={(v) => onChange(updateDayLog(date, { sleep: v || undefined }))} />
+        <ClockTimePicker label="Went to sleep" value={log.sleep ?? ""} fallback="22:30" popoverRight bedtime onChange={(v) => onChange(updateDayLog(date, { sleep: v || undefined }))} />
         <label className="flex flex-col gap-0.5 rounded-xl bg-bf-s1 px-3 py-2">
           <span className="font-bfm text-xs uppercase tracking-wide text-bf-muted">Weight</span>
           <span className="flex items-baseline gap-1.5 text-sm font-semibold tabular-nums">

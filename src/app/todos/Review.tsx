@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addList, loadLists, moveTodoToList, syncLists, STARTER_LISTS, type RememberList } from "@/lib/lists";
+import { activeLists, addList, moveTodoToList, syncLists, STARTER_LISTS, type RememberList } from "@/lib/lists";
 import { computePlannerStats } from "@/lib/plannerStats";
 import { computeGoalProgress, reviewWeek } from "@/lib/plannerInsights";
 import { useGoals } from "@/lib/plannerSettings";
@@ -59,7 +59,7 @@ export function Review({ onDone, onOpenWeek }: { onDone: () => void; onOpenWeek:
   const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const reload = () => {
-    setLists(loadLists());
+    setLists(activeLists());
     setVersion((v) => v + 1);
   };
 

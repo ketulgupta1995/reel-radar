@@ -6,6 +6,7 @@ import {
   STARTER_LISTS,
   addItem,
   addList,
+  archiveList,
   cleanLink,
   clearDone,
   deleteItem,
@@ -18,6 +19,8 @@ import {
   parsePrice,
   parseQuickItem,
   planItem,
+  reorderItems,
+  reorderLists,
   searchItems,
   syncLists,
   toggleItem,
@@ -32,6 +35,8 @@ import { getTodayDate, syncPlanner } from "@/lib/todos";
 import { getRelativeDateLabel } from "./planner";
 import { MAX_ITEM_MEDIA, deleteMedia, shrinkImage, uploadMedia, type MediaRef } from "@/lib/media";
 import { MediaStrip, VoiceButton } from "./media";
+import { Arrange, DropLine, OrderHandle } from "./Arrange";
+import { moveBefore, moveBy, useListReorder, type ListReorder } from "./useListReorder";
 
 const SELECTED_KEY = "reel-radar-lists-selected";
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -56,18 +61,22 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
   const [notice, setNotice] = useState("");
   const [showDone, setShowDone] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [arranging, setArranging] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [browsing, setBrowsing] = useState(startOn === "tiles" && !initialList && !initialItem); // the tiles, before a list is opened
   const photoInput = useRef<HTMLInputElement>(null);
   const photoTarget = useRef<string | null>(null);
   const selectedRef = useRef<string | null>(null);
 
   const selected = lists.find((l) => l.id === selectedId);
+  const active = lists.filter((l) => !l.archivedAt);
+  const archived = lists.filter((l) => l.archivedAt);
 
   // Read everything from localStorage again (after a change here or a sync). `pick` switches list.
   const refresh = useCallback((pick?: string) => {
     const all = loadLists();
     const want = pick ?? selectedRef.current;
-    const id = all.find((l) => l.id === want)?.id ?? all[0]?.id ?? null;
+    const id = all.find((l) => l.id === want)?.id ?? all.find((l) => !l.archivedAt)?.id ?? all[0]?.id ?? null;
     selectedRef.current = id;
     setLists(all);
     setCounts(openCounts());
@@ -173,6 +182,13 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
   const open = shown.filter((i) => !i.done);
   const done = shown.filter((i) => i.done);
   const total = totalPrice(items);
+  const openIds = open.map((i) => i.id);
+  const itemOrder = useListReorder((id, before) => {
+    reorderItems(moveBefore(openIds, id, before));
+    refresh();
+  });
+  // Items can be put in order inside their own list, not in search results drawn from every list.
+  const canArrange = !results && open.length > 1;
   const listName = (id: string) => {
     const l = lists.find((x) => x.id === id);
     return l ? `${l.icon ?? ""} ${l.name}`.trim() : "";
@@ -242,9 +258,27 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
           </section>
         ) : (
           <>
-            {browsing && !results ? (
+            {browsing && !results && arranging ? (
+              <div className="mb-3">
+                <Arrange
+                  label="Arrange lists"
+                  rows={active.map((l) => ({ id: l.id, name: `${l.icon ?? "📌"} ${l.name}` }))}
+                  onOrder={(ids) => {
+                    reorderLists(ids);
+                    refresh();
+                  }}
+                  onDone={() => setArranging(false)}
+                />
+              </div>
+            ) : browsing && !results ? (
+              <>
+              {active.length > 1 && (
+                <button onClick={() => setArranging(true)} className="mb-2 self-end font-bfm text-xs font-bold text-bf-muted underline">
+                  Arrange lists
+                </button>
+              )}
               <ul aria-label="All lists" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {lists.map((l) => {
+                {active.map((l) => {
                   const left = totalPrice(loadItems(l.id));
                   return (
                     <li key={l.id}>
@@ -264,6 +298,35 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                   </button>
                 </li>
               </ul>
+              {archived.length > 0 && (
+                <section className="mb-3">
+                  <button onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived} className="px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
+                    Archived · {archived.length} {showArchived ? "▴" : "▾"}
+                  </button>
+                  {showArchived && (
+                    <ul aria-label="Archived lists" className="flex flex-col gap-1">
+                      {archived.map((l) => (
+                        <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-[12px] bg-bf-s1 px-3 py-2 text-sm">
+                          <button onClick={() => pick(l.id)} className="min-w-0 flex-1 break-words text-left font-bold">
+                            {l.icon ?? "📌"} {l.name} <span className="font-bfm text-[11px] font-normal text-bf-muted">{counts[l.id] ?? 0} open</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              archiveList(l.id, false);
+                              refresh();
+                            }}
+                            aria-label={`Unarchive “${l.name}”`}
+                            className="rounded-lg bg-bf-s2 px-2.5 py-1 text-xs font-bold"
+                          >
+                            Unarchive
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+              </>
             ) : (
               !results && (
                 <button onClick={() => setBrowsing(true)} className="mb-2 self-start font-bfm text-xs text-bf-muted">
@@ -290,6 +353,13 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                     list={selected}
                     total={total}
                     onChange={() => refresh()}
+                    onArchive={(on) => {
+                      archiveList(selected.id, on);
+                      // Archiving puts the list away, so go back to the tiles; unarchiving stays on it.
+                      if (on) setBrowsing(true);
+                      refresh();
+                      setNotice(on ? `Archived “${selected.name}”` : `“${selected.name}” is back with your lists`);
+                    }}
                     onDelete={() => {
                       dropMedia(deleteList(selected.id));
                       refresh();
@@ -337,11 +407,28 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
             )}
 
             {(results || !browsing) && (
-              <ul className="space-y-2">
-                {open.map((item) => (
-                  <ItemRow key={item.id} item={item} open={openId === item.id} listName={results ? listName(item.listId) : undefined} {...rowProps} />
-                ))}
-              </ul>
+              <div ref={itemOrder.listRef}>
+                <ul className="space-y-2">
+                  {open.flatMap((item) => {
+                    const row = (
+                      <ItemRow
+                        key={item.id}
+                        item={item}
+                        open={openId === item.id}
+                        listName={results ? listName(item.listId) : undefined}
+                        reorder={canArrange ? itemOrder : undefined}
+                        onMoveBy={(by) => {
+                          reorderItems(moveBy(openIds, item.id, by));
+                          refresh();
+                        }}
+                        {...rowProps}
+                      />
+                    );
+                    return canArrange && itemOrder.drag?.before === item.id ? [<DropLine key="drop" />, row] : [row];
+                  })}
+                  {canArrange && itemOrder.drag && itemOrder.drag.before === null && <DropLine />}
+                </ul>
+              </div>
             )}
 
             {(results || !browsing) && done.length > 0 && (
@@ -430,7 +517,7 @@ function IconPicker({ value, onPick }: { value?: string; onPick: (icon: string) 
   );
 }
 
-function ListHeader({ list, total, onChange, onDelete }: { list: RememberList; total: number; onChange: () => void; onDelete: () => void }) {
+function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: RememberList; total: number; onChange: () => void; onArchive: (archived: boolean) => void; onDelete: () => void }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
   const [confirming, setConfirming] = useState(false);
@@ -465,7 +552,12 @@ function ListHeader({ list, total, onChange, onDelete }: { list: RememberList; t
             onChange();
           }}
         />
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-4">
+          {!list.archivedAt && (
+            <button type="button" onClick={() => onArchive(true)} className="text-sm text-bf-ink">
+              Archive list
+            </button>
+          )}
           {confirming ? (
             <span className="flex items-center gap-3 text-sm">
               <span className="text-bf-muted">Delete this list and everything in it?</span>
@@ -487,7 +579,7 @@ function ListHeader({ list, total, onChange, onDelete }: { list: RememberList; t
   }
 
   return (
-    <div className="mb-3 flex items-center justify-between gap-3">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-2 text-lg font-semibold">
         {list.icon && <span>{list.icon}</span>}
         {list.name}
@@ -496,6 +588,14 @@ function ListHeader({ list, total, onChange, onDelete }: { list: RememberList; t
         </button>
       </h2>
       {total > 0 && <span className="text-sm text-bf-muted">Total {rupees(total)}</span>}
+      {list.archivedAt && (
+        <span className="flex basis-full flex-wrap items-center gap-2 rounded-xl bg-bf-s2 px-3 py-2 text-sm">
+          <span className="flex-1 text-bf-muted">This list is archived.</span>
+          <button onClick={() => onArchive(false)} className="rounded-lg bg-bf-ink px-2.5 py-1 text-xs font-bold text-bf-bg">
+            Unarchive
+          </button>
+        </span>
+      )}
     </div>
   );
 }
@@ -513,14 +613,21 @@ type RowProps = {
   onPhoto: (id: string) => void;
   onVoice: (id: string, blob: Blob, seconds: number) => void;
   onPlan: (item: ListItem, date: string) => void;
+  reorder?: ListReorder; // given when the row can be dragged into place
+  onMoveBy?: (by: number) => void;
 };
 
-function ItemRow({ item, open, listName, ...a }: RowProps) {
+function ItemRow({ item, open, listName, reorder, onMoveBy, ...a }: RowProps) {
   const photos = item.media?.filter((m) => m.kind === "image").length ?? 0;
   const voices = item.media?.filter((m) => m.kind === "voice").length ?? 0;
   const [confirming, setConfirming] = useState(false);
+  const lifted = reorder?.drag?.id === item.id;
   return (
-    <li className={`rounded-xl border bg-bf-s1 transition ${open ? "border-bf-ink" : "border-bf-s2"}`}>
+    <li
+      {...(reorder ? { "data-reorder-id": item.id } : {})}
+      style={lifted ? { transform: `translateY(${reorder!.drag!.dy}px)` } : undefined}
+      className={`rounded-xl border bg-bf-s1 ${lifted ? "relative z-10 shadow-lg" : "transition"} ${open ? "border-bf-ink" : "border-bf-s2"}`}
+    >
       <div className="flex items-start gap-3 px-3 py-2.5">
         <input
           type="checkbox"
@@ -567,13 +674,14 @@ function ItemRow({ item, open, listName, ...a }: RowProps) {
             🗑
           </button>
         )}
+        {reorder && <OrderHandle name={item.text} lifted={lifted} onStart={(e) => reorder.start(e, item.id)} onMoveBy={(by) => onMoveBy?.(by)} />}
       </div>
       {open && <ItemDetails key={item.id} item={item} {...a} />}
     </li>
   );
 }
 
-function ItemDetails({ item, lists, busy, onChange, onDelete, onPhoto, onVoice, onPlan }: Omit<RowProps, "open" | "listName" | "onToggle" | "onOpen">) {
+function ItemDetails({ item, lists, busy, onChange, onDelete, onPhoto, onVoice, onPlan }: Omit<RowProps, "open" | "listName" | "onToggle" | "onOpen" | "reorder" | "onMoveBy">) {
   const [text, setText] = useState(item.text);
   const [note, setNote] = useState(item.note ?? "");
   const [link, setLink] = useState(item.link ?? "");
@@ -583,6 +691,7 @@ function ItemDetails({ item, lists, busy, onChange, onDelete, onPhoto, onVoice, 
   const [planDate, setPlanDate] = useState(getTodayDate);
   const media = item.media ?? [];
   const full = media.length >= MAX_ITEM_MEDIA;
+  const places = lists.filter((l) => !l.archivedAt || l.id === item.listId); // an archived list takes nothing new
 
   const save = (changes: Parameters<typeof updateItem>[1]) => {
     updateItem(item.id, changes);
@@ -679,14 +788,14 @@ function ItemDetails({ item, lists, busy, onChange, onDelete, onPhoto, onVoice, 
         >
           + Add to {planDate === getTodayDate() ? "today" : "that day"}
         </button>
-        {lists.length > 1 && (
+        {places.length > 1 && (
           <select
             value={item.listId}
             onChange={(e) => save({ listId: e.target.value })}
             aria-label="Move to list"
             className="h-10 rounded-xl border border-bf-s2 bg-bf-s2 px-2 text-bf-ink"
           >
-            {lists.map((l) => (
+            {places.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.id === item.listId ? `In ${l.name}` : `Move to ${l.name}`}
               </option>

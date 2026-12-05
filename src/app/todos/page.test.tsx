@@ -324,6 +324,13 @@ describe("day log", () => {
     fireEvent.click(screen.getByLabelText("45 minutes"));
     fireEvent.click(within(screen.getByRole("dialog")).getByText("Done"));
     expect(loadDayLog(T).wake).toBe("06:45");
+    // Bedtime starts on PM, but 12 to 5 means after midnight.
+    fireEvent.click(screen.getByRole("button", { name: "Went to sleep: not set" }));
+    fireEvent.click(screen.getByLabelText("12 o'clock"));
+    fireEvent.click(screen.getByLabelText("30 minutes"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByText("Done"));
+    expect(loadDayLog(T).sleep).toBe("00:30");
+    expect(screen.getByRole("button", { name: "Went to sleep: 12:30 AM" }).textContent).toContain("after midnight");
     fireEvent.change(screen.getByLabelText("Weight in kg"), { target: { value: "" } });
     expect(loadDayLog(T).weight).toBeUndefined();
     fireEvent.change(screen.getByLabelText("Weight in kg"), { target: { value: "70.9" } });
@@ -333,7 +340,7 @@ describe("day log", () => {
     fireEvent.change(screen.getByLabelText("What went well"), { target: { value: "Shipped it" } });
     fireEvent.change(screen.getByLabelText("What went badly"), { target: { value: "Late lunch" } });
     fireEvent.change(screen.getByLabelText("What to improve"), { target: { value: "Plan breaks" } });
-    expect(loadDayLog(T)).toMatchObject({ wake: "06:45", weight: 70.9, water: 250, well: "Shipped it", bad: "Late lunch", improve: "Plan breaks", ticks: { med1: { at: 495 } } });
+    expect(loadDayLog(T)).toMatchObject({ wake: "06:45", sleep: "00:30", weight: 70.9, water: 250, well: "Shipped it", bad: "Late lunch", improve: "Plan breaks", ticks: { med1: { at: 495 } } });
   });
 });
 

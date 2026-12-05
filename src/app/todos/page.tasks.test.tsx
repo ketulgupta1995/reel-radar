@@ -4,6 +4,7 @@ import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-l
 import { routeFetch } from "@/test/pages";
 import { addGoal, loadGoals } from "@/lib/plannerSettings";
 import { getFocusSession, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
+import { addList, archiveList, loadItems, loadLists } from "@/lib/lists";
 import { T, todo, at, open, tasks, flashed, add, FakeNotification, resetNotifications, dragTo, box } from "@/test/planner";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));
@@ -183,6 +184,38 @@ describe("task details", () => {
     expect(d.getByText(/Postponed 3 times/)).toBeTruthy();
     fireEvent.click(d.getByText("Drop it"));
     expect(loadTodos(T)).toEqual([]);
+  });
+});
+
+describe("adding a task to a list", () => {
+  const details = () => within(screen.getByRole("dialog", { name: "Task details" }));
+
+  it("copies the task into a chosen list and keeps it on the day", async () => {
+    const wish = addList("Wishlist", "🎁");
+    const old = addList("Old");
+    archiveList(old.id, true);
+    saveTodos([todo("Buy shoes", { note: "Size 9", subtasks: [{ id: "s", text: "Check sale", done: false }] })], T);
+    open();
+    fireEvent.click(await tasks().findByLabelText("Open “Buy shoes”"));
+    const pick = details().getByLabelText("List to add it to");
+    expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a list…", "🎁 Wishlist"]);
+    expect((details().getByText("Add to list") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(pick, { target: { value: wish.id } });
+    fireEvent.click(details().getByText("Add to list"));
+    expect(loadItems(wish.id)).toMatchObject([{ text: "Buy shoes", note: "Size 9\n- Check sale" }]);
+    expect(loadTodos(T).map((t) => t.text)).toEqual(["Buy shoes"]);
+    expect(await flashed("Added “Buy shoes” to Wishlist")).toBeTruthy();
+    expect((pick as HTMLSelectElement).value).toBe("");
+  });
+
+  it("starts a list when there are none yet", async () => {
+    saveTodos([todo("Read Dune")], T);
+    open();
+    fireEvent.click(await tasks().findByLabelText("Open “Read Dune”"));
+    fireEvent.change(details().getByLabelText("List to add it to"), { target: { value: "new" } });
+    fireEvent.click(details().getByText("Add to list"));
+    expect(loadLists().map((l) => l.name)).toEqual(["Things to remember"]);
+    expect(loadItems(loadLists()[0].id).map((i) => i.text)).toEqual(["Read Dune"]);
   });
 });
 

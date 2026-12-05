@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exportPlanner, importPlanner } from "./plannerBackup";
 import { addItem, addList, loadItems, loadLists } from "./lists";
-import { activeLogItems, activeTags, addGoal, addLogItem, addTag, loadGoals, loadTemplates, renameLogItem, renameTag, tagLabel } from "./plannerSettings";
+import { activeLogItems, activeTags, addGoal, addLogItem, addTag, loadGoals, loadTemplates, reorderGoals, renameLogItem, renameTag, tagLabel } from "./plannerSettings";
 import { addTodo, getTodayDate, loadDailyTasks, loadDayLog, loadTodos, saveDayAsTemplate, saveTodos, setLogCount, setLogTick, updateDayLog, type Todo } from "./todos";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -133,12 +133,13 @@ describe("import", () => {
   it("round-trips goals, and task deadlines and goal links", async () => {
     addGoal("Run 10K", "2027-03-01");
     const goalId = loadGoals()[0].id;
+    reorderGoals([goalId]);
     saveTodos([todo("a", { due: "2026-03-09", goalId })], D1);
     const { backup } = await captureExport();
     localStorage.clear();
     const r = await importPlanner(backupFile(backup));
     expect(r.goals).toBe(1);
-    expect(loadGoals()[0]).toMatchObject({ name: "Run 10K", by: "2027-03-01" });
+    expect(loadGoals()[0]).toMatchObject({ name: "Run 10K", by: "2027-03-01", order: 0 });
     expect(loadTodos(D1)[0]).toMatchObject({ due: "2026-03-09", goalId });
   });
 

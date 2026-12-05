@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { requests, routeFetch } from "@/test/pages";
 import { addGoal, loadGoals, setGoalDone } from "@/lib/plannerSettings";
+import { act } from "@testing-library/react";
 import { loadDailyTasks, loadTodos, saveDailyTasks, saveTodos, type Todo } from "@/lib/todos";
 
 import { Goals } from "./Goals";
@@ -171,5 +172,51 @@ describe("Goals in Plans", () => {
     expect(screen.getByRole("listitem", { name: "Run" }).getAttribute("style")).toContain("background");
     expect(card("Run").getByText("Health")).toBeTruthy();
     expect(screen.getByRole("listitem", { name: "Read" }).className).toContain("ring-bf-late");
+  });
+});
+
+describe("arranging goals", () => {
+  it("puts goals in order by dragging or with the arrow keys, and new goals go last", async () => {
+    vi.stubGlobal("scrollBy", vi.fn());
+    addGoal("Alpha");
+    addGoal("Beta");
+    addGoal("Gamma");
+    setGoalDone(loadGoals()[0].id, false);
+    render(<GoalsPage />);
+    fireEvent.click(await screen.findByText("Arrange goals"));
+    const box = within(screen.getByRole("region", { name: "Arrange goals" }));
+    expect(screen.queryByRole("heading", { name: "Alpha" })).toBeNull(); // the tiles step aside
+    const names = () => loadGoals().map((g) => g.name);
+    box.getAllByRole("listitem").forEach((li, i) => {
+      li.getBoundingClientRect = () => ({ top: i * 50, height: 50, bottom: i * 50 + 50 }) as DOMRect;
+    });
+    act(() => void box.getByLabelText("Drag to reorder Gamma").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientY: 120 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientY: 10 })));
+    expect(screen.getByTestId("drop-line")).toBeTruthy();
+    act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
+    expect(names()).toEqual(["Gamma", "Alpha", "Beta"]);
+    fireEvent.keyDown(box.getByLabelText("Drag to reorder Beta"), { key: "ArrowUp" });
+    expect(names()).toEqual(["Gamma", "Beta", "Alpha"]);
+    fireEvent.keyDown(box.getByLabelText("Drag to reorder Beta"), { key: "Enter" }); // not an arrow
+    // Dragged past the last row, it goes to the end; a cancelled drag changes nothing.
+    act(() => void box.getByLabelText("Drag to reorder Gamma").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientY: 20 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientY: 900 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
+    expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
+    act(() => void box.getByLabelText("Drag to reorder Gamma").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientY: 120 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientY: 10 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointercancel")));
+    expect(names()).toEqual(["Beta", "Alpha", "Gamma"]);
+    fireEvent.click(box.getByText("Done"));
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Beta", "Alpha", "Gamma"]);
+    addGoal("Delta");
+    await waitFor(() => expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Beta", "Alpha", "Gamma", "Delta"]));
+  });
+
+  it("offers arranging only with two or more goals", async () => {
+    addGoal("Only");
+    render(<GoalsPage />);
+    await screen.findByRole("heading", { name: "Only" });
+    expect(screen.queryByText("Arrange goals")).toBeNull();
   });
 });

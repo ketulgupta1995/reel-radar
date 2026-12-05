@@ -49,7 +49,12 @@ export function dayMarks(log: DayLog, todos: Todo[], date: string): DayMark[] {
   const marks: DayMark[] = [];
   const clock = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
   if (log.wake) marks.push({ key: "wake", at: clock(log.wake), text: `🌅 Woke ${fmtTime(clock(log.wake))}`, tone: "amber" });
-  if (log.sleep) marks.push({ key: "sleep", at: clock(log.sleep), text: `😴 Sleep ${fmtTime(clock(log.sleep))}`, tone: "violet" });
+  // A bedtime before noon was after midnight, at the end of this day's night, so it goes at the bottom.
+  if (log.sleep) {
+    const at = clock(log.sleep);
+    const late = at < 12 * 60;
+    marks.push({ key: "sleep", at: late ? 24 * 60 - 15 : at, text: `😴 Sleep ${fmtTime(at)}${late ? " (after midnight)" : ""}`, tone: "violet" });
+  }
   const slots = new Map<number, number>();
   for (const d of log.drinks ?? []) slots.set(snapMark(d.at), (slots.get(snapMark(d.at)) ?? 0) + d.ml);
   slots.forEach((ml, at) => marks.push({ key: `water-${at}`, at, text: `💧 ${ml} ml · ${fmtTime(at)}`, tone: "sky" }));

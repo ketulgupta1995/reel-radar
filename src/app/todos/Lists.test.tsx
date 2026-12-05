@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { requests, routeFetch } from "@/test/pages";
 import { jsonResponse } from "@/test/fixtures";
-import { addItem, addList, getItem, loadItems, loadLists } from "@/lib/lists";
+import { addItem, addList, archiveList, getItem, loadItems, loadLists } from "@/lib/lists";
 import { getTodayDate, loadTodos, shiftDate } from "@/lib/todos";
 
 import { Lists } from "./Lists";
@@ -438,5 +438,125 @@ describe("list tiles", () => {
     fireEvent.change(screen.getByLabelText("List name"), { target: { value: "Books" } });
     fireEvent.submit(screen.getByLabelText("List name"));
     expect(screen.getByRole("heading", { name: /Books/ })).toBeTruthy();
+  });
+});
+
+describe("archiving lists", () => {
+  it("archives a list from its edit form, keeps it under Archived, and brings it back", async () => {
+    routeFetch();
+    const trip = addList("Goa trip", "✈️");
+    addItem(trip.id, "Sunscreen");
+    addList("Wishlist");
+    render(<Lists initialList={trip.id} />);
+    fireEvent.click(await screen.findByLabelText("Edit list"));
+    fireEvent.click(screen.getByText("Archive list"));
+    expect(loadLists().find((l) => l.id === trip.id)!.archivedAt).toEqual(expect.any(Number));
+    expect(screen.getByRole("status").textContent).toBe("Archived “Goa trip”");
+    // Back on the tiles, without it.
+    const tiles = within(screen.getByRole("list", { name: "All lists" }));
+    expect(tiles.queryByRole("button", { name: /Goa trip/ })).toBeNull();
+    fireEvent.click(screen.getByText(/Archived · 1/));
+    const archived = within(screen.getByRole("list", { name: "Archived lists" }));
+    expect(archived.getByRole("button", { name: /^✈️ Goa trip/ }).textContent).toContain("1 open");
+    // Opening it shows its items and says it's archived.
+    fireEvent.click(archived.getByRole("button", { name: /^✈️ Goa trip/ }));
+    expect(screen.getByText("This list is archived.")).toBeTruthy();
+    expect(screen.getByText("Sunscreen")).toBeTruthy();
+    fireEvent.click(screen.getByText("Unarchive"));
+    expect(loadLists().find((l) => l.id === trip.id)).not.toHaveProperty("archivedAt");
+    expect(screen.queryByText("This list is archived.")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("“Goa trip” is back with your lists");
+  });
+
+  it("unarchives from the tiles, and doesn't offer an archived list to move things to", async () => {
+    routeFetch();
+    const wish = addList("Wishlist");
+    const old = addList("Old");
+    addList("Ideas");
+    addItem(wish.id, "Headphones");
+    archiveList(old.id, true);
+    render(<Lists />);
+    fireEvent.click(await screen.findByText(/Archived · 1/));
+    fireEvent.click(screen.getByLabelText("Unarchive “Old”"));
+    expect(loadLists().every((l) => !l.archivedAt)).toBe(true);
+    expect(screen.queryByText(/Archived ·/)).toBeNull();
+    archiveList(old.id, true);
+    fireEvent.click(within(screen.getByRole("list", { name: "All lists" })).getByRole("button", { name: /Wishlist/ }));
+    openRow("Headphones");
+    const options = within(screen.getByLabelText("Move to list")).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["In Wishlist", "Move to Ideas"]);
+  });
+
+  it("starts on a list that isn't archived", async () => {
+    routeFetch();
+    const old = addList("Old");
+    addList("Current");
+    archiveList(old.id, true);
+    render(<ListsPage />);
+    expect(await screen.findByRole("heading", { name: /Current/ })).toBeTruthy();
+  });
+});
+
+describe("arranging", () => {
+  const drag = (handle: HTMLElement, fromY: number, toY: number) => {
+    act(() => void handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientY: fromY })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientY: toY })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
+  };
+  const layOut = (rows: HTMLElement[]) =>
+    rows.forEach((li, i) => {
+      li.getBoundingClientRect = () => ({ top: i * 50, height: 50, bottom: i * 50 + 50 }) as DOMRect;
+    });
+
+  it("puts the lists in order, and the tiles follow", async () => {
+    vi.stubGlobal("scrollBy", vi.fn());
+    routeFetch();
+    ["A", "B", "C"].forEach((n) => addList(n));
+    render(<Lists />);
+    fireEvent.click(await screen.findByText("Arrange lists"));
+    const box = within(screen.getByRole("region", { name: "Arrange lists" }));
+    expect(screen.queryByRole("list", { name: "All lists" })).toBeNull();
+    layOut(box.getAllByRole("listitem"));
+    drag(box.getByLabelText("Drag to reorder 📌 C"), 120, 10);
+    expect(loadLists().map((l) => l.name)).toEqual(["C", "A", "B"]);
+    fireEvent.keyDown(box.getByLabelText("Drag to reorder 📌 B"), { key: "ArrowUp" });
+    expect(loadLists().map((l) => l.name)).toEqual(["C", "B", "A"]);
+    fireEvent.click(box.getByText("Done"));
+    const tiles = within(screen.getByRole("list", { name: "All lists" }));
+    expect(tiles.getAllByRole("button").map((b) => b.textContent?.replace(/\d.*/, "").replace("📌", ""))).toEqual(["C", "B", "A", "+ New list"]);
+  });
+
+  it("puts a list's open items in order by dragging or with the arrow keys", async () => {
+    vi.stubGlobal("scrollBy", vi.fn());
+    routeFetch();
+    const list = addList("L");
+    vi.spyOn(Date, "now").mockReturnValue(1000);
+    addItem(list.id, "one");
+    vi.spyOn(Date, "now").mockReturnValue(2000);
+    addItem(list.id, "two");
+    vi.spyOn(Date, "now").mockReturnValue(3000);
+    addItem(list.id, "three");
+    vi.restoreAllMocks();
+    render(<ListsPage />);
+    await screen.findByText("three");
+    const texts = () => loadItems(list.id).map((i) => i.text);
+    expect(texts()).toEqual(["three", "two", "one"]);
+    layOut(["three", "two", "one"].map(row));
+    act(() => void screen.getByLabelText("Drag to reorder one").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientY: 120 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientY: 10 })));
+    expect(screen.getByTestId("drop-line")).toBeTruthy();
+    act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
+    expect(texts()).toEqual(["one", "three", "two"]);
+    layOut(["one", "three", "two"].map(row));
+    act(() => void screen.getByLabelText("Drag to reorder one").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientY: 20 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientY: 900 })));
+    expect(screen.getByTestId("drop-line")).toBeTruthy();
+    act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
+    expect(texts()).toEqual(["three", "two", "one"]);
+    fireEvent.keyDown(screen.getByLabelText("Drag to reorder one"), { key: "ArrowUp" });
+    expect(texts()).toEqual(["three", "one", "two"]);
+    // Search results come from every list, so they can't be arranged.
+    fireEvent.change(screen.getByLabelText("Search all lists"), { target: { value: "t" } });
+    expect(screen.queryByLabelText(/Drag to reorder/)).toBeNull();
   });
 });
