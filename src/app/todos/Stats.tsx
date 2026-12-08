@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { loadAllDayLogs, loadAllTodos, syncAllPlanner, getTodayDate, shiftDate, type DayLog, type Todo } from "@/lib/todos";
-import { allLogItems, tagColor, tagLabel, useLogItems, useTags } from "@/lib/plannerSettings";
-import { logHistory, type LogCell, type LogRow } from "@/lib/plannerLogHistory";
+import { tagColor, tagLabel, useTags } from "@/lib/plannerSettings";
 import { computePlannerStats, type PlannerStats } from "@/lib/plannerStats";
 import { bucketDate, usageByDay, type UsageBucket } from "@/lib/usageStats";
-import { DAY_LETTERS, DAY_NAMES, fmtDuration, fmtTime, formatShortDate } from "./planner";
+import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
 import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tip } from "./StatsParts";
-import { DayLogInsights, Headline, LineChart, TimeFitCard } from "./StatsInsights";
+import { BodyTrends, PatternsCard, TimeFitCard } from "./StatsInsights";
+import { HabitsSection } from "./StatsHabits";
 
 type Range = "7" | "30" | "90" | "all";
 const RANGES: { id: Range; label: string }[] = [
@@ -18,17 +18,24 @@ const RANGES: { id: Range; label: string }[] = [
   { id: "all", label: "All time" },
 ];
 
+type Section = "habits" | "body" | "tasks" | "app";
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: "habits", label: "Habits" },
+  { id: "body", label: "Body" },
+  { id: "tasks", label: "Tasks" },
+  { id: "app", label: "App" },
+];
+
 const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
 const hours = (mins: number) => (mins ? fmtDuration(mins) : "0h");
 const num = (n: number) => n.toLocaleString("en-US");
-// "8k", "12.5k": a step count that fits a grid cell.
-const short = (n: number) => (n < 1000 ? String(n) : `${Math.round(n / 100) / 10}k`);
-
-// Everything the current stats page shows, plus the day log history grid and the steps trend on top.
+// Stats in four sections: Habits (day log items), Body (sleep, water, weight), Tasks and App (database use).
+// The period switch applies to every section; the habit heatmaps always cover the last 12 months.
 export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void; onOpenToday: () => void }) {
   const [days, setDays] = useState<Record<string, Todo[]> | null>(null);
   const [logs, setLogs] = useState<Record<string, DayLog>>({});
   const [range, setRange] = useState<Range>("30");
+  const [section, setSection] = useState<Section>("habits");
   const [usage, setUsage] = useState<UsageBucket[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [today, setToday] = useState<string | null>(null);
@@ -46,11 +53,16 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
       }
       setOffline(changed === null);
     });
+  }, []);
+  // The usage counts are a database read of their own, so they're only fetched once App is opened.
+  const wantUsage = section === "app";
+  useEffect(() => {
+    if (!wantUsage || usage) return;
     fetch("/api/usage")
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => setUsage(Array.isArray(body?.buckets) ? body.buckets : []))
       .catch(() => setUsage([]));
-  }, []);
+  }, [wantUsage, usage]);
 
   const from = useMemo(() => {
     if (!today) return null;
@@ -63,6 +75,13 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
 
   return (
     <div className="flex flex-col gap-3">
+      <div role="group" aria-label="Section" className="grid grid-cols-4 rounded-[14px] bg-bf-s1 p-1 text-sm font-extrabold">
+        {SECTIONS.map((s) => (
+          <button key={s.id} onClick={() => setSection(s.id)} aria-pressed={section === s.id} className={`rounded-[10px] py-2 ${section === s.id ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
+            {s.label}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="font-bfm text-[11px] text-bf-muted">
           {formatShortDate(from)} – {formatShortDate(today)} · {offline ? "this browser's copy (couldn't reach the server)" : "across all your devices"}
@@ -76,112 +95,25 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
         </div>
       </div>
 
-      <LogHistory logs={logs} from={from} today={today} />
-      <CountTrends logs={logs} from={from} today={today} />
-      <DayLogInsights days={days} logs={logs} from={from} today={today} compare={range !== "all"} />
-
-      {!stats ? null : stats.total === 0 ? (
-        <div className="rounded-[16px] border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">
-          No tasks in this period yet.{" "}
-          <button onClick={onOpenToday} className="font-bold text-bf-ink underline">
-            Plan your day
-          </button>
-        </div>
-      ) : (
-        <TaskStats stats={stats} onOpenReview={onOpenReview} />
-      )}
-
-      <TimeFitCard days={days} from={from} today={today} />
-      {usage && <UsageChart buckets={usage} range={range} today={today} />}
-    </div>
-  );
-}
-
-const cellLabel = (row: LogRow, c: LogCell) =>
-  `${row.item.label}, ${formatShortDate(c.date)}: ${
-    row.item.kind === "number" ? (c.count ? `${num(c.count)} ${row.item.unit ?? ""}`.trim() : "nothing logged") : c.done ? (c.at !== undefined ? `done at ${fmtTime(c.at)}` : "done") : "not done"
-  }`;
-
-// One row per day log item, one cell per day. Removed items keep their history under "All".
-function LogHistory({ logs, from, today }: { logs: Record<string, DayLog>; from: string; today: string }) {
-  const active = useLogItems();
-  const [all, setAll] = useState(false);
-  // Removed items only appear in the full list, which isn't kept live; it's read when shown.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const items = useMemo(() => (all ? allLogItems() : active), [all, active]);
-  const rows = useMemo(() => logHistory(logs, items, from, today), [logs, items, from, today]);
-  const hasRemoved = all || allLogItems().some((i) => i.removed);
-  const week = rows[0]?.cells.length <= 7;
-  const cell = week ? "h-9 w-9 text-sm" : "h-6 w-6 text-[9px]";
-
-  return (
-    <Card title="Day log history" sub="Each day's ticks and counts. The streak counts days in a row, up to today.">
-      {hasRemoved && (
-        <div role="group" aria-label="Which items" className="-mt-1 mb-3 flex gap-1 text-xs font-extrabold">
-          {(["Shown", "All"] as const).map((label) => (
-            <button key={label} onClick={() => setAll(label === "All")} aria-pressed={all === (label === "All")} className={`rounded-lg px-2.5 py-1 ${all === (label === "All") ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-muted"}`}>
-              {label === "All" ? "All, with removed" : label}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="overflow-x-auto">
-        <table className="border-separate border-spacing-[3px]">
-          {week && (
-            <thead>
-              <tr>
-                <th className="sticky left-0 bg-bf-s1" />
-                {rows[0].cells.map((c) => (
-                  <th key={c.date} className="font-bfm text-[10px] font-bold text-bf-muted">
-                    {DAY_LETTERS[new Date(c.date + "T00:00:00").getDay()]}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+      {section === "habits" && <HabitsSection logs={logs} from={from} today={today} periodLabel={range === "all" ? "all time" : `${range} days`} />}
+      {section === "body" && <BodyTrends logs={logs} from={from} today={today} compare={range !== "all"} />}
+      {section === "tasks" && (
+        <>
+          {!stats ? null : stats.total === 0 ? (
+            <div className="rounded-[16px] border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">
+              No tasks in this period yet.{" "}
+              <button onClick={onOpenToday} className="font-bold text-bf-ink underline">
+                Plan your day
+              </button>
+            </div>
+          ) : (
+            <TaskStats stats={stats} onOpenReview={onOpenReview} />
           )}
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.item.id}>
-                <th scope="row" className="sticky left-0 z-[1] bg-bf-s1 pr-2 text-left align-middle">
-                  <div className={`whitespace-nowrap text-[13px] font-extrabold ${row.item.removed ? "text-bf-muted line-through" : ""}`}>{row.item.label}</div>
-                  <div className="whitespace-nowrap font-bfm text-[10.5px] font-normal text-bf-muted">
-                    {row.item.kind === "number" ? (row.average === null ? "–" : `${num(row.average)} avg`) : row.rate === null ? "–" : `${row.rate}%`}
-                    {row.streak > 0 && ` · 🔥 ${row.streak}`}
-                  </div>
-                </th>
-                {row.cells.map((c) => (
-                  <td key={c.date} aria-label={cellLabel(row, c)} title={cellLabel(row, c)} className={`${cell} rounded-[5px] p-0 text-center font-bfm font-bold ${c.done ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}>
-                    {c.count ? short(c.count) : c.done ? "✓" : ""}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
-  );
-}
-
-// A line per number item (Walk's steps by default), over the period chosen.
-function CountTrends({ logs, from, today }: { logs: Record<string, DayLog>; from: string; today: string }) {
-  const items = useLogItems().filter((i) => i.kind === "number");
-  const rows = logHistory(logs, items, from, today).filter((r) => r.average !== null);
-  if (!rows.length) return null;
-  return (
-    <div className="grid gap-3 lg:grid-cols-2">
-      {rows.map((r) => {
-        const unit = r.item.unit ?? "";
-        const format = (v: number) => `${num(v)} ${unit}`.trim();
-        const points = r.cells.map((c) => ({ start: c.date, end: c.date, value: c.count ?? null }));
-        return (
-          <Card key={r.item.id} title={`${r.item.label} trend`} sub={`${unit ? unit[0].toUpperCase() + unit.slice(1) : "Count"} per day, on the days you logged them`}>
-            <Headline value={`${format(r.average!)} avg`} note={`${r.cells.filter((c) => c.count).length} days logged`} />
-            <LineChart points={points} format={format} />
-            <TableToggle head={["Date", r.item.label]} rows={r.cells.filter((c) => c.count).map((c) => [formatShortDate(c.date), format(c.count!)])} />
-          </Card>
-        );
-      })}
+          <PatternsCard days={days} logs={logs} from={from} today={today} />
+          <TimeFitCard days={days} from={from} today={today} />
+        </>
+      )}
+      {section === "app" && (usage ? <UsageChart buckets={usage} range={range} today={today} /> : <p className="p-6 text-center font-bfm text-[11px] text-bf-muted">Loading…</p>)}
     </div>
   );
 }

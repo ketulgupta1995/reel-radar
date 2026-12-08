@@ -30,11 +30,12 @@ const signed = (v: number, text: (abs: number) => string) => `${v > 0 ? "+" : v 
 
 type Days = Record<string, Todo[]>;
 
-export function DayLogInsights({ days, logs, from, today, compare }: { days: Days; logs: Record<string, DayLog>; from: string; today: string; compare: boolean }) {
+// Stats → Body: sleep, water and weight over the period chosen.
+export function BodyTrends({ logs, from, today, compare }: { logs: Record<string, DayLog>; from: string; today: string; compare: boolean }) {
   const trends = useMemo(() => computeLogTrends(logs, from, today, compare), [logs, from, today, compare]);
   const goal = useWaterGoal();
-  const patterns = useMemo(() => computePatterns(days, logs, from, shiftDate(today, -1), goal), [days, logs, from, today, goal]);
-  if (!trends.sleep.points.concat(trends.water.points, trends.weight.points).some((p) => p.value !== null)) return null;
+  if (!trends.sleep.points.concat(trends.water.points, trends.weight.points).some((p) => p.value !== null))
+    return <p className="rounded-[16px] border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">Log sleep, water or weight in the day log to see them here.</p>;
 
   const change = (t: Trend, text: (abs: number) => string) => {
     if (t.previous === null || t.average === null) return "";
@@ -42,32 +43,37 @@ export function DayLogInsights({ days, logs, from, today, compare }: { days: Day
     return text(Math.abs(gap)) === text(0) ? "About the same as the period before" : `${signed(gap, text)} vs. the period before`;
   };
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-3 lg:grid-cols-3">
-        <BarTrend
-          title="Sleep"
-          trend={trends.sleep}
-          format={sleepText}
-          target={SLEEP_TARGET}
-          targetLabel={`${SLEEP_TARGET} h`}
-          sub={change(trends.sleep, sleepText) || "Hours slept the night before"}
-          empty="Log when you went to sleep and woke up to see this."
-        />
-        <BarTrend
-          title="Water"
-          trend={trends.water}
-          format={litres}
-          target={goal}
-          targetLabel={`${litres(goal)} goal`}
-          sub={change(trends.water, litres) || "Per day, leaving out today"}
-          empty="Log your water to see this."
-          bar="bg-bf-water-ink"
-        />
-        <WeightTrend trend={trends.weight} change={trends.weightChange} />
-      </div>
-      <Patterns patterns={patterns} goal={goal} />
+    <div className="grid gap-3 lg:grid-cols-3">
+      <BarTrend
+        title="Sleep"
+        trend={trends.sleep}
+        format={sleepText}
+        target={SLEEP_TARGET}
+        targetLabel={`${SLEEP_TARGET} h`}
+        sub={change(trends.sleep, sleepText) || "Hours slept the night before"}
+        empty="Log when you went to sleep and woke up to see this."
+      />
+      <BarTrend
+        title="Water"
+        trend={trends.water}
+        format={litres}
+        target={goal}
+        targetLabel={`${litres(goal)} goal`}
+        sub={change(trends.water, litres) || "Per day, leaving out today"}
+        empty="Log your water to see this."
+        bar="bg-bf-water-ink"
+      />
+      <WeightTrend trend={trends.weight} change={trends.weightChange} />
     </div>
   );
+}
+
+// Stats → Tasks: how much you finish set against sleep and water; hidden until either has been logged.
+export function PatternsCard({ days, logs, from, today }: { days: Days; logs: Record<string, DayLog>; from: string; today: string }) {
+  const goal = useWaterGoal();
+  const patterns = useMemo(() => computePatterns(days, logs, from, shiftDate(today, -1), goal), [days, logs, from, today, goal]);
+  if (!Object.values(logs).some((l) => l.water || l.sleep || l.wake)) return null;
+  return <Patterns patterns={patterns} goal={goal} />;
 }
 
 export function Headline({ value, note }: { value: string; note?: string }) {

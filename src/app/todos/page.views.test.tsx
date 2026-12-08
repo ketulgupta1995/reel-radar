@@ -268,11 +268,15 @@ describe("more", () => {
 
   it("shows stats, with the review and today a tap away", async () => {
     await openMore("Stats");
-    expect(await screen.findByText("Day log history")).toBeTruthy();
+    expect(await screen.findByText("Habits", { selector: "h3" })).toBeTruthy();
+    const tasks = () => fireEvent.click(within(screen.getByRole("group", { name: "Section" })).getByText("Tasks"));
+    tasks();
     fireEvent.click(screen.getByText("Plan your day"));
     expect(await screen.findByLabelText("Add a task")).toBeTruthy();
     saveTodos([todo("Taxes", { carriedFrom: "2026-11-04", postponed: 2 })], T);
     fireEvent.click(bar().getByText("More"));
+    await screen.findByRole("group", { name: "Section" });
+    tasks();
     fireEvent.click(await screen.findByText(/in the weekly review/));
     expect(await screen.findByRole("list", { name: "Steps" })).toBeTruthy();
   });

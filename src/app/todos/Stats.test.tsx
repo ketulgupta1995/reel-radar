@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { jsonResponse } from "@/test/fixtures";
 import { routeFetch, requests } from "@/test/pages";
-import { Todo, getTodayDate, saveTodos, shiftDate, updateDayLog } from "@/lib/todos";
+import { Todo, getTodayDate, saveTodos, shiftDate, updateDayLog, weekday } from "@/lib/todos";
 import { formatShortDate } from "./planner";
 
-import { removeLogItem } from "@/lib/plannerSettings";
+import { removeLogItem, setLogTarget } from "@/lib/plannerSettings";
 import { setLogCount, setLogTick } from "@/lib/todos";
 import { Stats } from "./Stats";
 
 const onOpenReview = vi.fn();
 const onOpenToday = vi.fn();
 const PlannerStatsPage = () => <Stats onOpenReview={onOpenReview} onOpenToday={onOpenToday} />;
+
+const show = (section: "Habits" | "Body" | "Tasks" | "App") => fireEvent.click(within(screen.getByRole("group", { name: "Section" })).getByText(section));
 
 const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({
   id,
@@ -26,6 +28,7 @@ describe("Stats", () => {
   it("says when there's nothing to show", () => {
     routeFetch();
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText(/No tasks in this period yet/)).toBeTruthy();
     fireEvent.click(screen.getByText("Plan your day"));
     expect(onOpenToday).toHaveBeenCalled();
@@ -44,6 +47,7 @@ describe("Stats", () => {
     );
     saveTodos([todo("Old", { completed: true, carriedFrom: shiftDate(today, -61) })], shiftDate(today, -60));
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText("1 of 3 tasks done")).toBeTruthy(); // the last 30 days
     expect(screen.getByText("1 of 3 tasks done").previousElementSibling!.textContent).toBe("33%");
     expect(screen.getAllByText("Work").length).toBeGreaterThan(0);
@@ -75,6 +79,7 @@ describe("Stats", () => {
             },
     });
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(await screen.findByText("1 of 1 tasks done")).toBeTruthy();
   });
 
@@ -85,6 +90,7 @@ describe("Stats", () => {
       "/api/usage": { buckets: [at(shiftDate(today, -40), 7, 3), at(today, 1200, 30)] },
     });
     render(<PlannerStatsPage />);
+    show("App");
     expect(await screen.findByText("Database reads and writes")).toBeTruthy();
     expect(screen.getByText(/Reads · 1,200/)).toBeTruthy(); // the last 30 days leave out 40 days ago
     expect(screen.getByText(/Writes · 30/)).toBeTruthy();
@@ -95,13 +101,35 @@ describe("Stats", () => {
     expect(screen.getByLabelText(new RegExp(`1,200 reads, 30 writes`))).toBeTruthy();
   });
 
+  it("only asks for the database counts once App is opened", async () => {
+    const fetch = routeFetch({ "/api/usage": { buckets: [] } });
+    render(<PlannerStatsPage />);
+    show("Body");
+    expect(requests(fetch, "/api/usage")).toHaveLength(0);
+    show("App");
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(await screen.findByText("Database reads and writes")).toBeTruthy();
+    show("Tasks");
+    show("App");
+    expect(requests(fetch, "/api/usage")).toHaveLength(1);
+  });
+
+  it("says when there's nothing for Body yet", () => {
+    routeFetch();
+    render(<PlannerStatsPage />);
+    show("Body");
+    expect(screen.getByText("Log sleep, water or weight in the day log to see them here.")).toBeTruthy();
+  });
+
   it("shows an empty chart when there are no counts yet or they can't be loaded", async () => {
     routeFetch({ "/api/usage": () => new Response("{}", { status: 500 }) });
     const { unmount } = render(<PlannerStatsPage />);
+    show("App");
     expect(await screen.findByText(/Reads · 0/)).toBeTruthy();
     unmount();
     routeFetch({ "/api/usage": () => Promise.reject(new Error("offline")) });
     render(<PlannerStatsPage />);
+    show("App");
     expect(await screen.findByText(/Writes · 0/)).toBeTruthy();
     fireEvent.click(screen.getByText("All time"));
     expect(screen.getByText(/Reads · 0/)).toBeTruthy();
@@ -127,10 +155,12 @@ describe("Stats", () => {
     updateDayLog(today, { wake: "07:30" });
     saveTodos([todo("A")], y);
     render(<PlannerStatsPage />);
+    show("Body");
     expect(screen.getByText("8.0 h avg")).toBeTruthy();
     expect(screen.getByText("1.8 L avg")).toBeTruthy();
     expect(screen.getByText("71.0 kg latest")).toBeTruthy();
     expect(screen.getByText(/−1\.0 kg over this period/)).toBeTruthy();
+    show("Tasks");
     expect(screen.getAllByText(/Needs at least 5 days each way/).length).toBe(2);
   });
 
@@ -145,6 +175,7 @@ describe("Stats", () => {
       saveTodos([todo(`A${i}`, { completed: rested }), todo(`B${i}`, { completed: true })], d);
     }
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText("You finish more of your tasks after 7+ hours of sleep: 100% vs. 50%.")).toBeTruthy();
     expect(screen.getByText("5 days that did, 5 that didn't")).toBeTruthy();
   });
@@ -159,10 +190,12 @@ describe("Stats", () => {
       saveTodos([todo(`A${i}`, { completed: !met }), todo(`B${i}`, { completed: true })], d);
     }
     const { unmount } = render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText(/You finish less of your tasks on days you reached your 2\.5 L water goal: 50% vs\. 100%/)).toBeTruthy();
     unmount();
     for (let i = 1; i <= 10; i++) saveTodos([todo(`A${i}`, { completed: true })], shiftDate(today, -i));
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText("No clear difference so far.")).toBeTruthy();
   });
 
@@ -172,6 +205,7 @@ describe("Stats", () => {
     updateDayLog(shiftDate(today, -40), { water: 1000 });
     updateDayLog(shiftDate(today, -2), { water: 2000 });
     render(<PlannerStatsPage />);
+    show("Body");
     expect(screen.getByText("+1.0 L vs. the period before")).toBeTruthy();
     expect(screen.getByText("┄ 2.5 L goal")).toBeTruthy();
     fireEvent.click(screen.getByText("All time"));
@@ -187,6 +221,7 @@ describe("Stats", () => {
     updateDayLog(shiftDate(today, -40), { water: 2000 });
     updateDayLog(shiftDate(today, -2), { water: 2010 });
     render(<PlannerStatsPage />);
+    show("Body");
     expect(screen.getByText("About the same as the period before")).toBeTruthy();
   });
 
@@ -194,6 +229,7 @@ describe("Stats", () => {
     routeFetch();
     saveTodos([todo("A")], getTodayDate());
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.queryByText("Patterns in your days")).toBeNull();
   });
 
@@ -212,6 +248,7 @@ describe("Stats", () => {
       y
     );
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText("Work tasks run 40% over")).toBeTruthy();
     expect(screen.getByText(/3 tasks · plan about 1h 25m instead of 1h/)).toBeTruthy();
     expect(screen.getByText("Home tasks run about as planned")).toBeTruthy();
@@ -223,6 +260,7 @@ describe("Stats", () => {
   it("explains how to get planned vs. actual when there's nothing yet", () => {
     routeFetch();
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText(/Finish 3 time blocks with the same tag/)).toBeTruthy();
   });
 
@@ -231,49 +269,109 @@ describe("Stats", () => {
     const today = getTodayDate();
     saveTodos([todo("Taxes", { carriedFrom: shiftDate(today, -4), postponed: 3 })], today);
     render(<PlannerStatsPage />);
+    show("Tasks");
     expect(screen.getByText("3 times")).toBeTruthy();
     fireEvent.click(screen.getByText(/in the weekly review/));
     expect(onOpenReview).toHaveBeenCalled();
   });
 
-  describe("day log history", () => {
-    const row = (label: string) => screen.getByRole("rowheader", { name: new RegExp(`^${label}`) }).closest("tr")!;
-    const cells = (label: string) => [...row(label).querySelectorAll("td")];
+  describe("habits", () => {
+    const row = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) }).closest("li")!;
 
-    it("shows a week of ticks and steps, with each item's rate, average and streak", () => {
+    it("opens on Habits, with water first and a row per item", () => {
+      routeFetch();
+      render(<PlannerStatsPage />);
+      expect(within(screen.getByRole("group", { name: "Section" })).getByText("Habits").getAttribute("aria-pressed")).toBe("true");
+      const names = within(screen.getByRole("list")).getAllByRole("button").map((b) => b.textContent);
+      expect(names[0]).toMatch(/^Water2,500 ml a day/);
+      expect(row("Bath").textContent).toContain("any day ticked");
+      expect(row("Walk").textContent).toContain("any day logged");
+    });
+
+    it("shows each habit's streaks, rate over the period and last 30 days", () => {
       routeFetch();
       const today = getTodayDate();
       for (let i = 1; i <= 3; i++) setLogTick(shiftDate(today, -i), "bath", true);
-      setLogTick(shiftDate(today, -5), "yoga", true);
+      setLogTick(shiftDate(today, -10), "bath", true, 455);
+      for (let i = 11; i <= 14; i++) setLogTick(shiftDate(today, -i), "bath", true);
       setLogCount(shiftDate(today, -1), "walk", 8000);
       setLogCount(shiftDate(today, -2), "walk", 450);
       render(<PlannerStatsPage />);
+      expect(row("Bath").textContent).toContain("🔥 3 days · best 5 days");
+      expect(row("Bath").textContent).toContain("28% of days · 30 days"); // 8 of the 29 finished days
+      expect(row("Walk").textContent).toContain("4,225 steps avg");
+      expect(screen.getByRole("img", { name: "Bath, last 30 days: 8 met" })).toBeTruthy();
+      expect(screen.getByTitle(`Bath, ${formatShortDate(shiftDate(today, -10))}: done at 7:35 AM`)).toBeTruthy();
+      expect(screen.getByTitle(`Bath, ${formatShortDate(today)}: not done`)).toBeTruthy();
+      expect(screen.getByTitle(`Walk, ${formatShortDate(shiftDate(today, -1))}: 8,000 steps`)).toBeTruthy();
+      expect(screen.getByTitle(`Walk, ${formatShortDate(today)}: nothing logged`)).toBeTruthy();
+      expect(row("Yoga").textContent).toContain("No streak · best 0 days");
       fireEvent.click(screen.getByText("7 days"));
-      expect(cells("Bath")).toHaveLength(7);
-      expect(cells("Bath").map((c) => c.textContent)).toEqual(["", "", "", "✓", "✓", "✓", ""]);
-      expect(row("Bath").querySelector("th")!.textContent).toContain("50% · 🔥 3"); // 3 of the 6 finished days
-      expect(row("Yoga").querySelector("th")!.textContent).toBe("Yoga17%");
-      expect(cells("Walk").map((c) => c.textContent).slice(4)).toEqual(["450", "8k", ""]);
-      expect(row("Walk").querySelector("th")!.textContent).toContain("4,225 avg · 🔥 2");
-      expect(screen.getByLabelText(`Walk, ${formatShortDate(shiftDate(today, -1))}: 8,000 steps`)).toBeTruthy();
-      expect(screen.getByLabelText(`Bath, ${formatShortDate(today)}: not done`)).toBeTruthy();
-      expect(screen.getByLabelText(`Walk, ${formatShortDate(today)}: nothing logged`)).toBeTruthy();
-      expect(row("Med 1").querySelector("th")!.textContent).toBe("Med 10%");
-      // Steps also get a trend.
-      expect(screen.getByText("Walk trend")).toBeTruthy();
+      expect(row("Bath").textContent).toContain("50% of days · 7 days");
+      fireEvent.click(screen.getByText("All time"));
+      expect(row("Bath").textContent).toContain("all time");
+    });
+
+    it("judges days against targets, and weekly habits in weeks", () => {
+      routeFetch();
+      const today = getTodayDate();
+      setLogTarget("walk", { kind: "daily", n: 5000 });
+      setLogTarget("yoga", { kind: "week", n: 1 });
+      setLogCount(shiftDate(today, -1), "walk", 8000);
+      setLogCount(shiftDate(today, -2), "walk", 450);
+      for (let w = 1; w <= 3; w++) setLogTick(shiftDate(today, -7 * w), "yoga", true);
+      render(<PlannerStatsPage />);
+      expect(row("Walk").textContent).toContain("5,000 steps a day");
+      expect(row("Walk").textContent).toContain("🔥 1 day · best 1 day");
+      expect(screen.getByTitle(`Walk, ${formatShortDate(shiftDate(today, -2))}: 450 steps · part way`)).toBeTruthy();
+      expect(screen.getByTitle(`Walk, ${formatShortDate(shiftDate(today, -1))}: 8,000 steps · met`)).toBeTruthy();
+      expect(row("Yoga").textContent).toContain("1× a week");
+      expect(row("Yoga").textContent).toMatch(/🔥 3 weeks · best 3 weeks/);
+      expect(row("Yoga").textContent).toMatch(/% of weeks/);
+    });
+
+    it("marks an at-most habit's days over the limit", () => {
+      routeFetch();
+      const today = getTodayDate();
+      setLogTarget("walk", { kind: "atMost", n: 100 });
+      setLogCount(shiftDate(today, -1), "walk", 200);
+      render(<PlannerStatsPage />);
+      expect(screen.getByTitle(`Walk, ${formatShortDate(shiftDate(today, -1))}: 200 steps · over the limit`).className).toContain("bg-bf-late");
+    });
+
+    it("expands a habit to its 12-month heatmap and trend", () => {
+      routeFetch();
+      const today = getTodayDate();
+      setLogTarget("bath", { kind: "daily", days: [1, 2, 3, 4, 5] });
+      let old = shiftDate(today, -200);
+      while ([0, 6].includes(weekday(old))) old = shiftDate(old, -1);
+      setLogTick(old, "bath", true);
+      setLogCount(shiftDate(today, -1), "walk", 8000);
+      setLogCount(shiftDate(today, -2), "walk", 450);
+      render(<PlannerStatsPage />);
+      const bath = screen.getByRole("button", { name: /^Bath/ });
+      fireEvent.click(bath);
+      expect(bath.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("img", { name: /^Bath, last 12 months: \d+% of days met$/ })).toBeTruthy();
+      expect(screen.getByText("last 12 months")).toBeTruthy();
+      expect(screen.getByTitle(`Bath, ${formatShortDate(old)}: done`)).toBeTruthy(); // older than the period
+      expect(screen.getAllByTitle(/: day off$/).length).toBeGreaterThan(100);
+      fireEvent.click(bath);
+      expect(screen.queryByText("last 12 months")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Walk/ }));
       expect(screen.getByText("4,225 steps avg")).toBeTruthy();
       expect(screen.getByLabelText(`${formatShortDate(shiftDate(today, -1))}: 8,000 steps`)).toBeTruthy();
     });
 
-    it("shows a tick's time, and compact cells over longer periods", () => {
+    it("says there's nothing to rate for a habit with no judged days", () => {
       routeFetch();
-      const today = getTodayDate();
-      setLogTick(today, "brush", true, 455);
+      setLogTarget("walk", { kind: "atMost", n: 100 });
       render(<PlannerStatsPage />);
-      expect(cells("Brush")).toHaveLength(30);
-      expect(screen.getByLabelText(`Brush, ${formatShortDate(today)}: done at 7:35 AM`)).toBeTruthy();
-      expect(row("Brush").querySelector("th")!.textContent).toBe("Brush3% · 🔥 1");
-      expect(screen.queryByText("Walk trend")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Walk/ }));
+      expect(screen.getByText("Nothing to rate yet")).toBeTruthy();
+      expect(screen.getByText("Over")).toBeTruthy();
+      expect(row("Walk").textContent).toContain("–");
     });
 
     it("keeps a removed item's history under All", () => {
@@ -281,11 +379,11 @@ describe("Stats", () => {
       setLogTick(shiftDate(getTodayDate(), -1), "stools", true);
       removeLogItem("stools");
       render(<PlannerStatsPage />);
-      expect(screen.queryByRole("rowheader", { name: /^Stools/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Stools/ })).toBeNull();
       fireEvent.click(screen.getByText("All, with removed"));
-      expect(row("Stools").querySelector("th")!.textContent).toContain("🔥 1");
+      expect(row("Stools").textContent).toContain("🔥 1 day");
       fireEvent.click(screen.getByText("Shown"));
-      expect(screen.queryByRole("rowheader", { name: /^Stools/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Stools/ })).toBeNull();
     });
 
     it("offers no All view when nothing was removed", () => {

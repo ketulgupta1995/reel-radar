@@ -68,6 +68,66 @@ export function habitStreak(logs: Record<string, DayLog>, item: LogItemDef, date
   return { n, unit: "day" };
 }
 
+// The run from `from` to `to` that lasted longest, in the same unit as habitStreak. The week (or day)
+// holding `to` counts once it's met.
+export function bestStreak(logs: Record<string, DayLog>, item: LogItemDef, from: string, to: string): Streak {
+  const t = item.target;
+  let best = 0;
+  let run = 0;
+  if (t?.kind === "week") {
+    for (let w = weekStart(from); w <= to; w = shiftDate(w, 7)) {
+      run = weekCount(logs, item, w) >= t.n ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    return { n: best, unit: "week" };
+  }
+  for (let d = from; d <= to; d = shiftDate(d, 1)) {
+    const s = dayStatus(logs[d], item, d);
+    if (s === "off") continue;
+    run = s === "done" ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return { n: best, unit: "day" };
+}
+
+// The share (0-100) of days from `from` to `to` that met the target, leaving out days off and days not
+// judged; for a weekly habit, the share of its weeks that did. The day or week holding `to` only counts
+// once it's met, as it isn't over yet. null when nothing in the range is judged.
+export function habitRate(logs: Record<string, DayLog>, item: LogItemDef, from: string, to: string): number | null {
+  const t = item.target;
+  let met = 0;
+  let judged = 0;
+  if (t?.kind === "week") {
+    const current = weekStart(to);
+    for (let w = weekStart(from); w <= to; w = shiftDate(w, 7)) {
+      const ok = weekCount(logs, item, w) >= t.n;
+      if (w === current && !ok) continue;
+      judged++;
+      if (ok) met++;
+    }
+  } else {
+    for (let d = from; d <= to; d = shiftDate(d, 1)) {
+      const s = dayStatus(logs[d], item, d);
+      if (s === "off" || s === "none" || (d === to && s !== "done")) continue;
+      judged++;
+      if (s === "done") met++;
+    }
+  }
+  return judged ? Math.round((met / judged) * 100) : null;
+}
+
+// One cell per day from `from` to `to`: how the day went, its amount (1 for a tick) and a tick's time.
+export type HabitCell = { date: string; status: DayStatus; value?: number; at?: number };
+export function habitCells(logs: Record<string, DayLog>, item: LogItemDef, from: string, to: string): HabitCell[] {
+  const out: HabitCell[] = [];
+  for (let d = from; d <= to; d = shiftDate(d, 1)) {
+    const value = valueOf(logs[d], item);
+    const at = item.kind === "tick" ? logs[d]?.ticks?.[item.id]?.at : undefined;
+    out.push({ date: d, status: dayStatus(logs[d], item, d), ...(value !== undefined ? { value } : {}), ...(at !== undefined ? { at } : {}) });
+  }
+  return out;
+}
+
 // What a tile shows against the target: the day's amount, or this week's ticks, out of the target.
 export type HabitProgress = { value: number; of: number; per: "day" | "week"; over: boolean } | null;
 
