@@ -15,11 +15,16 @@ import {
   removeTag,
   renameLogItem,
   renameTag,
+  setLogTarget,
+  setWaterGoal,
   useLogItems,
   useTags,
+  useWaterGoal,
   type LogItemDef,
+  type LogTarget,
   type TagDef,
 } from "@/lib/plannerSettings";
+import { WEEK_ORDER, dayList, targetLabel } from "@/lib/plannerHabits";
 import { formatDate } from "./planner";
 import { Stats } from "./Stats";
 import { Templates, type Reminders } from "./Tools";
@@ -321,23 +326,34 @@ function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
     if (problem) onMessage(problem);
     return problem;
   };
+  const [targeting, setTargeting] = useState<string | null>(null);
   const arrow = "grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-bf-s2 text-sm font-bold disabled:opacity-25";
   return (
     <section className={PANEL}>
+      <WaterGoal onMessage={onMessage} />
       <ul className="flex flex-col gap-1.5">
         {items.map((item, i) => (
-          <li key={item.id + item.label} className="flex items-center gap-1.5">
-            <span className="w-12 shrink-0 font-bfm text-[10.5px] font-bold uppercase text-bf-muted">{item.kind === "tick" ? "Tick" : (item.unit ?? "Number")}</span>
-            <RenameField label={item.label} name={`Rename ${item.label}`} onRename={rename(item)} />
-            <button onClick={() => moveLogItem(item.id, -1)} disabled={i === 0} aria-label={`Move ${item.label} up`} className={arrow}>
-              ↑
-            </button>
-            <button onClick={() => moveLogItem(item.id, 1)} disabled={i === items.length - 1} aria-label={`Move ${item.label} down`} className={arrow}>
-              ↓
-            </button>
-            <button onClick={() => removeLogItem(item.id)} aria-label={`Remove ${item.label}`} className="shrink-0 px-1 text-xs font-bold text-bf-muted">
-              Remove
-            </button>
+          <li key={item.id + item.label + JSON.stringify(item.target ?? null)} className="flex flex-col gap-1">
+            <div className="flex items-center gap-1.5">
+              <span className="w-12 shrink-0 font-bfm text-[10.5px] font-bold uppercase text-bf-muted">{item.kind === "tick" ? "Tick" : (item.unit ?? "Number")}</span>
+              <RenameField label={item.label} name={`Rename ${item.label}`} onRename={rename(item)} />
+              <button onClick={() => moveLogItem(item.id, -1)} disabled={i === 0} aria-label={`Move ${item.label} up`} className={arrow}>
+                ↑
+              </button>
+              <button onClick={() => moveLogItem(item.id, 1)} disabled={i === items.length - 1} aria-label={`Move ${item.label} down`} className={arrow}>
+                ↓
+              </button>
+              <button onClick={() => removeLogItem(item.id)} aria-label={`Remove ${item.label}`} className="shrink-0 px-1 text-xs font-bold text-bf-muted">
+                Remove
+              </button>
+            </div>
+            {targeting === item.id ? (
+              <TargetEditor item={item} onDone={() => setTargeting(null)} onMessage={onMessage} />
+            ) : (
+              <button onClick={() => setTargeting(item.id)} aria-label={`Target for ${item.label}`} className="ml-[54px] self-start font-bfm text-[11px] text-bf-muted underline-offset-2 hover:underline">
+                {item.target ? `Target: ${targetLabel(item)}` : "+ Target"}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -351,7 +367,117 @@ function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
           Add
         </button>
       </form>
-      <p className={NOTE}>Tick items are done or not each day; number items take a count, such as steps. A removed item leaves Today but keeps its history in Stats.</p>
+      <p className={NOTE}>
+        Tick items are done or not each day; number items take a count, such as steps. A target turns an item into a habit: chosen days or times a week for a tick, at least or at most a day for a number. A day only counts towards the streak when it meets the target. A removed item leaves Today but keeps its history in Stats.
+      </p>
     </section>
+  );
+}
+
+function WaterGoal({ onMessage }: { onMessage: (text: string) => void }) {
+  const goal = useWaterGoal();
+  const [value, setValue] = useState("");
+  useEffect(() => setValue(String(goal / 1000)), [goal]);
+  const commit = () => {
+    const litres = parseFloat(value);
+    if (Number.isFinite(litres) && litres * 1000 === goal) return;
+    const problem = Number.isFinite(litres) ? setWaterGoal(litres * 1000) : "Give the goal in litres";
+    if (problem) {
+      onMessage(problem);
+      setValue(String(goal / 1000));
+    }
+  };
+  return (
+    <label className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold">
+      <span className="w-12 shrink-0 font-bfm text-[10.5px] font-bold uppercase text-bf-muted">💧</span>
+      <span className="flex-1">Water goal</span>
+      <input
+        type="number"
+        inputMode="decimal"
+        min="0.25"
+        max="10"
+        step="0.25"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        aria-label="Water goal in litres"
+        className={`${FIELD} w-20`}
+      />
+      <span className="text-bf-muted">L a day</span>
+    </label>
+  );
+}
+
+const DAY_LETTER = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+// Pick an item's target: for a tick, chosen weekdays or N times a week; for a number, at least or at most
+// N a day, optionally on chosen weekdays.
+function TargetEditor({ item, onDone, onMessage }: { item: LogItemDef; onDone: () => void; onMessage: (text: string) => void }) {
+  const t = item.target;
+  type Kind = "none" | LogTarget["kind"];
+  const [kind, setKind] = useState<Kind>(t?.kind ?? "none");
+  const [n, setN] = useState(t && t.n !== undefined ? String(t.n) : "");
+  const [days, setDays] = useState<number[]>(t && t.kind !== "week" ? (t.days ?? []) : []);
+  const options: [Kind, string][] =
+    item.kind === "tick"
+      ? [["none", "No target"], ["daily", "On chosen days"], ["week", "Times a week"]]
+      : [["none", "No target"], ["daily", "At least, a day"], ["atMost", "At most, a day"]];
+  const needsN = kind === "week" || (item.kind === "number" && kind !== "none");
+  const showDays = kind === "atMost" || kind === "daily";
+  const save = () => {
+    const count = parseInt(n, 10);
+    const target: LogTarget | undefined =
+      kind === "none" ? undefined : kind === "week" ? { kind, n: count } : { kind, ...(needsN ? { n: count } : {}), ...(days.length ? { days } : {}) } as LogTarget;
+    const problem = setLogTarget(item.id, target);
+    if (problem) onMessage(problem);
+    else onDone();
+  };
+  const toggle = (d: number) => setDays((now) => (now.includes(d) ? now.filter((x) => x !== d) : [...now, d]));
+  return (
+    <div role="group" aria-label={`Target for ${item.label}`} className="ml-[54px] flex flex-col gap-1.5 rounded-lg bg-bf-s2 p-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <select value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label={`Kind of target for ${item.label}`} className={`${FIELD} bg-bf-s1`}>
+          {options.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {needsN && (
+          <input
+            type="number"
+            inputMode="numeric"
+            min={kind === "atMost" ? 0 : 1}
+            max={kind === "week" ? 7 : undefined}
+            value={n}
+            onChange={(e) => setN(e.target.value)}
+            aria-label={kind === "week" ? `Times a week for ${item.label}` : `Amount for ${item.label}`}
+            className={`${FIELD} w-24 bg-bf-s1`}
+          />
+        )}
+        {needsN && item.unit && kind !== "week" && <span className="text-xs text-bf-muted">{item.unit}</span>}
+      </div>
+      {showDays && (
+        <div role="group" aria-label={`Days for ${item.label}`} className="flex flex-wrap gap-1">
+          {WEEK_ORDER.map((d) => (
+            <button key={d} onClick={() => toggle(d)} aria-pressed={days.includes(d)} className={`rounded-md px-2 py-1 text-xs font-bold ${days.includes(d) ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
+              {DAY_LETTER[d]}
+            </button>
+          ))}
+          <span className="self-center font-bfm text-[10.5px] text-bf-muted">{days.length && days.length < 7 ? dayList(days) : "every day"}</span>
+        </div>
+      )}
+      <div className="flex gap-2">
+        <button onClick={save} className={PRIMARY}>
+          Save
+        </button>
+        <button onClick={onDone} className="text-xs font-bold text-bf-muted">
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }

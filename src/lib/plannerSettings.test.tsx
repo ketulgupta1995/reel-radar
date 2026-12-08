@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { BUILTIN_LOG_ITEMS, MAX_LOG_ITEMS, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
+import { BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
 import { SYNC_EVENT, syncKeys } from "./sync";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -379,5 +379,73 @@ describe("day log items", () => {
       window.dispatchEvent(new Event(SYNC_EVENT));
     });
     expect(screen.getByText(/^Bath,Brush/)).toBeTruthy();
+  });
+});
+
+describe("habit targets", () => {
+  it("cleans a target to fit the item's kind", () => {
+    expect(cleanTarget({ kind: "week", n: 5 }, "tick")).toEqual({ kind: "week", n: 5 });
+    expect(cleanTarget({ kind: "week", n: 8 }, "tick")).toBeNull();
+    expect(cleanTarget({ kind: "week", n: 2.5 }, "tick")).toBeNull();
+    expect(cleanTarget({ kind: "daily", days: [5, 1, 3, 3, 9] }, "tick")).toEqual({ kind: "daily", days: [1, 3, 5] });
+    expect(cleanTarget({ kind: "daily", days: [0, 1, 2, 3, 4, 5, 6] }, "tick")).toBeNull(); // every day = no target
+    expect(cleanTarget({ kind: "daily" }, "tick")).toBeNull();
+    expect(cleanTarget({ kind: "atMost", n: 2 }, "tick")).toBeNull();
+    expect(cleanTarget({ kind: "daily", n: 10000 }, "number")).toEqual({ kind: "daily", n: 10000 });
+    expect(cleanTarget({ kind: "daily", n: 0 }, "number")).toBeNull();
+    expect(cleanTarget({ kind: "atMost", n: 0, days: [1, 2] }, "number")).toEqual({ kind: "atMost", n: 0, days: [1, 2] });
+    expect(cleanTarget({ kind: "atMost", n: -1 }, "number")).toBeNull();
+    expect(cleanTarget({ kind: "week", n: 3 }, "number")).toBeNull();
+    expect(cleanTarget({ kind: "daily", n: 5, days: "mon" }, "number")).toEqual({ kind: "daily", n: 5 });
+    expect(cleanTarget(null, "number")).toBeNull();
+  });
+
+  it("sets and clears a target, and says why it can't", () => {
+    expect(setLogTarget("yoga", { kind: "week", n: 5 })).toBeNull();
+    expect(allLogItems().find((i) => i.id === "yoga")!.target).toEqual({ kind: "week", n: 5 });
+    expect(setLogTarget("yoga", { kind: "week", n: 9 })).toMatch(/1 to 7/);
+    expect(setLogTarget("walk", { kind: "daily", n: Number.NaN })).toBe("Give the target as a whole number");
+    expect(setLogTarget("gone", undefined)).toBe("That item is gone");
+    expect(setLogTarget("yoga", undefined)).toBeNull();
+    expect(allLogItems().find((i) => i.id === "yoga")).not.toHaveProperty("target");
+  });
+
+  it("keeps targets through a merge and a backup round trip", () => {
+    setLogTarget("walk", { kind: "daily", n: 8000, days: [1, 2] });
+    const backup = settingsBackup();
+    localStorage.clear();
+    expect(allLogItems().find((i) => i.id === "walk")!.target).toBeUndefined();
+    restoreSettings({ ...backup, logItems: [...backup.logItems, { id: "bad", label: "Bad", kind: "tick", order: 1, target: { kind: "week", n: 99 } }] });
+    expect(allLogItems().find((i) => i.id === "walk")!.target).toEqual({ kind: "daily", n: 8000, days: [1, 2] });
+    expect(allLogItems().find((i) => i.id === "bad")).not.toHaveProperty("target");
+    const entry = { value: { ...BUILTIN_LOG_ITEMS[6], target: { kind: "week" as const, n: 3 } }, updatedAt: 9 };
+    const merged = mergeSettings({ tags: [], templates: [], goals: [], logItems: [entry] }, { tags: [], templates: [], goals: [] }, { tags: [], templates: [], goals: [] });
+    expect(merged.logItems![0].value.target).toEqual({ kind: "week", n: 3 });
+  });
+
+  it("keeps water's goal, out of the item list, and backs it up", () => {
+    expect(waterGoal()).toBe(DEFAULT_WATER_GOAL);
+    expect(setWaterGoal(3000)).toBeNull();
+    expect(waterGoal()).toBe(3000);
+    expect(setWaterGoal(100)).toMatch(/0.25 to 10 L/);
+    expect(setWaterGoal(20000)).toMatch(/0.25 to 10 L/);
+    expect(allLogItems().map((i) => i.id)).not.toContain("water");
+    // Stored as a removed item, so older tabs that list every stored item don't show a tile for it.
+    expect(settingsBackup().logItems).toEqual([expect.objectContaining({ id: "water", removed: true, target: { kind: "daily", n: 3000 } })]);
+    localStorage.clear();
+    restoreSettings({ logItems: [{ id: "water", label: "Water", kind: "number", order: -1, removed: true, target: { kind: "daily", n: 2000 } }] });
+    expect(waterGoal()).toBe(2000);
+  });
+
+  it("useWaterGoal starts on the default, then follows changes", () => {
+    function Probe() {
+      return <p>goal {useWaterGoal()}</p>;
+    }
+    render(<Probe />);
+    expect(screen.getByText("goal 2500")).toBeTruthy();
+    act(() => {
+      setWaterGoal(3500);
+    });
+    expect(screen.getByText("goal 3500")).toBeTruthy();
   });
 });

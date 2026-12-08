@@ -29,7 +29,20 @@ export type Goal = { id: string; name: string; by?: string; createdAt: number; d
 
 // Something to tick off or count in each day's log. Like a tag, a removed item keeps its entry, so its
 // history still shows.
-export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; order: number; unit?: string; removed?: boolean };
+export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; order: number; unit?: string; removed?: boolean; target?: LogTarget };
+
+// A habit's target (optional; an item without one counts a day as done when it's ticked or has a count).
+// Tick items: "daily" on chosen `days`, or "week" = ticked `n` times Monday to Sunday. Number items:
+// "daily" = at least `n` a day, "atMost" = no more than `n`. `days` (0 = Sunday; unset = every day)
+// limits a daily or at-most target to those weekdays; other days are neither done nor missed.
+export type LogTarget = { kind: "daily"; n?: number; days?: number[] } | { kind: "week"; n: number } | { kind: "atMost"; n: number; days?: number[] };
+
+// Water's goal is kept as a log item entry with this id, marked removed so that tabs from before habits
+// (which list every stored item) never show it as a tile. allLogItems() leaves it out.
+export const WATER_ID = "water";
+export const DEFAULT_WATER_GOAL = 2500; // ml
+export const MIN_WATER_GOAL = 250;
+export const MAX_WATER_GOAL = 10000;
 
 export const BUILTIN_LOG_ITEMS: LogItemDef[] = [
   { id: "bath", label: "Bath", kind: "tick" },
@@ -292,7 +305,7 @@ export function allLogItems(): LogItemDef[] {
     const changed = new Map(stored.map((i) => [i.id, i]));
     const builtin = new Set(BUILTIN_LOG_ITEMS.map((i) => i.id));
     logMemo.doc = doc;
-    logMemo.items = [...BUILTIN_LOG_ITEMS.map((i) => changed.get(i.id) ?? i), ...stored.filter((i) => !builtin.has(i.id))].sort((a, b) => a.order - b.order);
+    logMemo.items = [...BUILTIN_LOG_ITEMS.map((i) => changed.get(i.id) ?? i), ...stored.filter((i) => !builtin.has(i.id) && i.id !== WATER_ID)].sort((a, b) => a.order - b.order);
   }
   return logMemo.items;
 }
@@ -342,6 +355,71 @@ export function moveLogItem(id: string, by: -1 | 1): void {
   const other = active[i + by];
   if (i < 0 || !other) return;
   storeLogItems([{ ...active[i], order: other.order }, { ...other, order: active[i].order }]);
+}
+
+const MAX_TARGET = 1_000_000;
+const wholeIn = (n: unknown, min: number, max: number) => (typeof n === "number" && Number.isInteger(n) && n >= min && n <= max ? n : undefined);
+const cleanDays = (days: unknown): number[] | undefined => {
+  if (!Array.isArray(days)) return undefined;
+  const d = [...new Set(days.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
+  return d.length === 0 || d.length === 7 ? undefined : d;
+};
+
+// A target that fits an item of this kind, or null. Backups are untrusted, so restore goes through this too.
+export function cleanTarget(raw: unknown, kind: LogItemDef["kind"]): LogTarget | null {
+  const t = raw as { kind?: unknown; n?: unknown; days?: unknown } | null;
+  const days = cleanDays(t?.days);
+  if (kind === "tick") {
+    if (t?.kind === "week") {
+      const n = wholeIn(t.n, 1, 7);
+      return n ? { kind: "week", n } : null;
+    }
+    // Every day with no weekdays chosen is the same as no target.
+    return t?.kind === "daily" && days ? { kind: "daily", days } : null;
+  }
+  const n = wholeIn(t?.n, t?.kind === "atMost" ? 0 : 1, MAX_TARGET);
+  if (n === undefined || (t?.kind !== "daily" && t?.kind !== "atMost")) return null;
+  return { kind: t.kind, n, ...(days ? { days } : {}) };
+}
+
+// Give an item a target, or take it away (undefined). Returns why it couldn't, or null when it worked.
+export function setLogTarget(id: string, target: LogTarget | undefined): string | null {
+  const item = allLogItems().find((i) => i.id === id);
+  if (!item) return "That item is gone";
+  const clean = target === undefined ? undefined : cleanTarget(target, item.kind);
+  if (clean === null) return item.kind === "tick" ? "Pick the days, or how many times a week (1 to 7)" : "Give the target as a whole number";
+  const { target: _old, ...rest } = item;
+  storeLogItems([clean ? { ...rest, target: clean } : rest]);
+  return null;
+}
+
+// Water's daily goal in ml.
+export function waterGoal(): number {
+  const entry = (readDoc().logItems ?? []).find((e) => e.value.id === WATER_ID)?.value;
+  return (entry?.target?.kind === "daily" && wholeIn(entry.target.n, MIN_WATER_GOAL, MAX_WATER_GOAL)) || DEFAULT_WATER_GOAL;
+}
+
+export function setWaterGoal(ml: number): string | null {
+  const n = Math.round(ml);
+  if (!wholeIn(n, MIN_WATER_GOAL, MAX_WATER_GOAL)) return `Pick a goal from ${MIN_WATER_GOAL / 1000} to ${MAX_WATER_GOAL / 1000} L`;
+  storeLogItems([{ id: WATER_ID, label: "Water", kind: "number", unit: "ml", order: -1, removed: true, target: { kind: "daily", n } }]);
+  return null;
+}
+
+// Water's goal, for React: the default on the first render, then the stored one.
+export function useWaterGoal(): number {
+  const [goal, setGoal] = useState(DEFAULT_WATER_GOAL);
+  useEffect(() => {
+    const refresh = () => setGoal(waterGoal());
+    refresh();
+    window.addEventListener(SYNC_EVENT, refresh);
+    window.addEventListener(TAGS_EVENT, refresh);
+    return () => {
+      window.removeEventListener(SYNC_EVENT, refresh);
+      window.removeEventListener(TAGS_EVENT, refresh);
+    };
+  }, []);
+  return goal;
 }
 
 // The items to offer, for React: the built-ins on the first render (pages are prerendered), then the real ones.
@@ -419,6 +497,7 @@ export function restoreSettings(backup: unknown): { tags: number; templates: num
       order: typeof i.order === "number" && Number.isFinite(i.order) ? i.order : 0,
       ...(typeof i.unit === "string" && i.unit.trim() ? { unit: i.unit.trim().slice(0, 12) } : {}),
       ...(i.removed === true ? { removed: true } : {}),
+      ...(i.target !== undefined && cleanTarget(i.target, i.kind) ? { target: cleanTarget(i.target, i.kind)! } : {}),
     }];
   });
   const byId = <T extends { id: string }>(current: T[], incoming: T[]) => [...current.filter((c) => !incoming.some((i) => i.id === c.id)), ...incoming];

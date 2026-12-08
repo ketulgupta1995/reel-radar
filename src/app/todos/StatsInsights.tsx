@@ -15,8 +15,8 @@ import {
   type Trend,
   type TrendPoint,
 } from "@/lib/plannerInsights";
-import { tagColor, tagLabel } from "@/lib/plannerSettings";
-import { WATER_GOAL, shiftDate, type DayLog, type TagId, type Todo } from "@/lib/todos";
+import { tagColor, tagLabel, useWaterGoal } from "@/lib/plannerSettings";
+import { shiftDate, type DayLog, type TagId, type Todo } from "@/lib/todos";
 import { fmtDuration, formatShortDate } from "./planner";
 import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tip } from "./StatsParts";
 
@@ -32,7 +32,8 @@ type Days = Record<string, Todo[]>;
 
 export function DayLogInsights({ days, logs, from, today, compare }: { days: Days; logs: Record<string, DayLog>; from: string; today: string; compare: boolean }) {
   const trends = useMemo(() => computeLogTrends(logs, from, today, compare), [logs, from, today, compare]);
-  const patterns = useMemo(() => computePatterns(days, logs, from, shiftDate(today, -1)), [days, logs, from, today]);
+  const goal = useWaterGoal();
+  const patterns = useMemo(() => computePatterns(days, logs, from, shiftDate(today, -1), goal), [days, logs, from, today, goal]);
   if (!trends.sleep.points.concat(trends.water.points, trends.weight.points).some((p) => p.value !== null)) return null;
 
   const change = (t: Trend, text: (abs: number) => string) => {
@@ -56,15 +57,15 @@ export function DayLogInsights({ days, logs, from, today, compare }: { days: Day
           title="Water"
           trend={trends.water}
           format={litres}
-          target={WATER_GOAL}
-          targetLabel={`${litres(WATER_GOAL)} goal`}
+          target={goal}
+          targetLabel={`${litres(goal)} goal`}
           sub={change(trends.water, litres) || "Per day, leaving out today"}
           empty="Log your water to see this."
           bar="bg-bf-water-ink"
         />
         <WeightTrend trend={trends.weight} change={trends.weightChange} />
       </div>
-      <Patterns patterns={patterns} />
+      <Patterns patterns={patterns} goal={goal} />
     </div>
   );
 }
@@ -164,12 +165,13 @@ function WeightTrend({ trend, change }: { trend: Trend; change: number | null })
   );
 }
 
-const PATTERN_TEXT: Record<Pattern["id"], { met: string; title: string }> = {
+const patternText = (goal: number): Record<Pattern["id"], { met: string; title: string }> => ({
   sleep: { title: `After ${SLEEP_TARGET}+ hours of sleep`, met: `after ${SLEEP_TARGET}+ hours of sleep` },
-  water: { title: `Reaching your ${litres(WATER_GOAL)} water goal`, met: `on days you reached your ${litres(WATER_GOAL)} water goal` },
-};
+  water: { title: `Reaching your ${litres(goal)} water goal`, met: `on days you reached your ${litres(goal)} water goal` },
+});
 
-function Patterns({ patterns }: { patterns: Pattern[] }) {
+function Patterns({ patterns, goal }: { patterns: Pattern[]; goal: number }) {
+  const PATTERN_TEXT = patternText(goal);
   return (
     <Card title="Patterns in your days" sub="How much of your tasks you finish, set against your day log. A pattern, not proof of a cause.">
       <ul className="grid gap-2 md:grid-cols-2">

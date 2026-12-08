@@ -426,7 +426,6 @@ export function carryOverFromYesterday(date: string, ids?: string[]): Todo[] {
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const WATER_STEP = 250; // one glass
-export const WATER_GOAL = 2500; // the daily target the progress bar fills toward
 
 export function loadAllDayLogs(): Record<string, DayLog> {
   if (typeof window === "undefined") return {};

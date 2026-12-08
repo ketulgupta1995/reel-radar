@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
 import { addItem, addList } from "@/lib/lists";
-import { addGoal, loadGoals } from "@/lib/plannerSettings";
+import { addGoal, allLogItems, loadGoals, waterGoal } from "@/lib/plannerSettings";
 import { loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
 import { T, Y, todo, at, open, tasks, flashed, FakeNotification, resetNotifications, weekDrag } from "@/test/planner";
 
@@ -310,6 +310,66 @@ describe("more", () => {
     expect(joined.indexOf("Brush")).toBeLessThan(joined.indexOf("Stools"));
     expect(joined).toContain("Metformin");
     expect(joined).not.toContain("Yoga");
+  });
+
+  it("sets habit targets and the water goal", async () => {
+    await openMore("Day log items");
+    const target = (name: string) => allLogItems().find((i) => i.label === name)!.target;
+    // Times a week for a tick, refusing more than seven.
+    fireEvent.click(await screen.findByLabelText("Target for Yoga"));
+    fireEvent.change(screen.getByLabelText("Kind of target for Yoga"), { target: { value: "week" } });
+    fireEvent.change(screen.getByLabelText("Times a week for Yoga"), { target: { value: "9" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(await flashed(/1 to 7/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Times a week for Yoga"), { target: { value: "4" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByText("Target: 4× a week")).toBeTruthy();
+    expect(target("Yoga")).toEqual({ kind: "week", n: 4 });
+    // Chosen days for a tick.
+    fireEvent.click(screen.getByLabelText("Target for Bath"));
+    fireEvent.change(screen.getByLabelText("Kind of target for Bath"), { target: { value: "daily" } });
+    const days = within(screen.getByRole("group", { name: "Days for Bath" }));
+    expect(days.getByText("every day")).toBeTruthy();
+    fireEvent.click(days.getByText("Wed"));
+    fireEvent.click(days.getByText("Mon"));
+    fireEvent.click(days.getByText("Fri"));
+    fireEvent.click(days.getByText("Fri"));
+    expect(days.getByText("Mon Wed")).toBeTruthy();
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByText("Target: Mon Wed")).toBeTruthy();
+    // An amount for a number, with its unit.
+    fireEvent.click(screen.getByLabelText("Target for Walk"));
+    fireEvent.change(screen.getByLabelText("Kind of target for Walk"), { target: { value: "daily" } });
+    expect(within(screen.getByRole("group", { name: "Target for Walk" })).getByText("steps")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Amount for Walk"), { target: { value: "8000" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByText("Target: 8,000 steps a day")).toBeTruthy();
+    // Taking a target away, and Cancel.
+    fireEvent.click(screen.getByText("Target: 4× a week"));
+    expect((screen.getByLabelText("Times a week for Yoga") as HTMLInputElement).value).toBe("4");
+    fireEvent.change(screen.getByLabelText("Kind of target for Yoga"), { target: { value: "none" } });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(target("Yoga")).toBeUndefined());
+    fireEvent.click(screen.getByText("Target: Mon Wed"));
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(screen.getByText("Target: Mon Wed")).toBeTruthy();
+
+    // The water goal, in litres.
+    const goal = screen.getByLabelText("Water goal in litres") as HTMLInputElement;
+    expect(goal.value).toBe("2.5");
+    fireEvent.change(goal, { target: { value: "3" } });
+    fireEvent.keyDown(goal, { key: "Enter" });
+    fireEvent.blur(goal);
+    expect(waterGoal()).toBe(3000);
+    fireEvent.change(goal, { target: { value: "20" } });
+    fireEvent.blur(goal);
+    expect(await flashed(/0.25 to 10 L/)).toBeTruthy();
+    expect(goal.value).toBe("3");
+    fireEvent.change(goal, { target: { value: "" } });
+    fireEvent.blur(goal);
+    expect(await flashed("Give the goal in litres")).toBeTruthy();
+    fireEvent.blur(goal); // unchanged: nothing to save
+    expect(waterGoal()).toBe(3000);
   });
 
   it("adds, renames and removes tags, refusing a duplicate", async () => {

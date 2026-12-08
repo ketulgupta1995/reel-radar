@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { addWater, getTodayDate, updateDayLog, WATER_GOAL, WATER_STEP, type DayLog } from "@/lib/todos";
-import { useLogItems } from "@/lib/plannerSettings";
+import { addWater, getTodayDate, updateDayLog, WATER_STEP, type DayLog } from "@/lib/todos";
+import { useLogItems, useWaterGoal } from "@/lib/plannerSettings";
 import { ClockTimePicker } from "./ClockTimePicker";
 import { fmtTime } from "./planner";
 
@@ -17,6 +17,7 @@ export function DayLogMore({ date, log, onChange }: { date: string; log: DayLog;
   const [weight, setWeight] = useState("");
   useEffect(() => setWeight(log.weight !== undefined ? String(log.weight) : ""), [date]); // eslint-disable-line react-hooks/exhaustive-deps
   const water = log.water ?? 0;
+  const goal = useWaterGoal();
   const timed = items.filter((i) => log.ticks?.[i.id]?.at !== undefined);
   // A drink logged on the day itself is marked on the schedule at its time.
   const now = () => {
@@ -58,7 +59,7 @@ export function DayLogMore({ date, log, onChange }: { date: string; log: DayLog;
             <span className="font-bfm text-xs uppercase tracking-wide text-bf-muted">Water</span>
             <span className="text-sm tabular-nums">
               <b data-testid="water-total">{litres(water)}</b>
-              <span className="text-bf-muted"> / {litres(WATER_GOAL)}</span>
+              <span className="text-bf-muted"> / {litres(goal)}</span>
             </span>
           </div>
           <div className="flex gap-1">

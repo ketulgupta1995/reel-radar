@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
 import { addList, loadItems } from "@/lib/lists";
-import { addGoal, loadGoals } from "@/lib/plannerSettings";
+import { activeLogItems, addGoal, addLogItem, loadGoals, setLogTarget, setWaterGoal } from "@/lib/plannerSettings";
 import { getFocusSession, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
 import { T, Y, todo, at, open, tasks, tiles, flashed, add, box } from "@/test/planner";
 
@@ -298,6 +298,51 @@ describe("day log", () => {
     fireEvent.click(tiles().getByLabelText("More water"));
     expect(loadDayLog(T)).toEqual({ water: 250, drinks: [{ at: 580, ml: 250 }] });
     expect(tiles().getByLabelText("More water").textContent).toContain("0.25 L / 2.5 L");
+  });
+
+  it("shows habit progress and streaks against targets", async () => {
+    // T is a Sunday: its week runs from Monday 2 Nov.
+    setLogTarget("yoga", { kind: "week", n: 3 });
+    for (const d of ["2026-10-20", "2026-10-21", "2026-10-23", "2026-10-27", "2026-10-29", "2026-11-01", "2026-11-03", "2026-11-05"]) updateDayLog(d, { ticks: { yoga: {} } });
+    setLogTarget("walk", { kind: "daily", n: 10000 });
+    setLogTarget("bath", { kind: "daily", days: [1, 3, 5] });
+    addLogItem("Coffee", "number");
+    setLogTarget(activeLogItems().at(-1)!.id, { kind: "atMost", n: 1 });
+    setWaterGoal(3000);
+    open();
+    await screen.findByLabelText("0 of 8 logged");
+    const yoga = () => tiles().getByRole("button", { name: /^Yoga/ });
+    expect(yoga().textContent).toContain("2/3 this week");
+    expect(tiles().getByLabelText("Yoga: 2 weeks in a row").textContent).toBe("🔥2w");
+    fireEvent.click(yoga());
+    expect(yoga().textContent).toContain("3/3 this week");
+    expect(tiles().getByLabelText("Yoga: 3 weeks in a row")).toBeTruthy();
+    // Bath is only on Monday, Wednesday and Friday.
+    expect(tiles().getByRole("button", { name: /Bath/ }).textContent).toContain("rest day");
+    // Walk is short of its 10,000 until it gets there.
+    fireEvent.click(tiles().getByRole("button", { name: /Walk/ }));
+    fireEvent.change(tiles().getByLabelText("Walk, steps"), { target: { value: "6000" } });
+    fireEvent.keyDown(tiles().getByLabelText("Walk, steps"), { key: "Enter" });
+    expect(tiles().getByLabelText("Walk: 6000 of 10000").textContent).toContain("Walk / 10,000");
+    fireEvent.click(tiles().getByLabelText("Walk: 6000 of 10000"));
+    fireEvent.change(tiles().getByLabelText("Walk, steps"), { target: { value: "10500" } });
+    fireEvent.keyDown(tiles().getByLabelText("Walk, steps"), { key: "Enter" });
+    expect(tiles().getByLabelText("Walk: 10500 of 10000").textContent).toContain("✓");
+    // Coffee turns red past its limit.
+    expect(tiles().getByLabelText("Coffee: 0 of at most 1").textContent).toContain("max 1");
+    fireEvent.click(tiles().getByLabelText("Coffee: 0 of at most 1"));
+    fireEvent.change(tiles().getByLabelText("Coffee"), { target: { value: "2" } });
+    fireEvent.keyDown(tiles().getByLabelText("Coffee"), { key: "Enter" });
+    expect(tiles().getByLabelText("Coffee: 2 of at most 1, over the limit").className).toContain("bg-bf-late");
+    // Water fills toward its own goal.
+    expect(tiles().getByLabelText("More water").textContent).toContain("0 L / 3 L");
+  });
+
+  it("shows water's streak against its goal", async () => {
+    updateDayLog("2026-11-06", { water: 2500 });
+    updateDayLog(Y, { water: 2600 });
+    open();
+    expect(await screen.findByLabelText("Water: 2 days in a row")).toBeTruthy();
   });
 
   it("keeps no time for ticks or drinks logged for another day", async () => {

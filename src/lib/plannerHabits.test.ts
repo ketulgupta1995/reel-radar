@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { dayList, dayStatus, habitProgress, habitStreak, targetLabel, valueOf, waterItem, weekCount } from "./plannerHabits";
+import type { LogItemDef } from "./plannerSettings";
+import type { DayLog } from "./todos";
+
+// 2026-12-07 is a Monday; 2026-12-13 the Sunday that ends its week.
+const tick = (id: string, target?: LogItemDef["target"]): LogItemDef => ({ id, label: id, kind: "tick", order: 0, ...(target ? { target } : {}) });
+const num = (id: string, target?: LogItemDef["target"], unit?: string): LogItemDef => ({ id, label: id, kind: "number", order: 0, ...(unit ? { unit } : {}), ...(target ? { target } : {}) });
+const ticked = (...ids: string[]): DayLog => ({ ticks: Object.fromEntries(ids.map((id) => [id, {}])) });
+
+describe("valueOf", () => {
+  it("reads a tick, a count and water", () => {
+    const log: DayLog = { ticks: { bath: {} }, counts: { walk: 4000, coffee: 0 }, water: 1500 };
+    expect(valueOf(log, tick("bath"))).toBe(1);
+    expect(valueOf(log, tick("yoga"))).toBeUndefined();
+    expect(valueOf(log, num("walk"))).toBe(4000);
+    expect(valueOf(log, num("coffee"))).toBeUndefined();
+    expect(valueOf(log, waterItem(2500))).toBe(1500);
+    expect(valueOf(undefined, waterItem(2500))).toBeUndefined();
+  });
+});
+
+describe("dayStatus", () => {
+  it("without a target, is done when ticked or counted", () => {
+    expect(dayStatus(ticked("bath"), tick("bath"), "2026-12-07")).toBe("done");
+    expect(dayStatus({}, tick("bath"), "2026-12-07")).toBe("missed");
+    expect(dayStatus({ counts: { walk: 10 } }, num("walk"), "2026-12-07")).toBe("done");
+  });
+
+  it("skips weekdays a target doesn't cover", () => {
+    const gym = tick("gym", { kind: "daily", days: [1, 3, 5] });
+    expect(dayStatus({}, gym, "2026-12-08")).toBe("off"); // Tuesday
+    expect(dayStatus({}, gym, "2026-12-09")).toBe("missed");
+    expect(dayStatus(ticked("gym"), gym, "2026-12-08")).toBe("off");
+  });
+
+  it("judges a daily number against its amount", () => {
+    const walk = num("walk", { kind: "daily", n: 10000 });
+    expect(dayStatus({ counts: { walk: 12000 } }, walk, "2026-12-07")).toBe("done");
+    expect(dayStatus({ counts: { walk: 6000 } }, walk, "2026-12-07")).toBe("partial");
+    expect(dayStatus({}, walk, "2026-12-07")).toBe("missed");
+  });
+
+  it("judges an at-most number only on days with a log", () => {
+    const coffee = num("coffee", { kind: "atMost", n: 2 });
+    expect(dayStatus({ counts: { coffee: 2 } }, coffee, "2026-12-07")).toBe("done");
+    expect(dayStatus({ counts: { coffee: 3 } }, coffee, "2026-12-07")).toBe("missed");
+    expect(dayStatus({ water: 500 }, coffee, "2026-12-07")).toBe("done"); // logged the day, no coffee
+    expect(dayStatus(undefined, coffee, "2026-12-07")).toBe("none");
+  });
+
+  it("leaves a weekly habit's days unjudged unless ticked", () => {
+    const yoga = tick("yoga", { kind: "week", n: 3 });
+    expect(dayStatus(ticked("yoga"), yoga, "2026-12-07")).toBe("done");
+    expect(dayStatus({}, yoga, "2026-12-07")).toBe("none");
+  });
+
+  it("judges water against its goal", () => {
+    expect(dayStatus({ water: 2500 }, waterItem(2500), "2026-12-07")).toBe("done");
+    expect(dayStatus({ water: 1000 }, waterItem(2500), "2026-12-07")).toBe("partial");
+  });
+});
+
+describe("habitStreak", () => {
+  it("counts days, keeping the run while today is open", () => {
+    const bath = tick("bath");
+    const logs = { "2026-12-05": ticked("bath"), "2026-12-06": ticked("bath"), "2026-12-07": ticked("bath") };
+    expect(habitStreak(logs, bath, "2026-12-07")).toEqual({ n: 3, unit: "day" });
+    expect(habitStreak(logs, bath, "2026-12-08")).toEqual({ n: 3, unit: "day" });
+    expect(habitStreak(logs, bath, "2026-12-09")).toEqual({ n: 0, unit: "day" });
+  });
+
+  it("only counts days that met the target, and steps over days off", () => {
+    const walk = num("walk", { kind: "daily", n: 5000, days: [1, 3, 5] });
+    const logs = {
+      "2026-12-02": { counts: { walk: 6000 } }, // Wed
+      "2026-12-04": { counts: { walk: 7000 } }, // Fri
+      "2026-12-07": { counts: { walk: 5000 } }, // Mon
+      "2026-12-09": { counts: { walk: 2000 } }, // Wed, short so far
+    };
+    expect(habitStreak(logs, walk, "2026-12-09")).toEqual({ n: 3, unit: "day" });
+    expect(habitStreak({ ...logs, "2026-11-30": { counts: { walk: 100 } } }, walk, "2026-12-09").n).toBe(3); // the Monday before breaks it
+  });
+
+  it("counts weeks for a weekly habit, the current week still open", () => {
+    const yoga = tick("yoga", { kind: "week", n: 2 });
+    const logs = {
+      "2026-11-24": ticked("yoga"),
+      "2026-11-26": ticked("yoga"), // week of 23 Nov: 2
+      "2026-11-30": ticked("yoga"),
+      "2026-12-06": ticked("yoga"), // week of 30 Nov: 2
+      "2026-12-08": ticked("yoga"), // this week: 1 so far
+    };
+    expect(habitStreak(logs, yoga, "2026-12-09")).toEqual({ n: 2, unit: "week" });
+    expect(habitStreak({ ...logs, "2026-12-09": ticked("yoga") }, yoga, "2026-12-09")).toEqual({ n: 3, unit: "week" });
+    expect(habitStreak({}, yoga, "2026-12-09")).toEqual({ n: 0, unit: "week" });
+  });
+});
+
+describe("weekCount and habitProgress", () => {
+  const yoga = tick("yoga", { kind: "week", n: 5 });
+  const logs = { "2026-12-06": ticked("yoga"), "2026-12-07": ticked("yoga"), "2026-12-13": ticked("yoga"), "2026-12-14": ticked("yoga") };
+
+  it("counts Monday to Sunday", () => {
+    expect(weekCount(logs, yoga, "2026-12-10")).toBe(2);
+  });
+
+  it("gives a weekly habit's ticks, and a number's amount against its target", () => {
+    expect(habitProgress(logs, yoga, "2026-12-09")).toEqual({ value: 2, of: 5, per: "week", over: false });
+    const walk = num("walk", { kind: "daily", n: 10000 });
+    expect(habitProgress({ "2026-12-09": { counts: { walk: 6000 } } }, walk, "2026-12-09")).toEqual({ value: 6000, of: 10000, per: "day", over: false });
+    const coffee = num("coffee", { kind: "atMost", n: 0 });
+    expect(habitProgress({ "2026-12-09": { counts: { coffee: 1 } } }, coffee, "2026-12-09")).toMatchObject({ value: 1, of: 0, over: true });
+    expect(habitProgress({}, coffee, "2026-12-09")).toMatchObject({ value: 0, over: false });
+  });
+
+  it("has none for a plain item or a tick on chosen days", () => {
+    expect(habitProgress(logs, tick("bath"), "2026-12-09")).toBeNull();
+    expect(habitProgress(logs, num("walk"), "2026-12-09")).toBeNull();
+    expect(habitProgress(logs, tick("gym", { kind: "daily", days: [1] }), "2026-12-09")).toBeNull();
+  });
+});
+
+describe("targetLabel", () => {
+  it("describes each kind", () => {
+    expect(targetLabel(tick("bath"))).toBe("");
+    expect(targetLabel(tick("gym", { kind: "daily", days: [5, 1, 0] }))).toBe("Mon Fri Sun");
+    expect(targetLabel(tick("yoga", { kind: "week", n: 5 }))).toBe("5× a week");
+    expect(targetLabel(num("walk", { kind: "daily", n: 10000 }, "steps"))).toBe("10,000 steps a day");
+    expect(targetLabel(num("coffee", { kind: "atMost", n: 2, days: [1, 2] }))).toBe("at most 2 a day · Mon Tue");
+    expect(dayList([0, 6])).toBe("Sat Sun");
+  });
+});

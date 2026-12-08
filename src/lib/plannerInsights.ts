@@ -1,4 +1,5 @@
-import { DEFAULT_DURATION, WATER_GOAL, shiftDate, toDateString, weekday, type DailyTask, type DayLog, type TagId, type Todo } from "./todos";
+import { DEFAULT_WATER_GOAL } from "./plannerSettings";
+import { DEFAULT_DURATION, shiftDate, toDateString, weekday, type DailyTask, type DayLog, type TagId, type Todo } from "./todos";
 import { weekStart } from "./plannerStats";
 
 // What the day log and the focus timer say when set against the tasks. Pure, like plannerStats.
@@ -106,7 +107,7 @@ function compareDays(id: Pattern["id"], days: Days, from: string, to: string, me
 
 // Task completion on days that met a habit against days that didn't. Only days with both a log
 // entry and tasks count. Leave today out of the range: its tasks aren't finished yet.
-export function computePatterns(days: Days, logs: Logs, from: string, to: string): Pattern[] {
+export function computePatterns(days: Days, logs: Logs, from: string, to: string, waterGoal = DEFAULT_WATER_GOAL): Pattern[] {
   return [
     compareDays("sleep", days, from, to, (d) => {
       const h = sleepHours(logs, d);
@@ -114,7 +115,7 @@ export function computePatterns(days: Days, logs: Logs, from: string, to: string
     }),
     compareDays("water", days, from, to, (d) => {
       const ml = logs[d]?.water;
-      return ml === undefined ? null : ml >= WATER_GOAL;
+      return ml === undefined ? null : ml >= waterGoal;
     }),
   ];
 }
