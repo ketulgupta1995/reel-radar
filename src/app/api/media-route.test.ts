@@ -116,8 +116,8 @@ describe.each([
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const { files } = await res.json();
     expect(files.sort((a: { size: number }, b: { size: number }) => a.size - b.size)).toEqual([
-      { id: ID, mime: "image/jpeg", size: 4 },
-      { id: ID2, mime: "application/pdf", size: 1000 },
+      { id: ID, mime: "image/jpeg", size: 4, at: expect.any(Number) },
+      { id: ID2, mime: "application/pdf", size: 1000, at: expect.any(Number) },
     ]);
     const after = await (await usage.GET()).json();
     expect(count(after, "reads") - count(before, "reads")).toBe(1);
@@ -156,6 +156,20 @@ describe("/api/media serving files safely", () => {
     expect((await all.GET()).status).toBe(500);
     expect((await all.DELETE(new Request("http://localhost/api/media", { method: "DELETE", body: JSON.stringify({ ids: [ID] }) }))).status).toBe(500);
     db = createClient({ url: ":memory:" });
+  });
+
+  it("lists a file from before upload times without one", async () => {
+    for (const tursoUrl of [undefined, "libsql://test"]) {
+      const { all } = await load(tursoUrl);
+      if (tursoUrl) {
+        await db.execute("CREATE TABLE IF NOT EXISTS docs (key TEXT PRIMARY KEY, data TEXT NOT NULL, etag TEXT NOT NULL)");
+        await db.execute({ sql: "INSERT INTO docs (key, data, etag) VALUES (?, ?, ?)", args: [`media-${ID}`, JSON.stringify({ mime: "image/png", data: "AAAA" }), '"x"'] });
+      } else {
+        await fs.mkdir(path.join(tmp, "data"), { recursive: true });
+        await fs.writeFile(path.join(tmp, "data", `media-${ID}.json`), JSON.stringify({ mime: "image/png", data: "AAAA" }));
+      }
+      expect((await (await all.GET()).json()).files).toEqual([{ id: ID, mime: "image/png", size: 3 }]);
+    }
   });
 
   it("skips a local file it can't read when listing", async () => {

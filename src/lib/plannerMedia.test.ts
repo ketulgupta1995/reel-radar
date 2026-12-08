@@ -32,6 +32,9 @@ describe("plannerMedia", () => {
 
     const all = ["task-0001", "done-0001", "old-00001", "item-0001", "bin-00001", "gone-0001"].map((id) => stored(id));
     expect(leftoverMedia(all, uses).map((m) => m.id)).toEqual(["gone-0001"]);
+    // Uploaded in the last hour: maybe on a task another device hasn't pushed yet.
+    const now = Date.now();
+    expect(leftoverMedia([{ ...stored("new-00001"), at: now - 60_000 }, { ...stored("old-00002"), at: now - 2 * 60 * 60 * 1000 }], uses, now).map((m) => m.id)).toEqual(["old-00002"]);
     expect(oldTaskMedia(all, uses, "2026-04-15", 90).map((m) => m.id)).toEqual(["old-00001"]); // before 15 Jan
     expect(oldTaskMedia(all, uses, "2026-04-15", 30).map((m) => m.id)).toEqual(["done-0001", "old-00001"]);
   });

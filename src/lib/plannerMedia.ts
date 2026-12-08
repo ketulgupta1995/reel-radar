@@ -30,8 +30,13 @@ export function mediaUses(): Map<string, MediaUse> {
   return uses;
 }
 
-// Stored files that no task, list item or Bin entry points to.
-export const leftoverMedia = (stored: StoredMedia[], uses: Map<string, MediaUse>): StoredMedia[] => stored.filter((m) => !uses.has(m.id));
+// A file uploaded this recently may belong to a task another device hasn't pushed yet, so it's never
+// called leftover.
+export const LEFTOVER_AFTER = 60 * 60 * 1000;
+
+// Stored files that no task, list item or Bin entry points to, leaving out ones uploaded in the last hour.
+export const leftoverMedia = (stored: StoredMedia[], uses: Map<string, MediaUse>, now = Date.now()): StoredMedia[] =>
+  stored.filter((m) => !uses.has(m.id) && !(m.at !== undefined && now - m.at < LEFTOVER_AFTER));
 
 // Files on tasks finished more than `days` days before `today` (by when they were ticked off).
 export function oldTaskMedia(stored: StoredMedia[], uses: Map<string, MediaUse>, today: string, days: number): StoredMedia[] {

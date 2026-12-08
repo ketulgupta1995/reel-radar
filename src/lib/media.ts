@@ -125,8 +125,9 @@ export async function copyMedia(refs: MediaRef[]): Promise<MediaRef[]> {
   return out.filter((r): r is MediaRef => r !== null);
 }
 
-// Every stored file, as /api/media lists it: its id, type and size in bytes.
-export type StoredMedia = { id: string; mime: string; size: number };
+// Every stored file, as /api/media lists it: its id, type, size in bytes and, for files uploaded since
+// this was added, when (ms).
+export type StoredMedia = { id: string; mime: string; size: number; at?: number };
 
 // Delete uploaded media. A failure only leaves an unused file behind, so it's logged, not thrown.
 export async function deleteMedia(ids: string[]): Promise<void> {

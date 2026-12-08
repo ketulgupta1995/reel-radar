@@ -8,7 +8,7 @@ export const maxDuration = 10;
 // { mime, data } (data in base64). Ids are random and a file is never rewritten, so a device
 // caches it for good and reads it from the database at most once.
 
-type Stored = { mime: string; data: string };
+type Stored = { mime: string; data: string; at?: number }; // at: when it was uploaded (ms); missing on older files
 type Params = { params: Promise<{ id: string }> };
 
 const noStore = { "Cache-Control": "no-store" };
@@ -57,7 +57,7 @@ export async function PUT(req: Request, { params }: Params) {
   if (bytes.length > MAX_MEDIA_BYTES) return Response.json({ error: "Too large" }, { status: 413, headers: noStore });
 
   try {
-    await writeDoc(key, { mime, data: bytes.toString("base64") } satisfies Stored);
+    await writeDoc(key, { mime, data: bytes.toString("base64"), at: Date.now() } satisfies Stored);
     return Response.json({ ok: true }, { headers: noStore });
   } catch (err) {
     console.error(`[Media API] Write failed for ${key}`, err);

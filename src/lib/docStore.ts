@@ -272,9 +272,10 @@ export async function deleteDocs(keys: string[]): Promise<void> {
   await (await client()).execute({ sql: `DELETE FROM docs WHERE key IN (${keys.map(() => "?").join(", ")})`, args: keys });
 }
 
-// Every "media-<id>" doc: its id, type and file size in bytes (from the base64 length, padding left out), in one query
-// (one read) that never sends the files themselves.
-export async function listMedia(): Promise<{ id: string; mime: string; size: number }[]> {
+// Every "media-<id>" doc: its id, type, file size in bytes (from the base64 length, padding left out) and
+// upload time when it has one, in one query (one read) that never sends the files themselves.
+type MediaRow = { id: string; mime: string; size: number; at?: number };
+export async function listMedia(): Promise<MediaRow[]> {
   count("reads");
   const sizeOf = (b64: number) => Math.floor((b64 * 3) / 4);
   if (!isStoreConfigured()) {
@@ -283,18 +284,18 @@ export async function listMedia(): Promise<{ id: string; mime: string; size: num
       files.map(async (f) => {
         try {
           const doc = JSON.parse(await fs.readFile(localPath(f), "utf-8"));
-          return { id: f.slice(6, -5), mime: String(doc.mime), size: sizeOf(String(doc.data).replace(/=+$/, "").length) };
+          return { id: f.slice(6, -5), mime: String(doc.mime), size: sizeOf(String(doc.data).replace(/=+$/, "").length), ...(typeof doc.at === "number" ? { at: doc.at } : {}) };
         } catch {
           return null;
         }
       })
     );
-    return out.filter((m): m is { id: string; mime: string; size: number } => m !== null);
+    return out.filter((m): m is MediaRow => m !== null);
   }
   const { rows } = await (await client()).execute(
-    "SELECT substr(key, 7) AS id, json_extract(data, '$.mime') AS mime, length(rtrim(json_extract(data, '$.data'), '=')) AS b64 FROM docs WHERE key LIKE 'media-%'"
+    "SELECT substr(key, 7) AS id, json_extract(data, '$.mime') AS mime, length(rtrim(json_extract(data, '$.data'), '=')) AS b64, json_extract(data, '$.at') AS at FROM docs WHERE key LIKE 'media-%'"
   );
-  return rows.map((r) => ({ id: String(r.id), mime: String(r.mime), size: sizeOf(Number(r.b64)) }));
+  return rows.map((r) => ({ id: String(r.id), mime: String(r.mime), size: sizeOf(Number(r.b64)), ...(typeof r.at === "number" || typeof r.at === "bigint" ? { at: Number(r.at) } : {}) }));
 }
 
 // ---------------- Login attempts ----------------
