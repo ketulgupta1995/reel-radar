@@ -253,9 +253,29 @@ describe("adding a task to a list", () => {
     const list = addList("Someday");
     const task = { id: "t", text: "Learn piano", completed: false, createdAt: "", note: "Buy keyboard", subtasks: [{ id: "1", text: "Find teacher", done: false }] };
     saveTodos([task], day);
-    expect(addTodoToList(task, list.id)).toMatchObject({ text: "Learn piano", note: "Buy keyboard\n- Find teacher", listId: list.id });
+    expect(addTodoToList(task, list.id).item).toMatchObject({ text: "Learn piano", note: "Buy keyboard\n- Find teacher", listId: list.id });
     expect(loadTodos(day)).toEqual([task]);
-    expect(addTodoToList({ id: "p", text: "Plain", completed: false, createdAt: "" }, list.id).note).toBeUndefined();
+    expect(addTodoToList({ id: "p", text: "Plain", completed: false, createdAt: "" }, list.id).item.note).toBeUndefined();
+  });
+
+  it("uploads the task's attachments again for the item, and a move takes them along", async () => {
+    const list = addList("Someday");
+    const photo = { id: "photo-0001", kind: "image" as const, mime: "image/jpeg", size: 3 };
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => (init?.method === "PUT" ? new Response("{}") : new Response(new Uint8Array([1, 2, 3]))));
+    vi.stubGlobal("fetch", fetch);
+    const task = { id: "t", text: "Receipt", completed: false, createdAt: "", media: [photo] };
+    saveTodos([task], "2026-03-01");
+    const { item, media } = addTodoToList(task, list.id);
+    expect(getItem(item.id)!.media).toBeUndefined();
+    await media;
+    const copy = getItem(item.id)!.media!;
+    expect(copy).toHaveLength(1);
+    expect(copy[0]).toMatchObject({ kind: "image", mime: "image/jpeg", size: 3 });
+    expect(copy[0].id).not.toBe(photo.id);
+    const moved = moveTodoToList(task, "2026-03-01", list.id);
+    expect(moved.media).toEqual([photo]);
+    expect(loadTodos("2026-03-01")).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });
 

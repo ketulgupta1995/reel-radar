@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MAX_VOICE_SECONDS, mediaUrl, type MediaRef } from "@/lib/media";
+import { MAX_VOICE_SECONDS, fmtBytes, isText, mediaUrl, type MediaRef } from "@/lib/media";
 
-// Recording voice notes, and showing an item's photos and voice notes.
+// Recording voice notes, and showing an item's or task's photos, voice notes and files.
 
 const VOICE_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
@@ -89,11 +89,15 @@ export function VoiceButton({ onRecorded, disabled }: { onRecorded: (blob: Blob,
   );
 }
 
-// An item's photos (as thumbnails that open full size) and voice notes (as players).
+const REMOVE_LABEL: Record<MediaRef["kind"], string> = { image: "Remove photo", voice: "Remove voice note", file: "Remove file" };
+
+// Photos (as thumbnails that open full size), voice notes (as players) and files: a PDF opens in a new
+// tab, a text file shows as plain text in a box.
 export function MediaStrip({ media, onRemove }: { media: MediaRef[]; onRemove?: (m: MediaRef) => void }) {
   const [open, setOpen] = useState<MediaRef | null>(null);
   const images = media.filter((m) => m.kind === "image");
   const voices = media.filter((m) => m.kind === "voice");
+  const files = media.filter((m) => m.kind === "file");
 
   useEffect(() => {
     if (!open) return;
@@ -107,7 +111,7 @@ export function MediaStrip({ media, onRemove }: { media: MediaRef[]; onRemove?: 
       <button
         type="button"
         onClick={() => onRemove(m)}
-        aria-label={m.kind === "image" ? "Remove photo" : "Remove voice note"}
+        aria-label={REMOVE_LABEL[m.kind]}
         className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/80 text-[10px] text-white/80 hover:text-red-300"
       >
         ✕
@@ -136,6 +140,9 @@ export function MediaStrip({ media, onRemove }: { media: MediaRef[]; onRemove?: 
           {remove(m)}
         </span>
       ))}
+      {files.map((m) => (
+        <FileRow key={m.id} file={m} remove={remove(m)} />
+      ))}
       {open && (
         <div
           role="dialog"
@@ -147,6 +154,49 @@ export function MediaStrip({ media, onRemove }: { media: MediaRef[]; onRemove?: 
           <img src={mediaUrl(open.id)} alt="" className="max-h-full max-w-full rounded-lg object-contain" />
         </div>
       )}
+    </div>
+  );
+}
+
+function FileRow({ file, remove }: { file: MediaRef; remove: React.ReactNode }) {
+  const [text, setText] = useState<string | null>(null);
+  const [shown, setShown] = useState(false);
+  const name = file.name ?? (file.mime === "application/pdf" ? "PDF" : "Text file");
+  const label = (
+    <>
+      <span aria-hidden>{isText(file.mime) ? "📝" : "📄"}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span className="font-bfm text-[11px] font-normal text-bf-muted">{fmtBytes(file.size)}</span>
+    </>
+  );
+  const toggle = async () => {
+    setShown(!shown);
+    if (text !== null) return;
+    try {
+      const res = await fetch(mediaUrl(file.id));
+      setText(res.ok ? await res.text() : "Couldn't open this file.");
+    } catch {
+      setText("Couldn't open this file. Check your connection.");
+    }
+  };
+  const row = "flex w-full items-center gap-2 rounded-lg bg-bf-s2 px-3 py-2 text-left text-sm font-semibold";
+  return (
+    <div className="relative">
+      {isText(file.mime) ? (
+        <button type="button" onClick={toggle} aria-expanded={shown} aria-label={`Open ${name}`} className={row}>
+          {label}
+        </button>
+      ) : (
+        <a href={mediaUrl(file.id)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`} className={row}>
+          {label}
+        </a>
+      )}
+      {shown && (
+        <pre aria-label={`Text of ${name}`} className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bf-s1 p-3 font-bfm text-[12px] text-bf-ink">
+          {text ?? "Loading…"}
+        </pre>
+      )}
+      {remove}
     </div>
   );
 }

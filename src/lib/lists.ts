@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { merge3, same } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
 import { addTodo, deleteTodo, getTodayDate, type Todo } from "@/lib/todos";
-import { MAX_ITEM_MEDIA, MEDIA_ID, MEDIA_TYPES, type MediaRef } from "@/lib/media";
+import { cleanMedia, copyMedia, type MediaRef } from "@/lib/media";
 
 // The planner's lists: things to remember that don't belong to a day (a wishlist, gift ideas,
 // books to read). Lists and their items are one synced doc, "planner-lists". Photos and voice
@@ -94,6 +94,8 @@ function save(lists: RememberList[], items: ListItem[]): void {
 
 const allLists = () => readListsDoc().lists.map((e) => e.value);
 const allItems = () => readListsDoc().items.map((e) => e.value);
+// Every item in every list, archived ones too (for Stats → App, which shows where each attachment is).
+export const loadAllItems = (): ListItem[] => (typeof window === "undefined" ? [] : allItems());
 
 // Add `incoming` to `current`: the same id takes the incoming copy, and nothing is deleted.
 export function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
@@ -319,17 +321,30 @@ export function planItem(item: ListItem, date = getTodayDate()): void {
   addTodo(item.text, date, undefined, undefined, undefined, note || undefined);
 }
 
-// Put a copy of a day's task in a list; the task stays where it is. Steps still open go into the note,
-// so they aren't lost.
-export function addTodoToList(todo: Todo, listId: string): ListItem {
+function itemFrom(todo: Todo, listId: string, media?: MediaRef[]): ListItem {
   const steps = (todo.subtasks ?? []).filter((s) => !s.done).map((s) => `- ${s.text}`);
   const note = [todo.note, ...steps].filter(Boolean).join("\n");
-  return addItem(listId, todo.text, note ? { note } : {});
+  return addItem(listId, todo.text, { ...(note ? { note } : {}), ...(media?.length ? { media } : {}) });
 }
 
-// Turn a day's task into a list item, for something that no longer belongs to a day.
+// Put a copy of a day's task in a list; the task stays where it is. Steps still open go into the note,
+// so they aren't lost. Its attachments are uploaded again for the item, so each owns its own; they
+// arrive once copied. Resolves once they have.
+export function addTodoToList(todo: Todo, listId: string): { item: ListItem; media: Promise<void> } {
+  const item = itemFrom(todo, listId);
+  const media = todo.media?.length
+    ? copyMedia(todo.media).then((copies) => {
+        const current = getItem(item.id);
+        if (current && copies.length) updateItem(item.id, { media: [...(current.media ?? []), ...copies] });
+      })
+    : Promise.resolve();
+  return { item, media };
+}
+
+// Turn a day's task into a list item, for something that no longer belongs to a day. Its attachments
+// go with it.
 export function moveTodoToList(todo: Todo, date: string, listId: string): ListItem {
-  const item = addTodoToList(todo, listId);
+  const item = itemFrom(todo, listId, todo.media);
   deleteTodo(todo.id, date);
   return item;
 }
@@ -343,11 +358,6 @@ export const listsBackup = (): ListsBackup => ({ lists: allLists(), items: allIt
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
-const isMediaRef = (m: unknown): m is MediaRef => {
-  const r = m as MediaRef | null;
-  return !!r && typeof r.id === "string" && MEDIA_ID.test(r.id) && MEDIA_TYPES[r.mime] === r.kind && typeof r.size === "number";
-};
-
 // Backups are untrusted: keep only well-formed fields, and links that pass cleanLink().
 function cleanBackupList(raw: unknown): RememberList | null {
   const l = raw as Partial<RememberList> | null;
@@ -358,7 +368,7 @@ function cleanBackupList(raw: unknown): RememberList | null {
 function cleanBackupItem(raw: unknown): ListItem | null {
   const i = raw as Partial<ListItem> | null;
   if (typeof i?.id !== "string" || typeof i.listId !== "string" || typeof i.text !== "string") return null;
-  const media = Array.isArray(i.media) ? i.media.filter(isMediaRef).slice(0, MAX_ITEM_MEDIA) : [];
+  const media = cleanMedia(i.media);
   const price = num(i.price);
   return compact({
     id: i.id,

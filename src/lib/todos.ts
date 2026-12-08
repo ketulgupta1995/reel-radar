@@ -5,6 +5,7 @@ import { merge3 } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
 import { DEFAULT_DURATION, missingDailyTasks, repeatsOn, weekOf, weekday, type RepeatRule } from "@/lib/reminders";
 import { SETTINGS_DOC, loadTemplates, saveTemplate, type TemplateItem } from "@/lib/plannerSettings";
+import { copyMedia, deleteMedia, type MediaRef } from "@/lib/media";
 
 export { DEFAULT_DURATION, dueReminders, repeatsOn, weekday, type RepeatRule } from "@/lib/reminders";
 
@@ -33,6 +34,7 @@ export type Todo = {
   order?: number; // place in the list after the user dragged tasks into their own order
   due?: string; // YYYY-MM-DD the task must be done by; one-off tasks only, and moving the task keeps it
   goalId?: string; // the goal this task works towards; see lib/plannerSettings.ts
+  media?: MediaRef[]; // photos, voice notes and files on this day's copy only; never on a repeating task's template
 };
 
 // A task that repeats every day. Each day gets its own Todo copy, so completion is per day.
@@ -767,7 +769,7 @@ export function moveTodoToDate(id: string, from: string, to: string, schedule?: 
 export function copyTodoToDate(id: string, from: string, to: string, schedule?: Schedule): Todo[] {
   const todo = loadTodos(from).find((t) => t.id === id);
   if (!todo) return loadTodos(to);
-  const { start: _s, duration: _d, dailyId: _id, carriedFrom: _c, spent: _sp, order: _o, doneAt: _da, due: _due, subtasks, ...rest } = todo;
+  const { start: _s, duration: _d, dailyId: _id, carriedFrom: _c, spent: _sp, order: _o, doneAt: _da, due: _due, subtasks, media, ...rest } = todo;
   const copy: Todo = {
     ...rest,
     id: crypto.randomUUID(),
@@ -784,6 +786,26 @@ export function copyTodoToDate(id: string, from: string, to: string, schedule?: 
   };
   const updated = [...loadTodos(to), copy];
   saveTodos(updated, to);
+  if (media?.length) void copyMediaTo(copy.id, to, media);
+  return updated;
+}
+
+// Upload a second copy of `media` and add it to the task `id` on `date`, so a copied task owns its own
+// attachments. They arrive once uploaded; any that fail are left out.
+export async function copyMediaTo(id: string, date: string, media: MediaRef[]): Promise<void> {
+  const copies = await copyMedia(media);
+  const todo = loadTodos(date).find((t) => t.id === id);
+  if (todo && copies.length) setTodoMedia(id, [...(todo.media ?? []), ...copies], date);
+}
+
+// Replace a task's attachments; an empty list removes the field.
+export function setTodoMedia(id: string, media: MediaRef[], date?: string): Todo[] {
+  const updated = loadTodos(date).map((t) => {
+    if (t.id !== id) return t;
+    const { media: _m, ...rest } = t;
+    return media.length ? { ...rest, media } : rest;
+  });
+  saveTodos(updated, date);
   return updated;
 }
 
@@ -898,12 +920,37 @@ export function loadBin(now = Date.now()): BinItem[] {
     .sort((a, b) => b.deletedAt - a.deletedAt);
 }
 
-// Expired entries are dropped whenever the bin is written.
+// Expired entries are dropped whenever the bin is written, and their attachments deleted. This device's
+// bin may be older than another's (it syncs when the Bin opens), so a file a task here still points to
+// (the task was restored elsewhere) is kept.
 function putInBin(todos: Todo[], date: string, now = Date.now()): void {
   if (typeof window === "undefined" || !todos.length) return;
   const ids = new Set(todos.map((t) => t.id));
-  const kept = readBin().items.filter((i) => now - i.deletedAt < BIN_MS && !ids.has(i.todo.id));
+  const items = readBin().items;
+  const kept = items.filter((i) => now - i.deletedAt < BIN_MS && !ids.has(i.todo.id));
+  const expired = items.filter((i) => now - i.deletedAt >= BIN_MS).flatMap((i) => i.todo.media ?? []);
   writeBin([...kept, ...todos.map((todo) => ({ todo, date, deletedAt: now, updatedAt: now }))]);
+  if (expired.length) {
+    const used = new Set(Object.values(loadAllTodos()).flat().flatMap((t) => (t.media ?? []).map((m) => m.id)));
+    const gone = expired.map((m) => m.id).filter((id) => !used.has(id));
+    if (gone.length) void deleteMedia(gone);
+  }
+}
+
+// Take attachments out of the bin's tasks (after they were deleted for good from Stats → App).
+export function removeMediaFromBin(ids: Set<string>): void {
+  if (typeof window === "undefined") return;
+  const items = readBin().items;
+  if (!items.some((i) => i.todo.media?.some((m) => ids.has(m.id)))) return;
+  const now = Date.now();
+  writeBin(
+    items.map((i) => {
+      if (!i.todo.media?.some((m) => ids.has(m.id))) return i;
+      const media = i.todo.media.filter((m) => !ids.has(m.id));
+      const { media: _m, ...todo } = i.todo;
+      return { ...i, todo: media.length ? { ...todo, media } : todo, updatedAt: now };
+    })
+  );
 }
 
 function takeFromBin(id: string): void {

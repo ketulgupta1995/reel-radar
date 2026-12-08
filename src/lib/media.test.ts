@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { MAX_MEDIA_BYTES, baseMime, deleteMedia, mediaUrl, shrinkImage, uploadMedia } from "./media";
+import { MAX_MEDIA_BYTES, baseMime, cleanMedia, copyMedia, deleteMedia, fileMime, fmtBytes, mediaUrl, shrinkImage, uploadMedia } from "./media";
 import { jsonResponse } from "@/test/fixtures";
 
 const blob = (size: number, type: string) => new Blob([new Uint8Array(size)], { type });
@@ -24,7 +24,7 @@ describe("uploadMedia", () => {
   it("refuses unsupported or oversized files before uploading", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
-    await expect(uploadMedia(blob(5, "application/pdf"))).rejects.toThrow(/isn't supported/);
+    await expect(uploadMedia(blob(5, "application/zip"))).rejects.toThrow(/isn't supported/);
     await expect(uploadMedia(blob(MAX_MEDIA_BYTES + 1, "image/jpeg"))).rejects.toThrow(/too big \(max 1.5 MB\)/);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -95,5 +95,56 @@ describe("shrinkImage", () => {
 
   it("drops codec parameters from types", () => {
     expect(baseMime(" Audio/WebM; codecs=opus")).toBe("audio/webm");
+  });
+});
+
+describe("files", () => {
+  it("takes a file's type from its name, and keeps its name", async () => {
+    expect(fileMime({ name: "notes.MD", type: "" })).toBe("text/markdown");
+    expect(fileMime({ name: "data.csv", type: "application/vnd.ms-excel" })).toBe("text/csv");
+    expect(fileMime({ name: "a.pdf", type: "" })).toBe("application/pdf");
+    expect(fileMime({ name: "a.txt", type: "" })).toBe("text/plain");
+    expect(fileMime({ name: "photo", type: "image/png" })).toBe("image/png");
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: true })));
+    const ref = await uploadMedia(blob(5, ""), undefined, { name: "x".repeat(200) + ".md", mime: "text/markdown" });
+    expect(ref).toMatchObject({ kind: "file", mime: "text/markdown", size: 5 });
+    expect(ref.name).toHaveLength(120);
+    expect((await uploadMedia(blob(5, "image/png"), undefined, { name: "p.png" })).name).toBeUndefined();
+  });
+
+  it("formats sizes", () => {
+    expect(fmtBytes(10)).toBe("1 KB");
+    expect(fmtBytes(820_000)).toBe("820 KB");
+    expect(fmtBytes(1_440_000)).toBe("1.4 MB");
+  });
+});
+
+describe("cleanMedia", () => {
+  it("keeps only well-formed references, at most six", () => {
+    const ok = { id: "abcdefgh-1", kind: "file", mime: "application/pdf", size: 9, name: "Bill.pdf", extra: 1 };
+    expect(cleanMedia([ok, { ...ok, kind: "image" }, { ...ok, id: "BAD" }, { ...ok, name: 5 }, null, { id: "abcdefgh-2", kind: "voice", mime: "audio/ogg", size: 1, seconds: 4 }])).toEqual([
+      { id: "abcdefgh-1", kind: "file", mime: "application/pdf", size: 9, name: "Bill.pdf" },
+      { id: "abcdefgh-2", kind: "voice", mime: "audio/ogg", size: 1, seconds: 4 },
+    ]);
+    expect(cleanMedia(Array(8).fill(ok))).toHaveLength(6);
+    expect(cleanMedia("nope")).toEqual([]);
+  });
+});
+
+describe("copyMedia", () => {
+  it("downloads each file and uploads it under a new id, leaving out ones that fail", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") return jsonResponse({ ok: true });
+      return url.endsWith("gone-0001") ? new Response("", { status: 404 }) : new Response(new Uint8Array(4));
+    });
+    vi.stubGlobal("fetch", fetch);
+    const copies = await copyMedia([
+      { id: "file-0001", kind: "file", mime: "text/csv", size: 4, name: "a.csv" },
+      { id: "gone-0001", kind: "image", mime: "image/png", size: 4 },
+    ]);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ kind: "file", mime: "text/csv", name: "a.csv", size: 4 });
+    expect(copies[0].id).not.toBe("file-0001");
   });
 });

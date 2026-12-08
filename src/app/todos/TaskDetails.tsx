@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addSubtask,
   copyTodoToDate,
@@ -10,6 +10,7 @@ import {
   getTodayDate,
   loadAllTodos,
   loadDailyTasks,
+  loadTodos,
   makeTodoDaily,
   moveTodoToDate,
   normalizeRepeat,
@@ -17,6 +18,7 @@ import {
   scheduleTodo,
   setTodoDue,
   setTodoGoal,
+  setTodoMedia,
   setTodoPriority,
   setTodoRepeat,
   setTodoTag,
@@ -33,7 +35,9 @@ import {
 import { computeTimeFit, suggestBlockLength } from "@/lib/plannerInsights";
 import { allTags, loadGoals, tagColor, useTags } from "@/lib/plannerSettings";
 import { STARTER_LISTS, activeLists, addList, addTodoToList, type RememberList } from "@/lib/lists";
+import { FILE_ACCEPT, MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, fileMime, isPhoto, shrinkImage, uploadMedia, type MediaRef } from "@/lib/media";
 import { ClockTimePicker } from "./ClockTimePicker";
+import { MediaStrip, VoiceButton } from "./media";
 import { RepeatPicker } from "./RepeatPicker";
 import { DURATIONS, fmtDuration, formatShortDate, getRelativeDateLabel, toInputTime, fromInputTime } from "./planner";
 
@@ -55,6 +59,69 @@ function Section({ label, children }: { label: string; children: React.ReactNode
       <span className={LABEL}>{label}</span>
       {children}
     </div>
+  );
+}
+
+// Photos, voice notes and files on this day's copy of the task. Removing one deletes the file for good.
+function Attachments({ todo, date, onChanged }: { todo: Todo; date: string; onChanged: () => void }) {
+  const photo = useRef<HTMLInputElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const media = todo.media ?? [];
+  const full = media.length >= MAX_ITEM_MEDIA;
+
+  async function attach(upload: () => Promise<MediaRef>, doing: string) {
+    setError("");
+    setBusy(doing);
+    try {
+      const ref = await upload();
+      const current = loadTodos(date).find((t) => t.id === todo.id);
+      if (current) setTodoMedia(todo.id, [...(current.media ?? []), ref], date);
+      else void deleteMedia([ref.id]); // the task went while uploading
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setBusy("");
+    }
+  }
+  const remove = (m: MediaRef) => {
+    setTodoMedia(todo.id, media.filter((x) => x.id !== m.id), date);
+    void deleteMedia([m.id]);
+    onChanged();
+  };
+  const chosen = (e: React.ChangeEvent<HTMLInputElement>, kind: "photo" | "file") => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (kind === "photo" && !isPhoto(f)) setError(NOT_A_PHOTO);
+    else if (kind === "photo") void attach(async () => uploadMedia(await shrinkImage(f)), "Uploading photo…");
+    else void attach(() => uploadMedia(f, undefined, { name: f.name, mime: fileMime(f) }), "Uploading file…");
+  };
+
+  return (
+    <Section label={`Attachments${media.length ? ` · ${media.length}/${MAX_ITEM_MEDIA}` : ""}`}>
+      {media.length > 0 && <MediaStrip media={media} onRemove={remove} />}
+      <div className="flex flex-wrap items-start gap-1.5">
+        <button type="button" onClick={() => photo.current?.click()} disabled={full || !!busy} className={`${BTN} disabled:opacity-40`}>
+          📷 Photo
+        </button>
+        <button type="button" onClick={() => file.current?.click()} disabled={full || !!busy} className={`${BTN} disabled:opacity-40`}>
+          📎 File
+        </button>
+        <VoiceButton disabled={full || !!busy} onRecorded={(blob, seconds) => void attach(() => uploadMedia(blob, seconds), "Saving voice note…")} />
+      </div>
+      <input ref={photo} type="file" accept="image/*" onChange={(e) => chosen(e, "photo")} className="hidden" data-testid="task-photo-input" />
+      <input ref={file} type="file" accept={FILE_ACCEPT} onChange={(e) => chosen(e, "file")} className="hidden" data-testid="task-file-input" />
+      {busy && <p className="font-bfm text-[11px] text-bf-muted">{busy}</p>}
+      {full && <p className="font-bfm text-[11px] text-bf-muted">That&apos;s the most a task can hold ({MAX_ITEM_MEDIA}).</p>}
+      {error && (
+        <p role="alert" className="text-xs text-bf-late">
+          {error}
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -133,7 +200,7 @@ export function TaskDetails({
   const toList = () => {
     const list = listId === NEW_LIST ? addList(STARTER_LISTS[1].name, STARTER_LISTS[1].icon) : lists.find((l) => l.id === listId);
     if (!list) return;
-    addTodoToList(todo, list.id);
+    void addTodoToList(todo, list.id).media.then(onChanged);
     setListId("");
     setLists(activeLists());
     onMessage(`Added “${todo.text}” to ${list.name}`);
@@ -219,6 +286,8 @@ export function TaskDetails({
             </button>
           </form>
         </Section>
+
+        <Attachments todo={todo} date={date} onChanged={onChanged} />
 
         <Section label="Time">
           <div className="grid grid-cols-2 gap-2">

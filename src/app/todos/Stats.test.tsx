@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { jsonResponse } from "@/test/fixtures";
 import { routeFetch, requests } from "@/test/pages";
-import { Todo, getTodayDate, saveTodos, shiftDate, updateDayLog, weekday } from "@/lib/todos";
+import { Todo, getTodayDate, loadTodos, saveTodos, shiftDate, updateDayLog, weekday } from "@/lib/todos";
 import { formatShortDate } from "./planner";
 
 import { removeLogItem, setLogTarget } from "@/lib/plannerSettings";
@@ -107,7 +107,7 @@ describe("Stats", () => {
     show("Body");
     expect(requests(fetch, "/api/usage")).toHaveLength(0);
     show("App");
-    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.getAllByText("Loading…")).toHaveLength(2); // the usage chart and the attachments card
     expect(await screen.findByText("Database reads and writes")).toBeTruthy();
     show("Tasks");
     show("App");
@@ -391,5 +391,110 @@ describe("Stats", () => {
       render(<PlannerStatsPage />);
       expect(screen.queryByText("All, with removed")).toBeNull();
     });
+  });
+});
+
+describe("attachments card", () => {
+  const card = () => within(screen.getByText("Attachments", { selector: "h3" }).closest("section")!);
+  const ref = (id: string, extra = {}) => ({ id, kind: "image" as const, mime: "image/jpeg", size: 1, ...extra });
+  const old = (days: number) => shiftDate(getTodayDate(), -days);
+
+  function setup(deleteStatus = 200) {
+    saveTodos([todo("Gym", { media: [ref("gym-00001")] })], getTodayDate());
+    saveTodos([todo("Bill", { completed: true, media: [ref("bill-0001", { kind: "file", mime: "application/pdf", name: "Bill.pdf" })] })], old(100));
+    saveTodos([todo("Notes", { completed: true, media: [ref("note-0001", { kind: "file", mime: "text/plain", name: "n.txt" })] })], old(40));
+    const files = [
+      { id: "gym-00001", mime: "image/jpeg", size: 300_000 },
+      { id: "bill-0001", mime: "application/pdf", size: 1_200_000 },
+      { id: "note-0001", mime: "text/plain", size: 2_000 },
+      { id: "lost-0001", mime: "audio/webm", size: 50_000 },
+    ];
+    return routeFetch({
+      "/api/usage": { buckets: [] },
+      "/api/media": (_u, init) => (init?.method === "DELETE" ? new Response(JSON.stringify({ deleted: 1 }), { status: deleteStatus }) : { files }),
+    });
+  }
+
+  it("shows the space used by kind, every file largest first and where it's attached", async () => {
+    setup();
+    render(<PlannerStatsPage />);
+    show("App");
+    expect(await card().findByText("1.6 MB")).toBeTruthy();
+    expect(card().getByText("Photos · 1 · 300 KB")).toBeTruthy();
+    expect(card().getByText("Voice notes · 1 · 50 KB")).toBeTruthy();
+    expect(card().getByText("Files · 2 · 1.2 MB")).toBeTruthy();
+    const rows = card().getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"));
+    expect(rows).toEqual(["Select Bill.pdf, 1.2 MB", "Select Photo, 300 KB", "Select Voice note, 50 KB", "Select n.txt, 2 KB"]);
+    expect(card().getByText(`Bill · ${formatShortDate(old(100))} · done`)).toBeTruthy();
+    expect(card().getByText("Not attached to anything")).toBeTruthy();
+  });
+
+  it("deletes the files chosen, after asking, and takes them off their tasks", async () => {
+    const fetch = setup();
+    render(<PlannerStatsPage />);
+    show("App");
+    fireEvent.click(await card().findByLabelText("Select Photo, 300 KB"));
+    fireEvent.click(card().getByLabelText("Select Bill.pdf, 1.2 MB"));
+    fireEvent.click(card().getByLabelText("Select Bill.pdf, 1.2 MB"));
+    fireEvent.click(card().getByText("Delete selected · 1 file, 300 KB"));
+    const ask = within(screen.getByRole("alertdialog"));
+    expect(ask.getByText("Delete 1 file, 300 KB? This can't be undone.")).toBeTruthy();
+    fireEvent.click(ask.getByText("Cancel"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(card().getByText(/Delete selected/));
+    await act(async () => fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Delete")));
+    expect(card().getByRole("status").textContent).toBe("Deleted 1 file, 300 KB.");
+    expect(JSON.parse(requests(fetch, "/api/media").find((r) => r.init?.method === "DELETE")!.init!.body as string)).toEqual({ ids: ["gym-00001"] });
+    expect(loadTodos(getTodayDate())[0].media).toBeUndefined();
+    expect(card().queryByLabelText("Select Photo, 300 KB")).toBeNull();
+  });
+
+  it("cleans up leftover files and attachments on tasks finished long ago", async () => {
+    const fetch = setup();
+    render(<PlannerStatsPage />);
+    show("App");
+    fireEvent.click(await card().findByText("Delete leftover files · 1 file, 50 KB"));
+    await act(async () => fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Delete")));
+    expect(card().getByText("Delete leftover files · none")).toBeTruthy();
+    expect(card().getByText("1 file, 1.2 MB")).toBeTruthy(); // finished over 90 days ago
+    fireEvent.change(card().getByLabelText("Finished over how many days ago"), { target: { value: "30" } });
+    expect(card().getByText("2 files, 1.2 MB")).toBeTruthy();
+    fireEvent.click(card().getByText("Delete attachments on tasks finished over"));
+    await act(async () => fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Delete")));
+    const deletes = requests(fetch, "/api/media").filter((r) => r.init?.method === "DELETE").map((r) => JSON.parse(r.init!.body as string).ids);
+    expect(deletes).toEqual([["lost-0001"], ["bill-0001", "note-0001"]]);
+    expect(loadTodos(old(100))[0].media).toBeUndefined();
+  });
+
+  it("says when deleting fails, and keeps the files", async () => {
+    setup(500);
+    render(<PlannerStatsPage />);
+    show("App");
+    fireEvent.click(await card().findByLabelText("Select Photo, 300 KB"));
+    fireEvent.click(card().getByText(/Delete selected/));
+    await act(async () => fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Delete")));
+    expect(card().getByRole("status").textContent).toMatch(/Couldn't delete them/);
+    expect(loadTodos(getTodayDate())[0].media).toHaveLength(1);
+  });
+
+  it("turns the clean-ups off when another device's copy couldn't be pulled", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    routeFetch({ "/api/media": { files: [{ id: "lost-0001", mime: "image/png", size: 10 }] }, "/api/sync": () => new Response("{}", { status: 500 }) });
+    render(<PlannerStatsPage />);
+    show("App");
+    expect(await card().findByText(/clean-ups are off for now/)).toBeTruthy();
+    expect((card().getByText(/Delete leftover files/) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says when there are none, or the list can't be loaded", async () => {
+    routeFetch({ "/api/media": { files: [] } });
+    const { unmount } = render(<PlannerStatsPage />);
+    show("App");
+    expect(await card().findByText("No attachments yet.")).toBeTruthy();
+    unmount();
+    routeFetch({ "/api/media": () => new Response("{}", { status: 500 }) });
+    render(<PlannerStatsPage />);
+    show("App");
+    expect(await card().findByText(/Couldn't load the list of attachments/)).toBeTruthy();
   });
 });

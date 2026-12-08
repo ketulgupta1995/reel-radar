@@ -64,6 +64,7 @@ function Markers({ todo, date, today, streak }: { todo: Todo; date: string; toda
           ☑ {checked}/{todo.subtasks.length}
         </span>
       ) : null}
+      {todo.media?.length ? <span aria-label={`${todo.media.length} attachment${todo.media.length === 1 ? "" : "s"}`}>📎 {todo.media.length}</span> : null}
     </span>
   );
 }

@@ -13,7 +13,7 @@ let tmp: string;
 async function load(tursoUrl?: string) {
   vi.stubEnv("TURSO_DATABASE_URL", tursoUrl ?? "");
   vi.resetModules();
-  return { media: await import("./media/[id]/route"), usage: await import("./usage/route"), sync: await import("./sync/route") };
+  return { media: await import("./media/[id]/route"), all: await import("./media/route"), usage: await import("./usage/route"), sync: await import("./sync/route") };
 }
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -95,5 +95,73 @@ describe("/api/media validation", () => {
     expect((await media.GET(new Request(url()), ctx())).status).toBe(500);
     expect((await media.DELETE(new Request(url(), { method: "DELETE" }), ctx())).status).toBe(500);
     db = createClient({ url: ":memory:" }); // for afterEach
+  });
+});
+
+describe.each([
+  ["local files", undefined],
+  ["Turso", "libsql://test"],
+])("/api/media (all files) with %s", (_name, tursoUrl) => {
+  const ID2 = "1f8fad5b-d9cb-469f-a165-70867728950e";
+  const del = (body: unknown) => new Request("http://localhost/api/media", { method: "DELETE", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+
+  it("lists every file's type and size in one read, and deletes several in one write", async () => {
+    const { media, all, usage } = await load(tursoUrl);
+    await media.PUT(put(bytes), ctx());
+    await media.PUT(put(new Uint8Array(1000), "application/pdf"), ctx(ID2));
+    const before = await (await usage.GET()).json();
+    const count = (b: { buckets: Record<string, number>[] }, k: string) => b.buckets.reduce((n, x) => n + x[k], 0);
+
+    const res = await all.GET();
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const { files } = await res.json();
+    expect(files.sort((a: { size: number }, b: { size: number }) => a.size - b.size)).toEqual([
+      { id: ID, mime: "image/jpeg", size: 4 },
+      { id: ID2, mime: "application/pdf", size: 1000 },
+    ]);
+    const after = await (await usage.GET()).json();
+    expect(count(after, "reads") - count(before, "reads")).toBe(1);
+
+    const gone = await all.DELETE(del({ ids: [ID, ID2, ID] }));
+    expect(await gone.json()).toEqual({ deleted: 2 });
+    expect((await (await all.GET()).json()).files).toEqual([]);
+    expect((await media.GET(new Request(url()), ctx())).status).toBe(404);
+  });
+
+  it("refuses a bad delete", async () => {
+    const { all } = await load(tursoUrl);
+    for (const body of ["not json", {}, { ids: [] }, { ids: ["../etc"] }, { ids: [5] }, { ids: Array(501).fill(ID) }]) expect((await all.DELETE(del(body))).status).toBe(400);
+  });
+});
+
+describe("/api/media serving files safely", () => {
+  it("serves text as plain text, sandboxed and never sniffed, and a PDF as itself", async () => {
+    const { media } = await load();
+    await media.PUT(put(new TextEncoder().encode("<script>alert(1)</script>"), "text/markdown"), ctx());
+    const res = await media.GET(new Request(url()), ctx());
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Content-Security-Policy")).toContain("sandbox");
+    await media.PUT(put(bytes, "application/pdf"), ctx());
+    const pdf = await media.GET(new Request(url()), ctx());
+    expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
+    expect(pdf.headers.get("Content-Security-Policy")).toBeNull();
+    expect((await media.PUT(put(bytes, "text/html"), ctx())).status).toBe(415);
+    expect((await media.PUT(put(bytes, "image/svg+xml"), ctx())).status).toBe(415);
+  });
+
+  it("reports a store failure when listing or deleting", async () => {
+    const { all } = await load("libsql://test");
+    db.close();
+    expect((await all.GET()).status).toBe(500);
+    expect((await all.DELETE(new Request("http://localhost/api/media", { method: "DELETE", body: JSON.stringify({ ids: [ID] }) }))).status).toBe(500);
+    db = createClient({ url: ":memory:" });
+  });
+
+  it("skips a local file it can't read when listing", async () => {
+    const { all } = await load();
+    await fs.mkdir(path.join(tmp, "data"), { recursive: true });
+    await fs.writeFile(path.join(tmp, "data", `media-${ID}.json`), "not json");
+    expect((await (await all.GET()).json()).files).toEqual([]);
   });
 });

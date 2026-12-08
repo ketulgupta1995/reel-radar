@@ -24,6 +24,9 @@ import {
   postponeCount,
   syncTrayPlanner,
   copyTodoToDate,
+  copyMediaTo,
+  removeMediaFromBin,
+  setTodoMedia,
   clearCompletedTodos,
   deleteSubtask,
   deleteTodo,
@@ -1170,5 +1173,59 @@ describe("bin", () => {
     expect(await syncBin()).toBe(true);
     expect(decodeURIComponent(fetchMock.mock.calls[0][0])).toBe("/api/sync?keys=planner-bin");
     expect(binIds()).toEqual(["x"]);
+  });
+});
+
+describe("attachments", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const photo = { id: "photo-0001", kind: "image" as const, mime: "image/jpeg", size: 3 };
+  const pdf = { id: "pdf-00001", kind: "file" as const, mime: "application/pdf", size: 5, name: "Bill.pdf" };
+  const deleted = () => fetchMock.mock.calls.filter((c) => c[1]?.method === "DELETE").map((c) => String(c[0]).split("/").pop());
+
+  it("sets and clears a task's attachments", () => {
+    saveTodos([todo("a")], D1);
+    expect(setTodoMedia("a", [photo], D1)[0].media).toEqual([photo]);
+    expect("media" in setTodoMedia("a", [], D1)[0]).toBe(false);
+  });
+
+  it("gives a copied task its own copies of the files, once uploaded; a move keeps them", async () => {
+    saveTodos([todo("a", { media: [photo] })], D1);
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => (init?.method === "PUT" ? jsonResponse({ ok: true }) : new Response(new Uint8Array(3))));
+    const copy = copyTodoToDate("a", D1, D2).at(-1)!;
+    expect(copy.media).toBeUndefined();
+    await vi.waitFor(() => expect(loadTodos(D2).at(-1)!.media).toHaveLength(1));
+    expect(loadTodos(D2).at(-1)!.media![0].id).not.toBe(photo.id);
+    expect(loadTodos(D1)[0].media).toEqual([photo]);
+    expect(moveTodoToDate("a", D1, D2)!.find((t) => t.id === "a")!.media).toEqual([photo]);
+    await copyMediaTo("gone", D2, [photo]); // the task went meanwhile: nothing to add to
+  });
+
+  it("never puts attachments on a repeating task's template", () => {
+    saveTodos([todo("a", { media: [photo] })], D1);
+    makeTodoDaily("a", D1);
+    expect(JSON.stringify(loadDailyTasks())).not.toContain("photo-0001");
+    expect(loadTodos(D1)[0].media).toEqual([photo]);
+  });
+
+  it("deletes an expired Bin entry's files on the next write, unless a task still points to them", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 2, 1, 9));
+    saveTodos([todo("a", { media: [photo, pdf] }), todo("bb")], D1);
+    binTodo("a", D1);
+    saveTodos([todo("bb"), todo("again", { media: [pdf] })], D1); // restored elsewhere, holding the PDF
+    vi.setSystemTime(new Date(2026, 2, 1, 9).getTime() + BIN_DAYS * DAY);
+    binTodo("bb", D1);
+    await vi.waitFor(() => expect(deleted()).toEqual(["photo-0001"]));
+  });
+
+  it("takes deleted files off Bin entries", () => {
+    saveTodos([todo("a", { media: [photo, pdf] }), todo("bb", { media: [pdf] }), todo("c")], D1);
+    binTodo("a", D1);
+    binTodo("bb", D1);
+    binTodo("c", D1);
+    removeMediaFromBin(new Set(["pdf-00001"]));
+    const media = Object.fromEntries(loadBin().map((i) => [i.todo.id, i.todo.media]));
+    expect(media).toEqual({ a: [photo], bb: undefined, c: undefined });
+    removeMediaFromBin(new Set(["nothing"])); // nothing to change
   });
 });

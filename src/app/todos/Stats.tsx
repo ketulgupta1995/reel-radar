@@ -9,6 +9,7 @@ import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
 import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tip } from "./StatsParts";
 import { BodyTrends, PatternsCard, TimeFitCard } from "./StatsInsights";
 import { HabitsSection } from "./StatsHabits";
+import { AttachmentsCard } from "./StatsAttachments";
 
 type Range = "7" | "30" | "90" | "all";
 const RANGES: { id: Range; label: string }[] = [
@@ -113,7 +114,12 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
           <TimeFitCard days={days} from={from} today={today} />
         </>
       )}
-      {section === "app" && (usage ? <UsageChart buckets={usage} range={range} today={today} /> : <p className="p-6 text-center font-bfm text-[11px] text-bf-muted">Loading…</p>)}
+      {section === "app" && (
+        <>
+          {usage ? <UsageChart buckets={usage} range={range} today={today} /> : <p className="p-6 text-center font-bfm text-[11px] text-bf-muted">Loading…</p>}
+          <AttachmentsCard />
+        </>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanMedia } from "@/lib/media";
 import { listsBackup, mergeById, restoreLists, syncLists, type ListsBackup } from "@/lib/lists";
 import { restoreSettings, settingsBackup, type SettingsBackup } from "@/lib/plannerSettings";
 import {
@@ -61,11 +62,16 @@ export async function exportPlanner(): Promise<{ synced: boolean }> {
 
 const isTodo = (t: unknown): t is Todo =>
   !!t && typeof (t as Todo).id === "string" && typeof (t as Todo).text === "string";
-// Deadlines are compared and shown as dates, so one that isn't a date is left out.
+// Deadlines are compared and shown as dates, so one that isn't a date is left out. Attachments keep
+// only well-formed references (cleanMedia).
 const cleanTodo = (t: Todo): Todo => {
-  if (t.due === undefined || (typeof t.due === "string" && DATE_RE.test(t.due))) return t;
-  const { due: _due, ...rest } = t;
-  return rest;
+  const { due, media, ...rest } = t;
+  const refs = cleanMedia(media);
+  return {
+    ...rest,
+    ...(due === undefined || (typeof due === "string" && DATE_RE.test(due)) ? (due !== undefined ? { due } : {}) : {}),
+    ...(refs.length ? { media: refs } : {}),
+  };
 };
 const isDailyTask = (t: unknown): t is DailyTask =>
   !!t && typeof (t as DailyTask).id === "string" && typeof (t as DailyTask).startDate === "string";

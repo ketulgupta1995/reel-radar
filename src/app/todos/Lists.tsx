@@ -33,7 +33,7 @@ import {
 } from "@/lib/lists";
 import { getTodayDate, syncPlanner } from "@/lib/todos";
 import { getRelativeDateLabel } from "./planner";
-import { MAX_ITEM_MEDIA, deleteMedia, shrinkImage, uploadMedia, type MediaRef } from "@/lib/media";
+import { MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, isPhoto, shrinkImage, uploadMedia, type MediaRef } from "@/lib/media";
 import { MediaStrip, VoiceButton } from "./media";
 import { Arrange, DropLine, OrderHandle } from "./Arrange";
 import { moveBefore, moveBy, useListReorder, type ListReorder } from "./useListReorder";
@@ -174,7 +174,8 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
   async function onPhotoChosen(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (file) await attach(photoTarget.current, file);
+    if (file && !isPhoto(file)) setError(NOT_A_PHOTO);
+    else if (file) await attach(photoTarget.current, file);
   }
 
   const results = query.trim() ? searchItems(query) : null;

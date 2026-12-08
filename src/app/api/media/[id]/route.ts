@@ -1,10 +1,10 @@
 import { deleteDoc, flushUsage, readDoc, writeDoc } from "@/lib/docStore";
-import { MAX_MEDIA_BYTES, MEDIA_ID, MEDIA_TYPES, baseMime } from "@/lib/media";
+import { MAX_MEDIA_BYTES, MEDIA_ID, MEDIA_TYPES, baseMime, isText } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;
 
-// A photo or voice note attached to a list item, stored as the doc "media-<id>" holding
+// A photo, voice note or file attached to a list item or task, stored as the doc "media-<id>" holding
 // { mime, data } (data in base64). Ids are random and a file is never rewritten, so a device
 // caches it for good and reads it from the database at most once.
 
@@ -27,9 +27,12 @@ export async function GET(_req: Request, { params }: Params) {
     if (!stored || !MEDIA_TYPES[stored.mime]) return Response.json({ error: "Not found" }, { status: 404, headers: noStore });
     return new Response(Buffer.from(stored.data, "base64"), {
       headers: {
-        "Content-Type": stored.mime,
+        // Text is served as text/plain whatever its kind, so nothing is ever rendered as a page.
+        "Content-Type": isText(stored.mime) ? "text/plain; charset=utf-8" : stored.mime,
         "Content-Disposition": "inline",
         "Cache-Control": "private, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        ...(isText(stored.mime) ? { "Content-Security-Policy": "sandbox; default-src 'none'" } : {}),
       },
     });
   } catch (err) {

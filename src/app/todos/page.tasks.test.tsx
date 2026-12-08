@@ -187,6 +187,99 @@ describe("task details", () => {
   });
 });
 
+describe("attachments on a task", () => {
+  const details = () => within(screen.getByRole("dialog", { name: "Task details" }));
+  const choose = (testId: string, file: File) => act(async () => fireEvent.change(screen.getByTestId(testId), { target: { files: [file] } }));
+  const media = () => loadTodos(T)[0].media ?? [];
+
+  it("adds photos and files, shows them, and deletes one for good", async () => {
+    const fetch = routeFetch({ "/api/media/*": (_u, init) => (init?.method ? { ok: true } : new Response("# Plan\n- pack")) });
+    saveTodos([todo("Trip")], T);
+    open();
+    fireEvent.click(await tasks().findByLabelText("Open “Trip”"));
+    await choose("task-photo-input", new File([new Uint8Array(20)], "shot.jpg", { type: "image/jpeg" }));
+    await choose("task-file-input", new File(["# Plan"], "plan.md", { type: "" }));
+    await choose("task-file-input", new File([new Uint8Array(30)], "ticket.pdf", { type: "application/pdf" }));
+    expect(media().map((m) => [m.kind, m.mime, m.name])).toEqual([
+      ["image", "image/jpeg", undefined],
+      ["file", "text/markdown", "plan.md"],
+      ["file", "application/pdf", "ticket.pdf"],
+    ]);
+    expect(details().getByText("Attachments · 3/6")).toBeTruthy();
+    expect(tasks().getByLabelText("3 attachments").textContent).toBe("📎 3");
+
+    const pdf = details().getByLabelText("Open ticket.pdf");
+    expect(pdf.getAttribute("href")).toBe(`/api/media/${media()[2].id}`);
+    expect(pdf.getAttribute("target")).toBe("_blank");
+    fireEvent.click(details().getByLabelText("Open plan.md"));
+    expect(details().getByLabelText("Text of plan.md").textContent).toBe("Loading…");
+    await waitFor(() => expect(details().getByLabelText("Text of plan.md").textContent).toBe("# Plan\n- pack"));
+    fireEvent.click(details().getByLabelText("Open plan.md"));
+    expect(details().queryByLabelText("Text of plan.md")).toBeNull();
+
+    const gone = media()[1].id;
+    fireEvent.click(details().getAllByLabelText("Remove file")[0]);
+    expect(media().map((m) => m.name)).toEqual([undefined, "ticket.pdf"]);
+    await waitFor(() => expect(fetch.mock.calls.some(([u, init]) => String(u).endsWith(gone) && init?.method === "DELETE")).toBe(true));
+  });
+
+  it("says what went wrong, and stops at six", async () => {
+    routeFetch({ "/api/media/*": () => new Response("{}", { status: 500 }) });
+    const six = Array.from({ length: 6 }, (_, i) => ({ id: `photo-000${i}`, kind: "image" as const, mime: "image/jpeg", size: 10 }));
+    saveTodos([todo("Trip"), todo("Full", { media: six })], T);
+    open();
+    fireEvent.click(await tasks().findByLabelText("Open “Trip”"));
+    await choose("task-photo-input", new File(["x"], "doc.pdf", { type: "application/pdf" }));
+    expect(details().getByRole("alert").textContent).toMatch(/isn't supported/);
+    await choose("task-file-input", new File(["x"], "a.zip", { type: "application/zip" }));
+    expect(details().getByRole("alert").textContent).toMatch(/isn't supported/);
+    await choose("task-file-input", new File(["x"], "a.txt", { type: "text/plain" }));
+    expect(details().getByRole("alert").textContent).toBe("Upload failed (500).");
+    fireEvent.change(screen.getByTestId("task-file-input"), { target: { files: [] } });
+    fireEvent.click(details().getByLabelText("Close"));
+    fireEvent.click(tasks().getByLabelText("Open “Full”"));
+    expect(details().getByText(/That's the most a task can hold/)).toBeTruthy();
+    expect((details().getByText("📎 File") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("records a voice note onto the task, and drops an upload whose task went meanwhile", async () => {
+    let finish: (r: Response) => void = () => {};
+    const fetch = routeFetch({ "/api/media/*": (_u, init) => (init?.method === "PUT" ? new Promise<Response>((r) => (finish = r)) : { ok: true }) });
+    const stream = { getTracks: () => [{ stop: vi.fn() }] };
+    class FakeRecorder {
+      static isTypeSupported = () => true;
+      state = "inactive";
+      mimeType = "audio/webm";
+      stream = stream;
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob([new Uint8Array(8)], { type: "audio/webm" }) });
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => stream }, configurable: true });
+    saveTodos([todo("Idea")], T);
+    open();
+    fireEvent.click(await tasks().findByLabelText("Open “Idea”"));
+    await act(async () => fireEvent.click(details().getByLabelText("Record a voice note")));
+    await act(async () => fireEvent.click(details().getByLabelText("Stop recording")));
+    expect(details().getByText("Saving voice note…")).toBeTruthy();
+    await act(async () => finish(new Response("{}")));
+    expect(media()[0]).toMatchObject({ kind: "voice", mime: "audio/webm" });
+
+    await choose("task-file-input", new File(["x"], "a.csv", { type: "text/csv" }));
+    saveTodos([], T); // deleted on another device while uploading
+    await act(async () => finish(new Response("{}")));
+    await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true));
+  });
+});
+
 describe("adding a task to a list", () => {
   const details = () => within(screen.getByRole("dialog", { name: "Task details" }));
 
