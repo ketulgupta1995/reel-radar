@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { merge3, same } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs } from "@/lib/sync";
 import type { Priority } from "@/lib/todos";
+import type { PlannerEvent } from "@/lib/plannerEvents";
 
 // The planner's own settings, one synced doc: changes to tags, saved day templates, goals, and day log
 // items. Built-in tags and log items have no entry until they're changed. A removed tag keeps its entry, so tasks and
@@ -30,6 +31,11 @@ export type Goal = { id: string; name: string; by?: string; createdAt: number; d
 // Something to tick off or count in each day's log. Like a tag, a removed item keeps its entry, so its
 // history still shows.
 export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; order: number; unit?: string; removed?: boolean; target?: LogTarget };
+// A countdown event is kept as a logItems entry (see "Countdown events" below), so tabs from before events,
+// which rebuild the doc from its four lists, keep it when they merge.
+type EventEntry = LogItemDef & { event: { date: string; emoji?: string; yearly?: boolean } };
+export const EVENT_PREFIX = "event-";
+const isEventEntry = (i: LogItemDef): i is EventEntry => i.id.startsWith(EVENT_PREFIX);
 
 // A habit's target (optional; an item without one counts a day as done when it's ticked or has a count).
 // Tick items: "daily" on chosen `days`, or "week" = ticked `n` times Monday to Sunday. Number items:
@@ -305,7 +311,7 @@ export function allLogItems(): LogItemDef[] {
     const changed = new Map(stored.map((i) => [i.id, i]));
     const builtin = new Set(BUILTIN_LOG_ITEMS.map((i) => i.id));
     logMemo.doc = doc;
-    logMemo.items = [...BUILTIN_LOG_ITEMS.map((i) => changed.get(i.id) ?? i), ...stored.filter((i) => !builtin.has(i.id) && i.id !== WATER_ID)].sort((a, b) => a.order - b.order);
+    logMemo.items = [...BUILTIN_LOG_ITEMS.map((i) => changed.get(i.id) ?? i), ...stored.filter((i) => !builtin.has(i.id) && i.id !== WATER_ID && !isEventEntry(i))].sort((a, b) => a.order - b.order);
   }
   return logMemo.items;
 }
@@ -438,11 +444,73 @@ export function useLogItems(): LogItemDef[] {
   return items;
 }
 
+// ---------------- Countdown events ----------------
+// Each event is a logItems entry `{ id: "event-<uuid>", label: name, kind: "tick", order: 0, removed: true,
+// event: { date, emoji?, yearly? } }`: removed, so tabs from before events never show it as a tile, and in
+// a list older tabs already merge entry by entry. allLogItems() leaves these out.
+
+export const MAX_EVENTS = 50;
+export const MAX_EVENT_NAME = 40;
+const MAX_EMOJI = 8; // UTF-16 units: one emoji, flags and skin tones included
+
+const toEvent = (i: EventEntry): PlannerEvent => ({ id: i.id, name: i.label, date: i.event.date, ...(i.event.emoji ? { emoji: i.event.emoji } : {}), ...(i.event.yearly ? { yearly: true } : {}) });
+
+// A well-formed event or null; backups are untrusted, so restore goes through this too.
+export function cleanEvent(raw: unknown): PlannerEvent | null {
+  const e = raw as Partial<PlannerEvent> | null;
+  const name = typeof e?.name === "string" ? e.name.trim().replace(/\s+/g, " ").slice(0, MAX_EVENT_NAME) : "";
+  if (typeof e?.id !== "string" || !e.id.startsWith(EVENT_PREFIX) || !name || typeof e.date !== "string" || !DATE_RE.test(e.date) || Number.isNaN(Date.parse(e.date))) return null;
+  const emoji = typeof e.emoji === "string" ? e.emoji.trim().slice(0, MAX_EMOJI) : "";
+  return { id: e.id, name, date: e.date, ...(emoji ? { emoji } : {}), ...(e.yearly === true ? { yearly: true } : {}) };
+}
+
+const toEntry = (e: PlannerEvent): EventEntry => ({ id: e.id, label: e.name, kind: "tick", order: 0, removed: true, event: { date: e.date, ...(e.emoji ? { emoji: e.emoji } : {}), ...(e.yearly ? { yearly: true } : {}) } });
+
+export const loadEvents = (): PlannerEvent[] =>
+  typeof window === "undefined"
+    ? []
+    : storedLogItems()
+        .filter(isEventEntry)
+        .map(toEvent)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+
+// Add or change an event. Returns why it couldn't, or null when it worked.
+export function saveEvent(input: { id?: string; name: string; date: string; emoji?: string; yearly?: boolean }): string | null {
+  const isNew = !input.id;
+  if (isNew && loadEvents().length >= MAX_EVENTS) return `You can have up to ${MAX_EVENTS} events. Delete one first.`;
+  if (!input.name.trim()) return "Give the event a name";
+  const e = cleanEvent({ ...input, id: input.id ?? `${EVENT_PREFIX}${crypto.randomUUID()}` });
+  if (!e) return "Pick a date";
+  if (!isNew && !loadEvents().some((x) => x.id === e.id)) return "That event is gone";
+  storeLogItems([toEntry(e)]);
+  return null;
+}
+
+export function deleteEvent(id: string): void {
+  save(storedTags(), allTemplates(), allGoals(), storedLogItems().filter((i) => i.id !== id));
+}
+
+// The events, for React: none on the first render (pages are prerendered), then the stored ones.
+export function useEvents(): PlannerEvent[] {
+  const [events, setEvents] = useState<PlannerEvent[]>([]);
+  useEffect(() => {
+    const refresh = () => setEvents(loadEvents());
+    refresh();
+    window.addEventListener(SYNC_EVENT, refresh);
+    window.addEventListener(TAGS_EVENT, refresh);
+    return () => {
+      window.removeEventListener(SYNC_EVENT, refresh);
+      window.removeEventListener(TAGS_EVENT, refresh);
+    };
+  }, []);
+  return events;
+}
+
 // ---------------- Backup ----------------
 
-export type SettingsBackup = { tags: TagDef[]; templates: DayTemplate[]; goals: Goal[]; logItems: LogItemDef[] };
+export type SettingsBackup = { tags: TagDef[]; templates: DayTemplate[]; goals: Goal[]; logItems: LogItemDef[]; events: PlannerEvent[] };
 
-export const settingsBackup = (): SettingsBackup => ({ tags: storedTags(), templates: allTemplates(), goals: allGoals(), logItems: storedLogItems() });
+export const settingsBackup = (): SettingsBackup => ({ tags: storedTags(), templates: allTemplates(), goals: allGoals(), logItems: storedLogItems().filter((i) => !isEventEntry(i)), events: loadEvents() });
 
 const cleanItem = (raw: unknown): TemplateItem | null => {
   const i = raw as Partial<TemplateItem> | null;
@@ -461,8 +529,8 @@ const cleanItem = (raw: unknown): TemplateItem | null => {
 
 // Add tags, templates and goals from a backup: the same id takes the backup's copy, and nothing is deleted.
 // Backups are untrusted, so a colour must be one of the palette's; any other becomes the first.
-export function restoreSettings(backup: unknown): { tags: number; templates: number; goals: number; logItems: number } {
-  const b = (backup ?? {}) as { tags?: unknown; templates?: unknown; goals?: unknown; logItems?: unknown };
+export function restoreSettings(backup: unknown): { tags: number; templates: number; goals: number; logItems: number; events: number } {
+  const b = (backup ?? {}) as { tags?: unknown; templates?: unknown; goals?: unknown; logItems?: unknown; events?: unknown };
   const tags = (Array.isArray(b.tags) ? b.tags : []).flatMap((raw): TagDef[] => {
     const t = raw as Partial<TagDef> | null;
     if (typeof t?.id !== "string" || typeof t.label !== "string" || !cleanLabel(t.label)) return [];
@@ -489,7 +557,7 @@ export function restoreSettings(backup: unknown): { tags: number; templates: num
   });
   const logItems = (Array.isArray(b.logItems) ? b.logItems : []).flatMap((raw): LogItemDef[] => {
     const i = raw as Partial<LogItemDef> | null;
-    if (typeof i?.id !== "string" || typeof i.label !== "string" || !cleanLabel(i.label) || (i.kind !== "tick" && i.kind !== "number")) return [];
+    if (typeof i?.id !== "string" || i.id.startsWith(EVENT_PREFIX) || typeof i.label !== "string" || !cleanLabel(i.label) || (i.kind !== "tick" && i.kind !== "number")) return [];
     return [{
       id: i.id,
       label: cleanLabel(i.label),
@@ -501,6 +569,7 @@ export function restoreSettings(backup: unknown): { tags: number; templates: num
     }];
   });
   const byId = <T extends { id: string }>(current: T[], incoming: T[]) => [...current.filter((c) => !incoming.some((i) => i.id === c.id)), ...incoming];
-  save(byId(storedTags(), tags), byId(allTemplates(), templates), byId(allGoals(), goals), byId(storedLogItems(), logItems));
-  return { tags: tags.length, templates: templates.length, goals: goals.length, logItems: logItems.length };
+  const events = (Array.isArray(b.events) ? b.events : []).map(cleanEvent).filter((e): e is PlannerEvent => !!e).slice(0, MAX_EVENTS);
+  save(byId(storedTags(), tags), byId(allTemplates(), templates), byId(allGoals(), goals), byId(storedLogItems(), [...logItems, ...events.map(toEntry)]));
+  return { tags: tags.length, templates: templates.length, goals: goals.length, logItems: logItems.length, events: events.length };
 }

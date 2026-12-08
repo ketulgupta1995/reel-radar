@@ -6,9 +6,10 @@ import { reviewWeek } from "@/lib/plannerInsights";
 import { formatShortDate } from "./planner";
 import { Goals } from "./Goals";
 import { Lists } from "./Lists";
+import { Events } from "./Events";
 import { Review } from "./Review";
 
-export type PlansView = "goals" | "lists" | "review";
+export type PlansView = "goals" | "lists" | "events" | "review";
 
 // The Plans tab: everything bigger than a day. On a Sunday, until the week is reviewed, the weekly
 // review waits at the top; it can be opened any day from the link underneath.
@@ -67,14 +68,14 @@ export function Plans({
               Weekly review →
             </button>
           )}
-          <div role="group" aria-label="Plans view" className="flex max-w-sm gap-1.5">
-            {(["goals", "lists"] as const).map((v) => (
+          <div role="group" aria-label="Plans view" className="flex max-w-md gap-1.5">
+            {(["goals", "lists", "events"] as const).map((v) => (
               <button key={v} onClick={() => onView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold uppercase [font-stretch:115%] ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
                 {v}
               </button>
             ))}
           </div>
-          {view === "goals" ? <Goals onOpenDay={onOpenDay} onMessage={onMessage} /> : <Lists initialList={initialList} initialItem={initialItem} />}
+          {view === "goals" ? <Goals onOpenDay={onOpenDay} onMessage={onMessage} /> : view === "events" ? <Events /> : <Lists initialList={initialList} initialItem={initialItem} />}
         </>
       )}
     </div>

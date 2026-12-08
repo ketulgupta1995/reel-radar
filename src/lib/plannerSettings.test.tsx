@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
+import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
 import { SYNC_EVENT, syncKeys } from "./sync";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -170,7 +170,7 @@ describe("restoring from a backup", () => {
         null,
       ],
     });
-    expect(r).toEqual({ tags: 3, templates: 2, goals: 0, logItems: 0 });
+    expect(r).toEqual({ tags: 3, templates: 2, goals: 0, logItems: 0, events: 0 });
     expect(tagColor("evil")).toBe(TAG_PALETTE[0]);
     expect(allTags().find((t) => t.id === "off")).toMatchObject({ removed: true, color: TAG_PALETTE[0] });
     const day = loadTemplates().find((t) => t.id === "t")!;
@@ -192,8 +192,8 @@ describe("restoring from a backup", () => {
   });
 
   it("ignores a missing or misshapen section", () => {
-    expect(restoreSettings(undefined)).toEqual({ tags: 0, templates: 0, goals: 0, logItems: 0 });
-    expect(restoreSettings({ tags: "x", templates: 3, logItems: "no" })).toEqual({ tags: 0, templates: 0, goals: 0, logItems: 0 });
+    expect(restoreSettings(undefined)).toEqual({ tags: 0, templates: 0, goals: 0, logItems: 0, events: 0 });
+    expect(restoreSettings({ tags: "x", templates: 3, logItems: "no" })).toEqual({ tags: 0, templates: 0, goals: 0, logItems: 0, events: 0 });
   });
 });
 
@@ -447,5 +447,77 @@ describe("habit targets", () => {
       setWaterGoal(3500);
     });
     expect(screen.getByText("goal 3500")).toBeTruthy();
+  });
+});
+
+describe("countdown events", () => {
+  const raw = () => JSON.parse(localStorage.getItem("reel-radar-planner-settings")!);
+
+  it("adds, changes and deletes events, kept as hidden log item entries", () => {
+    expect(saveEvent({ name: "  Goa   trip ", date: "2026-12-21", emoji: "✈️" })).toBeNull();
+    expect(saveEvent({ name: "Mom", date: "1960-12-25", yearly: true })).toBeNull();
+    const [mom, goa] = loadEvents(); // by their own date
+    expect(goa).toEqual({ id: expect.stringMatching(/^event-/), name: "Goa trip", date: "2026-12-21", emoji: "✈️" });
+    expect(mom).toEqual({ id: expect.stringMatching(/^event-/), name: "Mom", date: "1960-12-25", yearly: true });
+    // Tabs from before events see a removed item, so never a tile; this version never lists it.
+    expect(raw().logItems.find((e: { value: { id: string } }) => e.value.id === goa.id).value).toMatchObject({ removed: true, label: "Goa trip", event: { date: "2026-12-21" } });
+    expect(allLogItems().some((i) => i.id.startsWith("event-"))).toBe(false);
+
+    expect(saveEvent({ ...goa, name: "Goa", emoji: undefined })).toBeNull();
+    expect(loadEvents()[1]).toEqual({ id: goa.id, name: "Goa", date: "2026-12-21" });
+    expect(saveEvent({ name: " ", date: "2026-12-21" })).toBe("Give the event a name");
+    expect(saveEvent({ name: "X", date: "" })).toBe("Pick a date");
+    expect(saveEvent({ name: "X", date: "2026-13-45" })).toBe("Pick a date");
+    expect(saveEvent({ id: "event-gone", name: "X", date: "2026-12-21" })).toBe("That event is gone");
+    deleteEvent(goa.id);
+    expect(loadEvents().map((e) => e.name)).toEqual(["Mom"]);
+  });
+
+  it(`stops at ${MAX_EVENTS}`, () => {
+    for (let i = 0; i < MAX_EVENTS; i++) saveEvent({ name: `E${i}`, date: "2026-12-21" });
+    expect(saveEvent({ name: "One more", date: "2026-12-21" })).toMatch(/up to 50 events/);
+  });
+
+  it("cleans untrusted events", () => {
+    expect(cleanEvent({ id: "event-1", name: "x".repeat(60), date: "2026-01-01", emoji: " 🎂🎂🎂🎂🎂 ", yearly: "yes" })).toEqual({ id: "event-1", name: "x".repeat(40), date: "2026-01-01", emoji: "🎂🎂🎂🎂" });
+    for (const bad of [null, { id: "goal-1", name: "x", date: "2026-01-01" }, { id: "event-1", name: "", date: "2026-01-01" }, { id: "event-1", name: "x", date: "soon" }]) expect(cleanEvent(bad)).toBeNull();
+  });
+
+  it("survives a merge by a tab from before events, which only knows the four lists", () => {
+    saveEvent({ name: "Goa", date: "2026-12-21" });
+    const doc = raw();
+    const oldTab = { tags: doc.tags, templates: doc.templates, goals: doc.goals, logItems: doc.logItems }; // what an old tab rebuilds
+    const merged = mergeSettings(oldTab, { ...oldTab, logItems: [] }, oldTab);
+    expect(merged.logItems!.some((e) => e.value.id.startsWith("event-"))).toBe(false); // the server deleted it: that wins, as for any item
+    const kept = mergeSettings(oldTab, oldTab, { ...oldTab, logItems: [] });
+    expect(kept.logItems!.some((e) => e.value.id.startsWith("event-"))).toBe(true);
+  });
+
+  it("goes in backups as events, not log items, and comes back from them", () => {
+    saveEvent({ name: "Goa", date: "2026-12-21" });
+    const backup = settingsBackup();
+    expect(backup.logItems.some((i) => i.id.startsWith("event-"))).toBe(false);
+    expect(backup.events.map((e) => e.name)).toEqual(["Goa"]);
+    localStorage.clear();
+    const counts = restoreSettings({ ...backup, logItems: [...backup.logItems, { id: "event-sneaky", label: "Sneaky", kind: "tick", order: 0 }], events: [...backup.events, { id: "bad" }] });
+    expect(counts.events).toBe(1);
+    expect(loadEvents().map((e) => e.name)).toEqual(["Goa"]);
+    expect(restoreSettings({}).events).toBe(0);
+  });
+
+  it("gives React none on the first render, then the stored ones", async () => {
+    saveEvent({ name: "Goa", date: "2026-12-21" });
+    const seen: string[][] = [];
+    const Probe = () => {
+      const events = useEvents();
+      seen.push(events.map((e) => e.name));
+      return null;
+    };
+    render(<Probe />);
+    expect(seen[0]).toEqual([]);
+    expect(seen.at(-1)).toEqual(["Goa"]);
+    act(() => void saveEvent({ name: "Mom", date: "2026-12-25" }));
+    expect(seen.at(-1)).toEqual(["Goa", "Mom"]);
+    act(() => window.dispatchEvent(new Event(SYNC_EVENT)));
   });
 });

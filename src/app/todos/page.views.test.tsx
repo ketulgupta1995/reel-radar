@@ -212,6 +212,8 @@ describe("plans", () => {
     fireEvent.click(within(screen.getByRole("navigation", { name: "Planner tabs" })).getByText("Plans"));
     fireEvent.click(screen.getByRole("button", { name: "lists" }));
     expect(await screen.findByRole("list", { name: "All lists" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "events" }));
+    expect(await screen.findByLabelText("Event name")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "goals" }));
     expect(screen.getByLabelText("New goal")).toBeTruthy();
   });

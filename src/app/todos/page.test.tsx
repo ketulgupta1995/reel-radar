@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
 import { addList, loadItems } from "@/lib/lists";
-import { activeLogItems, addGoal, addLogItem, loadGoals, setLogTarget, setWaterGoal } from "@/lib/plannerSettings";
+import { activeLogItems, addGoal, addLogItem, loadGoals, saveEvent, setLogTarget, setWaterGoal } from "@/lib/plannerSettings";
 import { getFocusSession, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
 import { T, Y, todo, at, open, tasks, tiles, flashed, add, box } from "@/test/planner";
 
@@ -89,6 +89,16 @@ describe("header and days", () => {
     open();
     await screen.findByText("8 Nov");
     expect(screen.queryByLabelText("Weekly review is ready")).toBeNull();
+  });
+});
+
+describe("countdown events", () => {
+  it("shows today's event as a card and the next ones as a line", async () => {
+    saveEvent({ name: "Diwali", date: T, emoji: "🪔" });
+    saveEvent({ name: "Goa", date: "2026-11-20", emoji: "✈️" });
+    open();
+    expect(await screen.findByRole("region", { name: "Today: Diwali" })).toBeTruthy();
+    expect(screen.getByLabelText("Coming up").textContent).toBe("✈️ Goa 12d");
   });
 });
 
