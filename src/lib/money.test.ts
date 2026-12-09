@@ -4,6 +4,8 @@ import { act, renderHook } from "@testing-library/react";
 import { routeFetch, requests } from "@/test/pages";
 import { SYNC_EVENT } from "@/lib/sync";
 import type { StatementRow } from "@/lib/gpayStatement";
+import { MAX_NAME } from "@/lib/savingsLimits";
+import { loadSavings, saveHolding, saveSnapshots, cleanSavings, type Holding } from "@/lib/savings";
 import {
   ME,
   addAlias,
@@ -394,15 +396,143 @@ describe("backup", () => {
       settings: settingsWith({ rules: [{ payee: "new shop", category: "shopping", updatedAt: 5 }], months: ["2026-09"] }),
       txns: [txn("both", { amount: 3, payee: "backup" }), txn("sept", { date: "2026-09-02" }), { id: "bad", date: "soon", amount: 1, kind: "spend" }, null],
     };
-    expect(await restoreMoney(JSON.stringify(backup))).toBe(2);
+    expect(await restoreMoney(JSON.stringify(backup))).toEqual({ txns: 2, savings: 0, skipped: 0 });
     expect(Object.fromEntries(loadAllTxns().map((t) => [t.id, t.payee]))).toEqual({ keep: "keep", both: "backup", sept: "sept" });
     expect(loadSettings().rules.map((r) => r.payee).sort()).toEqual(["new shop", "old shop"]);
-    expect(moneyBackup()).toMatchObject({ app: "money", version: 1, txns: expect.any(Array), settings: { months: ["2026-09", "2026-10"] } });
+    expect(moneyBackup()).toMatchObject({ app: "money", version: 2, txns: expect.any(Array), settings: { months: ["2026-09", "2026-10"] } });
 
     // Settings that aren't in the right shape are left out; the transactions still come in.
-    expect(await restoreMoney(JSON.stringify({ app: "money", settings: { rules: "nope" }, txns: [txn("x")] }))).toBe(1);
+    expect(await restoreMoney(JSON.stringify({ app: "money", settings: { rules: "nope" }, txns: [txn("x")] }))).toEqual({ txns: 1, savings: 0, skipped: 0 });
     expect(loadSettings().rules).toHaveLength(2);
-    expect(await restoreMoney(JSON.stringify({ app: "money", txns: [] }))).toBe(0);
+    expect(await restoreMoney(JSON.stringify({ app: "money", txns: [] }))).toEqual({ txns: 0, savings: 0, skipped: 0 });
+  });
+
+  it("round-trips the savings data and merges it, newer record winning, deleting nothing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-10T10:00:00Z"));
+    routeFetch();
+    const bank = saveHolding({ name: "Sample Bank", categoryId: "bank" });
+    saveSnapshots("2026-10", { [bank.id]: 1000 });
+    const backup = JSON.parse(JSON.stringify(moneyBackup()));
+    expect(backup.version).toBe(2);
+    expect(backup.savings.holdings).toHaveLength(1);
+
+    // A different device state: the holding edited later here, an extra one only here.
+    vi.setSystemTime(Date.now() + 1000);
+    saveHolding({ ...bank, name: "Renamed later" });
+    const extra = saveHolding({ name: "Only here", categoryId: "gold" });
+    expect(await restoreMoney(JSON.stringify(backup))).toEqual({ txns: 0, savings: 2, skipped: 0 });
+    const names = Object.fromEntries(loadSavings().holdings.map((h) => [h.id, h.name]));
+    expect(names).toEqual({ [bank.id]: "Renamed later", [extra.id]: "Only here" });
+    expect(loadSavings().snapshots).toHaveLength(1);
+
+    // An older local copy loses to the backup's newer record.
+    vi.setSystemTime(Date.now() + 1000);
+    backup.savings.holdings[0] = { ...backup.savings.holdings[0], name: "From backup", updatedAt: Date.now() };
+    await restoreMoney(JSON.stringify(backup));
+    expect(loadSavings().holdings.find((h) => h.id === bank.id)?.name).toBe("From backup");
+    vi.useRealTimers();
+  });
+
+  it("still restores a version 1 backup, which has no savings", async () => {
+    routeFetch();
+    saveHolding({ name: "Keep me", categoryId: "bank" });
+    expect(await restoreMoney(JSON.stringify({ app: "money", version: 1, settings: settingsWith(), txns: [txn("a")] }))).toEqual({ txns: 1, savings: 0, skipped: 0 });
+    expect(loadSavings().holdings.map((h) => h.name)).toEqual(["Keep me"]);
+  });
+
+  it("drops malformed savings records and keeps the rest", () => {
+    const good: Holding = { id: "h1", name: "Good", categoryId: "bank", updatedAt: 5 };
+    const { doc, count, skipped } = cleanSavings({
+      categories: [{ id: "c1", name: "Mine", color: "#abcdef", order: 1, updatedAt: 1 }, { id: "c2", name: "Bad colour", color: "red", order: 1, updatedAt: 1 }, { id: "<b>", name: "x", color: "#abcdef", order: 1, updatedAt: 1 }],
+      holdings: [
+        good,
+        { ...good, id: "h1", name: "Duplicate id" },
+        { ...good, id: "h2", name: "x".repeat(101), categoryId: "bad category!" },
+        { ...good, id: "h3", categoryId: "no-such-category" },
+        { ...good, id: "h4", rate: Infinity },
+        { ...good, id: "h5", archivedMonth: "2026-13" },
+        { ...good, id: "h6", updatedAt: "now" },
+        { ...good, id: "h7", fd: { deposit: 1, start: "2026-02-30", compounding: "yearly", payout: "cumulative", autoRenew: false, rates: [] } },
+        { ...good, id: "h8", fd: { deposit: 100, start: "2026-02-03", termMonths: 12, compounding: "weekly", payout: "cumulative", autoRenew: false, rates: [] } },
+        { ...good, id: "h9", fd: { deposit: 100, start: "2026-02-03", termMonths: 12, compounding: "yearly", payout: "cumulative", autoRenew: true, rates: [{ from: "2026-02-03", rate: 7, confirmed: true }] }, extra: "ignored", __proto__: { x: 1 } },
+        null,
+        "text",
+      ],
+      snapshots: [
+        { id: "h1:2026-10", holdingId: "h1", month: "2026-10", value: 10, updatedAt: 1 },
+        { id: "h1:2026-10x", holdingId: "h1", month: "2026-10", value: 10, updatedAt: 1 },
+        { id: "gone:2026-10", holdingId: "gone", month: "2026-10", value: 10, updatedAt: 1 },
+        { id: "h1:2026-11", holdingId: "h1", month: "2026-11", value: -5, updatedAt: 1 },
+        { id: "h1:2026-12", holdingId: "h1", month: "2026-12", value: 1e15, updatedAt: 1 },
+      ],
+      expenses: [
+        { id: "e1", name: "Car", amount: 5000, due: "2027-03", yearly: false, note: "n", paidOn: "2026-10-01", updatedAt: 1 },
+        { id: "e2", name: "Bad", amount: 5000, due: "2027-3", yearly: false, updatedAt: 1 },
+        { id: "e3", name: "Bad note", amount: 5, due: "2027-03", yearly: false, note: 7, updatedAt: 1 },
+      ],
+      recurring: [
+        { id: "r1", name: "SIP", amount: 500, day: 5, kind: "saving", startMonth: "2026-01", category: "other", updatedAt: 1 },
+        { id: "r2", name: "Rent", amount: 500, day: 32, kind: "expense", startMonth: "2026-01", updatedAt: 1 },
+        { id: "r3", name: "Rent", amount: 500, day: 5, kind: "gift", startMonth: "2026-01", updatedAt: 1 },
+        { id: "r4", name: "Rent", amount: 500, day: 5, kind: "expense", startMonth: "2026-01", category: "nope", updatedAt: 1 },
+      ],
+      ticks: [
+        { id: "r1:2026-10", state: "paid", updatedAt: 1 },
+        { id: "r1:2026-10", state: "unpaid", updatedAt: 1 },
+        { id: "r1:2026-1", state: "paid", updatedAt: 1 },
+        { id: "r1:2026-11", state: "maybe", updatedAt: 1 },
+      ],
+    });
+    expect(doc.categories.map((c) => c.id)).toEqual(["c1"]);
+    expect(doc.holdings.map((h) => h.id)).toEqual(["h1", "h3", "h9"]);
+    expect(Object.keys(doc.holdings[2]).sort()).toEqual(["categoryId", "fd", "id", "name", "updatedAt"]);
+    expect(doc.snapshots.map((s) => s.id)).toEqual(["h1:2026-10"]);
+    expect(doc.expenses.map((e) => e.id)).toEqual(["e1"]);
+    expect(doc.recurring.map((r) => r.id)).toEqual(["r1"]);
+    expect(doc.ticks.map((t) => t.id)).toEqual(["r1:2026-10"]);
+    expect(count).toBe(8);
+    expect(skipped).toBe(23);
+    expect(cleanSavings("nope").count).toBe(0);
+    expect(cleanSavings({ holdings: "x" }).count).toBe(0);
+  });
+
+  it("keeps a holding with an unknown category and its snapshots, and truncates long text", async () => {
+    routeFetch();
+    const backup = {
+      app: "money",
+      version: 2,
+      txns: [],
+      savings: {
+        holdings: [{ id: "h1", name: "N".repeat(150), bank: "B".repeat(150), categoryId: "removed-elsewhere", updatedAt: 1 }],
+        snapshots: [{ id: "h1:2026-10", holdingId: "h1", month: "2026-10", value: 5, updatedAt: 1 }],
+        expenses: [{ id: "e1", name: "E", amount: 1, due: "2027-01", yearly: false, note: "n".repeat(900), updatedAt: 1 }],
+        recurring: [{ id: "r1", name: "R".repeat(300), match: "m".repeat(300), amount: 1, day: 1, kind: "expense", startMonth: "2026-01", updatedAt: 1 }],
+      },
+    };
+    expect(await restoreMoney(JSON.stringify(backup))).toEqual({ txns: 0, savings: 4, skipped: 0 });
+    const d = loadSavings();
+    expect(d.holdings[0]).toMatchObject({ categoryId: "removed-elsewhere" });
+    expect(d.holdings[0].name).toHaveLength(MAX_NAME);
+    expect(d.holdings[0].bank).toHaveLength(MAX_NAME);
+    expect(d.snapshots).toHaveLength(1);
+    expect(d.expenses[0].note).toHaveLength(500);
+    expect(d.recurring[0].name).toHaveLength(MAX_NAME);
+    expect(d.recurring[0].match).toHaveLength(MAX_NAME);
+  });
+
+  it("keeps a snapshot whose holding is already here, and clamps future timestamps to now", () => {
+    saveHolding({ id: "local", name: "Local", categoryId: "bank" });
+    const { doc, skipped } = cleanSavings({
+      snapshots: [{ id: "local:2026-10", holdingId: "local", month: "2026-10", value: 5, updatedAt: Date.now() + 10 * 86_400_000 }],
+    });
+    expect(doc.snapshots).toHaveLength(1);
+    expect(doc.snapshots[0].updatedAt).toBeLessThanOrEqual(Date.now());
+    expect(skipped).toBe(0);
+  });
+
+  it("caps the size of a backup", async () => {
+    await expect(restoreMoney(" ".repeat(30_000_001))).rejects.toThrow("too big");
   });
 
   it("refuses files that aren't a Money backup", async () => {
@@ -458,8 +588,10 @@ describe("sync", () => {
     savePerson({ name: "Priya", aliases: ["Priya"] });
     setValue("income", 50000);
     setRule("Cafe", "food");
+    saveHolding({ name: "Sample Bank", categoryId: "bank" });
 
     expect(await deleteAllMoney()).toBe(true);
+    expect(loadSavings().holdings).toEqual([]);
     expect(loadAllTxns()).toEqual([]);
     expect(loadSettings()).toEqual(settingsWith({}));
     const pushed = requests(fetch, "/api/sync")
@@ -467,17 +599,34 @@ describe("sync", () => {
       .map((r) => JSON.parse(r.init!.body as string));
     expect(Object.fromEntries(pushed.map((p) => [p.key, p.data]))).toEqual({
       "money-settings": settingsWith({}),
+      "money-savings": { categories: [], holdings: [], snapshots: [], expenses: [], recurring: [], ticks: [] },
       "money-2026-09": { items: [] },
       "money-2026-10": { items: [] },
     });
+  });
+
+  it("deletes a savings record that only the server had", async () => {
+    const serverDoc = { categories: [], holdings: [{ id: "far", name: "Far away", categoryId: "bank", updatedAt: 1 }], snapshots: [], expenses: [], recurring: [], ticks: [] };
+    const fetch = routeFetch({
+      "/api/sync": (url: URL, init?: RequestInit) =>
+        init?.method === "POST"
+          ? { etag: '"p"' }
+          : { docs: Object.fromEntries(url.searchParams.get("keys")!.split(",").map((k) => k.split(":")[0]).map((k) => [k, { etag: '"s"', data: k === "money-savings" ? serverDoc : k === "money-settings" ? settingsWith() : { items: [] } }])) },
+    });
+    expect(await deleteAllMoney()).toBe(true);
+    expect(loadSavings().holdings).toEqual([]);
+    const pushed = requests(fetch, "/api/sync").filter((r) => r.init?.method === "POST").map((r) => JSON.parse(r.init!.body as string));
+    expect(pushed.find((p) => p.key === "money-savings")?.data.holdings).toEqual([]);
   });
 
   it("deletes nothing when offline", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     addTxn({ date: "2026-10-05", amount: 80, payee: "Auto", category: "transport", kind: "spend", personId: ME });
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    saveHolding({ name: "Sample Bank", categoryId: "bank" });
     expect(await deleteAllMoney()).toBe(false);
     expect(loadAllTxns()).toHaveLength(1);
+    expect(loadSavings().holdings).toHaveLength(1);
   });
 
   it("reloads when another device's money docs arrive", () => {

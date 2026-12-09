@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
+import { inflation, taxSlab, taxSlabSet } from "@/lib/savings";
 import { ME, addTxn, loadAllTxns, loadSettings, peopleOf, setValue, valueOf } from "@/lib/money";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/settings" }));
@@ -57,6 +58,33 @@ describe("MoneySettingsPage", () => {
     expect(valueOf(loadSettings(), "limit:total")).toBeUndefined();
     fireEvent.blur(screen.getByLabelText("Savings goal")); // unchanged
     expect(loadSettings().values).toHaveLength(3);
+  });
+
+  it("sets the tax slab and inflation for Savings", () => {
+    routeFetch();
+    render(<MoneySettingsPage />);
+    const slab = screen.getByLabelText("Tax slab") as HTMLSelectElement;
+    expect(Array.from(slab.options).map((o) => o.value)).toEqual(["0", "5", "10", "15", "20", "25", "30"]);
+    expect(slab.value).toBe("30");
+    expect(screen.getByText("Not confirmed yet, so 30% is used.")).toBeTruthy();
+    expect(screen.getAllByText(/4% cess/).length).toBeGreaterThan(0);
+    fireEvent.change(slab, { target: { value: "0" } });
+    expect(taxSlab()).toBe(0);
+    expect(taxSlabSet()).toBe(true);
+    expect(screen.queryByText(/Not confirmed yet/)).toBeNull();
+    expect((screen.getByLabelText("Tax slab") as HTMLSelectElement).value).toBe("0");
+
+    expect((screen.getByLabelText("Inflation (% a year)") as HTMLInputElement).value).toBe("5");
+    type("Inflation (% a year)", "6.5");
+    expect(inflation()).toBe(6.5);
+    type("Inflation (% a year)", "0");
+    expect(inflation()).toBe(0);
+    fireEvent.blur(screen.getByLabelText("Inflation (% a year)")); // unchanged: no save
+    type("Inflation (% a year)", "");
+    expect((screen.getByLabelText("Inflation (% a year)") as HTMLInputElement).value).toBe("0");
+    type("Inflation (% a year)", "55");
+    expect((screen.getByLabelText("Inflation (% a year)") as HTMLInputElement).value).toBe("0");
+    expect(inflation()).toBe(0);
   });
 
   it("takes in settings from the server", async () => {
@@ -142,6 +170,8 @@ describe("MoneySettingsPage", () => {
     expect(loadAllTxns().map((t) => t.payee)).toEqual(["Rajwadi Chai"]);
     pick(JSON.stringify({ ...backup, txns: [...backup.txns, { ...backup.txns[0], id: "two" }] }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Restored 2 transactions and the settings from the backup."));
+    pick(JSON.stringify({ ...backup, savings: { holdings: [{ id: "h1", name: "Sample Bank", categoryId: "bank", updatedAt: 1 }, { id: "", name: "bad" }] } }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Restored 1 transaction, 1 savings record and the settings from the backup (1 skipped)."));
     pick("not json");
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("That file isn't valid JSON."));
     fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [] } }); // nothing picked

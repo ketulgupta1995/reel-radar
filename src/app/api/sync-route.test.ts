@@ -260,6 +260,16 @@ describe("/api/sync encrypts the Money docs", () => {
     expect(await stored("money-2026-10")).not.toBe(raw);
   });
 
+  it("seals the savings doc", async () => {
+    const route = await loadWithKey("libsql://test");
+    const data = { holdings: [{ id: "h1", name: "Sample FD" }] };
+    const { etag } = await (await route.POST(post({ key: "money-savings", data }))).json();
+    const raw = await stored("money-savings");
+    expect(raw.startsWith("enc:v1:")).toBe(true);
+    expect(raw).not.toContain("Sample FD");
+    expect((await (await route.GET(getReq("money-savings"))).json()).docs["money-savings"]).toEqual({ etag, data });
+  });
+
   it("stores them encrypted in local files too", async () => {
     const route = await loadWithKey();
     const { etag } = await (await route.POST(post({ key: "money-settings", data: { people: [{ name: "Priya" }] } }))).json();

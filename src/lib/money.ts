@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { merge3 } from "@/lib/syncDocs";
 import { SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
 import { getTodayDate, toDateString } from "@/lib/todos";
+import { MAX_BACKUP_CHARS } from "@/lib/savingsLimits";
+import { deleteAllSavings, restoreSavings, savingsBackup, type SavingsDoc } from "@/lib/savings";
 import type { StatementRow } from "@/lib/gpayStatement";
 
 // The Money app: spending, income and limits, for you and the family members whose spending you pay
@@ -86,12 +88,12 @@ type MonthDoc = { items: Txn[] };
 const SETTINGS_DOC = "money-settings";
 const MONTH_DOC = /^money-(\d{4}-\d{2})$/;
 const STORAGE_PREFIX = "reel-radar-";
-const monthKey = (month: string) => `money-${month}`;
+export const monthKey = (month: string) => `money-${month}`;
 export const monthOf = (date: string) => date.slice(0, 7);
 
 const emptySettings = (): MoneySettings => ({ people: [], values: [], rules: [], months: [] });
 
-function readJson<T>(docKey: string, fallback: () => T): T {
+export function readJson<T>(docKey: string, fallback: () => T): T {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_PREFIX + docKey) || "null");
     return parsed && typeof parsed === "object" ? { ...fallback(), ...parsed } : fallback();
@@ -99,9 +101,9 @@ function readJson<T>(docKey: string, fallback: () => T): T {
     return fallback();
   }
 }
-const writeJson = (docKey: string, doc: unknown) => localStorage.setItem(STORAGE_PREFIX + docKey, JSON.stringify(doc));
+export const writeJson = (docKey: string, doc: unknown) => localStorage.setItem(STORAGE_PREFIX + docKey, JSON.stringify(doc));
 
-const newer = <T extends { updatedAt: number }>(local: T, server: T) => (server.updatedAt > local.updatedAt ? server : local);
+export const newer = <T extends { updatedAt: number }>(local: T, server: T) => (server.updatedAt > local.updatedAt ? server : local);
 const same = <T>(x: T) => x;
 
 export const mergeSettings = (l: MoneySettings, s: MoneySettings, b?: MoneySettings): MoneySettings => ({
@@ -231,11 +233,11 @@ export function removePerson(id: string): void {
 export const valueOf = (settings: MoneySettings, key: string): number | undefined =>
   settings.values.find((v) => v.key === key)?.value;
 
-// Set a limit, income or goal; undefined (or 0) clears it.
-export function setValue(key: string, value: number | undefined): MoneySettings {
+// Set a limit, income or goal; undefined (or 0) clears it. `keepZero` stores a 0 (a 0% tax slab).
+export function setValue(key: string, value: number | undefined, keepZero = false): MoneySettings {
   const settings = loadSettings();
   const values = settings.values.filter((v) => v.key !== key);
-  if (value && value > 0) values.push({ key, value, updatedAt: Date.now() });
+  if (value !== undefined && (value > 0 || (keepZero && value === 0))) values.push({ key, value, updatedAt: Date.now() });
   return saveSettings({ ...settings, values });
 }
 
@@ -488,7 +490,10 @@ export function guessOwner(email: string | undefined, people: Person[], holder?:
 
 // ---------------- Backup ----------------
 
-export type MoneyBackup = { app: "money"; version: 1; settings: MoneySettings; txns: Txn[] };
+// Version 2 adds the savings doc; version 1 files (no savings) still restore.
+export type MoneyBackup = { app: "money"; version: 2; settings: MoneySettings; txns: Txn[]; savings?: SavingsDoc };
+
+
 
 function download(name: string, text: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -499,7 +504,7 @@ function download(name: string, text: string, type: string): void {
   URL.revokeObjectURL(url);
 }
 
-export const moneyBackup = (): MoneyBackup => ({ app: "money", version: 1, settings: loadSettings(), txns: loadAllTxns() });
+export const moneyBackup = (): MoneyBackup => ({ app: "money", version: 2, settings: loadSettings(), txns: loadAllTxns(), savings: savingsBackup() });
 
 export const exportMoney = (): void =>
   download(`money-backup-${getTodayDate()}.json`, JSON.stringify(moneyBackup(), null, 2), "application/json");
@@ -541,7 +546,8 @@ const isTxn = (t: unknown): t is Txn =>
 
 // Add a backup from exportMoney() to what's here: a transaction with the same id takes the
 // backup's copy, settings merge by newest, and nothing is deleted. Pulls the latest first.
-export async function restoreMoney(text: string): Promise<number> {
+export async function restoreMoney(text: string): Promise<{ txns: number; savings: number; skipped: number }> {
+  if (text.length > MAX_BACKUP_CHARS) throw new Error("That file is too big to be a Money backup.");
   let parsed: Partial<MoneyBackup>;
   try {
     parsed = JSON.parse(text);
@@ -557,7 +563,8 @@ export async function restoreMoney(text: string): Promise<number> {
     if ([backup.people, backup.values, backup.rules, backup.months].every(Array.isArray)) saveSettings(mergeSettings(loadSettings(), backup));
   }
   writeTxns(txns);
-  return txns.length;
+  const { count, skipped } = await restoreSavings(parsed.savings);
+  return { txns: txns.length, savings: count, skipped };
 }
 
 // ---------------- Dates ----------------
@@ -589,6 +596,7 @@ export async function syncMoney(force = false): Promise<boolean | null> {
 // carries the deletes to other devices. Resolves to false, deleting nothing, when offline.
 export async function deleteAllMoney(): Promise<boolean> {
   if ((await syncMoney(true)) === null) return false;
+  if (!(await deleteAllSavings())) return false;
   const keys = [SETTINGS_DOC, ...allMonths().map(monthKey)];
   for (const key of keys.slice(1)) {
     writeJson(key, { items: [] });

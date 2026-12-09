@@ -36,6 +36,8 @@ import {
   type Txn,
 } from "@/lib/money";
 import { getTodayDate } from "@/lib/todos";
+import { loadSavings } from "@/lib/savings";
+import { monthTotals } from "@/lib/savingsMath";
 import {
   Avatar,
   CARD,
@@ -74,8 +76,11 @@ export default function MoneyPage() {
   const [txns, setTxns] = useState<Txn[]>([]);
   const [adding, setAdding] = useState(false);
   const [addingCash, setAddingCash] = useState(false);
+  const [savings, setSavings] = useState<number | null>(null); // total savings this month; null until a month is recorded
 
   const reload = useCallback(() => {
+    const doc = loadSavings();
+    setSavings(monthTotals(doc.holdings, doc.snapshots, getTodayDate()).at(-1)?.total ?? null);
     setSettings(loadSettings());
     setTxns(loadAllTxns());
   }, []);
@@ -101,7 +106,7 @@ export default function MoneyPage() {
   const inMonth = useMemo(() => txns.filter((t) => monthOf(t.date) === month), [txns, month]);
   const toSort = useMemo(() => (settings ? reviewQueue(txns, settings.rules) : []), [txns, settings]);
 
-  if (!settings || !summary || !lastMonth) return <MoneyShell active="overview" />;
+  if (!settings || !summary || !lastMonth) return <MoneyShell active="spending" />;
 
   const family = people.filter((p) => p.id !== ME);
   const owedTotal = family.reduce((n, p) => n + Math.max(0, owed[p.id] ?? 0), 0);
@@ -126,7 +131,7 @@ export default function MoneyPage() {
   };
 
   return (
-    <MoneyShell active="overview">
+    <MoneyShell active="spending">
       <Hero
         month={month}
         today={today}
@@ -137,6 +142,7 @@ export default function MoneyPage() {
         saved={summary.saved}
         owedTotal={owedTotal}
         lastMonthSpent={lastMonth.spent}
+        savings={savings}
         txns={inMonth}
         onMonth={setMonth}
       />
@@ -212,6 +218,7 @@ function Hero({
   saved,
   owedTotal,
   lastMonthSpent,
+  savings,
   txns,
   onMonth,
 }: {
@@ -224,6 +231,7 @@ function Hero({
   saved: number;
   owedTotal: number;
   lastMonthSpent: number;
+  savings: number | null;
   txns: Txn[];
   onMonth: (m: string) => void;
 }) {
@@ -277,6 +285,11 @@ function Hero({
           ) : (
             <Link href="/money/settings" className="mt-3 inline-block text-xs text-white/50 hover:text-gold">
               Set a monthly limit →
+            </Link>
+          )}
+          {savings !== null && (
+            <Link href="/money/savings" className="mt-1 flex min-h-11 items-center text-xs text-white/50 hover:text-gold" data-testid="savings-link">
+              Savings <span className="tabular-nums">{inr(savings)}</span> →
             </Link>
           )}
         </div>

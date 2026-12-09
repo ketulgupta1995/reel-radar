@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch, stubLocation } from "@/test/pages";
+import { loadSavings, saveHolding, saveSnapshots } from "@/lib/savings";
 import { ME, currentMonth, importTxns, loadAllTxns, loadSettings, matchPerson, peopleOf, savePerson, setValue, type Txn } from "@/lib/money";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money" }));
@@ -38,6 +39,18 @@ function seedOctober() {
 }
 
 describe("MoneyPage", () => {
+  it("links to Savings with this month's total once a month is recorded", () => {
+    routeFetch();
+    stubLocation();
+    const h = saveHolding({ name: "HDFC savings", categoryId: "bank" });
+    saveSnapshots(currentMonth(), { [h.id]: 321560 });
+    expect(loadSavings().snapshots).toHaveLength(1);
+    render(<MoneyPage />);
+    const link = screen.getByTestId("savings-link");
+    expect(link.textContent).toBe("Savings ₹3,21,560 →");
+    expect(link.getAttribute("href")).toBe("/money/savings");
+  });
+
   it("starts on this month and steps between months", () => {
     routeFetch();
     stubLocation();
@@ -46,6 +59,7 @@ describe("MoneyPage", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(now);
     expect(screen.getByText(/Nothing spent in/)).toBeTruthy();
     expect(screen.getByText("Set a monthly limit →")).toBeTruthy();
+    expect(screen.queryByTestId("savings-link")).toBeNull(); // no snapshots, no link
     expect(screen.getByText("No transactions.")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Next month"));
     fireEvent.click(screen.getByLabelText("Next month"));

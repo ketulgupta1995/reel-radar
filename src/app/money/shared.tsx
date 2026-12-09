@@ -35,7 +35,8 @@ export const CHIP = "rounded-full border px-3 py-1 text-xs transition";
 export const chipState = (on: boolean) => (on ? "border-gold/50 bg-gold/15 text-gold" : "border-white/10 text-white/65 hover:border-white/25 hover:text-white");
 
 const TABS = [
-  { id: "overview", label: "Overview", href: "/money" },
+  { id: "spending", label: "Spending", href: "/money" },
+  { id: "savings", label: "Savings", href: "/money/savings" },
   { id: "import", label: "Import", href: "/money/import" },
   { id: "settings", label: "Settings", href: "/money/settings" },
 ] as const;
@@ -141,9 +142,9 @@ export function PaidToSelect({ value, people, onChange, label }: { value: string
 }
 
 // A progress bar; amber near `limit`, red past it.
-export function Meter({ value, limit, label, thick = false }: { value: number; limit: number; label: string; thick?: boolean }) {
+export function Meter({ value, limit, label, thick = false, warnOver = true }: { value: number; limit: number; label: string; thick?: boolean; warnOver?: boolean }) {
   const pct = limit > 0 ? Math.min(100, Math.max(0, (value / limit) * 100)) : 0;
-  const over = value > limit;
+  const over = warnOver && value > limit;
   return (
     <div
       role="meter"
@@ -154,7 +155,7 @@ export function Meter({ value, limit, label, thick = false }: { value: number; l
       className={`${thick ? "h-2.5" : "h-1.5"} overflow-hidden rounded-full bg-white/10`}
     >
       <div
-        className={`h-full rounded-full transition-[width] duration-500 ${over ? "bg-red-500" : pct > 85 ? "bg-amber-400" : "bg-gradient-to-r from-gold/70 to-gold"}`}
+        className={`h-full rounded-full transition-[width] duration-500 ${over ? "bg-red-500" : warnOver && pct > 85 ? "bg-amber-400" : "bg-gradient-to-r from-gold/70 to-gold"}`}
         style={{ width: `${pct}%` }}
       />
     </div>

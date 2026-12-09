@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_BACKUP_CHARS } from "@/lib/savingsLimits";
 import { useCallback, useEffect, useState } from "react";
 import {
   CATEGORIES,
@@ -19,6 +20,7 @@ import {
   type MoneySettings,
   type Person,
 } from "@/lib/money";
+import { DEFAULT_TAX_SLAB, inflation, setInflation, setTaxSlab, taxSlab, taxSlabSet } from "@/lib/savings";
 import { Avatar, CARD, FIELD, MoneyShell } from "../shared";
 
 const splitNames = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -85,6 +87,35 @@ export default function MoneySettingsPage() {
       </section>
 
       <section className={CARD}>
+        <h2 className="font-semibold">Savings tax</h2>
+        <p className="mb-3 mt-1 text-sm text-white/60">
+          Used for the after-tax FD numbers and the tax set aside from Free savings. Pick the slab you pay; 4% cess is added on top, so 30% is taxed at 31.2%.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">
+            <span className="mb-1 block text-white/70">Tax slab</span>
+            <select
+              aria-label="Tax slab"
+              value={taxSlab()}
+              onChange={(e) => {
+                setTaxSlab(Number(e.target.value));
+                reload();
+              }}
+              className={`${FIELD} w-full bg-panel`}
+            >
+              {SLABS.map((s) => (
+                <option key={s} value={s}>
+                  {s}% (+4% cess)
+                </option>
+              ))}
+            </select>
+            {!taxSlabSet() && <span className="mt-1 block text-xs text-white/60">Not confirmed yet, so {DEFAULT_TAX_SLAB}% is used.</span>}
+          </label>
+          <PercentField label="Inflation (% a year)" value={inflation()} max={20} onSave={(v) => { setInflation(v); reload(); }} />
+        </div>
+      </section>
+
+      <section className={CARD}>
         <h2 className="font-semibold">Limits by category</h2>
         <p className="mb-3 mt-1 text-sm text-white/60">Leave blank for no limit. These count everyone&apos;s spending, sisters included.</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -105,6 +136,31 @@ export default function MoneySettingsPage() {
   );
 }
 
+const SLABS = [0, 5, 10, 15, 20, 25, 30];
+
+// A percent typed here and saved on blur; text that isn't a number from 0 to `max` goes back to the saved value.
+function PercentField({ label, value, max, onSave }: { label: string; value: number; max: number; onSave: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  return (
+    <label className="block text-sm">
+      <span className="mb-1 block text-white/70">{label}</span>
+      <input
+        aria-label={label}
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))}
+        onBlur={() => {
+          const n = Number(text);
+          if (text.trim() === "" || !Number.isFinite(n) || n > max) return setText(String(value));
+          if (n !== value) onSave(n);
+        }}
+        className={`${FIELD} w-full`}
+      />
+    </label>
+  );
+}
+
 const OUTLINE = "rounded-lg border border-white/15 px-4 py-2 text-sm text-white/80 hover:border-gold/40 hover:text-gold";
 
 function readText(file: File): Promise<string> {
@@ -120,9 +176,11 @@ function Backup({ onRestored }: { onRestored: () => void }) {
   const [message, setMessage] = useState("");
   const restore = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > MAX_BACKUP_CHARS) return setMessage("That file is too big to be a Money backup.");
     try {
-      const count = await restoreMoney(await readText(file));
-      setMessage(`Restored ${count} transaction${count === 1 ? "" : "s"} and the settings from the backup.`);
+      const { txns, savings, skipped } = await restoreMoney(await readText(file));
+      const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+      setMessage(`Restored ${plural(txns, "transaction")}${savings ? `, ${plural(savings, "savings record")}` : ""} and the settings from the backup${skipped ? ` (${skipped} skipped)` : ""}.`);
       onRestored();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Couldn't read that file.");
@@ -132,7 +190,7 @@ function Backup({ onRestored }: { onRestored: () => void }) {
     <section className={CARD}>
       <h2 className="font-semibold">Backup &amp; export</h2>
       <p className="mb-3 mt-1 text-sm text-white/60">
-        A backup holds every transaction, family member, limit and learned category. The CSV lists every transaction, for Excel or Google Sheets.
+        A backup holds every transaction, family member, limit and learned category, and your savings holdings, monthly values, big expenses and monthly items. The CSV lists every transaction, for Excel or Google Sheets.
       </p>
       <div className="flex flex-wrap gap-2">
         <button onClick={exportMoney} className={OUTLINE}>
@@ -182,7 +240,7 @@ function DeleteAll({ onDeleted }: { onDeleted: () => void }) {
     <section className={CARD}>
       <h2 className="font-semibold text-red-300">Delete all data</h2>
       <p className="mb-3 mt-1 text-sm text-white/60">
-        Removes every transaction, family member, limit and learned category from the Money app, on all your devices. This can&apos;t be undone.
+        Removes every transaction, family member, limit, learned category and all your savings data (holdings, monthly values, big expenses, monthly items) from the Money app, on all your devices. This can&apos;t be undone.
       </p>
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
