@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_DURATION, type Todo } from "@/lib/todos";
-import { dayMarks, type DayMark } from "@/lib/plannerToday";
+import { dayMarks, hhmm, laneMarks, type DayMark } from "@/lib/plannerToday";
 import { tagColor } from "@/lib/plannerSettings";
 import type { DayLog } from "@/lib/todos";
 import { HOUR_PX, SNAP, fmtDuration, fmtTime, layoutBlocks, snap, useBlockResize } from "./planner";
@@ -21,9 +21,9 @@ const TONES: Record<DayMark["tone"], string> = {
   violet: "bg-violet-400/25 text-violet-800 ring-violet-600/40 dark:text-violet-200",
   sky: "bg-bf-water text-bf-water-ink ring-transparent",
 };
-const MARK_PX = 22; // one pill plus a little air
-const DONE_COL = "w-[clamp(6.5rem,34%,12rem)]";
-const DONE_COL_RIGHT = "right-[clamp(6.5rem,34%,12rem)]";
+const MARK_PX = 22; // one lane mark plus a little air
+const LANE = "w-[46px]";
+const LANE_RIGHT = "right-[46px]";
 
 // The id of a task being dragged, from a row or a block.
 const draggedId = (e: React.DragEvent) => e.dataTransfer.getData("text/todo-id");
@@ -57,8 +57,8 @@ function QuickAdd({ start, style, onDone }: { start: number; style: React.CSSPro
 }
 
 // The phone's timeline: the whole day by the hour, blocks in their tag colours, the time now, and the
-// Done column (wake, sleep, water and what was ticked). Tap a gap to add; drag a block to move it, or its
-// bottom edge to change its length.
+// Done lane down the right edge (wake, sleep, water and what was ticked without a block of its own; a block
+// shows its own tick time). Tap a gap to add; drag a block to move it, or its bottom edge to change its length.
 export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; log: DayLog; date: string; now: number | null; actions: ScheduleActions }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -67,7 +67,9 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
   const resize = useBlockResize((t, _date, duration) => actions.onLength(t, duration));
   const blocks = todos.filter((t) => t.start !== undefined);
   const lanes = layoutBlocks(blocks);
-  const marks = dayMarks(log, todos, date);
+  const marks = laneMarks(log, todos, date, (MARK_PX / HOUR_PX) * 60);
+  const [openMark, setOpenMark] = useState<string | null>(null);
+  const shownMark = marks.find((m) => m.key === openMark);
 
   // Open on the first block, the time now, or 8 AM.
   useEffect(() => {
@@ -82,13 +84,6 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
     const rect = gridRef.current!.getBoundingClientRect();
     return Math.max(0, Math.min(snap(((clientY - rect.top) / HOUR_PX) * 60), 24 * 60 - SNAP));
   };
-  const shifts = new Map<string, number>();
-  let bottom = -Infinity;
-  for (const m of [...marks].sort((a, b) => a.at - b.at)) {
-    const y = Math.max((m.at / 60) * HOUR_PX, bottom + MARK_PX);
-    shifts.set(m.key, y - (m.at / 60) * HOUR_PX);
-    bottom = y;
-  }
 
   return (
     <section aria-label="Timeline" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-[14px] bg-bf-s1">
@@ -98,6 +93,7 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
         className="relative ml-12 mr-2"
         style={{ height: 24 * HOUR_PX }}
         onClick={(e) => {
+          setOpenMark(null);
           if (e.target !== e.currentTarget && !(e.target as HTMLElement).dataset.slot) return;
           setAdding(Math.floor(minutesAt(e.clientY) / 30) * 30);
         }}
@@ -126,24 +122,49 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
         {now !== null && <div aria-label={`Now, ${fmtTime(now)}`} className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-bf-ink" style={{ top: (now / 60) * HOUR_PX }} />}
 
         {marks.length > 0 && (
-          <div className={`pointer-events-none absolute inset-y-0 right-0 border-l border-bf-s2 ${DONE_COL}`}>
-            <div className="sticky top-0 bg-bf-s1 px-2 py-0.5 font-bfm text-[10px] uppercase tracking-[.08em] text-bf-muted">Done</div>
+          <div className={`pointer-events-none absolute inset-y-0 right-0 border-l border-bf-s2 ${LANE}`}>
+            <div className="sticky top-0 bg-bf-s1 px-1 py-0.5 text-center font-bfm text-[9px] uppercase tracking-[.08em] text-bf-muted">Done</div>
           </div>
         )}
         {marks.map((m) => (
-          <span
+          <button
             key={m.key}
             data-testid="day-mark"
             title={m.title}
-            style={{ top: (m.at / 60) * HOUR_PX + (shifts.get(m.key) ?? 0) }}
-            className={`pointer-events-none absolute right-0 z-[15] flex -translate-y-1/2 justify-between gap-1 rounded-full px-2 py-0.5 font-bfm text-[10px] ring-1 ${DONE_COL} ${TONES[m.tone]}`}
+            aria-label={m.title}
+            aria-expanded={openMark === m.key}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpenMark((k) => (k === m.key ? null : m.key));
+            }}
+            style={{ top: (m.y / 60) * HOUR_PX }}
+            className={`absolute right-0.5 z-[15] flex -translate-y-1/2 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-1 py-0.5 font-bfm text-[9.5px] ring-1 ${LANE} ${TONES[m.tone]}`}
           >
-            <span className="min-w-0 truncate">{m.text}</span>
-            {m.time && <span className="shrink-0 opacity-70">{m.time}</span>}
-          </span>
+            <span aria-hidden>{m.icon}</span>
+            <span aria-hidden>{m.time}</span>
+          </button>
         ))}
+        {shownMark && (
+          <div role="status" data-testid="mark-popover" className="absolute right-[50px] z-40 w-44 -translate-y-1/2 rounded-[10px] bg-bf-ink px-2.5 py-1.5 text-[11.5px] font-semibold text-bf-bg shadow-xl" style={{ top: (shownMark.y / 60) * HOUR_PX }}>
+            {shownMark.count > 1 ? (
+              <>
+                <div className="font-bfm text-[10.5px] opacity-75">{shownMark.text}</div>
+                <ul className="mt-0.5">
+                  {shownMark.items.map((it, i) => (
+                    <li key={i} className="flex justify-between gap-2">
+                      <span className="min-w-0 truncate">{it.text}</span>
+                      <span className="shrink-0 font-bfm text-[10.5px] opacity-75">{it.time}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              shownMark.title
+            )}
+          </div>
+        )}
 
-        <div data-slot="1" className={`absolute inset-y-0 left-0 ${marks.length ? DONE_COL_RIGHT : "right-0"}`}>
+        <div data-slot="1" className={`absolute inset-y-0 left-0 ${marks.length ? LANE_RIGHT : "right-0"}`}>
           {blocks.map((t) => {
             const resizing = resize.preview?.id === t.id;
             const duration = resizing ? resize.preview!.duration : t.duration ?? DEFAULT_DURATION;
@@ -176,6 +197,9 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
                     {t.completed ? "✓" : ""}
                   </button>
                   <span className={`min-w-0 flex-1 truncate ${t.completed ? "line-through" : ""}`}>{t.text}</span>
+                  {t.completed && t.doneAt && (
+                    <span className="shrink-0 font-bfm text-[10px] font-medium opacity-80">✓ {hhmm(new Date(t.doneAt).getHours() * 60 + new Date(t.doneAt).getMinutes())}</span>
+                  )}
                 </div>
                 {(resizing || duration >= 45) && (
                   <div className="truncate font-bfm text-[10.5px] font-medium opacity-75">

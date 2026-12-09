@@ -214,7 +214,15 @@ export default function PlannerPage() {
           }}
         />
       ) : tab === "today" ? (
-        <Today day={day} reminders={reminders} onSearch={setSearch} />
+        <Today
+          day={day}
+          reminders={reminders}
+          onSearch={setSearch}
+          onOpenEvents={() => {
+            setPlansView("events");
+            setTab("plans");
+          }}
+        />
       ) : tab === "calendar" && date ? (
         <Calendar
           anchor={date}

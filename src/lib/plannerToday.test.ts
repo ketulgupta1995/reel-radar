@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { dayMarks, dayProgress, todayCard } from "./plannerToday";
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+import { LEFTOVER_HIDDEN_KEY, dayMarks, dayProgress, groupMarks, hhmm, hideLeftover, laneMarks, leftFromEarlier, leftoverHidden, stackMarks, todayCard } from "./plannerToday";
 import type { Todo } from "./todos";
 
 const t = (id: string, extra: Partial<Todo> = {}): Todo => ({ id, text: id, completed: false, createdAt: "2026-11-08T00:00:00.000Z", ...extra });
@@ -80,6 +81,120 @@ describe("dayMarks", () => {
   });
 
   it("puts a bedtime after midnight at the end of the day, not the start", () => {
-    expect(dayMarks({ sleep: "00:30" }, [], D)).toEqual([{ key: "sleep", at: 1425, text: "😴 Sleep 12:30 AM (after midnight)", tone: "violet" }]);
+    expect(dayMarks({ sleep: "00:30" }, [], D)).toEqual([{ key: "sleep", at: 1425, text: "😴 Sleep 12:30 AM (after midnight)", tone: "violet", clock: 30 }]);
+  });
+});
+
+describe("the Done lane", () => {
+  const D = "2026-11-08";
+  const at = (h: number, m: number, sec = 0) => new Date(2026, 10, 8, h, m, sec).getTime();
+  const done = (id: string, doneAt: number, extra: Partial<Todo> = {}) => t(id, { completed: true, doneAt, ...extra });
+
+  it("leaves a ticked task out when it has its own block, but keeps its checklist items", () => {
+    const todos = [done("Gym", at(7, 30), { start: 420 }), done("Call", at(9, 0)), t("Plan", { start: 600, subtasks: [{ id: "s", text: "Draft", done: true, doneAt: at(10, 5) }] })];
+    expect(dayMarks({}, todos, D, { lane: true }).map((m) => m.key)).toEqual(["done-Call", "done-Plan-s"]);
+    expect(dayMarks({}, todos, D).map((m) => m.key)).toContain("done-Gym");
+  });
+
+  it("puts a mark at the time the unscheduled task was ticked, with a short time", () => {
+    const [m] = groupMarks(dayMarks({}, [done("Reply to Ana", at(10, 12))], D, { lane: true }));
+    expect(m).toMatchObject({ icon: "✓", time: "10:12", at: 612, count: 1, text: "✓ Reply to Ana" });
+  });
+
+  it("merges ticks within two minutes of the one before, with a count, the first time and how close they were", () => {
+    const marks = groupMarks(dayMarks({}, [done("A", at(10, 12, 0)), done("B", at(10, 12, 20)), done("C", at(10, 12, 40)), done("D", at(10, 15, 0))], D, { lane: true }));
+    expect(marks).toHaveLength(2);
+    expect(marks[0]).toMatchObject({ icon: "✓3", time: "10:12", count: 3, title: "Ticked 10:12 · within 40 s", items: [{ text: "A", time: "10:12" }, { text: "B", time: "10:12" }, { text: "C", time: "10:12" }] });
+    expect(marks[1]).toMatchObject({ icon: "✓", time: "10:15", count: 1 });
+  });
+
+  it("orders ticks in the same minute by the second they happened, not by name", () => {
+    const [m] = groupMarks(dayMarks({}, [done("Zed", at(10, 12, 0)), done("Amy", at(10, 12, 30))], D, { lane: true }));
+    expect(m.items.map((i) => i.text)).toEqual(["Zed", "Amy"]);
+    expect(m.title).toBe("Ticked 10:12 · within 30 s");
+  });
+
+  it("chains ticks: each one counts against the one before it, and a long run reads in minutes", () => {
+    const todos = [done("A", at(9, 0)), done("B", at(9, 1, 50)), done("C", at(9, 3, 40)), done("D", at(9, 5, 30))];
+    const [m] = groupMarks(dayMarks({}, todos, D, { lane: true }));
+    expect(m.count).toBe(4);
+    expect(m.title).toBe("Ticked 09:00 · within 6 min");
+    // Exactly the same instant still reads as at least a second.
+    expect(groupMarks(dayMarks({}, [done("A", at(9, 0)), done("B", at(9, 0))], D, { lane: true }))[0].title).toBe("Ticked 09:00 · within 1 s");
+  });
+
+  it("doesn't merge wake, sleep or water, and shows a bedtime after midnight at its real time", () => {
+    const marks = groupMarks(dayMarks({ wake: "07:10", sleep: "00:30", drinks: [{ at: 660, ml: 250 }] }, [], D, { lane: true }));
+    expect(marks.map((m) => [m.icon, m.time, m.at])).toEqual([["🌅", "07:10", 430], ["💧", "11:00", 660], ["😴", "00:30", 1425]]);
+  });
+
+  it("pushes a mark down when it would sit closer than one mark's height, and keeps its real time", () => {
+    const todos = [done("A", at(10, 0)), done("B", at(10, 10)), done("C", at(10, 20))];
+    const marks = laneMarks({}, todos, D, 24);
+    expect(marks.map((m) => m.y)).toEqual([600, 624, 648]);
+    expect(marks.map((m) => m.time)).toEqual(["10:00", "10:10", "10:20"]);
+    expect(marks.map((m) => m.at)).toEqual([600, 610, 620]);
+  });
+
+  it("leaves marks that are far enough apart where they are", () => {
+    const marks = stackMarks(groupMarks(dayMarks({ wake: "07:00" }, [done("A", at(12, 0))], D, { lane: true })), 24);
+    expect(marks.map((m) => m.y)).toEqual([420, 720]);
+  });
+
+  it("formats a short time", () => {
+    expect(hhmm(5)).toBe("00:05");
+    expect(hhmm(1425)).toBe("23:45");
+  });
+});
+
+describe("leftFromEarlier", () => {
+  const T = "2026-11-08";
+  const old = (id: string, date: string) => ({ date, todo: t(id) });
+
+  it("on today lists the overdue tasks as given, titled from yesterday when they all are", () => {
+    const r = leftFromEarlier(T, T, [old("a", "2026-11-07"), old("b", "2026-11-07")], []);
+    expect(r.title).toBe("2 left from yesterday");
+    expect(r.items.map((i) => i.todo.id)).toEqual(["a", "b"]);
+  });
+
+  it("on today is from earlier when any task is older than yesterday, and keeps the order it was given", () => {
+    const r = leftFromEarlier(T, T, [old("a", "2026-11-07"), old("b", "2026-11-03")], []);
+    expect(r.title).toBe("2 left from earlier");
+    expect(r.items.map((i) => i.todo.id)).toEqual(["a", "b"]);
+  });
+
+  it("on another day lists the day before's unfinished tasks, titled by its weekday", () => {
+    const r = leftFromEarlier("2026-11-10", T, [old("x", "2026-11-01")], [t("a"), t("b"), t("c")]);
+    expect(r.title).toBe("3 left from Monday");
+    expect(r.items).toEqual([{ date: "2026-11-09", todo: t("a") }, { date: "2026-11-09", todo: t("b") }, { date: "2026-11-09", todo: t("c") }]);
+  });
+
+  it("is empty when nothing is left", () => {
+    expect(leftFromEarlier(T, T, [], []).items).toEqual([]);
+    expect(leftFromEarlier("2026-11-09", T, [], []).items).toEqual([]);
+  });
+});
+
+describe("hiding the leftover card", () => {
+  it("hides it for today with the tasks it held, until a new one lands in it or the day changes", () => {
+    expect(leftoverHidden("2026-11-08", ["a"])).toBe(false);
+    hideLeftover("2026-11-08", ["a", "b"]);
+    expect(JSON.parse(localStorage.getItem(LEFTOVER_HIDDEN_KEY)!)).toEqual({ date: "2026-11-08", ids: ["a", "b"] });
+    expect(leftoverHidden("2026-11-08", ["a", "b"])).toBe(true);
+    expect(leftoverHidden("2026-11-08", ["b"])).toBe(true); // fewer is still hidden
+    expect(leftoverHidden("2026-11-08", ["a", "b", "c"])).toBe(false); // a new task lands
+    expect(leftoverHidden("2026-11-09", ["a"])).toBe(false); // next day
+  });
+
+  it("survives bad stored data and a browser that refuses storage", () => {
+    localStorage.setItem(LEFTOVER_HIDDEN_KEY, "{oops");
+    expect(leftoverHidden("2026-11-08", ["a"])).toBe(false);
+    localStorage.setItem(LEFTOVER_HIDDEN_KEY, JSON.stringify({ date: "2026-11-08" }));
+    expect(leftoverHidden("2026-11-08", ["a"])).toBe(false);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    expect(() => hideLeftover("2026-11-08", ["a"])).not.toThrow();
+    vi.restoreAllMocks();
   });
 });

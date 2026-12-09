@@ -30,6 +30,10 @@ export function ClockTimePicker({
   fallback,
   popoverRight,
   bedtime,
+  title,
+  main,
+  sub,
+  compact,
 }: {
   label: string;
   value: string;
@@ -37,6 +41,10 @@ export function ClockTimePicker({
   fallback: string; // where the clock starts when no time is set yet
   popoverRight?: boolean; // open the clock against the right edge, for a tile in the right-hand column
   bedtime?: boolean; // a time to go to bed: tapping 12 to 5 means after midnight (AM), 6 to 11 the evening (PM)
+  title?: string; // what the cell shows as its name, when it isn't the label
+  main?: string; // what the cell shows in place of the time (Check-in's "Slept" shows the hours)
+  sub?: string; // a line under it
+  compact?: boolean; // a smaller cell, four to a row
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(parse(fallback)!);
@@ -95,14 +103,15 @@ export function ClockTimePicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={value ? `${label}: ${formatClock(value)}` : `${label}: not set`}
-        className={`flex h-full w-full flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition ${
+        className={`flex h-full w-full flex-col items-start gap-0.5 rounded-xl border text-left transition ${compact ? "px-2 py-1.5" : "px-3 py-2"} ${
           open ? "border-bf-ink bg-bf-s1" : "border-transparent bg-bf-s1"
         }`}
       >
-        <span className={`text-xs uppercase tracking-wide font-bfm text-bf-muted`}>{label}</span>
-        <span className={`text-sm font-semibold tabular-nums ${value ? "text-bf-ink" : "text-bf-muted"}`}>
-          {value ? formatClock(value) : "Set time"}
+        <span className={`${compact ? "text-[10px]" : "text-xs"} uppercase tracking-wide font-bfm text-bf-muted`}>{title ?? label}</span>
+        <span className={`text-sm font-semibold tabular-nums ${value || main ? "text-bf-ink" : "text-bf-muted"}`}>
+          {main ?? (value ? formatClock(value) : "Set time")}
         </span>
+        {sub && <span className="font-bfm text-[10px] text-bf-muted">{sub}</span>}
         {bedtime && value && afterMidnight(value) && <span className="font-bfm text-[10.5px] text-bf-muted">after midnight</span>}
       </button>
 

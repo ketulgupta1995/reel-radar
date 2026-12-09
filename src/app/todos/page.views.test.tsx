@@ -669,7 +669,8 @@ describe("checklist extras", () => {
   it("clears finished tasks after a second tap", async () => {
     saveTodos([todo("Gym", { completed: true, doneAt: 1 }), todo("Read", { completed: true, doneAt: 2 }), todo("Taxes")], T);
     open();
-    fireEvent.click(await screen.findByText("Clear completed"));
+    fireEvent.click(await screen.findByRole("button", { name: /^2 done · Gym, Read/ }));
+    fireEvent.click(screen.getByText("Clear completed"));
     expect(loadTodos(T)).toHaveLength(3);
     fireEvent.click(screen.getByText("Clear 2 done? Tap again"));
     expect(await flashed("Cleared 2 done tasks")).toBeTruthy();
@@ -680,9 +681,24 @@ describe("checklist extras", () => {
   it("forgets a first tap on Clear completed when focus moves away", async () => {
     saveTodos([todo("Gym", { completed: true })], T);
     open();
-    fireEvent.click(await screen.findByText("Clear completed"));
+    fireEvent.click(await screen.findByRole("button", { name: /^1 done · Gym/ }));
+    fireEvent.click(screen.getByText("Clear completed"));
     fireEvent.blur(screen.getByText("Clear 1 done? Tap again"));
     expect(screen.getByText("Clear completed")).toBeTruthy();
+  });
+
+  it("draws each day's load as a thin bar in tag colours, longer for a fuller day", async () => {
+    saveTodos([todo("A", { tag: "work" }), todo("B", { tag: "work" }), todo("C", { tag: "home" }), todo("D")], "2026-11-06");
+    saveTodos([todo("E", { tag: "home" })], "2026-11-10");
+    open();
+    const strip = within(await screen.findByRole("group", { name: "Days around this one" }));
+    const bar = (label: RegExp) => within(strip.getByLabelText(label)).getByTestId("load-bar").firstElementChild as HTMLElement;
+    const segs = (label: RegExp) => [...bar(label).children].map((c) => (c as HTMLElement).style.width);
+    expect(segs(/Nov 6/)).toEqual(["50%", "25%", "25%"]); // work, home, no tag
+    expect(bar(/Nov 6/).style.width).toBe("50%"); // four of eight
+    expect(bar(/Nov 10/).style.width).toBe("25%"); // one task, at least a quarter
+    expect(segs(/Nov 10/)).toEqual(["100%"]);
+    expect(bar(/Nov 9/).children).toHaveLength(0); // nothing planned
   });
 
   it("shows the days around this one, with how much got done, and opens one", async () => {

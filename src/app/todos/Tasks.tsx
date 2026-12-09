@@ -192,7 +192,7 @@ const DropLine = () => <li aria-hidden data-testid="drop-line" className="-my-0.
 
 // The day's tasks in their order (time order unless rearranged), and a Done group at the bottom with when each was ticked.
 export function Tasks({ todos, date, today, actions, onReorder, onClearDone }: { todos: Todo[]; date: string; today: string; actions: RowActions; onReorder: (id: string, before: string | null) => void; onClearDone: () => void }) {
-  const [doneOpen, setDoneOpen] = useState(true);
+  const [doneOpen, setDoneOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const reorder = useListReorder(onReorder);
   const open = sortTodos(todos).filter((t) => !t.completed);
@@ -211,9 +211,13 @@ export function Tasks({ todos, date, today, actions, onReorder, onClearDone }: {
       </div>
       {done.length > 0 && (
         <>
-          <button onClick={() => setDoneOpen((o) => !o)} aria-expanded={doneOpen} className="mt-2 flex w-full justify-between px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
-            <span>Done · {done.length}</span>
-            <span aria-hidden>{doneOpen ? "▴" : "▾"}</span>
+          <button onClick={() => setDoneOpen((o) => !o)} aria-expanded={doneOpen} className="mt-2 flex w-full justify-between px-0.5 py-1.5 text-left font-bfm text-[11px] text-bf-muted">
+            <span className="min-w-0 truncate">
+              {done.length} done · {done.map((t) => t.text).join(", ")}
+            </span>
+            <span aria-hidden className="shrink-0 pl-2">
+              {doneOpen ? "▴" : "▾"}
+            </span>
           </button>
           {doneOpen && (
             <>

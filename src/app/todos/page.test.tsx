@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
 import { addList, loadItems } from "@/lib/lists";
 import { activeLogItems, addGoal, addLogItem, loadGoals, saveEvent, setLogTarget, setWaterGoal } from "@/lib/plannerSettings";
@@ -94,12 +94,32 @@ describe("header and days", () => {
 });
 
 describe("countdown events", () => {
-  it("shows today's event as a card and the next ones as a line", async () => {
+  it("shows today's event and the next ones as heads-up chips, and a tap opens Plans › Events", async () => {
     saveEvent({ name: "Diwali", date: T, emoji: "🪔" });
     saveEvent({ name: "Goa", date: "2026-11-20", emoji: "✈️" });
+    saveEvent({ name: "Mom", date: "2026-11-09", emoji: "🎂" });
     open();
-    expect(await screen.findByRole("region", { name: "Today: Diwali" })).toBeTruthy();
-    expect(screen.getByLabelText("Coming up").textContent).toBe("✈️ Goa 12d");
+    const row = within(await screen.findByRole("region", { name: "Heads-up" }));
+    expect(row.getByLabelText("Event: Diwali, today").textContent).toBe("🪔 Diwali today");
+    expect(row.getByLabelText("Event: Goa, Nov 20").textContent).toBe("✈️ Goa in 12 days");
+    expect(row.getByLabelText("Event: Mom, Nov 9").textContent).toBe("🎂 Mom tomorrow");
+    fireEvent.click(row.getByLabelText("Event: Goa, Nov 20"));
+    expect(within(screen.getByRole("group", { name: "Plans view" })).getByText("events").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows events on any day, and no heads-up row when there is nothing to say", async () => {
+    saveEvent({ name: "Goa", date: "2026-11-20" });
+    open();
+    fireEvent.click(await screen.findByLabelText("Next day"));
+    expect(await screen.findByLabelText("Event: Goa, Nov 20")).toBeTruthy();
+    expect(screen.getByLabelText("Event: Goa, Nov 20").textContent).toBe("📅 Goa in 11 days");
+    fireEvent.click(screen.getByLabelText("Go to today"));
+    fireEvent.click(await screen.findByLabelText("Event: Goa, Nov 20"));
+    cleanup();
+    localStorage.clear();
+    open();
+    await screen.findByLabelText("Add a task");
+    expect(screen.queryByRole("region", { name: "Heads-up" })).toBeNull();
   });
 });
 
@@ -118,8 +138,8 @@ describe("the card at the top", () => {
     expect(card.getByText("Report")).toBeTruthy();
     expect(card.getByText("1:20:00")).toBeTruthy();
     expect(card.getByText("left · ends 11 AM")).toBeTruthy();
-    expect(screen.getByText("1 of 4 done")).toBeTruthy();
-    expect(screen.getByText("45m of 2h 30m planned")).toBeTruthy();
+    expect(card.getByText("1/4 today")).toBeTruthy(); // the progress moved into the card
+    expect(card.getByRole("progressbar", { name: "Tasks done" }).getAttribute("aria-valuenow")).toBe("1");
     fireEvent.click(card.getByText("Finish"));
     expect(loadTodos(T).find((t) => t.id === "Report")!.completed).toBe(true);
     expect(await screen.findByRole("region", { name: "Free time" })).toBeTruthy();
@@ -156,24 +176,23 @@ describe("the card at the top", () => {
     expect(getFocusSession()).toMatchObject({ todoId: "Dentist" });
   });
 
-  it("after the last block asks to wrap up, and when all is done opens the day log", async () => {
+  it("after the last block asks to wrap up, and when all is done, the button goes to the wrap-up's first field", async () => {
     at(22, 30);
     saveTodos(day(), T);
     open();
     const wrap = within(await screen.findByRole("region", { name: "Wrap up" }));
     expect(wrap.getByText("3 still open")).toBeTruthy();
-    fireEvent.click(wrap.getByText("Sleep, weight and notes"));
-    expect(screen.getByLabelText("Weight in kg")).toBeTruthy();
-    fireEvent.click(screen.getByText("Less"));
-    expect(screen.queryByLabelText("Weight in kg")).toBeNull();
+    fireEvent.click(wrap.getByText("Write the wrap-up"));
+    expect(document.activeElement).toBe(screen.getByLabelText("What went well"));
+    (document.activeElement as HTMLElement).blur();
 
     saveTodos(day().map((t) => ({ ...t, completed: true })), T);
     fireEvent.click(screen.getByLabelText("Previous day"));
     fireEvent.click(screen.getByLabelText("Next day"));
     const done = within(await screen.findByRole("region", { name: "All done" }));
     expect(done.getByText("4 tasks done")).toBeTruthy();
-    fireEvent.click(done.getByText("Fill in the day log"));
-    expect(screen.getByLabelText("Weight in kg")).toBeTruthy();
+    fireEvent.click(done.getByText("Write the wrap-up"));
+    expect(document.activeElement).toBe(screen.getByLabelText("What went well"));
   });
 
   it("isn't shown on another day, or on an empty one", async () => {
@@ -182,73 +201,58 @@ describe("the card at the top", () => {
     await screen.findByText("8 Nov");
     expect(screen.queryByRole("region", { name: /Under way|Free time|Wrap up|All done/ })).toBeNull();
     expect(screen.getByText("Nothing planned yet. Add the first task above.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
     fireEvent.click(screen.getByLabelText("Previous day"));
     expect((await screen.findAllByText("Gym")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("region", { name: /Under way|Free time/ })).toBeNull();
+    // The progress stays as a thin line in the card's place.
+    expect(screen.getByRole("progressbar", { name: "Tasks done" }).getAttribute("aria-valuenow")).toBe("1");
+    expect(screen.getByText("1 of 4 done")).toBeTruthy();
   });
 });
 
-describe("needs attention", () => {
-  const row = () => screen.getByRole("button", { name: /attention/ });
-  const attn = () => within(screen.getByRole("region", { name: "Needs attention" }));
+describe("heads-up", () => {
+  const chips = () => within(screen.getByRole("region", { name: "Heads-up" }));
 
-  it("counts everything that needs a decision, red when something is late, and acts on deadlines", async () => {
+  it("shows late and due-soon deadlines as chips, red when late, and acts on them from a popover", async () => {
     saveTodos([todo("Tax return", { due: "2026-11-06" }), todo("Card bill", { due: "2026-11-10" })], "2026-11-02");
-    saveTodos([todo("Passport photo")], "2026-11-05");
     open();
-    await waitFor(() => expect(row().textContent).toContain("3"));
-    expect(row().textContent).toContain("1 late · need attention");
-    expect(row().className).toContain("bg-bf-late");
-    fireEvent.click(row());
-    expect(screen.getByText("2 days late · planned Nov 2")).toBeTruthy();
-    expect(screen.getByText("Due Tue · planned Nov 2")).toBeTruthy();
-    expect(screen.getByText("Planned for Nov 5")).toBeTruthy();
-    // Done ticks it where it's planned; Today moves it here, keeping the deadline.
-    const late = within(attn().getByText("Tax return").closest("li")!);
-    fireEvent.click(late.getByText("Done"));
+    const late = await screen.findByLabelText("Deadline: Tax return 2 days late");
+    expect(late.className).toContain("bg-bf-late");
+    expect(late.textContent).toBe("🏁 Tax return 2 days late");
+    expect(chips().getByLabelText("Deadline: Card bill due Tue").className).not.toContain("bg-bf-late");
+    // Done ticks it where it's planned.
+    fireEvent.click(late);
+    const pop = () => within(screen.getByRole("group", { name: "Tax return: deadline" }));
+    expect(pop().getByText("2 days late · planned Nov 2")).toBeTruthy();
+    fireEvent.click(pop().getByText("Done"));
     expect(await flashed("Done: Tax return")).toBeTruthy();
     expect(loadTodos("2026-11-02").find((t) => t.id === "Tax return")!.completed).toBe(true);
-    fireEvent.click(within(attn().getByText("Card bill").closest("li")!).getByText("Today"));
+    expect(screen.queryByLabelText(/Deadline: Tax return/)).toBeNull();
+    // Today moves it here, keeping the deadline.
+    fireEvent.click(chips().getByLabelText("Deadline: Card bill due Tue"));
+    fireEvent.click(within(screen.getByRole("group", { name: "Card bill: deadline" })).getByText("Today"));
     expect(await flashed("Moved to today")).toBeTruthy();
     expect(loadTodos(T).find((t) => t.id === "Card bill")!.due).toBe("2026-11-10");
-    expect(row().textContent).not.toContain("late");
-    // Planned today, so there's nowhere to move it.
-    expect(within(attn().getByText("Card bill").closest("li")!).queryByText("Today")).toBeNull();
+    // Planned today now, so there's nowhere to move it; Open shows its details.
+    fireEvent.click(chips().getByLabelText("Deadline: Card bill due Tue"));
+    const card = within(screen.getByRole("group", { name: "Card bill: deadline" }));
+    expect(card.queryByText("Today")).toBeNull();
+    fireEvent.click(card.getByText("Open"));
+    expect(within(screen.getByRole("dialog", { name: "Task details" })).getByDisplayValue("Card bill")).toBeTruthy();
   });
 
-  it("moves overdue tasks to today or drops them, with undo", async () => {
-    saveTodos([todo("Bike brakes", { postponed: 3 }), todo("Renew photo"), todo("Old one")], "2026-11-05");
+  it("opens the details of a deadline planned on another day, and closes the popover on a second tap", async () => {
+    saveTodos([todo("Card bill", { due: "2026-11-10" })], "2026-11-02");
     open();
-    await waitFor(() => expect(row().textContent).toContain("3"));
-    fireEvent.click(row());
-    expect(screen.getByText("Postponed 3 times. Drop it or break it down?")).toBeTruthy();
-    fireEvent.click(within(attn().getByText("Renew photo").closest("li")!).getByText("Today"));
-    expect(await flashed("Moved 1 task to today")).toBeTruthy();
-    expect(tasks().getByText("Renew photo")).toBeTruthy();
-    fireEvent.click(within(attn().getByText("Bike brakes").closest("li")!).getByText("Drop"));
-    expect(await flashed("Dropped “Bike brakes”")).toBeTruthy();
-    expect(loadTodos("2026-11-05").map((t) => t.id)).toEqual(["Old one"]);
-    fireEvent.click(screen.getByText("Undo"));
-    await waitFor(() => expect(loadTodos("2026-11-05").map((t) => t.id).sort()).toEqual(["Bike brakes", "Old one"]));
-    fireEvent.click(screen.getByText("All to today"));
-    expect(await flashed("Moved 2 tasks to today")).toBeTruthy();
-    expect(loadTodos("2026-11-05")).toEqual([]);
-    expect(screen.queryByRole("button", { name: /attention/ })).toBeNull();
-  });
-
-  it("on another day, offers the day before's unfinished tasks", async () => {
-    saveTodos([todo("Groceries"), todo("Laundry"), todo("Done one", { completed: true })], "2026-11-09");
-    open();
-    fireEvent.click(await screen.findByLabelText("Next day"));
-    fireEvent.click(await screen.findByLabelText("Next day"));
-    await waitFor(() => expect(row().textContent).toContain("2"));
-    fireEvent.click(row());
-    fireEvent.click(within(screen.getByText("Groceries").closest("li")!).getByText("Add"));
-    expect(await flashed("Added 1 task from the day before")).toBeTruthy();
-    expect(loadTodos("2026-11-10").map((t) => t.id)).toEqual(["Groceries"]);
-    fireEvent.click(screen.getByText("Add all"));
-    expect(await flashed("Added 1 task from the day before")).toBeTruthy();
-    expect(loadTodos("2026-11-09").map((t) => t.id)).toEqual(["Done one"]);
+    const chip = await screen.findByLabelText("Deadline: Card bill due Tue");
+    fireEvent.click(chip);
+    fireEvent.click(chip);
+    expect(screen.queryByRole("group", { name: "Card bill: deadline" })).toBeNull();
+    fireEvent.click(chip);
+    fireEvent.click(within(screen.getByRole("group", { name: "Card bill: deadline" })).getByText("Open"));
+    expect(within(screen.getByRole("dialog", { name: "Task details" })).getByDisplayValue("Card bill")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Task details" })).getByLabelText("Close"));
   });
 
   it("lists a goal with no next step, and adding a step links it to the goal", async () => {
@@ -257,58 +261,211 @@ describe("needs attention", () => {
     const read = loadGoals().find((g) => g.name === "Read more")!;
     saveTodos([todo("Read 20 pages", { goalId: read.id })], T);
     open();
-    await waitFor(() => expect(row().textContent).toContain("1"));
-    fireEvent.click(row());
-    expect(screen.getByText("Run a 10K")).toBeTruthy();
-    expect(screen.queryByText("Read more")).toBeNull();
-    fireEvent.click(screen.getByText("Add a step"));
+    const chip = await screen.findByLabelText("Goal with no next step: Run a 10K");
+    expect(chip.textContent).toBe("◎ Run a 10K · no next step");
+    expect(screen.queryByLabelText("Goal with no next step: Read more")).toBeNull();
+    fireEvent.click(chip);
     expect(document.activeElement).toBe(screen.getByLabelText("Add a task"));
     add("Buy running shoes");
     expect(await flashed("Added a step for Run a 10K")).toBeTruthy();
     const goal = loadGoals().find((g) => g.name === "Run a 10K")!;
     expect(loadTodos(T).find((t) => t.text === "Buy running shoes")!.goalId).toBe(goal.id);
-    await waitFor(() => expect(screen.queryByRole("button", { name: /attention/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Goal with no next step: Run a 10K")).toBeNull());
+  });
+
+  it("shows deadlines and goals on today only", async () => {
+    addGoal("Run a 10K");
+    saveTodos([todo("Tax return", { due: "2026-11-06" })], "2026-11-02");
+    open();
+    await screen.findByLabelText("Deadline: Tax return 2 days late");
+    fireEvent.click(screen.getByLabelText("Next day"));
+    await waitFor(() => expect(screen.queryByLabelText(/Deadline: /)).toBeNull());
+    expect(screen.queryByLabelText(/Goal with no next step/)).toBeNull();
+  });
+});
+
+describe("left from earlier", () => {
+  const strip = () => within(screen.getByRole("region", { name: "Left from earlier" }));
+
+  it("on today holds the overdue tasks, titled and listed, without the ones under deadlines", async () => {
+    saveTodos([todo("Tax return", { due: "2026-11-06" }), todo("Passport photo")], "2026-11-05");
+    saveTodos([todo("Water plants")], Y);
+    open();
+    expect(await screen.findByRole("button", { name: /2 left from earlier/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /2 left from earlier/ }));
+    // Oldest day first, as the overdue list has always run, and each task once.
+    expect(strip().getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Passport photo"), expect.stringContaining("Water plants")]);
+    expect(strip().queryByText("Tax return")).toBeNull();
+    expect(strip().getByText("Nov 5")).toBeTruthy();
+  });
+
+  it("is titled from yesterday when every task is", async () => {
+    saveTodos([todo("Water plants"), todo("Call Ana")], Y);
+    open();
+    expect(await screen.findByRole("button", { name: /2 left from yesterday/ })).toBeTruthy();
+  });
+
+  it("moves a task to today, drops one with undo, notes how often one moved, and adds the rest", async () => {
+    saveTodos([todo("Bike brakes", { postponed: 3 }), todo("Renew photo"), todo("Old one")], "2026-11-05");
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /3 left from earlier/ }));
+    expect(strip().getByText("Nov 5 · moved 3×")).toBeTruthy();
+    expect(strip().getByText("Drop it or break it down?")).toBeTruthy();
+    expect(strip().queryByText(/moved 1×|moved 0×/)).toBeNull();
+    fireEvent.click(strip().getByLabelText("Today: Renew photo"));
+    expect(await flashed("Moved to today")).toBeTruthy();
+    expect(tasks().getByText("Renew photo")).toBeTruthy();
+    fireEvent.click(strip().getByLabelText("Drop Bike brakes"));
+    expect(await flashed("Dropped “Bike brakes”")).toBeTruthy();
+    expect(loadTodos("2026-11-05").map((t) => t.id)).toEqual(["Old one"]);
+    fireEvent.click(screen.getByText("Undo"));
+    await waitFor(() => expect(loadTodos("2026-11-05").map((t) => t.id).sort()).toEqual(["Bike brakes", "Old one"]));
+    fireEvent.click(screen.getByText("Add all"));
+    expect(await flashed("Added 2 tasks to today")).toBeTruthy();
+    expect(loadTodos("2026-11-05")).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Left from earlier" })).toBeNull());
+  });
+
+  it("moves a task to a day picked with Pick day, counting it as postponed", async () => {
+    saveTodos([todo("Renew photo"), todo("Old one")], "2026-11-05");
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /2 left from earlier/ }));
+    expect(strip().queryByLabelText(/Pick a day for/)).toBeNull();
+    fireEvent.click(strip().getByLabelText("Pick day for Renew photo"));
+    fireEvent.change(strip().getByLabelText("Pick a day for “Renew photo”"), { target: { value: "2026-11-12" } });
+    expect(await flashed("Moved “Renew photo” to Nov 12")).toBeTruthy();
+    expect(loadTodos("2026-11-12")[0]).toMatchObject({ id: "Renew photo", carriedFrom: "2026-11-05", postponed: 1 });
+    expect(loadTodos("2026-11-05").map((t) => t.id)).toEqual(["Old one"]);
+    expect(strip().queryByText("Renew photo")).toBeNull();
+    // Picking the day it is already on does nothing, and the picker closes.
+    fireEvent.click(strip().getByLabelText("Pick day for Old one"));
+    fireEvent.change(strip().getByLabelText("Pick a day for “Old one”"), { target: { value: "2026-11-05" } });
+    expect(loadTodos("2026-11-05").map((t) => t.id)).toEqual(["Old one"]);
+    expect(strip().queryByLabelText(/Pick a day for/)).toBeNull();
+    fireEvent.click(strip().getByLabelText("Pick day for Old one"));
+    fireEvent.click(strip().getByLabelText("Pick day for Old one")); // a second tap closes it
+    expect(strip().queryByLabelText(/Pick a day for/)).toBeNull();
+  });
+
+  it("hides for the rest of today with ✕, and comes back tomorrow or when a new task lands in it", async () => {
+    saveTodos([todo("Old one")], "2026-11-05");
+    open();
+    await screen.findByRole("region", { name: "Left from earlier" });
+    fireEvent.click(strip().getByLabelText("Hide until tomorrow"));
+    expect(screen.queryByRole("region", { name: "Left from earlier" })).toBeNull();
+    expect(JSON.parse(localStorage.getItem("reel-radar-planner-leftover-hidden")!)).toEqual({ date: T, ids: ["Old one"] });
+    // Still hidden after the page is opened again.
+    cleanup();
+    open();
+    await screen.findByLabelText("Add a task");
+    expect(screen.queryByRole("region", { name: "Left from earlier" })).toBeNull();
+    // A task that wasn't there lands in it.
+    saveTodos([todo("Old one"), todo("New one")], "2026-11-05");
+    fireEvent.click(screen.getByLabelText("Previous day"));
+    fireEvent.click(await screen.findByLabelText("Go to today"));
+    expect(await screen.findByRole("button", { name: /2 left from earlier/ })).toBeTruthy();
+    // The next day it is back.
+    fireEvent.click(strip().getByLabelText("Hide until tomorrow"));
+    cleanup();
+    at(9, 40);
+    vi.setSystemTime(new Date(2026, 10, 9, 9, 40));
+    open();
+    expect(await screen.findByRole("button", { name: /left from/ })).toBeTruthy();
+  });
+
+  it("on another day, holds the day before's unfinished tasks, with Add and Add all and no ✕", async () => {
+    saveTodos([todo("Groceries"), todo("Laundry"), todo("Done one", { completed: true })], "2026-11-09");
+    open();
+    fireEvent.click(await screen.findByLabelText("Next day"));
+    fireEvent.click(await screen.findByLabelText("Next day"));
+    fireEvent.click(await screen.findByRole("button", { name: /2 left from Monday/ }));
+    expect(strip().queryByLabelText("Hide until tomorrow")).toBeNull();
+    fireEvent.click(strip().getByLabelText("Add: Groceries"));
+    expect(await flashed("Added to this day")).toBeTruthy();
+    expect(loadTodos("2026-11-10").map((t) => t.id)).toEqual(["Groceries"]);
+    fireEvent.click(screen.getByText("Add all"));
+    expect(await flashed("Added 1 task to this day")).toBeTruthy();
+    expect(loadTodos("2026-11-09").map((t) => t.id)).toEqual(["Done one"]);
+    expect(loadTodos("2026-11-10").map((t) => t.id).sort()).toEqual(["Groceries", "Laundry"]);
+  });
+
+  it("is on screen only when something is left", async () => {
+    open();
+    await screen.findByLabelText("Add a task");
+    expect(screen.queryByRole("region", { name: "Left from earlier" })).toBeNull();
   });
 });
 
 describe("day log", () => {
+  const habits = () => within(screen.getByRole("group", { name: "Log items" }));
+  const fold = () => habits().getByRole("button", { name: /^✓ \d+ done/ });
+  const check = () => within(screen.getByRole("region", { name: "Check-in" }));
+
   it("shows a streak of two days or more on a tile, counting today once it's ticked", async () => {
     updateDayLog("2026-11-06", { ticks: { bath: {}, yoga: {} } });
     updateDayLog(Y, { ticks: { bath: {} }, counts: { walk: 5000 } });
     open();
-    await screen.findByLabelText("0 of 7 logged");
-    expect(tiles().getByLabelText("Bath: 2 days in a row").textContent).toBe("🔥2");
-    expect(tiles().queryByLabelText(/Yoga: /)).toBeNull();
-    expect(tiles().queryByLabelText(/Walk: /)).toBeNull();
-    fireEvent.click(tiles().getByRole("button", { name: /Bath/ }));
-    expect(tiles().getByLabelText("Bath: 3 days in a row")).toBeTruthy();
+    await screen.findByRole("group", { name: "Log items" });
+    expect(habits().getByLabelText("Bath: 2 days in a row").textContent).toBe("🔥2");
+    expect(habits().queryByLabelText(/Yoga: /)).toBeNull();
+    expect(habits().queryByLabelText(/Walk: /)).toBeNull();
+    fireEvent.click(habits().getByRole("button", { name: /Bath/ }));
+    fireEvent.click(fold()); // ticked, so it folds away
+    expect(habits().getByLabelText("Bath: 3 days in a row")).toBeTruthy();
   });
 
-  it("ticks items in one tap, takes steps, and adds water", async () => {
+  it("ticks items in one tap, takes steps, folds what's done into one tile and unticks from it", async () => {
     open();
-    expect(await screen.findByLabelText("0 of 7 logged")).toBeTruthy();
-    fireEvent.click(tiles().getByRole("button", { name: /Bath/ }));
+    await screen.findByRole("group", { name: "Log items" });
+    expect(screen.queryByRole("button", { name: /^✓ \d+ done/ })).toBeNull();
+    fireEvent.click(habits().getByRole("button", { name: /Bath/ }));
     expect(loadDayLog(T).ticks).toEqual({ bath: { at: 580 } });
-    expect(tiles().getByRole("button", { name: /Bath/ }).textContent).toContain("9:40 AM");
-    fireEvent.click(tiles().getByRole("button", { name: /Walk/ }));
-    fireEvent.change(tiles().getByLabelText("Walk, steps"), { target: { value: "3,240" } });
-    fireEvent.keyDown(tiles().getByLabelText("Walk, steps"), { key: "Enter" });
+    // Ticked, Bath folds into "✓ 1 done"; the tile opens it.
+    expect(habits().queryByRole("button", { name: /Bath/ })).toBeNull();
+    expect(fold().textContent).toContain("✓ 1 done");
+    fireEvent.click(fold());
+    expect(habits().getByRole("button", { name: /Bath/ }).textContent).toContain("9:40 AM");
+    fireEvent.click(fold()); // fold it again
+    fireEvent.click(habits().getByRole("button", { name: /Walk/ }));
+    fireEvent.change(habits().getByLabelText("Walk, steps"), { target: { value: "3,240" } });
+    fireEvent.keyDown(habits().getByLabelText("Walk, steps"), { key: "Enter" });
     expect(loadDayLog(T).counts).toEqual({ walk: 3240 });
-    expect(tiles().getByRole("button", { name: /3,240/ })).toBeTruthy();
-    expect(screen.getByLabelText("2 of 7 logged")).toBeTruthy();
+    expect(fold().textContent).toContain("✓ 2 done");
+    fireEvent.click(fold());
+    expect(habits().getByRole("button", { name: /3,240/ })).toBeTruthy();
     // Escape leaves it; blurring an empty box clears it.
-    fireEvent.click(tiles().getByRole("button", { name: /3,240/ }));
-    fireEvent.keyDown(tiles().getByLabelText("Walk, steps"), { key: "Escape" });
+    fireEvent.click(habits().getByRole("button", { name: /3,240/ }));
+    fireEvent.keyDown(habits().getByLabelText("Walk, steps"), { key: "Escape" });
     expect(loadDayLog(T).counts).toEqual({ walk: 3240 });
-    fireEvent.click(tiles().getByRole("button", { name: /3,240/ }));
-    fireEvent.change(tiles().getByLabelText("Walk, steps"), { target: { value: "" } });
-    fireEvent.blur(tiles().getByLabelText("Walk, steps"));
+    fireEvent.click(habits().getByRole("button", { name: /3,240/ }));
+    fireEvent.change(habits().getByLabelText("Walk, steps"), { target: { value: "" } });
+    fireEvent.blur(habits().getByLabelText("Walk, steps"));
     expect(loadDayLog(T).counts).toBeUndefined();
-    fireEvent.click(tiles().getByRole("button", { name: /Bath/ }));
+    // Unticking from the fold sends it back to the row.
+    fireEvent.click(habits().getByRole("button", { name: /Bath/ }));
     expect(loadDayLog(T).ticks).toBeUndefined();
-    fireEvent.click(tiles().getByLabelText("More water"));
+    expect(screen.queryByRole("button", { name: /^✓ \d+ done/ })).toBeNull();
+    expect(habits().getByRole("button", { name: /Bath/ })).toBeTruthy();
+  });
+
+  it("adds water from the check-in", async () => {
+    open();
+    await screen.findByRole("region", { name: "Check-in" });
+    fireEvent.click(check().getByLabelText("More water"));
     expect(loadDayLog(T)).toEqual({ water: 250, drinks: [{ at: 580, ml: 250 }] });
-    expect(tiles().getByLabelText("More water").textContent).toContain("0.25 L / 2.5 L");
+    expect(check().getByTestId("water-total").textContent).toBe("0.25 L");
+    expect(check().getByLabelText("Water details").textContent).toContain("0.25 L / 2.5 L");
+  });
+
+  it("scrolls the row sideways when more than three habits are still to do, still-to-do ones first", async () => {
+    for (const n of ["A", "B", "C", "D"]) addLogItem(n, "tick");
+    updateDayLog(T, { ticks: { bath: { at: 500 } } });
+    open();
+    await screen.findByRole("group", { name: "Log items" });
+    const names = [...screen.getByRole("group", { name: "Log items" }).querySelectorAll("button")].map((b) => b.textContent!.replace(/[✓○#]/g, "").trim());
+    expect(names.at(-1)).toContain("1 done"); // the fold comes last
+    expect(names.length).toBeGreaterThan(3);
+    expect(screen.getByRole("group", { name: "Log items" }).className).toContain("overflow-x-auto");
   });
 
   it("shows habit progress and streaks against targets", async () => {
@@ -321,32 +478,33 @@ describe("day log", () => {
     setLogTarget(activeLogItems().at(-1)!.id, { kind: "atMost", n: 1 });
     setWaterGoal(3000);
     open();
-    await screen.findByLabelText("0 of 8 logged");
-    const yoga = () => tiles().getByRole("button", { name: /^Yoga/ });
+    await screen.findByRole("group", { name: "Log items" });
+    const yoga = () => habits().getByRole("button", { name: /^Yoga/ });
     expect(yoga().textContent).toContain("2/3 this week");
-    expect(tiles().getByLabelText("Yoga: 2 weeks in a row").textContent).toBe("🔥2w");
+    expect(habits().getByLabelText("Yoga: 2 weeks in a row").textContent).toBe("🔥2w");
     fireEvent.click(yoga());
+    fireEvent.click(fold()); // met, so it folds
     expect(yoga().textContent).toContain("3/3 this week");
-    expect(tiles().getByLabelText("Yoga: 3 weeks in a row")).toBeTruthy();
-    // Bath is only on Monday, Wednesday and Friday.
-    expect(tiles().getByRole("button", { name: /Bath/ }).textContent).toContain("rest day");
-    // Walk is short of its 10,000 until it gets there.
-    fireEvent.click(tiles().getByRole("button", { name: /Walk/ }));
-    fireEvent.change(tiles().getByLabelText("Walk, steps"), { target: { value: "6000" } });
-    fireEvent.keyDown(tiles().getByLabelText("Walk, steps"), { key: "Enter" });
-    expect(tiles().getByLabelText("Walk: 6000 of 10000").textContent).toContain("Walk / 10,000");
-    fireEvent.click(tiles().getByLabelText("Walk: 6000 of 10000"));
-    fireEvent.change(tiles().getByLabelText("Walk, steps"), { target: { value: "10500" } });
-    fireEvent.keyDown(tiles().getByLabelText("Walk, steps"), { key: "Enter" });
-    expect(tiles().getByLabelText("Walk: 10500 of 10000").textContent).toContain("✓");
-    // Coffee turns red past its limit.
-    expect(tiles().getByLabelText("Coffee: 0 of at most 1").textContent).toContain("max 1");
-    fireEvent.click(tiles().getByLabelText("Coffee: 0 of at most 1"));
-    fireEvent.change(tiles().getByLabelText("Coffee"), { target: { value: "2" } });
-    fireEvent.keyDown(tiles().getByLabelText("Coffee"), { key: "Enter" });
-    expect(tiles().getByLabelText("Coffee: 2 of at most 1, over the limit").className).toContain("bg-bf-late");
+    expect(habits().getByLabelText("Yoga: 3 weeks in a row")).toBeTruthy();
+    // Bath is only on Monday, Wednesday and Friday, so it's a rest day, not folded.
+    expect(habits().getByRole("button", { name: /Bath/ }).textContent).toContain("rest day");
+    // Walk is short of its 10,000 until it gets there, with its progress as "6k/10k".
+    fireEvent.click(habits().getByRole("button", { name: /Walk/ }));
+    fireEvent.change(habits().getByLabelText("Walk, steps"), { target: { value: "6000" } });
+    fireEvent.keyDown(habits().getByLabelText("Walk, steps"), { key: "Enter" });
+    expect(habits().getByLabelText("Walk: 6000 of 10000").textContent).toContain("6k/10k");
+    fireEvent.click(habits().getByLabelText("Walk: 6000 of 10000"));
+    fireEvent.change(habits().getByLabelText("Walk, steps"), { target: { value: "10500" } });
+    fireEvent.keyDown(habits().getByLabelText("Walk, steps"), { key: "Enter" });
+    expect(habits().getByLabelText("Walk: 10500 of 10000").textContent).toContain("✓");
+    // Coffee, at most 1, is met at 0 (so folded) and turns red past its limit.
+    expect(habits().getByLabelText("Coffee: 0 of at most 1").textContent).toContain("0/1 max");
+    fireEvent.click(habits().getByLabelText("Coffee: 0 of at most 1"));
+    fireEvent.change(habits().getByLabelText("Coffee"), { target: { value: "2" } });
+    fireEvent.keyDown(habits().getByLabelText("Coffee"), { key: "Enter" });
+    expect(habits().getByLabelText("Coffee: 2 of at most 1, over the limit").className).toContain("bg-bf-late");
     // Water fills toward its own goal.
-    expect(tiles().getByLabelText("More water").textContent).toContain("0 L / 3 L");
+    expect(check().getByLabelText("Water details").textContent).toContain("0 L / 3 L");
   });
 
   it("shows water's streak against its goal", async () => {
@@ -360,43 +518,79 @@ describe("day log", () => {
     open();
     fireEvent.click(await screen.findByLabelText("Previous day"));
     await waitFor(() => expect(screen.getByText("Sat · Yesterday")).toBeTruthy());
-    fireEvent.click(tiles().getByRole("button", { name: /Yoga/ }));
-    fireEvent.click(tiles().getByLabelText("More water"));
+    fireEvent.click(habits().getByRole("button", { name: /Yoga/ }));
+    fireEvent.click(check().getByLabelText("More water"));
     expect(loadDayLog(Y)).toEqual({ ticks: { yoga: {} }, water: 250 });
-    expect(tiles().getByRole("button", { name: /Yoga/ }).textContent).toContain("done");
-    fireEvent.click(screen.getByText("Sleep, weight, notes"));
+    fireEvent.click(fold());
+    expect(habits().getByRole("button", { name: /Yoga/ }).textContent).toContain("done");
+    fireEvent.click(check().getByLabelText("Water details"));
     fireEvent.click(screen.getByLabelText("Add a bottle"));
     expect(loadDayLog(Y).drinks).toBeUndefined();
   });
 
-  it("opens sleep, weight, water and notes, and shows when items were ticked", async () => {
-    updateDayLog(T, { ticks: { med1: { at: 495 } }, weight: 71.4 });
+  it("has the check-in always on screen: wake, sleep, weight and water, with drink times", async () => {
+    updateDayLog(T, { weight: 71.4 });
+    updateDayLog(Y, { sleep: "23:00" });
     open();
-    fireEvent.click(await screen.findByText("Sleep, weight, notes"));
-    expect(screen.getByText("Ticked: Med 1 8:15 AM")).toBeTruthy();
+    await screen.findByRole("region", { name: "Check-in" });
     expect((screen.getByLabelText("Weight in kg") as HTMLInputElement).value).toBe("71.4");
+    expect(check().getByText("—")).toBeTruthy(); // no wake time, so no hours yet
     fireEvent.click(screen.getByRole("button", { name: "Woke up: not set" }));
     fireEvent.click(screen.getByLabelText("6 o'clock"));
     fireEvent.click(screen.getByLabelText("45 minutes"));
     fireEvent.click(within(screen.getByRole("dialog")).getByText("Done"));
     expect(loadDayLog(T).wake).toBe("06:45");
+    // Slept: the hours as Stats counts them (11 PM last night to 6:45 AM), with the bedtime set here under it.
+    expect(screen.getByRole("button", { name: "Went to sleep: not set" }).textContent).toBe("Slept7.8 hset bedtime");
     // Bedtime starts on PM, but 12 to 5 means after midnight.
     fireEvent.click(screen.getByRole("button", { name: "Went to sleep: not set" }));
     fireEvent.click(screen.getByLabelText("12 o'clock"));
     fireEvent.click(screen.getByLabelText("30 minutes"));
     fireEvent.click(within(screen.getByRole("dialog")).getByText("Done"));
     expect(loadDayLog(T).sleep).toBe("00:30");
+    expect(screen.getByRole("button", { name: "Went to sleep: 12:30 AM" }).textContent).toContain("bed 12:30AM");
     expect(screen.getByRole("button", { name: "Went to sleep: 12:30 AM" }).textContent).toContain("after midnight");
     fireEvent.change(screen.getByLabelText("Weight in kg"), { target: { value: "" } });
     expect(loadDayLog(T).weight).toBeUndefined();
     fireEvent.change(screen.getByLabelText("Weight in kg"), { target: { value: "70.9" } });
+    // Water: + glass in a tap; the litres open − glass, + bottle and the drink times.
+    fireEvent.click(check().getByLabelText("More water"));
+    fireEvent.click(check().getByLabelText("Water details"));
+    expect(check().getByLabelText("Drink times").textContent).toBe("Drinks: 9:40 AM 250 ml");
     fireEvent.click(screen.getByLabelText("Add a bottle"));
+    expect(check().getByLabelText("Drink times").textContent).toBe("Drinks: 9:40 AM 250 ml · 9:40 AM 500 ml");
+    expect(check().getByTestId("water-total").textContent).toBe("0.75 L");
+    // − Glass takes off a glass and the latest drink time with it.
     fireEvent.click(screen.getByLabelText("Less water"));
-    expect(screen.getByTestId("water-total").textContent).toBe("0.25 L");
+    expect(check().getByTestId("water-total").textContent).toBe("0.5 L");
+    expect(check().getByLabelText("Drink times").textContent).toBe("Drinks: 9:40 AM 250 ml");
+    fireEvent.click(screen.getByLabelText("Less water"));
+    expect(check().getByTestId("water-total").textContent).toBe("0.25 L");
+    expect(check().getByLabelText("Drink times").textContent).toContain("No drink times yet");
+    fireEvent.click(check().getByLabelText("Water details")); // closes
+    expect(screen.queryByLabelText("Add a bottle")).toBeNull();
+  });
+
+  it("has the wrap-up always on screen, three one-line fields, with the habit tick times on the tiles", async () => {
+    updateDayLog(T, { ticks: { med1: { at: 495 } } });
+    open();
+    await screen.findByRole("region", { name: "Wrap-up" });
+    fireEvent.click(fold());
+    expect(habits().getByRole("button", { name: /Med 1/ }).textContent).toContain("8:15 AM");
     fireEvent.change(screen.getByLabelText("What went well"), { target: { value: "Shipped it" } });
     fireEvent.change(screen.getByLabelText("What went badly"), { target: { value: "Late lunch" } });
     fireEvent.change(screen.getByLabelText("What to improve"), { target: { value: "Plan breaks" } });
-    expect(loadDayLog(T)).toMatchObject({ wake: "06:45", sleep: "00:30", weight: 70.9, water: 250, well: "Shipped it", bad: "Late lunch", improve: "Plan breaks", ticks: { med1: { at: 495 } } });
+    expect(loadDayLog(T)).toMatchObject({ well: "Shipped it", bad: "Late lunch", improve: "Plan breaks", ticks: { med1: { at: 495 } } });
+    expect((screen.getByLabelText("What went well") as HTMLTextAreaElement).rows).toBe(1);
+  });
+
+  it("jumps to the check-in on L, and keeps N and / for the add box", async () => {
+    open();
+    await screen.findByRole("region", { name: "Check-in" });
+    fireEvent.keyDown(document.body, { key: "l" });
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Check-in" }));
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(document.activeElement).toBe(screen.getByLabelText("Add a task"));
   });
 });
 
@@ -489,16 +683,18 @@ describe("tasks", () => {
     expect(within(tasks().getByText("Late").closest("li")!).getByText("⚑ Medium")).toBeTruthy();
     expect(within(tasks().getByText("Due later").closest("li")!).getByText("🏁 Nov 20").className).not.toContain("text-bf-late");
     expect(within(tasks().getByText("Unscheduled").closest("li")!).getByText("Any")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2 done · Done block, Done any" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Done" })).toBeNull(); // folded into one line
+    fireEvent.click(screen.getByRole("button", { name: /^2 done/ }));
     const done = within(screen.getByRole("list", { name: "Done" }));
     expect(done.getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("✓ 7:50"), expect.stringContaining("✓ 9:05")]);
-    expect(screen.getByText("Done · 2")).toBeTruthy();
-    fireEvent.click(screen.getByText("Done · 2"));
+    fireEvent.click(screen.getByRole("button", { name: /^2 done/ }));
     expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
-    fireEvent.click(screen.getByText("Done · 2"));
+    fireEvent.click(screen.getByRole("button", { name: /^2 done/ }));
 
     fireEvent.click(tasks().getByLabelText("Mark “Early” done"));
     expect(loadTodos(T).find((t) => t.id === "Early")!.completed).toBe(true);
-    await waitFor(() => expect(screen.getByText("Done · 3")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^3 done · Done block, Done any, Early/ })).toBeTruthy());
     fireEvent.click(within(screen.getByRole("list", { name: "Done" })).getByLabelText("Mark “Done any” not done"));
     expect(loadTodos(T).find((t) => t.id === "Done any")!.completed).toBe(false);
   });
@@ -509,6 +705,7 @@ describe("tasks", () => {
     add("Meditate daily");
     await waitFor(() => expect(tasks().getByText("Meditate")).toBeTruthy());
     fireEvent.click(tasks().getByLabelText("Mark “Meditate” done"));
+    fireEvent.click(await screen.findByRole("button", { name: /^1 done/ }));
     await waitFor(() => expect(screen.getByText("🔥 1")).toBeTruthy());
   });
 
@@ -527,10 +724,9 @@ describe("messages", () => {
   it("can be dismissed", async () => {
     saveTodos([todo("Old", {})], "2026-11-01");
     open();
-    fireEvent.click(await screen.findByRole("button", { name: /attention/ }));
-    fireEvent.click(screen.getByText("All to today"));
-    await flashed("Moved 1 task to today");
+    fireEvent.click(await screen.findByText("Add all"));
+    await flashed("Added 1 task to today");
     fireEvent.click(screen.getByLabelText("Dismiss"));
-    expect(screen.queryByText("Moved 1 task to today")).toBeNull();
+    expect(screen.queryByText("Added 1 task to today")).toBeNull();
   });
 });

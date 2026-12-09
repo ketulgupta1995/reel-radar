@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { loadEvents, saveEvent } from "@/lib/plannerSettings";
-import { Events, EventsStrip } from "./Events";
+import { Events } from "./Events";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -65,22 +65,5 @@ describe("Events", () => {
     expect((form().getByLabelText("Event name") as HTMLInputElement).value).toBe("");
     fireEvent.click(screen.getByLabelText("Delete ✈️ Goa trip"));
     expect(loadEvents()).toEqual([]);
-  });
-});
-
-describe("EventsStrip", () => {
-  it("shows a card for today's events and the next three within 30 days", () => {
-    for (const [name, date, emoji] of [["Party", "2026-12-09", "🎉"], ["Goa", "2026-12-21", "✈️"], ["Call", "2026-12-10", ""], ["Mom", "2026-12-25", "🎂"], ["Dentist", "2026-12-30", ""], ["Far", "2027-03-01", ""]])
-      saveEvent({ name, date, emoji: emoji || undefined });
-    render(<EventsStrip date="2026-12-09" />);
-    expect(screen.getByRole("region", { name: "Today: Party" }).textContent).toContain("Party 🎉");
-    expect(screen.getByLabelText("Coming up").textContent).toBe("📅 Call 1d✈️ Goa 12d🎂 Mom 16d");
-  });
-
-  it("shows nothing when nothing is coming up, and follows changes", () => {
-    const { container } = render(<EventsStrip date="2026-12-09" />);
-    expect(container.textContent).toBe("");
-    act(() => void saveEvent({ name: "Goa", date: "2026-12-21" }));
-    expect(screen.getByLabelText("Coming up")).toBeTruthy();
   });
 });

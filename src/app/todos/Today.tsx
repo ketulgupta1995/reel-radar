@@ -6,17 +6,18 @@ import { dayProgress, todayCard } from "@/lib/plannerToday";
 import type { Goal } from "@/lib/plannerSettings";
 import { clampStart, fmtDuration, getRelativeDateLabel } from "./planner";
 import { AddBox, type Destination } from "./AddBox";
-import { Attention } from "./Attention";
 import { CurrentCard } from "./CurrentCard";
-import { DayLogMore } from "./DayLogMore";
+import { CheckIn } from "./CheckIn";
+import { HeadsUp } from "./HeadsUp";
+import { Habits } from "./Habits";
+import { Leftover } from "./Leftover";
+import { WrapUp } from "./WrapUp";
 import { FocusScreen } from "./FocusScreen";
-import { LogTiles } from "./LogTiles";
 import { DayBar, Timeline, type ScheduleActions } from "./Schedule";
 import { TaskDetails } from "./TaskDetails";
 import { DayTools, Filters, filterTodos, NO_FILTER, NoMatches, type Filter, type Reminders } from "./Tools";
 import { Tasks } from "./Tasks";
 import type { Day } from "./useDay";
-import { EventsStrip } from "./Events";
 
 function Progress({ todos }: { todos: Todo[] }) {
   const p = dayProgress(todos);
@@ -48,20 +49,23 @@ function currentTask(todos: Todo[], now: number, focusId?: string): Todo | null 
   return card?.kind === "free" ? card.next ?? card.anytime[0] ?? null : null;
 }
 
-// The day shown: progress, what's on now, what needs a decision, the day log, the add box and the tasks.
-export function Today({ day, reminders, onSearch }: { day: Day; reminders: Reminders; onSearch: (q: string) => void }) {
+// The day shown, top to bottom: what's on now (with the day's progress), what was left from earlier, the heads-up,
+// the check-in, the habits, the add box, the tasks (or the timeline) and the wrap-up.
+export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void }) {
   const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed } = day;
-  const [logOpen, setLogOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [destination, setDestination] = useState<Destination>({ kind: "day" });
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A task opened for its details; a deadline from the heads-up can be planned on another day than the one shown.
+  const [openTask, setOpenTask] = useState<{ id: string; date: string } | null>(null);
   const [focusScreen, setFocusScreen] = useState(false);
   const [view, setView] = useState<"list" | "timeline">("list");
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const inputRef = useRef<HTMLInputElement>(null);
-  const logRef = useRef<HTMLDivElement>(null);
+  const checkInRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLElement>(null);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
 
-  // N or / jumps to the add box; on today, F focuses on the current task, Space finishes it, L opens the log.
+  // N or / jumps to the add box; on today, F focuses on the current task, Space finishes it, L jumps to the check-in.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest("input, textarea, select, button, a, [contenteditable], [role=dialog]"))) return;
@@ -70,7 +74,7 @@ export function Today({ day, reminders, onSearch }: { day: Day; reminders: Remin
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => setOpenId(null), [date]);
+  useEffect(() => setOpenTask(null), [date]);
 
   if (!date || !today) return null;
   const isToday = date === today;
@@ -94,9 +98,14 @@ export function Today({ day, reminders, onSearch }: { day: Day; reminders: Remin
     refresh();
     flash(minutes > 0 ? `Recorded ${fmtDuration(minutes)} on “${focus.text}”` : "Under a minute, so nothing was recorded");
   };
-  const openLog = () => {
-    setLogOpen(true);
-    setTimeout(() => logRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 0);
+  const toCheckIn = () => {
+    checkInRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    checkInRef.current?.focus({ preventScroll: true });
+  };
+  // The wrap-up button and card: scroll to it and put the cursor in its first field.
+  const toWrapUp = () => {
+    wrapRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    wrapRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
   };
   const addStep = (goal: Goal) => {
     setDestination({ kind: "goal", id: goal.id });
@@ -128,7 +137,7 @@ export function Today({ day, reminders, onSearch }: { day: Day; reminders: Remin
     });
   };
   const schedule: ScheduleActions = {
-    onOpen: (t) => setOpenId(t.id),
+    onOpen: (t) => setOpenTask({ id: t.id, date }),
     onTick: tick,
     onPlace: (id, start) => {
       const t = todos.find((x) => x.id === id);
@@ -172,85 +181,85 @@ export function Today({ day, reminders, onSearch }: { day: Day; reminders: Remin
         tick(current);
         flash(`Done: ${current.text}`);
       }
-    } else if (e.key === "l") openLog();
+    } else if (e.key === "l") toCheckIn();
   };
 
-  const opened = openId ? todos.find((t) => t.id === openId) : undefined;
+  const openedDate = openTask?.date ?? date;
+  const opened = openTask ? (openedDate === date ? todos : loadTodos(openedDate)).find((t) => t.id === openTask.id) : undefined;
   const shown = filterTodos(todos, filter);
   const card = isToday && (
-    <CurrentCard todos={todos} now={now} focus={focus} onFinish={tick} onFocus={beginFocus} onStopFocus={endFocus} onOpenFocus={() => setFocusScreen(true)} onWrapUp={openLog} />
-  );
-  const logPanel = (
-    <div ref={logRef}>
-      <LogTiles date={date} log={log} onChange={setLog} onMore={() => setLogOpen((o) => !o)} moreOpen={logOpen} />
-      {logOpen && <DayLogMore date={date} log={log} onChange={setLog} />}
-    </div>
+    <CurrentCard todos={todos} now={now} focus={focus} onFinish={tick} onFocus={beginFocus} onStopFocus={endFocus} onOpenFocus={() => setFocusScreen(true)} onWrapUp={toWrapUp} />
   );
 
-  // Phone: one column, card → attention → log → tasks (or the timeline). Laptop: card beside the log, the day bar
-  // across the page, then tasks beside attention.
+  // One column, centred (the laptop's three panes come later): card, left from earlier, heads-up, check-in,
+  // habits, then the add box and the tasks, with the wrap-up last. On a laptop the day bar sits above the add box.
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
-      <Progress todos={todos} />
-      <EventsStrip date={date} />
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-2.5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-4">
-        {card && <div className="order-1 lg:col-start-1 lg:row-start-1">{card}</div>}
-        <div className="order-2 lg:col-start-2 lg:row-start-3">
-          <Attention day={day} onAddStep={addStep} />
-        </div>
-        <div className="order-3 lg:col-start-2 lg:row-start-1">{logPanel}</div>
-        <div className="order-4 hidden lg:col-span-2 lg:row-start-2 lg:block lg:pt-5">
-          <DayBar todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} />
-        </div>
-        <div className="order-5 flex flex-col gap-2.5 lg:col-start-1 lg:row-start-3">
-          <AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} />
-          <div role="group" aria-label="Show" className="flex gap-1.5 lg:hidden">
-            {(["list", "timeline"] as const).map((v) => (
-              <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold uppercase [font-stretch:115%] ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
-                {v}
-              </button>
-            ))}
-          </div>
-          {view === "timeline" && (
-            <div className="lg:hidden">
-              <Timeline todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} />
-            </div>
-          )}
-          <DayTools todos={todos} date={date} reminders={reminders} onApplied={refresh} onMessage={flash} />
-          {todos.length > 0 && todos.every((t) => t.completed) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-gold px-3.5 py-2.5 text-sm font-bold text-bf-ontag">
-              <span>All done for {getRelativeDateLabel(date)}. Take a breath, or get a head start.</span>
-              <button onClick={() => day.setDate(shiftDate(date, 1))} className="rounded-[10px] bg-bf-ontag px-3 py-1.5 text-xs text-white">
-                Plan {getRelativeDateLabel(shiftDate(date, 1)).toLowerCase()} →
-              </button>
-            </div>
-          )}
-          <div className={`flex-col gap-2.5 ${view === "timeline" ? "hidden lg:flex" : "flex"}`}>
-            {todos.length > 0 && <Filters todos={todos} filter={filter} onChange={setFilter} />}
-            {todos.length > 0 && !shown.length ? (
-              <NoMatches query={filter.query} onSearch={onSearch} />
-            ) : (
-              <Tasks
-                todos={shown}
-                date={date}
-                today={today}
-                onReorder={(id, before) => {
-                  reorderTodo(id, before, date);
-                  refresh();
-                }}
-                onClearDone={() => {
-                  const before = todos.filter((t) => t.completed).length;
-                  clearCompletedTodos(date);
-                  refresh();
-                  flash(`Cleared ${before} done ${before === 1 ? "task" : "tasks"}`);
-                }}
-                actions={{ onTick: tick, onFocus: beginFocus, onOpen: (t) => setOpenId(t.id), onSwipeDone: swipeDone, onSwipeTomorrow: toTomorrow, onMoveBy: moveBy }}
-              />
-            )}
-          </div>
-        </div>
+    <div className="mx-auto flex max-w-2xl flex-col gap-2.5 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
+      {/* On today the card holds the progress; on other days it stays a thin line in the card's place. */}
+      {!isToday && <Progress todos={todos} />}
+      {card}
+      <Leftover day={day} />
+      <HeadsUp day={day} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from })} onOpenEvents={onOpenEvents} />
+      <CheckIn ref={checkInRef} date={date} log={log} onChange={setLog} />
+      <Habits date={date} log={log} onChange={setLog} />
+      <div className="hidden lg:block lg:pt-5">
+        <DayBar todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} />
       </div>
-      {opened && <TaskDetails todo={opened} date={date} onClose={() => setOpenId(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
+      <AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} />
+      <div className="flex gap-1.5 lg:hidden">
+        <div role="group" aria-label="Show" className="flex flex-1 gap-1.5">
+          {(["list", "timeline"] as const).map((v) => (
+            <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold uppercase [font-stretch:115%] ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
+              {v}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-label="Day tools" title="Auto-schedule, templates and reminders" className={`grid w-11 shrink-0 place-items-center rounded-xl text-lg font-black ${toolsOpen ? "bg-bf-ink text-bf-bg" : "bg-bf-s1"}`}>
+          ⋯
+        </button>
+      </div>
+      {/* Auto-schedule, templates and the reminders lead: behind ⋯ on a phone, always there on a laptop. */}
+      <div className={toolsOpen ? "" : "max-lg:hidden"}>
+        <DayTools todos={todos} date={date} reminders={reminders} onApplied={refresh} onMessage={flash} />
+      </div>
+      {view === "timeline" && (
+        <div className="lg:hidden">
+          <Timeline todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} />
+        </div>
+      )}
+      {todos.length > 0 && todos.every((t) => t.completed) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-gold px-3.5 py-2.5 text-sm font-bold text-bf-ontag">
+          <span>All done for {getRelativeDateLabel(date)}. Take a breath, or get a head start.</span>
+          <button onClick={() => day.setDate(shiftDate(date, 1))} className="rounded-[10px] bg-bf-ontag px-3 py-1.5 text-xs text-white">
+            Plan {getRelativeDateLabel(shiftDate(date, 1)).toLowerCase()} →
+          </button>
+        </div>
+      )}
+      <div className={`flex-col gap-2.5 ${view === "timeline" ? "hidden lg:flex" : "flex"}`}>
+        {todos.length > 0 && <Filters todos={todos} filter={filter} onChange={setFilter} />}
+        {todos.length > 0 && !shown.length ? (
+          <NoMatches query={filter.query} onSearch={onSearch} />
+        ) : (
+          <Tasks
+            todos={shown}
+            date={date}
+            today={today}
+            onReorder={(id, before) => {
+              reorderTodo(id, before, date);
+              refresh();
+            }}
+            onClearDone={() => {
+              const before = todos.filter((t) => t.completed).length;
+              clearCompletedTodos(date);
+              refresh();
+              flash(`Cleared ${before} done ${before === 1 ? "task" : "tasks"}`);
+            }}
+            actions={{ onTick: tick, onFocus: beginFocus, onOpen: (t) => setOpenTask({ id: t.id, date }), onSwipeDone: swipeDone, onSwipeTomorrow: toTomorrow, onMoveBy: moveBy }}
+          />
+        )}
+      </div>
+      <WrapUp ref={wrapRef} date={date} log={log} onChange={setLog} />
+      {opened && <TaskDetails todo={opened} date={openedDate} onClose={() => setOpenTask(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
       {focus && focusScreen && <FocusScreen session={focus} onClose={() => setFocusScreen(false)} onStop={endFocus} onChanged={refresh} />}
     </div>
   );

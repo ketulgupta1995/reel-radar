@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DEFAULT_DURATION, loadTodos, type FocusSession, type Todo } from "@/lib/todos";
-import { todayCard } from "@/lib/plannerToday";
+import { dayProgress, todayCard } from "@/lib/plannerToday";
 import { tagColor, tagLabel } from "@/lib/plannerSettings";
 import { fmtDuration, fmtTime } from "./planner";
 
@@ -42,6 +42,23 @@ export function focusClock(session: FocusSession, nowMs: number) {
   };
 }
 
+// "5/10 today" with a bar, inside the card; it takes the card's text colour.
+function CardProgress({ todos }: { todos: Todo[] }) {
+  const p = dayProgress(todos);
+  return (
+    <div className="mt-2">
+      <div className="flex justify-between font-bfm text-[10.5px] opacity-80 tabular-nums">
+        <span>
+          {p.done}/{p.total} today
+        </span>
+      </div>
+      <div className="mt-1 h-1 overflow-hidden rounded-full bg-bf-muted/25" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.done}>
+        <div className="h-full rounded-full bg-current transition-[width]" style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
+      </div>
+    </div>
+  );
+}
+
 const KICKER = "font-bfm text-[10.5px] font-bold uppercase tracking-[.08em] opacity-75";
 const BIG = "font-bfm text-2xl font-bold leading-none tracking-tight tabular-nums";
 const BTN = "flex-1 rounded-[10px] px-2 py-2 text-[13px] font-extrabold";
@@ -73,16 +90,17 @@ export function CurrentCard({
   if (focus) {
     const f = focusClock(focus, nowMs);
     return (
-      <section aria-label="Focusing" className="rounded-2xl px-3.5 py-3 text-bf-ontag" style={{ background: tagColor(f.todo?.tag ?? "") }}>
+      <section aria-label="Focusing" className="rounded-2xl px-3.5 py-2.5 text-bf-ontag" style={{ background: tagColor(f.todo?.tag ?? "") }}>
         <div className={KICKER}>Focusing{f.todo?.tag ? ` · ${tagLabel(f.todo.tag)}` : ""}</div>
-        <h2 className="mt-1 break-words text-xl font-black leading-tight [font-stretch:110%]">{focus.text}</h2>
+        <h2 className="mt-0.5 break-words text-lg font-black leading-tight [font-stretch:110%]">{focus.text}</h2>
         <div className="mt-1 flex items-baseline gap-2">
           <span className={BIG} data-testid="focus-clock">
             {f.clock}
           </span>
           <span className="font-bfm text-[11px] opacity-80">{f.note}</span>
         </div>
-        <div className="mt-2.5 flex gap-1.5">
+        <CardProgress todos={todos} />
+        <div className="mt-2 flex gap-1.5">
           {onOpenFocus && (
             <button onClick={onOpenFocus} className={`${BTN} bg-bf-ontag text-white`}>
               Open focus
@@ -104,14 +122,15 @@ export function CurrentCard({
   if (card.kind === "block") {
     const left = card.end * 60 - Math.floor((nowMs - new Date(nowMs).setHours(0, 0, 0, 0)) / 1000);
     return (
-      <section aria-label="Under way" className="rounded-2xl px-3.5 py-3 text-bf-ontag" style={{ background: tagColor(card.todo.tag ?? "") }}>
+      <section aria-label="Under way" className="rounded-2xl px-3.5 py-2.5 text-bf-ontag" style={{ background: tagColor(card.todo.tag ?? "") }}>
         <div className={KICKER}>Under way{card.todo.tag ? ` · ${tagLabel(card.todo.tag)}` : ""}</div>
-        <h2 className="mt-1 break-words text-xl font-black leading-tight [font-stretch:110%]">{card.todo.text}</h2>
+        <h2 className="mt-0.5 break-words text-lg font-black leading-tight [font-stretch:110%]">{card.todo.text}</h2>
         <div className="mt-1 flex items-baseline gap-2">
           <span className={BIG}>{fmtClock(Math.max(0, left))}</span>
           <span className="font-bfm text-[11px] opacity-80">left · ends {fmtTime(card.end)}</span>
         </div>
-        <div className="mt-2.5 flex gap-1.5">
+        <CardProgress todos={todos} />
+        <div className="mt-2 flex gap-1.5">
           <button onClick={() => onFinish(card.todo)} className={`${BTN} bg-bf-ontag text-white`}>
             Finish
           </button>
@@ -125,30 +144,32 @@ export function CurrentCard({
 
   if (card.kind === "done")
     return (
-      <section aria-label="All done" className="rounded-2xl bg-gold px-3.5 py-3 text-bf-ontag">
+      <section aria-label="All done" className="rounded-2xl bg-gold px-3.5 py-2.5 text-bf-ontag">
         <div className={KICKER}>All done</div>
-        <h2 className="mt-1 text-xl font-black [font-stretch:110%]">Everything&apos;s finished</h2>
+        <h2 className="mt-0.5 text-lg font-black [font-stretch:110%]">Everything&apos;s finished</h2>
         <p className="mt-1 font-bfm text-[11px] opacity-80">
           {card.count} {card.count === 1 ? "task" : "tasks"} done
         </p>
-        <div className="mt-2.5 flex">
+        <CardProgress todos={todos} />
+        <div className="mt-2 flex">
           <button onClick={onWrapUp} className={`${BTN} bg-bf-ontag text-white`}>
-            Fill in the day log
+            Write the wrap-up
           </button>
         </div>
       </section>
     );
 
-  const plain = "rounded-2xl bg-bf-s1 px-3.5 py-3 ring-1 ring-bf-s2";
+  const plain = "rounded-2xl bg-bf-s1 px-3.5 py-2.5 ring-1 ring-bf-s2";
   if (card.kind === "wrap")
     return (
       <section aria-label="Wrap up" className={plain}>
         <div className={KICKER}>Evening</div>
-        <h2 className="mt-1 text-xl font-black [font-stretch:110%]">Wrap up the day</h2>
+        <h2 className="mt-0.5 text-lg font-black [font-stretch:110%]">Wrap up the day</h2>
         <p className="mt-1 font-bfm text-[11px] text-bf-muted">{card.open} still open</p>
-        <div className="mt-2.5 flex">
+        <CardProgress todos={todos} />
+        <div className="mt-2 flex">
           <button onClick={onWrapUp} className={`${BTN} bg-bf-ink text-bf-bg`}>
-            Sleep, weight and notes
+            Write the wrap-up
           </button>
         </div>
       </section>
@@ -157,14 +178,15 @@ export function CurrentCard({
   return (
     <section aria-label="Free time" className={plain}>
       <div className={KICKER}>Free time</div>
-      <h2 className="mt-1 text-xl font-black [font-stretch:110%]">{card.next ? `Free until ${fmtTime(card.next.start!)}` : "No blocks left"}</h2>
+      <h2 className="mt-0.5 text-lg font-black [font-stretch:110%]">{card.next ? `Free until ${fmtTime(card.next.start!)}` : "No blocks left"}</h2>
       {card.next && (
         <p className="mt-1 font-bfm text-[11px] text-bf-muted">
           {fmtDuration(card.next.start! - now)} · then {card.next.text}
         </p>
       )}
+      <CardProgress todos={todos} />
       {card.anytime.length > 0 && (
-        <ul className="mt-2.5 flex flex-col gap-1">
+        <ul className="mt-2 flex flex-col gap-1">
           {card.anytime.map((t) => (
             <li key={t.id}>
               <button onClick={() => onFocus(t)} aria-label={`Start “${t.text}”`} className="flex w-full justify-between gap-2.5 rounded-[9px] bg-bf-s2 px-2.5 py-2 text-left text-[12.5px] font-bold">

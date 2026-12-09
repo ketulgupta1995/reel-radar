@@ -1,44 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { forToday, isPast, upcoming, type PlannerEvent, type Upcoming } from "@/lib/plannerEvents";
+import { isPast, upcoming, type PlannerEvent, type Upcoming } from "@/lib/plannerEvents";
 import { MAX_EVENT_NAME, deleteEvent, saveEvent, useEvents } from "@/lib/plannerSettings";
 import { getTodayDate } from "@/lib/todos";
 import { formatShortDate } from "./planner";
 
-// Countdown events: Plans → Events to add, change and delete them, and the strip Today shows.
+// Countdown events: Plans → Events to add, change and delete them, and the heads-up on Today shows them.
 
 const FIELD = "min-w-0 rounded-lg bg-bf-s2 px-2 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
 const away = (days: number) => (days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`);
 const title = (e: PlannerEvent) => `${e.emoji ? `${e.emoji} ` : ""}${e.name}`;
-
-// Today: a highlighted card for each event falling on the day shown, and the next few within 30 days.
-export function EventsStrip({ date }: { date: string }) {
-  const events = useEvents();
-  const { today, soon } = forToday(events, date);
-  if (!today.length && !soon.length) return null;
-  return (
-    <div className="flex flex-col gap-1.5">
-      {today.map((u) => (
-        <section key={u.event.id} aria-label={`Today: ${u.event.name}`} className="rounded-[14px] bg-gold px-3.5 py-2.5 text-bf-ontag">
-          <span className="font-bfm text-[10.5px] font-bold uppercase tracking-[.08em] opacity-70">Today</span>
-          <div className="text-lg font-black [font-stretch:110%]">
-            {u.event.name} {u.event.emoji}
-          </div>
-        </section>
-      ))}
-      {soon.length > 0 && (
-        <p aria-label="Coming up" className="flex flex-wrap gap-x-3 gap-y-0.5 px-0.5 font-bfm text-[11.5px] font-bold">
-          {soon.map((u) => (
-            <span key={u.event.id} title={`${u.event.name}, ${formatShortDate(u.date)}`}>
-              {u.event.emoji ?? "📅"} {u.event.name} <span className="text-bf-muted">{u.days}d</span>
-            </span>
-          ))}
-        </p>
-      )}
-    </div>
-  );
-}
 
 type Draft = { id?: string; name: string; date: string; emoji: string; yearly: boolean };
 const blank = (): Draft => ({ name: "", date: "", emoji: "", yearly: false });
