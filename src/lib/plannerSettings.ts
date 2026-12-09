@@ -26,7 +26,7 @@ export const BUILTIN_TAGS: TagDef[] = ["Work", "Home", "Health", "Personal", "Le
 export type TemplateItem = { text: string; note?: string; priority?: Priority; tag?: string; start?: number; duration?: number; subtasks?: string[] };
 export type DayTemplate = { id: string; name: string; items: TemplateItem[]; createdAt: number };
 
-export type Goal = { id: string; name: string; by?: string; createdAt: number; doneAt?: number; order?: number }; // by: YYYY-MM-DD; doneAt: when it was achieved; order: its place once arranged
+export type Goal = { id: string; name: string; by?: string; createdAt: number; doneAt?: number; order?: number; archivedAt?: number }; // by: YYYY-MM-DD; doneAt: when it was achieved; order: its place once arranged; archivedAt: put away ("not now")
 
 // Something to tick off or count in each day's log. Like a tag, a removed item keeps its entry, so its
 // history still shows.
@@ -237,6 +237,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const goalKey = (g: Goal) => g.order ?? g.createdAt;
 export const loadGoals = (): Goal[] => (typeof window === "undefined" ? [] : allGoals().sort((a, b) => goalKey(a) - goalKey(b) || a.createdAt - b.createdAt));
 
+// Goals that aren't archived, achieved ones too (like activeLists()): what the pickers, the heads-up and the
+// review offer. An archived goal keeps its tasks and progress and stays in Search.
+export const activeGoals = (goals: Goal[] = loadGoals()): Goal[] => goals.filter((g) => !g.archivedAt);
+
 // Put the goals in this order (ids from first to last); goals left out keep theirs.
 export function reorderGoals(ids: string[]): void {
   const at = new Map(ids.map((id, i) => [id, i]));
@@ -274,6 +278,17 @@ export function setGoalDone(id: string, done: boolean): void {
       if (g.id !== id) return g;
       const { doneAt: _d, ...rest } = g;
       return done ? { ...rest, doneAt: Date.now() } : rest;
+    })
+  );
+}
+
+// Put a goal away, or bring it back where it was (its order is kept).
+export function setGoalArchived(id: string, archived: boolean): void {
+  storeGoals(
+    allGoals().map((g) => {
+      if (g.id !== id) return g;
+      const { archivedAt: _a, ...rest } = g;
+      return archived ? { ...rest, archivedAt: Date.now() } : rest;
     })
   );
 }
@@ -552,6 +567,7 @@ export function restoreSettings(backup: unknown): { tags: number; templates: num
       createdAt: typeof g.createdAt === "number" ? g.createdAt : Date.now(),
       ...(typeof g.by === "string" && DATE_RE.test(g.by) ? { by: g.by } : {}),
       ...(typeof g.doneAt === "number" ? { doneAt: g.doneAt } : {}),
+      ...(typeof g.archivedAt === "number" ? { archivedAt: g.archivedAt } : {}),
       ...(typeof g.order === "number" && Number.isFinite(g.order) ? { order: g.order } : {}),
     }];
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestStreak, dayList, dayStatus, habitCells, habitProgress, habitRate, habitStreak, targetLabel, valueOf, waterItem, weekCount } from "./plannerHabits";
+import { bestStreak, dayList, dayStatus, habitCells, habitProgress, habitRate, habitStreak, habitSummary, targetLabel, valueOf, waterItem, weekCount } from "./plannerHabits";
 import type { LogItemDef } from "./plannerSettings";
 import type { DayLog } from "./todos";
 
@@ -170,5 +170,33 @@ describe("bestStreak, habitRate and habitCells", () => {
       { date: "2026-12-08", status: "missed" },
     ]);
     expect(habitCells({ "2026-12-07": { counts: { walk: 9 } } }, num("walk"), "2026-12-07", "2026-12-07")).toEqual([{ date: "2026-12-07", status: "done", value: 9 }]);
+  });
+});
+
+describe("habitSummary", () => {
+  it("averages the rates, counts perfect days, and names the longest run and the weakest habit", () => {
+    const bath = tick("bath", { kind: "daily", days: [0, 1, 2, 3, 4, 5, 6] });
+    const gym = tick("gym", { kind: "daily", days: [1, 3] }); // Mondays and Wednesdays
+    const coffee = num("coffee", { kind: "atMost", n: 2 });
+    const plain = tick("plain"); // no target: not a habit here
+    const logs: Record<string, DayLog> = {
+      "2026-12-07": { ticks: { bath: {}, gym: {} }, counts: { coffee: 1 } }, // Mon: all met
+      "2026-12-08": { ticks: { bath: {} } }, // Tue: gym off, coffee 0 met
+      "2026-12-09": { ticks: { bath: {} }, counts: { coffee: 4 } }, // Wed: gym missed, coffee over
+      // Thu: nothing at all; bath missed, coffee not judged
+      "2026-12-11": { ticks: { bath: {}, plain: {} } }, // Fri
+    };
+    const r = habitSummary(logs, [bath, gym, coffee, plain], "2026-12-07", "2026-12-11");
+    expect(r.perfect).toBe(3); // Mon, Tue and Fri (coffee judged and met at 0); Wed and Thu missed something
+    // bath 4/5 = 80, gym 1/2 = 50, coffee 3/4 = 75 → 68
+    expect(r.rate).toBe(68);
+    expect(r.longest).toEqual({ item: bath, streak: { n: 1, unit: "day" } });
+    expect(r.weakest).toEqual({ item: gym, rate: 50 });
+  });
+
+  it("has nothing to say without habits, and no weakest with only one", () => {
+    expect(habitSummary({}, [tick("plain")], "2026-12-07", "2026-12-08")).toEqual({ rate: null, perfect: 0, longest: null, weakest: null });
+    const one = habitSummary({ "2026-12-07": ticked("bath") }, [tick("bath", { kind: "daily", days: [1] })], "2026-12-07", "2026-12-07");
+    expect(one).toMatchObject({ rate: 100, perfect: 1, weakest: null });
   });
 });

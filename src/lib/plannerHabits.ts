@@ -154,3 +154,34 @@ export function targetLabel(item: LogItemDef): string {
   const amount = `${t.n!.toLocaleString("en-IN")}${item.unit ? ` ${item.unit}` : ""}`;
   return [t.kind === "atMost" ? `at most ${amount} a day` : `${amount} a day`, days].filter(Boolean).join(" · ");
 }
+
+// The Habits section's summary tiles, over the habits that have a target (water included when passed).
+export type HabitSummary = {
+  rate: number | null; // the average of each habit's habitRate
+  perfect: number; // days on which every habit judged that day was met
+  longest: { item: LogItemDef; streak: Streak } | null; // the longest current run
+  weakest: { item: LogItemDef; rate: number } | null; // the lowest rate, when two or more habits have one
+};
+export function habitSummary(logs: Record<string, DayLog>, items: LogItemDef[], from: string, to: string): HabitSummary {
+  const habits = items.filter((i) => i.target);
+  const rates = habits.flatMap((item) => {
+    const rate = habitRate(logs, item, from, to);
+    return rate === null ? [] : [{ item, rate }];
+  });
+  let perfect = 0;
+  for (let d = from; d <= to; d = shiftDate(d, 1)) {
+    const judged = habits.map((item) => dayStatus(logs[d], item, d)).filter((s) => s !== "off" && s !== "none");
+    if (judged.length && judged.every((s) => s === "done")) perfect++;
+  }
+  let longest: HabitSummary["longest"] = null;
+  for (const item of habits) {
+    const streak = habitStreak(logs, item, to);
+    if (streak.n > 0 && (!longest || streak.n > longest.streak.n)) longest = { item, streak };
+  }
+  return {
+    rate: rates.length ? Math.round(rates.reduce((n, r) => n + r.rate, 0) / rates.length) : null,
+    perfect,
+    longest,
+    weakest: rates.length > 1 ? rates.reduce((w, r) => (r.rate < w.rate ? r : w)) : null,
+  };
+}

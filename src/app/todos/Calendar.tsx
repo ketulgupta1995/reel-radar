@@ -27,12 +27,9 @@ import { activeLogItems, tagColor } from "@/lib/plannerSettings";
 import { DAY_NAMES, HOUR_PX, SNAP, clampStart, fmtDuration, fmtTime, formatShortDate, getRelativeDateLabel, layoutBlocks, shiftMonth, snap, useBlockResize } from "./planner";
 
 export type CalendarView = "week" | "month";
-const DAY_START = 6 * 60; // the phone's week bars run from 6 AM to midnight
-const SPAN = 24 * 60 - DAY_START;
 const HEAT = ["bg-gold/25", "bg-gold/45", "bg-gold/70", "bg-gold"];
 const HEAT_LABELS = ["1–2", "3–4", "5–7", "8+"];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
-const MAX_CHIPS = 4;
 
 // Holding Ctrl, Alt/Option or Cmd while dropping copies instead of moving.
 const isCopy = (e: React.DragEvent) => e.ctrlKey || e.altKey || e.metaKey;
@@ -41,10 +38,21 @@ const isCopy = (e: React.DragEvent) => e.ctrlKey || e.altKey || e.metaKey;
 function useWeek(anchor: string) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDate(weekStart(anchor), i)), [anchor]);
   const [week, setWeek] = useState<Record<string, Todo[]>>({});
-  const reload = () => setWeek(Object.fromEntries(days.map((d) => [d, loadTodosWithDaily(d)])));
+  const [dues, setDues] = useState<Record<string, Todo[]>>({});
+  // Unfinished deadlines falling in the week, by the day they're due (the task may be planned on any day).
+  const readDues = () => {
+    const out: Record<string, Todo[]> = {};
+    for (const list of Object.values(loadAllTodos())) for (const t of list) if (t.due && !t.completed && t.due >= days[0] && t.due <= days[6]) (out[t.due] ??= []).push(t);
+    setDues(out);
+  };
+  const reload = () => {
+    setWeek(Object.fromEntries(days.map((d) => [d, loadTodosWithDaily(d)])));
+    readDues();
+  };
   useEffect(() => {
     let cancelled = false;
     setWeek(Object.fromEntries(days.map((d) => [d, loadTodos(d)])));
+    readDues();
     // Like a day: sync the week's months (one request) before adding repeating tasks' copies.
     syncPlanner(days).then(() => {
       if (!cancelled) reload();
@@ -55,7 +63,7 @@ function useWeek(anchor: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days]);
   usePlannerSync(days, reload);
-  return { days, week, reload };
+  return { days, week, dues, reload };
 }
 
 // Moving or copying a dragged task to a day, at a time or (null) as a task with no time.
@@ -99,27 +107,30 @@ function WeekSummary({ days, week }: { days: string[]; week: Record<string, Todo
   const planned = all.reduce((n, t) => n + (t.start !== undefined ? t.duration ?? DEFAULT_DURATION : 0), 0);
   return (
     <p className="font-bfm text-[11px] text-bf-muted">
-      {all.filter((t) => t.completed).length}/{all.length} done · {planned ? fmtDuration(planned) : "nothing"} planned
+      {all.length} {all.length === 1 ? "task" : "tasks"} · {planned ? fmtDuration(planned) : "nothing"} planned · {all.filter((t) => t.completed).length} done
     </p>
   );
 }
 
-// The phone's week: a row a day, with its blocks on a thin 6 AM–midnight bar. Tap a day to open it;
-// drag a block onto another day to move it there at the same time (hold Ctrl or Alt to copy).
 type Week = ReturnType<typeof useWeek>;
 
+// The phone's week: a card a day. A past day is summed up; today (outlined) and later days list their
+// blocks, the deadlines that fall on them and how many tasks have no time. Tap a day to open it; drag a
+// block onto another day to move it there at the same time (hold Ctrl or Alt to copy).
 function WeekRows({ data, onOpenDay, flash }: { data: Week; onOpenDay: (date: string) => void; flash: (text: string) => void }) {
-  const { days, week, reload } = data;
+  const { days, week, dues, reload } = data;
   const { over, setOver, dragOver, drop } = useDropOnDay(reload, flash);
   const today = getTodayDate();
-  const pct = (m: number) => Math.max(0, ((m - DAY_START) / SPAN) * 100);
   return (
     <div className="flex flex-col gap-1.5">
       <WeekSummary days={days} week={week} />
       {days.map((d) => {
         const list = week[d] ?? [];
-        const blocks = list.filter((t) => t.start !== undefined);
+        const done = list.filter((t) => t.completed).length;
+        const blocks = list.filter((t) => t.start !== undefined).sort((a, b) => a.start! - b.start!);
         const loose = list.filter((t) => t.start === undefined && !t.completed).length;
+        const due = dues[d] ?? [];
+        const past = d < today;
         return (
           <div
             key={d}
@@ -127,39 +138,50 @@ function WeekRows({ data, onOpenDay, flash }: { data: Week; onOpenDay: (date: st
             onDragOver={(e) => dragOver(e, d, null)}
             onDragLeave={() => setOver(null)}
             onDrop={(e) => drop(e, d, "keep")}
-            className={`grid grid-cols-[52px_1fr_44px] items-center gap-2.5 rounded-[14px] bg-bf-s1 p-2.5 ${d === today ? "ring-2 ring-bf-ink" : ""} ${over?.date === d ? "ring-2 ring-gold" : ""}`}
+            className={`rounded-[14px] bg-bf-s1 px-3 py-2.5 ${d === today ? "ring-2 ring-bf-ink" : ""} ${over?.date === d ? "ring-2 ring-gold" : ""} ${past ? "opacity-80" : ""}`}
           >
-            <button onClick={() => onOpenDay(d)} aria-label={`Open ${getRelativeDateLabel(d)}`} className="text-left text-xs font-black uppercase leading-tight [font-stretch:115%]">
-              {DAY_NAMES[weekday(d)]}
-              <b className="block font-bfm text-[22px]">{Number(d.slice(8))}</b>
-            </button>
-            <div className="relative h-[30px] rounded-[7px] bg-bf-s2">
-              {blocks.map((t) => (
-                <span
-                  key={t.id}
-                  draggable
-                  onDragStart={(e) => dragStart(e, t, d)}
-                  title={`${t.text} · ${fmtTime(t.start!)}`}
-                  className={`absolute bottom-[3px] top-[3px] cursor-grab rounded ${!t.completed && d < today ? "opacity-35" : ""} ${t.completed ? "opacity-60" : ""}`}
-                  style={{ left: `${pct(t.start!)}%`, width: `max(4px, ${((t.duration ?? DEFAULT_DURATION) / SPAN) * 100}%)`, background: tagColor(t.tag ?? "") }}
-                />
-              ))}
-              {loose > 0 && <span className="absolute right-1.5 top-1/2 -translate-y-1/2 font-bfm text-[10px] text-bf-muted">+{loose} any time</span>}
+            <div className="flex items-baseline gap-2">
+              <button onClick={() => onOpenDay(d)} aria-label={`Open ${getRelativeDateLabel(d)}`} className="flex items-baseline gap-1.5 text-left text-xs font-black uppercase [font-stretch:115%]">
+                {DAY_NAMES[weekday(d)]}
+                <b className="font-bfm text-lg leading-none">{Number(d.slice(8))}</b>
+                {d === today && <span className="font-bfm text-[10px] font-bold normal-case text-bf-muted">Today</span>}
+              </button>
+              <span className="ml-auto font-bfm text-[11px] font-bold tabular-nums text-bf-muted">{past ? (list.length ? `${done} of ${list.length} done` : "Nothing planned") : list.length ? `${done}/${list.length}` : ""}</span>
             </div>
-            <span className="text-right font-bfm text-xs font-bold tabular-nums">
-              {list.filter((t) => t.completed).length}/{list.length}
-            </span>
+            {!past && (blocks.length > 0 || due.length > 0 || loose > 0) && (
+              <ul className="mt-1.5 flex flex-col gap-1">
+                {blocks.map((t) => (
+                  <li
+                    key={t.id}
+                    draggable
+                    onDragStart={(e) => dragStart(e, t, d)}
+                    title={`${t.text} · ${fmtTime(t.start!)}`}
+                    className={`flex cursor-grab items-baseline gap-2 rounded-md bg-bf-s2 py-1 pl-2 pr-1.5 text-[12.5px] font-bold ${t.completed ? "line-through opacity-50" : ""}`}
+                    style={{ boxShadow: `inset 3px 0 0 ${tagColor(t.tag ?? "")}` }}
+                  >
+                    <span className="w-14 shrink-0 font-bfm text-[10.5px] font-medium text-bf-muted">{fmtTime(t.start!)}</span>
+                    <span className="min-w-0 truncate">{t.text}</span>
+                  </li>
+                ))}
+                {due.map((t) => (
+                  <li key={`due-${t.id}`} className="truncate px-1 font-bfm text-[11px] font-bold text-bf-late">
+                    ⚑ Deadline · {t.text}
+                  </li>
+                ))}
+                {loose > 0 && <li className="px-1 font-bfm text-[11px] text-bf-muted">+ {loose} unscheduled</li>}
+              </ul>
+            )}
           </div>
         );
       })}
-      <p className="px-1 font-bfm text-[11px] text-bf-muted">6 AM to midnight · tap a day to open it · drag a block to another day to move it</p>
+      <p className="px-1 font-bfm text-[11px] text-bf-muted">Tap a day to open it · drag a block to another day to move it</p>
     </div>
   );
 }
 
 // The laptop's week: seven columns by the hour, with each day's tasks that have no time on top.
 function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number; onOpenDay: (date: string) => void; flash: (text: string) => void }) {
-  const { days, week, reload } = data;
+  const { days, week, dues, reload } = data;
   const { over, setOver, dragOver, drop } = useDropOnDay(reload, flash);
   const scrollRef = useRef<HTMLDivElement>(null);
   const today = getTodayDate();
@@ -212,26 +234,29 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
                   onDragOver={(e) => dragOver(e, d, null)}
                   onDragLeave={() => setOver(null)}
                   onDrop={(e) => drop(e, d, null)}
-                  className={`min-h-[2.25rem] space-y-1 rounded-b-[14px] bg-bf-s1 p-1 ${over?.date === d && over.minutes === null ? "ring-2 ring-inset ring-gold" : ""}`}
+                  className={`h-[5.25rem] space-y-1 overflow-y-auto overscroll-contain rounded-b-[14px] bg-bf-s1 p-1 ${over?.date === d && over.minutes === null ? "ring-2 ring-inset ring-gold" : ""}`}
                 >
-                  {loose.slice(0, MAX_CHIPS).map((t) => (
+                  {loose.map((t) => (
                     <div
                       key={t.id}
                       draggable
                       onDragStart={(e) => dragStart(e, t, d)}
                       onClick={() => onOpenDay(d)}
-                      title={`${t.text} - drag into a time slot`}
+                      title={`${t.text}${t.due ? ` · due ${formatShortDate(t.due)}` : ""} - drag into a time slot`}
                       className="cursor-grab truncate rounded-md bg-bf-s2 px-1.5 py-0.5 text-[11px] font-bold"
                       style={t.tag ? { boxShadow: `inset 3px 0 0 ${tagColor(t.tag)}` } : undefined}
                     >
+                      {t.due && <span className="mr-0.5 text-bf-late">⚑</span>}
                       {t.text}
                     </div>
                   ))}
-                  {loose.length > MAX_CHIPS && (
-                    <button onClick={() => onOpenDay(d)} className="px-1 font-bfm text-[10px] text-bf-muted">
-                      +{loose.length - MAX_CHIPS} more
-                    </button>
-                  )}
+                  {(dues[d] ?? [])
+                    .filter((t) => !loose.some((l) => l.id === t.id))
+                    .map((t) => (
+                      <button key={`due-${t.id}`} onClick={() => onOpenDay(d)} className="block w-full truncate px-1 text-left font-bfm text-[10px] font-bold text-bf-late">
+                        ⚑ {t.text} due
+                      </button>
+                    ))}
                 </div>
               );
             })}

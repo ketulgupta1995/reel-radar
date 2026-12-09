@@ -66,3 +66,19 @@ export function Legend({ items }: { items: [string, string][] }) {
 }
 
 export const PLANNED = "border border-bf-muted bg-bf-s2";
+
+// The row of summary tiles each Stats section opens with.
+export type TileData = { label: string; value: string; sub: string };
+export function Tiles({ tiles, label }: { tiles: TileData[]; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      {tiles.map((t) => (
+        <div key={t.label} className="min-w-0 rounded-[14px] bg-bf-s1 px-3.5 py-3">
+          <div className="truncate font-bfm text-[10.5px] font-bold uppercase tracking-[.08em] text-bf-muted">{t.label}</div>
+          <div className="mt-0.5 truncate text-[26px] font-black [font-stretch:115%]">{t.value}</div>
+          <div className="truncate font-bfm text-[11px] text-bf-muted">{t.sub}</div>
+        </div>
+      ))}
+    </div>
+  );
+}

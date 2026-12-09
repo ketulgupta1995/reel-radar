@@ -11,7 +11,7 @@ const ROW = "block w-full rounded-[12px] bg-bf-s1 px-3 py-2.5 text-left text-sm 
 
 // Everything in the planner, by words: every day's tasks, repeating tasks, day notes, goals and lists.
 // It pulls everything once when opened; typing only reads this browser's copy.
-export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, onClose }: { initialQuery?: string; onOpenDay: (date: string) => void; onOpenGoals: () => void; onOpenItem: (list: string, item: string) => void; onClose: () => void }) {
+export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, onClose }: { initialQuery?: string; onOpenDay: (date: string) => void; onOpenGoals: (archived: boolean) => void; onOpenItem: (list: string, item: string) => void; onClose: () => void }) {
   const [query, setQuery] = useState(initialQuery);
   const [version, setVersion] = useState(0);
   const [offline, setOffline] = useState(false);
@@ -87,11 +87,12 @@ export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, 
         <Group title="Goals" count={results.goals.length}>
           {results.goals.map((g) => (
             <li key={g.id}>
-              <button onClick={onOpenGoals} className={ROW}>
+              <button onClick={() => onOpenGoals(Boolean(g.archivedAt))} className={ROW}>
                 <span className="break-words font-bold">
                   {g.doneAt ? "✓ " : ""}
                   {g.name}
                 </span>
+                {g.archivedAt && <span className="ml-2 font-bfm text-[11px] text-bf-muted">Archived</span>}
               </button>
             </li>
           ))}

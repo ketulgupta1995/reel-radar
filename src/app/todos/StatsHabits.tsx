@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { bestStreak, habitCells, habitRate, habitStreak, targetLabel, waterItem, type HabitCell, type Streak } from "@/lib/plannerHabits";
+import { bestStreak, habitCells, habitRate, habitStreak, habitSummary, targetLabel, waterItem, type HabitCell, type Streak } from "@/lib/plannerHabits";
 import { allLogItems, useLogItems, useWaterGoal, type LogItemDef } from "@/lib/plannerSettings";
 import { weekStart } from "@/lib/plannerStats";
 import { shiftDate, type DayLog } from "@/lib/todos";
-import { fmtTime, formatShortDate } from "./planner";
-import { Card, Legend, TableToggle } from "./StatsParts";
+import { fmtTime, formatShortDate, useLaptop } from "./planner";
+import { Card, Legend, TableToggle, Tiles } from "./StatsParts";
 import { Headline, LineChart } from "./StatsInsights";
 
 // Stats → Habits: one row per day log item (water first), each with its streaks, its rate over the period
@@ -34,7 +34,29 @@ export function cellText(item: LogItemDef, c: HabitCell): string {
   return `${item.label}, ${formatShortDate(c.date)}: ${what}`;
 }
 
-export function HabitsSection({ logs, from, today, periodLabel }: { logs: Record<string, DayLog>; from: string; today: string; periodLabel: string }) {
+const daysIn = (from: string, to: string) => Math.round((new Date(to + "T00:00:00").getTime() - new Date(from + "T00:00:00").getTime()) / 86400000) + 1;
+
+// Hit rate (against the period before, unless it's all time), perfect days, the longest current run and
+// the weakest habit, over the habits that have a target.
+function HabitTiles({ logs, items, from, today, compare }: { logs: Record<string, DayLog>; items: LogItemDef[]; from: string; today: string; compare: boolean }) {
+  const s = useMemo(() => habitSummary(logs, items, from, today), [logs, items, from, today]);
+  const before = useMemo(() => (compare ? habitSummary(logs, items, shiftDate(from, -daysIn(from, today)), shiftDate(from, -1)).rate : null), [logs, items, from, today, compare]);
+  const change = s.rate !== null && before !== null ? s.rate - before : null;
+  return (
+    <Tiles
+      label="Habits summary"
+      tiles={[
+        { label: "Hit rate", value: s.rate === null ? "–" : `${s.rate}%`, sub: change === null ? "habits with a target" : change === 0 ? "same as the period before" : `${change > 0 ? "+" : "−"}${Math.abs(change)} pts vs. the period before` },
+        { label: "Perfect days", value: String(s.perfect), sub: `of ${daysIn(from, today)} · every habit met` },
+        { label: "Longest run", value: s.longest ? `🔥 ${streakText(s.longest.streak)}` : "–", sub: s.longest ? s.longest.item.label : "no run going" },
+        { label: "Weakest", value: s.weakest ? `${s.weakest.rate}%` : "–", sub: s.weakest ? s.weakest.item.label : "needs two habits" },
+      ]}
+    />
+  );
+}
+
+export function HabitsSection({ logs, from, today, periodLabel, compare = false }: { logs: Record<string, DayLog>; from: string; today: string; periodLabel: string; compare?: boolean }) {
+  const laptop = useLaptop();
   const active = useLogItems();
   const goal = useWaterGoal();
   const [all, setAll] = useState(false);
@@ -44,28 +66,50 @@ export function HabitsSection({ logs, from, today, periodLabel }: { logs: Record
   const items = useMemo(() => [waterItem(goal), ...(all ? allLogItems() : active)], [all, active, goal]);
   const hasRemoved = all || allLogItems().some((i) => i.removed);
   const earliest = useMemo(() => Object.keys(logs).filter((d) => d <= today).sort()[0] ?? today, [logs, today]);
+  // A laptop shows the chosen habit's year above the table (the first one until another is picked);
+  // a phone opens it under its row.
+  const selected = laptop ? (items.find((i) => i.id === open) ?? items[0]) : null;
 
   return (
-    <Card title="Habits" sub="Every day log item against its target. A day counts when the target is met. Tap one for its year.">
-      {hasRemoved && (
-        <div role="group" aria-label="Which items" className="-mt-1 mb-3 flex gap-1 text-xs font-extrabold">
-          {(["Shown", "All"] as const).map((label) => (
-            <button key={label} onClick={() => setAll(label === "All")} aria-pressed={all === (label === "All")} className={`rounded-lg px-2.5 py-1 ${all === (label === "All") ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-muted"}`}>
-              {label === "All" ? "All, with removed" : label}
-            </button>
-          ))}
-        </div>
+    <>
+      <HabitTiles logs={logs} items={items} from={from} today={today} compare={compare} />
+      {selected && (
+        <Card title={selected.label} sub="The last 12 months. Pick another habit in the table below.">
+          <HabitYear item={selected} logs={logs} today={today} cells={habitCells(logs, selected, from, today)} />
+        </Card>
       )}
-      <ul className="flex flex-col divide-y divide-bf-line">
-        {items.map((item) => (
-          <HabitRow key={item.id} item={item} logs={logs} from={from} today={today} earliest={earliest} periodLabel={periodLabel} open={open === item.id} onToggle={() => setOpen(open === item.id ? null : item.id)} />
-        ))}
-      </ul>
-    </Card>
+      <Card title="Habits" sub={`Every day log item against its target. A day counts when the target is met. ${laptop ? "Pick" : "Tap"} one for its year.`}>
+        {hasRemoved && (
+          <div role="group" aria-label="Which items" className="-mt-1 mb-3 flex gap-1 text-xs font-extrabold">
+            {(["Shown", "All"] as const).map((label) => (
+              <button key={label} onClick={() => setAll(label === "All")} aria-pressed={all === (label === "All")} className={`rounded-lg px-2.5 py-1 ${all === (label === "All") ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-muted"}`}>
+                {label === "All" ? "All, with removed" : label}
+              </button>
+            ))}
+          </div>
+        )}
+        <ul className="flex flex-col divide-y divide-bf-line">
+          {items.map((item) => (
+            <HabitRow
+              key={item.id}
+              item={item}
+              logs={logs}
+              from={from}
+              today={today}
+              earliest={earliest}
+              periodLabel={periodLabel}
+              open={selected ? selected.id === item.id : open === item.id}
+              inline={!selected}
+              onToggle={() => setOpen(selected ? item.id : open === item.id ? null : item.id)}
+            />
+          ))}
+        </ul>
+      </Card>
+    </>
   );
 }
 
-function HabitRow({ item, logs, from, today, earliest, periodLabel, open, onToggle }: { item: LogItemDef; logs: Record<string, DayLog>; from: string; today: string; earliest: string; periodLabel: string; open: boolean; onToggle: () => void }) {
+function HabitRow({ item, logs, from, today, earliest, periodLabel, open, inline, onToggle }: { item: LogItemDef; logs: Record<string, DayLog>; from: string; today: string; earliest: string; periodLabel: string; open: boolean; inline: boolean; onToggle: () => void }) {
   const row = useMemo(() => {
     const cells = habitCells(logs, item, from, today);
     const counted = cells.filter((c) => c.value);
@@ -83,7 +127,7 @@ function HabitRow({ item, logs, from, today, earliest, periodLabel, open, onTogg
   const met = row.strip.filter((c) => c.status === "done").length;
 
   return (
-    <li className="py-2.5 first:pt-0 last:pb-0">
+    <li className={`py-2.5 first:pt-0 last:pb-0 ${open && !inline ? "-mx-2 rounded-[10px] bg-bf-s2/60 px-2" : ""}`}>
       <button onClick={onToggle} aria-expanded={open} className="flex w-full items-start justify-between gap-3 text-left">
         <span className="min-w-0">
           <span className={`block text-[13.5px] font-extrabold ${item.removed ? "text-bf-muted line-through" : ""}`}>{item.label}</span>
@@ -104,7 +148,7 @@ function HabitRow({ item, logs, from, today, earliest, periodLabel, open, onTogg
           <span key={c.date} title={cellText(item, c)} className={`h-3 rounded-[2px] ${look(item, c)}`} />
         ))}
       </div>
-      {open && <HabitYear item={item} logs={logs} today={today} cells={row.cells} />}
+      {open && inline && <HabitYear item={item} logs={logs} today={today} cells={row.cells} />}
     </li>
   );
 }

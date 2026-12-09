@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
+import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, activeGoals, setGoalArchived, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
 import { SYNC_EVENT, syncKeys } from "./sync";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -231,6 +231,32 @@ describe("goals", () => {
     expect(only().doneAt).toBeUndefined();
     deleteGoal(run.id);
     expect(loadGoals().map((g) => g.name)).toEqual(["Read"]);
+  });
+
+  it("archives a goal and brings it back, keeping its place; activeGoals leaves archived ones out", () => {
+    addGoal("Run");
+    addGoal("Read");
+    const [run, read] = loadGoals();
+    setGoalDone(read.id, true);
+    setGoalArchived(run.id, true);
+    expect(loadGoals()[0].archivedAt).toBeTypeOf("number");
+    expect(activeGoals().map((g) => g.name)).toEqual(["Read"]); // achieved ones stay, like activeLists
+    expect(activeGoals(loadGoals().slice(0, 1))).toEqual([]);
+    updateGoal(run.id, { name: "Run far" }); // an edit keeps the field
+    setGoalDone(run.id, true);
+    expect(loadGoals()[0]).toMatchObject({ name: "Run far", archivedAt: expect.any(Number), doneAt: expect.any(Number) });
+    setGoalArchived(run.id, false);
+    expect(loadGoals().map((g) => [g.name, g.archivedAt])).toEqual([["Run far", undefined], ["Read", undefined]]);
+  });
+
+  it("loads a goal without archivedAt, and the merge keeps the field", () => {
+    const goal = (id: string, updatedAt: number, extra = {}) => ({ value: { id, name: id, createdAt: 1, ...extra }, updatedAt });
+    const merged = mergeSettings({ tags: [], templates: [], goals: [goal("a", 3, { archivedAt: 7 })] }, { tags: [], templates: [], goals: [goal("a", 1), goal("b", 1)] }, { tags: [], templates: [], goals: [goal("a", 1)] });
+    expect(merged.goals.find((e) => e.value.id === "a")!.value).toMatchObject({ archivedAt: 7 });
+    expect(merged.goals.find((e) => e.value.id === "b")!.value.archivedAt).toBeUndefined();
+    restoreSettings({ goals: [{ id: "x", name: "Kept", archivedAt: 4 }, { id: "y", name: "Bad", archivedAt: "soon" }] });
+    expect(loadGoals().find((g) => g.id === "x")!.archivedAt).toBe(4);
+    expect(loadGoals().find((g) => g.id === "y")!.archivedAt).toBeUndefined();
   });
 
   it("merges goals by item and keeps them when tags change", () => {

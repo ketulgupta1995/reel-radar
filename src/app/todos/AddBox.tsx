@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type RefObject } from "react";
 import { parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
 import { addTodo, DEFAULT_DURATION, normalizeRepeat, repeatsOn, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
 import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/lists";
-import { tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
+import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
 import { DAY_NAMES, DURATIONS, fmtDuration, fmtTime, formatShortDate, fromInputTime, getRelativeDateLabel } from "./planner";
 
@@ -36,7 +36,7 @@ export function AddBox({
   const [more, setMore] = useState(false);
   const [opts, setOpts] = useState<Options>(NO_OPTIONS);
   const tags = useTags();
-  const goals = useGoals().filter((g) => !g.doneAt);
+  const goals = activeGoals(useGoals()).filter((g) => !g.doneAt);
   const [lists, setLists] = useState<RememberList[]>([]);
   useEffect(() => setLists(activeLists()), []);
   useListsSync(() => setLists(activeLists()));

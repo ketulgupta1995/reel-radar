@@ -570,6 +570,7 @@ function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: Reme
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
   const [confirming, setConfirming] = useState(false);
+  const [menu, setMenu] = useState(false);
 
   if (editing) {
     return (
@@ -601,28 +602,6 @@ function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: Reme
             onChange();
           }}
         />
-        <div className="flex flex-wrap items-center justify-end gap-4">
-          {!list.archivedAt && (
-            <button type="button" onClick={() => onArchive(true)} className="text-sm text-bf-ink">
-              Archive list
-            </button>
-          )}
-          {confirming ? (
-            <span className="flex items-center gap-3 text-sm">
-              <span className="text-bf-muted">Delete this list and everything in it?</span>
-              <button type="button" onClick={onDelete} className="font-semibold text-bf-late">
-                Delete
-              </button>
-              <button type="button" onClick={() => setConfirming(false)} className="text-bf-muted">
-                Keep
-              </button>
-            </span>
-          ) : (
-            <button type="button" onClick={() => setConfirming(true)} className="text-sm text-bf-late">
-              Delete list
-            </button>
-          )}
-        </div>
       </form>
     );
   }
@@ -632,10 +611,50 @@ function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: Reme
       <h2 className="flex items-center gap-2 text-lg font-semibold">
         {list.icon && <span>{list.icon}</span>}
         {list.name}
-        <button onClick={() => setEditing(true)} aria-label="Edit list" className="text-sm text-bf-muted">
-          ✏️
-        </button>
       </h2>
+      <span className="relative ml-auto">
+        <button
+          onClick={() => {
+            setMenu((v) => !v);
+            setConfirming(false);
+          }}
+          aria-label="List options"
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          className="grid h-8 w-8 place-items-center rounded-lg bg-bf-s1 text-base font-black"
+        >
+          ⋯
+        </button>
+        {menu && (
+          <span role="menu" className="absolute right-0 top-9 z-20 flex w-56 flex-col rounded-[12px] bg-bf-bg p-1 text-[13px] font-bold shadow-xl ring-1 ring-bf-line">
+            <button role="menuitem" onClick={() => (setEditing(true), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
+              Edit list
+            </button>
+            {!list.archivedAt && (
+              <button role="menuitem" onClick={() => (setMenu(false), onArchive(true))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
+                Archive list
+              </button>
+            )}
+            {confirming ? (
+              <span className="flex flex-col gap-1 px-2.5 py-2">
+                <span className="font-medium text-bf-muted">Delete this list and everything in it?</span>
+                <span className="flex gap-3">
+                  <button role="menuitem" onClick={onDelete} className="text-bf-late">
+                    Delete
+                  </button>
+                  <button role="menuitem" onClick={() => setConfirming(false)} className="text-bf-muted">
+                    Keep
+                  </button>
+                </span>
+              </span>
+            ) : (
+              <button role="menuitem" onClick={() => setConfirming(true)} className="rounded-lg px-2.5 py-2 text-left text-bf-late hover:bg-bf-s1">
+                Delete list…
+              </button>
+            )}
+          </span>
+        )}
+      </span>
       {total > 0 && <span className="text-sm text-bf-muted">Total {rupees(total)}</span>}
       {list.archivedAt && (
         <span className="flex basis-full flex-wrap items-center gap-2 rounded-xl bg-bf-s2 px-3 py-2 text-sm">

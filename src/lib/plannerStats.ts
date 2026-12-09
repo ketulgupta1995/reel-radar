@@ -1,4 +1,4 @@
-import { DEFAULT_DURATION, postponeCount, shiftDate, type TagId, type Todo } from "./todos";
+import { DEFAULT_DURATION, postponeCount, shiftDate, toDateString, type TagId, type Todo } from "./todos";
 
 export type Bucket = { start: string; end: string; plannedMinutes: number; doneMinutes: number };
 
@@ -92,4 +92,36 @@ export function computePlannerStats(days: Record<string, Todo[]>, from: string, 
     byTag: Array.from(tags, ([tag, v]) => ({ tag, ...v })).sort((a, b) => b.total - a.total),
     carried: carried.sort((a, b) => b.days - a.days || a.text.localeCompare(b.text)).slice(0, 10),
   };
+}
+
+// ---------------- Unscheduled tasks done ----------------
+
+export type UnscheduledDay = { date: string; done: number; open: number };
+export type Unscheduled = { days: UnscheduledDay[]; total: number; average: number; best: UnscheduledDay | null };
+
+// Tasks with no time slot (`start`), repeat copies included, per day from `from` to `to`. A finished one
+// counts on the day it was ticked (`doneAt`, local time), or on its planned day when it has none; ticks
+// outside the range are left out. `open` counts unfinished ones still sitting on a day before `today`
+// (a task moved to another day is only on that day, so it counts once). The average leaves out a range
+// end that is still under way, as today's bar is the day so far.
+export function computeUnscheduled(days: Record<string, Todo[]>, from: string, to: string, today: string): Unscheduled {
+  const out = new Map<string, UnscheduledDay>();
+  for (let d = from; d <= to; d = shiftDate(d, 1)) out.set(d, { date: d, done: 0, open: 0 });
+  for (const [date, list] of Object.entries(days)) {
+    for (const t of list) {
+      if (t.start !== undefined) continue;
+      if (t.completed) {
+        const day = out.get(t.doneAt ? toDateString(new Date(t.doneAt)) : date);
+        if (day) day.done++;
+      } else if (date < today) {
+        const day = out.get(date);
+        if (day) day.open++;
+      }
+    }
+  }
+  const list = [...out.values()];
+  const total = list.reduce((n, d) => n + d.done, 0);
+  const counted = to >= today && list.length > 1 ? list.filter((d) => d.date < today) : list;
+  const best = list.reduce<UnscheduledDay | null>((b, d) => (d.done > 0 && (!b || d.done > b.done) ? d : b), null);
+  return { days: list, total, average: counted.length ? counted.reduce((n, d) => n + d.done, 0) / counted.length : 0, best };
 }

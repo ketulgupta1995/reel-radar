@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { activeLists, addList, moveTodoToList, syncLists, STARTER_LISTS, type RememberList } from "@/lib/lists";
 import { computePlannerStats } from "@/lib/plannerStats";
 import { computeGoalProgress, reviewWeek } from "@/lib/plannerInsights";
-import { useGoals } from "@/lib/plannerSettings";
+import { activeGoals, useGoals } from "@/lib/plannerSettings";
 import { parseQuickAdd } from "@/lib/quickAdd";
 import { missingDailyTasks } from "@/lib/reminders";
 import {
@@ -193,7 +193,7 @@ function LookBack({ start, end, version }: { start: string; end: string; version
   const progress = useMemo(() => {
     const days = loadAllTodos();
     const daily = loadDailyTasks();
-    return goals.filter((g) => !g.doneAt).map((goal) => ({ goal, ...computeGoalProgress(goal.id, days, daily, start, end) }));
+    return activeGoals(goals).filter((g) => !g.doneAt).map((goal) => ({ goal, ...computeGoalProgress(goal.id, days, daily, start, end) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goals, start, end, version]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -354,7 +354,7 @@ function Triage({
 }
 
 function PlanNext({ days, version, onAdd, onOpenWeek }: { days: string[]; version: number; onAdd: () => void; onOpenWeek: () => void }) {
-  const goals = useGoals().filter((g) => !g.doneAt);
+  const goals = activeGoals(useGoals()).filter((g) => !g.doneAt);
   const [goalId, setGoalId] = useState("");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const plan = useMemo(() => {

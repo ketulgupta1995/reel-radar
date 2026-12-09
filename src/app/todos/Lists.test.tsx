@@ -374,18 +374,20 @@ describe("ListsPage", () => {
     addItem(list.id, "Bag", { media: [photo] });
     const fetch = routeFetch();
     render(<ListsPage />);
-    fireEvent.click(await screen.findByLabelText("Edit list"));
+    fireEvent.click(await screen.findByLabelText("List options"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit list" }));
     fireEvent.change(screen.getByLabelText("Rename list"), { target: { value: "Wants" } });
     fireEvent.click(screen.getByRole("button", { name: "🛒" }));
     expect(loadLists()[0].icon).toBe("🛒");
     fireEvent.click(screen.getByText("Save"));
     expect(screen.getByRole("heading", { name: /Wants/ })).toBeTruthy();
 
-    fireEvent.click(screen.getByLabelText("Edit list"));
-    fireEvent.click(screen.getByText("Delete list"));
-    fireEvent.click(screen.getByText("Keep"));
-    fireEvent.click(screen.getByText("Delete list"));
-    fireEvent.click(screen.getByText("Delete"));
+    fireEvent.click(screen.getByLabelText("List options"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete list…" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Keep" }));
+    expect(loadLists()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete list…" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(loadLists().map((l) => l.name)).toEqual(["Other"]);
     expect(screen.getByRole("heading", { name: /Other/ })).toBeTruthy();
     expect(screen.getByText(/Nothing here yet/)).toBeTruthy();
@@ -444,14 +446,14 @@ describe("list tiles", () => {
 });
 
 describe("archiving lists", () => {
-  it("archives a list from its edit form, keeps it under Archived, and brings it back", async () => {
+  it("archives a list from its ⋯ menu, keeps it under Archived, and brings it back", async () => {
     routeFetch();
     const trip = addList("Goa trip", "✈️");
     addItem(trip.id, "Sunscreen");
     addList("Wishlist");
     render(<Lists initialList={trip.id} />);
-    fireEvent.click(await screen.findByLabelText("Edit list"));
-    fireEvent.click(screen.getByText("Archive list"));
+    fireEvent.click(await screen.findByLabelText("List options"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archive list" }));
     expect(loadLists().find((l) => l.id === trip.id)!.archivedAt).toEqual(expect.any(Number));
     expect(screen.getByRole("status").textContent).toBe("Archived “Goa trip”");
     // Back on the tiles, without it.

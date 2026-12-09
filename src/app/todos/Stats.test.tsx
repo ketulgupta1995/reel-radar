@@ -275,6 +275,84 @@ describe("Stats", () => {
     expect(onOpenReview).toHaveBeenCalled();
   });
 
+  it("opens each section with summary tiles", async () => {
+    const today = getTodayDate();
+    routeFetch({ "/api/usage": { buckets: [{ t: `${shiftDate(today, -1)}T12:00`, reads: 40, writes: 2 }, { t: `${today}T12:00`, reads: 10, writes: 4 }] } });
+    setLogTarget("bath", { kind: "daily", days: [0, 1, 2, 3, 4, 5, 6] });
+    for (let i = 0; i <= 3; i++) {
+      setLogTick(shiftDate(today, -i), "bath", true);
+      updateDayLog(shiftDate(today, -i), { water: 3000 });
+    }
+    updateDayLog(shiftDate(today, -5), { water: 1000, weight: 71.5, sleep: "23:00" });
+    updateDayLog(shiftDate(today, -4), { wake: "07:00" });
+    updateDayLog(shiftDate(today, -1), { weight: 70.5 });
+    render(<PlannerStatsPage />);
+    fireEvent.click(screen.getByText("7 days"));
+    const tiles = (name: string) => within(screen.getByRole("group", { name }));
+    expect(tiles("Habits summary").getByText("57%")).toBeTruthy(); // 4 of 7 days, for bath and water
+    expect(tiles("Habits summary").getByText("+57 pts vs. the period before")).toBeTruthy();
+    expect(tiles("Habits summary").getByText("4")).toBeTruthy(); // perfect days
+    expect(tiles("Habits summary").getByText("🔥 4 days")).toBeTruthy();
+    fireEvent.click(screen.getByText("All time"));
+    expect(tiles("Habits summary").getByText("habits with a target")).toBeTruthy(); // no comparison
+
+    show("Body");
+    expect(tiles("Body summary").getByText("8.0 h")).toBeTruthy();
+    expect(tiles("Body summary").getByText("4 days")).toBeTruthy();
+    expect(tiles("Body summary").getByText("of 5 logged")).toBeTruthy();
+    expect(tiles("Body summary").getByText("70.5 kg")).toBeTruthy();
+    expect(tiles("Body summary").getByText("−1.0 kg in this period")).toBeTruthy();
+
+    show("App");
+    expect(await screen.findByRole("group", { name: "App summary" })).toBeTruthy();
+    expect(tiles("App summary").getByText("50")).toBeTruthy(); // reads
+    expect(tiles("App summary").getByText("6")).toBeTruthy(); // writes
+    expect(tiles("App summary").getByText("42 queries")).toBeTruthy(); // the busiest day
+  });
+
+  it("says when there's no habit to sum up yet", () => {
+    routeFetch();
+    render(<PlannerStatsPage />);
+    const tiles = within(screen.getByRole("group", { name: "Habits summary" }));
+    expect(tiles.getByText("needs two habits")).toBeTruthy();
+    expect(tiles.getByText("no run going")).toBeTruthy();
+  });
+
+  it("charts unscheduled tasks done per day against the ones left open, with a table", () => {
+    routeFetch();
+    const today = getTodayDate();
+    const at = (date: string) => new Date(`${date}T10:00:00`).getTime();
+    saveTodos([todo("A", { completed: true, doneAt: at(shiftDate(today, -2)) }), todo("B", { completed: true }), todo("Left"), todo("Timed", { start: 600, completed: true })], shiftDate(today, -2));
+    saveTodos([todo("Now", { completed: true, doneAt: at(today) }), todo("Open today")], today);
+    render(<PlannerStatsPage />);
+    show("Tasks");
+    fireEvent.click(screen.getByText("7 days"));
+    const d = shiftDate(today, -2);
+    const best = `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][weekday(d)]} ${Number(d.slice(8))} ${new Date(d + "T00:00:00").toLocaleDateString("en-US", { month: "short" })}`;
+    expect(screen.getByText(`3 in 7 days · best ${best} (2)`)).toBeTruthy();
+    expect(screen.getByLabelText(`${formatShortDate(d)}: 2 done, 1 left open`)).toBeTruthy();
+    expect(screen.getByLabelText(`${formatShortDate(today)} (so far): 1 done, 0 left open`)).toBeTruthy();
+    expect(screen.getByText(/Average · 0\.3 a day/)).toBeTruthy(); // 2 over the 6 days that are over
+    fireEvent.click(screen.getByText("All time"));
+    expect(screen.getByText(/^3 in 3 days/)).toBeTruthy();
+  });
+
+  it("shows the chosen habit's year above the table on a laptop", () => {
+    routeFetch();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("1024"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      render(<PlannerStatsPage />);
+      expect(screen.getByRole("heading", { name: "Water" })).toBeTruthy(); // the first one until another is picked
+      expect(screen.getByRole("img", { name: /^Water, last 12 months/ })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /^Bath/ }));
+      expect(screen.getByRole("heading", { name: "Bath" })).toBeTruthy();
+      expect(screen.getAllByRole("img", { name: /last 12 months/ })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: /^Bath/ }).getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      vi.stubGlobal("matchMedia", undefined);
+    }
+  });
+
   describe("habits", () => {
     const row = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) }).closest("li")!;
 

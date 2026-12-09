@@ -172,7 +172,7 @@ export function TaskDetails({
   };
   const daily = todo.dailyId ? loadDailyTasks().find((d) => d.id === todo.dailyId) : undefined;
   const repeat = daily ? normalizeRepeat(daily) : undefined;
-  const goals = loadGoals().filter((g) => !g.doneAt || g.id === todo.goalId);
+  const goals = loadGoals().filter((g) => (!g.doneAt && !g.archivedAt) || g.id === todo.goalId);
   const tagChoices = todo.tag && !tags.some((t) => t.id === todo.tag) ? [...tags, allTags().find((t) => t.id === todo.tag)!].filter(Boolean) : tags;
   const duration = todo.duration ?? DEFAULT_DURATION;
   // The last 90 days' blocks say how long this kind of block really takes.

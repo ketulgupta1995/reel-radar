@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { requests, routeFetch } from "@/test/pages";
-import { addGoal, loadGoals, setGoalDone } from "@/lib/plannerSettings";
+import { activeGoals, addGoal, loadGoals, setGoalArchived, setGoalDone } from "@/lib/plannerSettings";
 import { act } from "@testing-library/react";
 import { loadDailyTasks, loadTodos, saveDailyTasks, saveTodos, type Todo } from "@/lib/todos";
 
@@ -15,6 +15,10 @@ const GoalsPage = () => <Goals onOpenDay={onOpenDay} onMessage={onMessage} />;
 // Thursday 2026-03-05, in the week of Monday 2026-03-02.
 const TODAY = "2026-03-05";
 const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({ id, text: id, completed: false, createdAt: "2026-03-01T00:00:00.000Z", ...extra });
+const option = (goal: string, item: string | RegExp) => {
+  fireEvent.click(screen.getByLabelText(`Options for “${goal}”`));
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+};
 const card = (name: string) => within(screen.getByRole("heading", { name }).closest("li") as HTMLElement);
 
 let fetchMock: ReturnType<typeof routeFetch>;
@@ -116,7 +120,7 @@ describe("Goals in Plans", () => {
     addGoal("Run", "2026-03-15");
     render(<GoalsPage />);
     await screen.findByRole("heading", { name: "Run" });
-    fireEvent.click(screen.getByText("Edit"));
+    option("Run", "Edit goal");
     const name = screen.getByLabelText("Name of “Run”");
     fireEvent.blur(Object.assign(name, { value: "Run far" }));
     expect(loadGoals()[0].name).toBe("Run far");
@@ -130,7 +134,7 @@ describe("Goals in Plans", () => {
     addGoal("Run");
     render(<GoalsPage />);
     await screen.findByRole("heading", { name: "Run" });
-    fireEvent.click(screen.getByText("Mark achieved"));
+    option("Run", "Mark done");
     expect(loadGoals()[0].doneAt).toBeTypeOf("number");
     expect(screen.queryByText("✓ Run")).toBeNull(); // folded away
     fireEvent.click(screen.getByText("Achieved · 1 ▾"));
@@ -146,9 +150,9 @@ describe("Goals in Plans", () => {
     saveTodos([todo("Shoes", { goalId })], TODAY);
     render(<GoalsPage />);
     await screen.findByRole("heading", { name: "Run" });
-    fireEvent.click(screen.getByText("Delete"));
+    option("Run", "Delete goal…");
     expect(loadGoals()).toHaveLength(1);
-    fireEvent.click(screen.getByText(/Really delete/));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Really delete/ }));
     expect(loadGoals()).toEqual([]);
     expect(loadTodos(TODAY)[0].text).toBe("Shoes");
     expect(screen.queryByRole("heading", { name: "Run" })).toBeNull();
@@ -218,5 +222,49 @@ describe("arranging goals", () => {
     render(<GoalsPage />);
     await screen.findByRole("heading", { name: "Only" });
     expect(screen.queryByText("Arrange goals")).toBeNull();
+  });
+});
+
+describe("archiving goals", () => {
+  it("archives a goal from its ⋯ menu, keeps it under Archived, and brings it back", async () => {
+    addGoal("Run");
+    addGoal("Read");
+    const [run] = loadGoals();
+    saveTodos([todo("Shoes", { goalId: run.id })], TODAY);
+    render(<GoalsPage />);
+    await screen.findByRole("heading", { name: "Run" });
+    option("Run", "Archive goal");
+    expect(loadGoals()[0].archivedAt).toEqual(expect.any(Number));
+    expect(onMessage).toHaveBeenCalledWith("Archived “Run”");
+    expect(activeGoals().map((g) => g.name)).toEqual(["Read"]);
+    expect(loadTodos(TODAY)[0].goalId).toBe(run.id); // its tasks keep the link
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Run" })).toBeNull());
+    expect(screen.queryByText("Arrange goals")).toBeNull(); // one active goal left
+    fireEvent.click(screen.getByText("Archived · 1 ▾"));
+    fireEvent.click(screen.getByLabelText("Unarchive “Run”"));
+    expect(loadGoals()[0].archivedAt).toBeUndefined();
+    expect(await screen.findByRole("heading", { name: "Run" })).toBeTruthy();
+    expect(screen.queryByText(/^Archived ·/)).toBeNull();
+  });
+
+  it("shows an achieved goal that's also archived only under Archived, open when asked", async () => {
+    addGoal("Run");
+    setGoalDone(loadGoals()[0].id, true);
+    setGoalArchived(loadGoals()[0].id, true);
+    render(<Goals onOpenDay={onOpenDay} onMessage={onMessage} initialArchived />);
+    expect(await screen.findByText("✓ Run")).toBeTruthy();
+    expect(screen.getByText("Archived · 1 ▴")).toBeTruthy();
+    expect(screen.queryByText(/^Achieved/)).toBeNull();
+  });
+
+  it("closes the menu with ⋯ and forgets a half-made delete", async () => {
+    addGoal("Run");
+    render(<GoalsPage />);
+    await screen.findByRole("heading", { name: "Run" });
+    option("Run", "Delete goal…");
+    fireEvent.click(screen.getByLabelText("Options for “Run”"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Options for “Run”"));
+    expect(screen.getByRole("menuitem", { name: "Delete goal…" })).toBeTruthy();
   });
 });

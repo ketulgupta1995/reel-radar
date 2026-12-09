@@ -18,7 +18,7 @@ import {
 import { tagColor, tagLabel, useWaterGoal } from "@/lib/plannerSettings";
 import { shiftDate, type DayLog, type TagId, type Todo } from "@/lib/todos";
 import { fmtDuration, formatShortDate } from "./planner";
-import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tip } from "./StatsParts";
+import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tiles, Tip } from "./StatsParts";
 
 // The current stats page's day log trends, patterns and planned vs. actual time, restyled.
 
@@ -42,29 +42,51 @@ export function BodyTrends({ logs, from, today, compare }: { logs: Record<string
     const gap = t.average - t.previous;
     return text(Math.abs(gap)) === text(0) ? "About the same as the period before" : `${signed(gap, text)} vs. the period before`;
   };
+  // Days the water goal was met, out of the days water was logged (today counts once it's met).
+  let logged = 0;
+  let hit = 0;
+  let lastWeight: number | null = null;
+  for (let d = from; d <= today; d = shiftDate(d, 1)) {
+    const water = logs[d]?.water;
+    if (logs[d]?.weight) lastWeight = logs[d]!.weight!;
+    if (!water || (d === today && water < goal)) continue;
+    logged++;
+    if (water >= goal) hit++;
+  }
   return (
-    <div className="grid gap-3 lg:grid-cols-3">
-      <BarTrend
-        title="Sleep"
-        trend={trends.sleep}
-        format={sleepText}
-        target={SLEEP_TARGET}
-        targetLabel={`${SLEEP_TARGET} h`}
-        sub={change(trends.sleep, sleepText) || "Hours slept the night before"}
-        empty="Log when you went to sleep and woke up to see this."
+    <>
+      <Tiles
+        label="Body summary"
+        tiles={[
+          { label: "Avg sleep", value: trends.sleep.average === null ? "–" : sleepText(trends.sleep.average), sub: `target ${SLEEP_TARGET} h` },
+          { label: "Avg water", value: trends.water.average === null ? "–" : litres(trends.water.average), sub: `goal ${litres(goal)}` },
+          { label: "Water goal", value: `${hit} ${hit === 1 ? "day" : "days"}`, sub: logged ? `of ${logged} logged` : "nothing logged" },
+          { label: "Weight", value: lastWeight === null ? "–" : kg(lastWeight), sub: trends.weightChange === null ? "latest" : `${signed(trends.weightChange, kg)} in this period` },
+        ]}
       />
-      <BarTrend
-        title="Water"
-        trend={trends.water}
-        format={litres}
-        target={goal}
-        targetLabel={`${litres(goal)} goal`}
-        sub={change(trends.water, litres) || "Per day, leaving out today"}
-        empty="Log your water to see this."
-        bar="bg-bf-water-ink"
-      />
-      <WeightTrend trend={trends.weight} change={trends.weightChange} />
-    </div>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <BarTrend
+          title="Sleep"
+          trend={trends.sleep}
+          format={sleepText}
+          target={SLEEP_TARGET}
+          targetLabel={`${SLEEP_TARGET} h`}
+          sub={change(trends.sleep, sleepText) || "Hours slept the night before"}
+          empty="Log when you went to sleep and woke up to see this."
+        />
+        <BarTrend
+          title="Water"
+          trend={trends.water}
+          format={litres}
+          target={goal}
+          targetLabel={`${litres(goal)} goal`}
+          sub={change(trends.water, litres) || "Per day, leaving out today"}
+          empty="Log your water to see this."
+          bar="bg-bf-water-ink"
+        />
+        <WeightTrend trend={trends.weight} change={trends.weightChange} />
+      </div>
+    </>
   );
 }
 

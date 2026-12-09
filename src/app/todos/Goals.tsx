@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { computeGoalProgress } from "@/lib/plannerInsights";
-import { addGoal, deleteGoal, reorderGoals, setGoalDone, tagColor, tagLabel, updateGoal, useGoals, type Goal } from "@/lib/plannerSettings";
+import { addGoal, deleteGoal, reorderGoals, setGoalArchived, setGoalDone, tagColor, tagLabel, updateGoal, useGoals, type Goal } from "@/lib/plannerSettings";
 import { weekStart } from "@/lib/plannerStats";
 import { parseQuickAdd } from "@/lib/quickAdd";
 import { addTodo, getTodayDate, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos";
@@ -23,7 +23,7 @@ function timeLeft(by: string, today: string): string {
 }
 
 // Bigger aims as tiles, in the colour of the tag their tasks use most, with what's been done and the next step.
-export function Goals({ onOpenDay, onMessage }: { onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
+export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpenDay: (date: string) => void; onMessage: (text: string) => void; initialArchived?: boolean }) {
   const goals = useGoals();
   const [today, setToday] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -31,6 +31,7 @@ export function Goals({ onOpenDay, onMessage }: { onOpenDay: (date: string) => v
   const [by, setBy] = useState("");
   const [problem, setProblem] = useState("");
   const [showAchieved, setShowAchieved] = useState(false);
+  const [showArchived, setShowArchived] = useState(initialArchived);
   const [arranging, setArranging] = useState(false);
 
   // Today comes from the browser, so it's read after the first render. Steps can be on any day: pull them all.
@@ -47,8 +48,10 @@ export function Goals({ onOpenDay, onMessage }: { onOpenDay: (date: string) => v
     setName("");
     setBy("");
   };
-  const active = goals.filter((g) => !g.doneAt);
-  const achieved = goals.filter((g) => g.doneAt);
+  // Archived wins over achieved: a goal that's both shows only under Archived.
+  const active = goals.filter((g) => !g.doneAt && !g.archivedAt);
+  const achieved = goals.filter((g) => g.doneAt && !g.archivedAt);
+  const archived = goals.filter((g) => g.archivedAt);
 
   return (
     <div className="flex flex-col gap-3">
@@ -71,7 +74,7 @@ export function Goals({ onOpenDay, onMessage }: { onOpenDay: (date: string) => v
       )}
       {arranging && active.length > 0 && <Arrange label="Arrange goals" rows={active} onOrder={reorderGoals} onDone={() => setArranging(false)} />}
 
-      {today && active.length === 0 && <p className="rounded-[14px] border-2 border-dashed border-bf-line p-6 text-center text-sm text-bf-muted">No goals yet. Add one, then link tasks and repeats to it.</p>}
+      {today && active.length === 0 && !arranging && <p className="rounded-[14px] border-2 border-dashed border-bf-line p-6 text-center text-sm text-bf-muted">No goals yet. Add one, then link tasks and repeats to it.</p>}
       {today && !arranging && (
         <ul className="grid gap-2 sm:grid-cols-2">
           {active.map((g) => (
@@ -99,12 +102,36 @@ export function Goals({ onOpenDay, onMessage }: { onOpenDay: (date: string) => v
           )}
         </section>
       )}
+
+      {archived.length > 0 && (
+        <section>
+          <button onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived} className="px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
+            Archived · {archived.length} {showArchived ? "▴" : "▾"}
+          </button>
+          {showArchived && (
+            <ul className="flex flex-col gap-1">
+              {archived.map((g) => (
+                <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-bf-s1 px-3 py-2 text-sm">
+                  <span className="min-w-0 break-words font-bold text-bf-muted">
+                    {g.doneAt ? "✓ " : ""}
+                    {g.name}
+                  </span>
+                  <button onClick={() => setGoalArchived(g.id, false)} aria-label={`Unarchive “${g.name}”`} className="rounded-lg bg-bf-s2 px-2.5 py-1 text-xs font-bold">
+                    Unarchive
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }
 
 function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { goal: Goal; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
   const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [step, setStep] = useState("");
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,13 +172,51 @@ function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { go
       className={`flex flex-col gap-2 rounded-[16px] p-3.5 ${coloured ? "text-bf-ontag" : "bg-bf-s1"} ${stuck ? "ring-2 ring-bf-late" : ""}`}
       style={coloured ? { background: tagColor(tag!) } : undefined}
     >
-      <div className={`flex justify-between gap-2 font-bfm text-[10.5px] font-bold uppercase ${muted}`}>
+      <div className={`flex items-start justify-between gap-2 font-bfm text-[10.5px] font-bold uppercase ${muted}`}>
         <span>{tag ? tagLabel(tag) : "Goal"}</span>
-        {goal.by && (
-          <span className={daysUntil(goal.by, today) < 0 ? "text-bf-late opacity-100" : ""}>
-            By {formatShortDate(goal.by)} · {timeLeft(goal.by, today)}
+        <span className="ml-auto flex items-start gap-1.5">
+          {goal.by && (
+            <span className={daysUntil(goal.by, today) < 0 ? "text-bf-late opacity-100" : ""}>
+              By {formatShortDate(goal.by)} · {timeLeft(goal.by, today)}
+            </span>
+          )}
+          <span className="relative normal-case">
+            <button
+              onClick={() => {
+                setMenu((v) => !v);
+                setConfirming(false);
+              }}
+              aria-label={`Options for “${goal.name}”`}
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              className="-mt-1 rounded-md px-1.5 text-base font-black leading-none opacity-100"
+            >
+              ⋯
+            </button>
+            {menu && (
+              <span role="menu" className="absolute right-0 top-6 z-20 flex w-44 flex-col rounded-[12px] bg-bf-bg p-1 font-sans text-[13px] font-bold text-bf-ink shadow-xl ring-1 ring-bf-line">
+                <button role="menuitem" onClick={() => (setGoalDone(goal.id, true), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
+                  Mark done
+                </button>
+                <button role="menuitem" onClick={() => (setEditing(true), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
+                  Edit goal
+                </button>
+                <button role="menuitem" onClick={() => (setGoalArchived(goal.id, true), setMenu(false), onMessage(`Archived “${goal.name}”`))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
+                  Archive goal
+                </button>
+                {confirming ? (
+                  <button role="menuitem" onClick={() => deleteGoal(goal.id)} className="rounded-lg px-2.5 py-2 text-left text-bf-late hover:bg-bf-s1">
+                    Really delete? Its tasks stay
+                  </button>
+                ) : (
+                  <button role="menuitem" onClick={() => setConfirming(true)} className="rounded-lg px-2.5 py-2 text-left text-bf-late hover:bg-bf-s1">
+                    Delete goal…
+                  </button>
+                )}
+              </span>
+            )}
           </span>
-        )}
+        </span>
       </div>
       {editing ? (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -195,27 +260,10 @@ function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { go
           )}
         </div>
       )}
-      {stuck && <p className="text-sm font-bold text-bf-late">No next step planned. What&apos;s the smallest thing you could do?</p>}
+      {stuck && <p className="text-sm font-bold text-bf-late">No next step planned. What&apos;s the smallest thing you could do? Add a step:</p>}
       <form onSubmit={addStep}>
         <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a step: Book a race sat 9am, or Run 3x week" aria-label={`Add a step to “${goal.name}”`} className={`${coloured ? ON_TILE : FIELD} w-full`} />
       </form>
-      <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
-        <button onClick={() => setGoalDone(goal.id, true)} className="underline">
-          Mark achieved
-        </button>
-        <button onClick={() => setEditing((v) => !v)} className={muted}>
-          Edit
-        </button>
-        {confirming ? (
-          <button onClick={() => deleteGoal(goal.id)} className="text-bf-late">
-            Really delete? Its tasks stay
-          </button>
-        ) : (
-          <button onClick={() => setConfirming(true)} className={muted}>
-            Delete
-          </button>
-        )}
-      </div>
     </li>
   );
 }

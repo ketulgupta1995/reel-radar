@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computePlannerStats, weekStart } from "./plannerStats";
+import { computePlannerStats, computeUnscheduled, weekStart } from "./plannerStats";
 import type { Todo } from "./todos";
 
 const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({
@@ -72,5 +72,34 @@ describe("computePlannerStats", () => {
   it("finds the Monday of a week", () => {
     expect(weekStart("2026-03-08")).toBe("2026-03-02");
     expect(weekStart("2026-03-02")).toBe("2026-03-02");
+  });
+});
+
+describe("computeUnscheduled", () => {
+  const at = (date: string, h: number) => new Date(`${date}T${String(h).padStart(2, "0")}:00:00`).getTime();
+
+  it("counts finished tasks with no time on the day they were ticked, and open ones on past days", () => {
+    const days = {
+      "2026-03-01": [todo("late", { completed: true, doneAt: at("2026-03-02", 9) }), todo("left"), todo("timed", { start: 600, completed: true })],
+      "2026-03-02": [todo("plain", { completed: true }), todo("copy", { dailyId: "d", completed: true, doneAt: at("2026-03-02", 10) })],
+      "2026-03-03": [todo("today", { completed: true, doneAt: at("2026-03-03", 8) }), todo("still")],
+      "2026-02-20": [todo("old", { completed: true, doneAt: at("2026-03-01", 7) }), todo("before")],
+      "2026-03-09": [todo("ahead", { completed: true, doneAt: at("2026-03-20", 7) })],
+    };
+    const r = computeUnscheduled(days, "2026-03-01", "2026-03-03", "2026-03-03");
+    expect(r.days).toEqual([
+      { date: "2026-03-01", done: 1, open: 1 }, // "old" was ticked here; "left" is still open
+      { date: "2026-03-02", done: 3, open: 0 }, // "late" by its tick, "plain" by its day, the repeat copy
+      { date: "2026-03-03", done: 1, open: 0 }, // today isn't over, so "still" isn't left open yet
+    ]);
+    expect(r.total).toBe(5);
+    expect(r.average).toBe(2); // the two finished days, not today
+    expect(r.best).toEqual({ date: "2026-03-02", done: 3, open: 0 });
+  });
+
+  it("averages every day of a range that's over, and has no best day when nothing was done", () => {
+    const r = computeUnscheduled({ "2026-03-01": [todo("open")] }, "2026-03-01", "2026-03-02", "2026-03-10");
+    expect(r).toEqual({ days: [{ date: "2026-03-01", done: 0, open: 1 }, { date: "2026-03-02", done: 0, open: 0 }], total: 0, average: 0, best: null });
+    expect(computeUnscheduled({}, "2026-03-10", "2026-03-10", "2026-03-10").average).toBe(0);
   });
 });

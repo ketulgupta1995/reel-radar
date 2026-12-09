@@ -39,8 +39,8 @@ export default function PlannerPage() {
   const day = useDay();
   const [tab, setTab] = useState<Tab>("today");
   const [calView, setCalView] = useState<CalendarView>("week");
-  const [plansView, setPlansView] = useState<PlansView>("goals");
-  const [linked, setLinked] = useState<{ list?: string; item?: string }>({});
+  const [plansView, setPlansView] = useState<PlansView>("all");
+  const [linked, setLinked] = useState<{ list?: string; item?: string; archived?: boolean }>({});
   // Search opens over whichever tab is showing; null when it's closed.
   const [search, setSearch] = useState<string | null>(null);
   // Settings opens over the tab too, with its own history entry (#settings) so a phone's Back closes it.
@@ -117,7 +117,7 @@ export default function PlannerPage() {
         setSearch(null);
         if (settings) closeSettings();
         // Tapping the open tab again goes back to its start.
-        if (tab === t.id && t.id === "plans") setPlansView("goals");
+        if (tab === t.id && t.id === "plans") setPlansView("all");
         setTab(t.id);
       }}
       aria-current={tab === t.id && search === null && !settings ? "page" : undefined}
@@ -201,8 +201,9 @@ export default function PlannerPage() {
             setDate(d);
             setTab("today");
           }}
-          onOpenGoals={() => {
+          onOpenGoals={(archived) => {
             setSearch(null);
+            setLinked({ archived });
             setPlansView("goals");
             setTab("plans");
           }}
@@ -256,6 +257,7 @@ export default function PlannerPage() {
           onMessage={day.flash}
           initialList={linked.list}
           initialItem={linked.item}
+          initialArchived={linked.archived}
         />
       ) : (
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">

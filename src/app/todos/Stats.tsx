@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadAllDayLogs, loadAllTodos, syncAllPlanner, getTodayDate, shiftDate, type DayLog, type Todo } from "@/lib/todos";
 import { tagColor, tagLabel, useTags } from "@/lib/plannerSettings";
-import { computePlannerStats, type PlannerStats } from "@/lib/plannerStats";
+import { computePlannerStats, computeUnscheduled, type PlannerStats } from "@/lib/plannerStats";
 import { bucketDate, usageByDay, type UsageBucket } from "@/lib/usageStats";
 import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
-import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tip } from "./StatsParts";
+import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tiles, Tip } from "./StatsParts";
 import { BodyTrends, PatternsCard, TimeFitCard } from "./StatsInsights";
 import { HabitsSection } from "./StatsHabits";
 import { AttachmentsCard } from "./StatsAttachments";
@@ -96,7 +96,7 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
         </div>
       </div>
 
-      {section === "habits" && <HabitsSection logs={logs} from={from} today={today} periodLabel={range === "all" ? "all time" : `${range} days`} />}
+      {section === "habits" && <HabitsSection logs={logs} from={from} today={today} periodLabel={range === "all" ? "all time" : `${range} days`} compare={range !== "all"} />}
       {section === "body" && <BodyTrends logs={logs} from={from} today={today} compare={range !== "all"} />}
       {section === "tasks" && (
         <>
@@ -108,7 +108,7 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
               </button>
             </div>
           ) : (
-            <TaskStats stats={stats} onOpenReview={onOpenReview} />
+            <TaskStats stats={stats} onOpenReview={onOpenReview} unscheduled={<UnscheduledChart days={days} from={from} today={today} />} />
           )}
           <PatternsCard days={days} logs={logs} from={from} today={today} />
           <TimeFitCard days={days} from={from} today={today} />
@@ -124,7 +124,7 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
   );
 }
 
-function TaskStats({ stats, onOpenReview }: { stats: PlannerStats; onOpenReview: () => void }) {
+function TaskStats({ stats, onOpenReview, unscheduled }: { stats: PlannerStats; onOpenReview: () => void; unscheduled: React.ReactNode }) {
   const tiles = [
     { label: "Completion", value: `${pct(stats.done, stats.total)}%`, sub: `${stats.done} of ${stats.total} tasks done` },
     { label: "Planned", value: hours(stats.plannedMinutes), sub: "in time blocks" },
@@ -133,20 +133,13 @@ function TaskStats({ stats, onOpenReview }: { stats: PlannerStats; onOpenReview:
   ];
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        {tiles.map((t) => (
-          <div key={t.label} className="rounded-[14px] bg-bf-s1 px-3.5 py-3">
-            <div className="truncate font-bfm text-[10.5px] font-bold uppercase tracking-[.08em] text-bf-muted">{t.label}</div>
-            <div className="mt-0.5 text-[26px] font-black [font-stretch:115%]">{t.value}</div>
-            <div className="truncate font-bfm text-[11px] text-bf-muted">{t.sub}</div>
-          </div>
-        ))}
-      </div>
+      <Tiles label="Tasks summary" tiles={tiles} />
       <div className="grid gap-3 lg:grid-cols-2">
         <WeekdayChart stats={stats} />
         <TagChart stats={stats} />
       </div>
       <HoursChart stats={stats} />
+      {unscheduled}
       <CarriedList stats={stats} onOpenReview={onOpenReview} />
     </div>
   );
@@ -254,30 +247,89 @@ function UsageChart({ buckets, range, today }: { buckets: UsageBucket[]; range: 
   const writes = days.reduce((n, d) => n + d.writes, 0);
   const max = Math.max(...days.map((d) => Math.max(d.reads, d.writes)), 1);
   const labelEvery = Math.ceil(days.length / 10);
+  const busiest = days.reduce<(typeof days)[number] | null>((b, d) => (d.reads + d.writes > 0 && (!b || d.reads + d.writes > b.reads + b.writes) ? d : b), null);
+  const perDay = (n: number) => num(Math.round(n / Math.max(days.length, 1)));
   return (
-    <Card title="Database reads and writes" sub="Every database query the app made, per day. It counts from when this was added, and the last few queries may be missing.">
-      <Legend items={[["bg-bf-ink", `Reads · ${num(reads)}`], ["bg-bf-water-ink", `Writes · ${num(writes)}`]]} />
-      <div className="flex h-44 items-end gap-0.5">
-        {days.map((d, i) => (
-          <div key={d.date} tabIndex={0} className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end outline-none" aria-label={`${formatShortDate(d.date)}: ${num(d.reads)} reads, ${num(d.writes)} writes`}>
-            <Tip>
-              <span className="block opacity-70">{formatShortDate(d.date)}</span>
-              <span className="font-bold">{num(d.reads)}</span> reads
-              <br />
-              <span className="font-bold">{num(d.writes)}</span> writes
-            </Tip>
-            <div className="flex h-36 w-full max-w-[2.5rem] items-end justify-center gap-px">
-              <div className="w-1/2 rounded-t bg-bf-ink" style={{ height: `${(d.reads / max) * 100}%` }} />
-              <div className="w-1/2 rounded-t bg-bf-water-ink" style={{ height: `${(d.writes / max) * 100}%` }} />
+    <>
+      <Tiles
+        label="App summary"
+        tiles={[
+          { label: "Reads", value: num(reads), sub: `${perDay(reads)} a day` },
+          { label: "Writes", value: num(writes), sub: `${perDay(writes)} a day` },
+          { label: "Busiest day", value: busiest ? formatShortDate(busiest.date) : "–", sub: busiest ? `${num(busiest.reads + busiest.writes)} queries` : "nothing counted yet" },
+          { label: "Days counted", value: String(days.length), sub: `${formatShortDate(days[0]?.date ?? today)} – ${formatShortDate(today)}` },
+        ]}
+      />
+      <Card title="Database reads and writes" sub="Every database query the app made, per day. It counts from when this was added, and the last few queries may be missing.">
+        <Legend items={[["bg-bf-ink", `Reads · ${num(reads)}`], ["bg-bf-water-ink", `Writes · ${num(writes)}`]]} />
+        <div className="flex h-44 items-end gap-0.5">
+          {days.map((d, i) => (
+            <div key={d.date} tabIndex={0} className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end outline-none" aria-label={`${formatShortDate(d.date)}: ${num(d.reads)} reads, ${num(d.writes)} writes`}>
+              <Tip>
+                <span className="block opacity-70">{formatShortDate(d.date)}</span>
+                <span className="font-bold">{num(d.reads)}</span> reads
+                <br />
+                <span className="font-bold">{num(d.writes)}</span> writes
+              </Tip>
+              <div className="flex h-36 w-full max-w-[2.5rem] items-end justify-center gap-px">
+                <div className="w-1/2 rounded-t bg-bf-ink" style={{ height: `${(d.reads / max) * 100}%` }} />
+                <div className="w-1/2 rounded-t bg-bf-water-ink" style={{ height: `${(d.writes / max) * 100}%` }} />
+              </div>
+              <span className="mt-1.5 h-3 whitespace-nowrap font-bfm text-[10px] text-bf-muted">{i % labelEvery === 0 ? formatShortDate(d.date) : ""}</span>
             </div>
-            <span className="mt-1.5 h-3 whitespace-nowrap font-bfm text-[10px] text-bf-muted">{i % labelEvery === 0 ? formatShortDate(d.date) : ""}</span>
-          </div>
+          ))}
+        </div>
+        <TableToggle head={["Day", "Reads", "Writes"]} rows={[...days].reverse().map((d) => [formatShortDate(d.date), num(d.reads), num(d.writes)])} />
+      </Card>
+    </>
+  );
+}
+
+// Tasks with no time, ticked per day (green) against the ones left open on a past day (grey), with the
+// average as a dashed line. Today's bar is the day so far.
+function UnscheduledChart({ days, from, today }: { days: Record<string, Todo[]>; from: string; today: string }) {
+  const u = useMemo(() => computeUnscheduled(days, from, today, today), [days, from, today]);
+  const max = Math.max(...u.days.map((d) => d.done + d.open), 1);
+  const labelEvery = Math.ceil(u.days.length / 10);
+  const span = u.days.length === 1 ? "today" : `${u.days.length} days`;
+  const sub = `${num(u.total)} in ${span}${u.best ? ` · best ${weekdayDate(u.best.date)} (${u.best.done})` : ""}`;
+  const label = (d: (typeof u.days)[number]) => `${formatShortDate(d.date)}${d.date === today ? " (so far)" : ""}: ${d.done} done, ${d.open} left open`;
+  return (
+    <Card title="Unscheduled tasks done" sub={sub}>
+      <Legend items={[["bg-emerald-500", "Done"], ["bg-bf-s2", "Left open"], ["border-t-2 border-dashed border-bf-muted", `Average · ${u.average.toFixed(1)} a day`]]} />
+      <div className="relative h-36">
+        {u.average > 0 && <div className="pointer-events-none absolute inset-x-0 z-[1] border-t-2 border-dashed border-bf-muted" style={{ bottom: `${(u.average / max) * 100}%` }} />}
+        <div className="flex h-full items-end gap-0.5">
+          {u.days.map((d) => (
+            <div key={d.date} tabIndex={0} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end outline-none" aria-label={label(d)}>
+              <Tip>
+                <span className="block opacity-70">
+                  {formatShortDate(d.date)}
+                  {d.date === today ? " · so far" : ""}
+                </span>
+                <span className="font-bold">{d.done}</span> done
+                <br />
+                <span className="font-bold">{d.open}</span> left open
+              </Tip>
+              {d.open > 0 && <div className="w-full rounded-t bg-bf-s2" style={{ height: `${(d.open / max) * 100}%` }} />}
+              {d.done > 0 && <div className={`w-full bg-emerald-500 ${d.open ? "" : "rounded-t"} ${d.date === today ? "opacity-60" : ""}`} style={{ height: `${(d.done / max) * 100}%` }} />}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mt-1.5 flex gap-0.5">
+        {u.days.map((d, i) => (
+          <span key={d.date} className="h-3 min-w-0 flex-1 whitespace-nowrap font-bfm text-[10px] text-bf-muted">
+            {i % labelEvery === 0 ? formatShortDate(d.date) : ""}
+          </span>
         ))}
       </div>
-      <TableToggle head={["Day", "Reads", "Writes"]} rows={[...days].reverse().map((d) => [formatShortDate(d.date), num(d.reads), num(d.writes)])} />
+      <TableToggle head={["Day", "Done", "Left open"]} rows={[...u.days].reverse().map((d) => [`${formatShortDate(d.date)}${d.date === today ? " (so far)" : ""}`, d.done, d.open])} />
     </Card>
   );
 }
+
+const weekdayDate = (date: string) => `${DAY_NAMES[new Date(date + "T00:00:00").getDay()]} ${Number(date.slice(8))} ${new Date(date + "T00:00:00").toLocaleDateString("en-US", { month: "short" })}`;
 
 function CarriedList({ stats, onOpenReview }: { stats: PlannerStats; onOpenReview: () => void }) {
   return (

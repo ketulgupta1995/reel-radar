@@ -24,14 +24,14 @@ import {
 } from "@/lib/todos";
 import { computeGoalProgress } from "@/lib/plannerInsights";
 import { weekStart } from "@/lib/plannerStats";
-import { loadGoals, useGoals, useTags, type Goal } from "@/lib/plannerSettings";
+import { activeGoals, useGoals, useTags, type Goal } from "@/lib/plannerSettings";
 
 export type Attention = { due: OverdueTodo[]; overdue: OverdueTodo[]; yesterday: Todo[]; stuck: Goal[] };
 const NO_ATTENTION: Attention = { due: [], overdue: [], yesterday: [], stuck: [] };
 
 // Active goals with nothing left to do: no open one-off step and no linked repeat.
 function stuckGoals(today: string): Goal[] {
-  const goals = loadGoals().filter((g) => !g.doneAt);
+  const goals = activeGoals().filter((g) => !g.doneAt);
   if (!goals.length) return [];
   const days = loadAllTodos();
   const daily = loadDailyTasks();

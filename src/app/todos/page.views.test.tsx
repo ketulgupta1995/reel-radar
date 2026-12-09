@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
 import { addItem, addList } from "@/lib/lists";
-import { addGoal, allLogItems, loadGoals, saveEvent, waterGoal } from "@/lib/plannerSettings";
+import { addGoal, allLogItems, loadGoals, saveEvent, setGoalArchived, waterGoal } from "@/lib/plannerSettings";
 import { addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
 import { T, Y, todo, at, open, tasks, flashed, FakeNotification, resetNotifications, weekDrag } from "@/test/planner";
 
@@ -186,17 +186,26 @@ describe("calendar", () => {
   };
   const row = (date: string) => document.querySelector<HTMLElement>(`[data-day='${date}']`)!;
 
-  it("shows the week as a row a day on a phone, opens a day, and steps by week", async () => {
+  it("shows the week as a card a day on a phone: past days summed up, today and later days listed", async () => {
     saveTodos([todo("Gym", { start: 420, completed: true }), todo("Report", { start: 570, tag: "work" }), todo("Loose")], T);
     saveTodos([todo("Missed", { start: 600 })], "2026-11-03");
+    saveTodos([todo("Tax filing", { due: "2026-11-12" }), todo("Plan", { start: 540 }), todo("Any", {}), todo("Done", { due: "2026-11-11", completed: true })], "2026-11-10");
     await openCalendar();
     expect(await screen.findByText("Nov 2 – Nov 8")).toBeTruthy();
-    expect(screen.getAllByText("1/4 done · 3h planned").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("4 tasks · 3h planned · 1 done").length).toBeGreaterThan(0);
     expect(within(row(T)).getByText("1/3")).toBeTruthy();
-    expect(within(row(T)).getByText("+1 any time")).toBeTruthy();
-    expect(row("2026-11-03").querySelector("[title^='Missed']")!.className).toContain("opacity-35"); // not done, day gone
+    expect(within(row(T)).getByText("Report")).toBeTruthy();
+    expect(within(row(T)).getByText("+ 1 unscheduled")).toBeTruthy();
+    expect(row(T).className).toContain("ring-bf-ink");
+    expect(within(row("2026-11-03")).getByText("0 of 1 done")).toBeTruthy(); // a past day is summed up
+    expect(within(row("2026-11-03")).queryByText("Missed")).toBeNull();
+    expect(within(row("2026-11-04")).getByText("Nothing planned")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Next week"));
     expect(await screen.findByText("Nov 9 – Nov 15")).toBeTruthy();
+    expect(within(row("2026-11-10")).getByText("Plan")).toBeTruthy();
+    expect(within(row("2026-11-10")).getByText("+ 2 unscheduled")).toBeTruthy();
+    expect(within(row("2026-11-12")).getByText("⚑ Deadline · Tax filing")).toBeTruthy();
+    expect(within(row("2026-11-11")).queryByText(/Deadline/)).toBeNull(); // done already
     fireEvent.click(screen.getByLabelText("Previous week"));
     fireEvent.click(within(row("2026-11-03")).getByLabelText(/^Open /));
     expect(await screen.findByText("Tue", { selector: "header div" })).toBeTruthy();
@@ -246,9 +255,10 @@ describe("calendar", () => {
     fireEvent.dragLeave(strip);
     weekDrag("drop", strip, "Report", "2026-11-06");
     expect(loadTodos("2026-11-07")[0].start).toBeUndefined();
-    // Today's To do strip shows four, then a count that opens the day.
+    // Today's To do strip holds them all and scrolls inside its fixed height.
     const todayStrip = document.querySelector<HTMLElement>(`[data-todo-strip='${T}']`)!;
-    expect(within(todayStrip).getAllByText(/^[A-E]$/)).toHaveLength(4);
+    expect(within(todayStrip).getAllByText(/^[A-E]$/)).toHaveLength(5);
+    expect(todayStrip.className).toContain("overflow-y-auto");
     const chip = within(todayStrip).getByText("A");
     const setData = vi.fn();
     fireEvent(chip, createEvent.dragStart(chip, { dataTransfer: { setData } }));
@@ -266,8 +276,19 @@ describe("calendar", () => {
     fireEvent(block, createEvent.dragStart(block, { dataTransfer: { setData: vi.fn() } }));
     act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
     expect(loadTodos("2026-11-05")[0].duration).toBe(90);
-    fireEvent.click(within(document.querySelector<HTMLElement>(`[data-todo-strip='${T}']`)!).getByText("+1 more")); // drawn afresh after the week changed
+    fireEvent.click(within(document.querySelector<HTMLElement>(`[data-todo-strip='${T}']`)!).getByText("E")); // drawn afresh after the week changed
     expect(await screen.findByText("Sun · Today")).toBeTruthy();
+  });
+
+  it("marks deadlines in the To do strip with ⚑, including ones planned on another day", async () => {
+    saveTodos([todo("Tax filing", { due: "2026-11-05" }), todo("Visa", { due: "2026-11-06", start: 600 })], "2026-11-05");
+    await openCalendar();
+    await screen.findByText("Nov 2 – Nov 8");
+    const strip = (d: string) => within(document.querySelector<HTMLElement>(`[data-todo-strip='${d}']`)!);
+    expect(strip("2026-11-05").getByText("⚑")).toBeTruthy();
+    expect(strip("2026-11-05").getByTitle(/Tax filing · due Nov 5/)).toBeTruthy();
+    fireEvent.click(strip("2026-11-06").getByText("⚑ Visa due"));
+    expect(await screen.findByText("6 Nov")).toBeTruthy();
   });
 
   it("opens a day from a column's header, a block or a chip", async () => {
@@ -338,7 +359,8 @@ describe("plans", () => {
   it("on a Sunday, puts the weekly review on top; finishing it clears the tab's dot", async () => {
     await openPlans();
     const card = within(await screen.findByRole("region", { name: "Weekly review" }));
-    expect(card.getByText("Look back on Nov 2 – Nov 8")).toBeTruthy();
+    expect(card.getByText("Weekly review is ready")).toBeTruthy();
+    expect(card.getByText(/Look back on Nov 2 – Nov 8/)).toBeTruthy();
     fireEvent.click(card.getByText("Start review"));
     expect(screen.getByText("Weekly review")).toBeTruthy();
     fireEvent.click(screen.getByText("Next"));
@@ -372,6 +394,68 @@ describe("plans", () => {
     expect(await screen.findByLabelText("Event name")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "goals" }));
     expect(screen.getByLabelText("New goal")).toBeTruthy();
+  });
+
+  it("opens on All, with goals, lists and Coming up stacked, and tapping the tab again goes back to All", async () => {
+    addGoal("Run");
+    addList("Wishlist", "🎧");
+    await openPlans();
+    expect(screen.getByRole("button", { name: "all" }).getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByRole("heading", { name: "Run" })).toBeTruthy();
+    expect(await screen.findByRole("list", { name: "All lists" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Coming up" })).toBeTruthy();
+    expect(screen.getByLabelText("Event name")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "lists" }));
+    expect(screen.queryByRole("region", { name: "Goals" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Planner tabs" })).getByText("Plans"));
+    expect(screen.getByRole("button", { name: "all" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows three columns on a laptop, with the review banner over Coming up", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("1024"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      addGoal("Run");
+      addList("Wishlist", "🎧");
+      await openPlans();
+      expect(await screen.findByRole("heading", { name: "Run" })).toBeTruthy();
+      expect(screen.queryByRole("group", { name: "Plans view" })).toBeNull();
+      const right = within(screen.getByRole("region", { name: "Coming up" }));
+      expect(right.getByRole("region", { name: "Weekly review" })).toBeTruthy(); // a Sunday
+      expect(await within(screen.getByRole("region", { name: "Lists" })).findByRole("list", { name: "All lists" })).toBeTruthy();
+    } finally {
+      vi.stubGlobal("matchMedia", undefined);
+    }
+  });
+
+  it("keeps an archived goal out of the heads-up and the add box, and Search opens it under Archived", async () => {
+    addGoal("Old aim");
+    addGoal("Shelved");
+    addGoal("Live");
+    const [old, shelved] = loadGoals();
+    setGoalArchived(old.id, true);
+    setGoalArchived(shelved.id, true);
+    saveTodos([todo("Linked", { goalId: old.id })], T);
+    open();
+    await screen.findByText("8 Nov");
+    expect(await screen.findByLabelText("Goal with no next step: Live")).toBeTruthy();
+    expect(screen.queryByLabelText("Goal with no next step: Shelved")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Add a task"), { target: { value: "Step" } });
+    const picker = () => [...(screen.getByLabelText("Add to") as HTMLSelectElement).options].map((o) => o.textContent);
+    await waitFor(() => expect(picker()).toContain("Goal · Live"));
+    expect(picker().some((o) => /Old aim|Shelved/.test(o!))).toBe(false);
+    // Task details keep the task's own (archived) goal, but offer no other archived one.
+    fireEvent.click(screen.getAllByLabelText("Open “Linked”")[0]);
+    const goals = [...(within(screen.getByRole("dialog", { name: "Task details" })).getByLabelText("Goal") as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(goals).toContain("Old aim");
+    expect(goals).toContain("Live");
+    expect(goals).not.toContain("Shelved");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(screen.getByLabelText("Search the planner"));
+    fireEvent.change(screen.getByLabelText("Search the whole planner"), { target: { value: "old aim" } });
+    expect(screen.getByText("Archived")).toBeTruthy();
+    fireEvent.click(screen.getByText("Old aim").closest("button")!);
+    expect(await screen.findByText("Archived · 2 ▴")).toBeTruthy();
+    expect(screen.getByLabelText("Unarchive “Old aim”")).toBeTruthy();
   });
 });
 
