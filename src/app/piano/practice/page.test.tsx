@@ -72,7 +72,7 @@ const custom = (steps: Step[]) => {
 };
 
 describe("Today's practice runner", () => {
-  it("shows the plan and a Start button, then runs three steps to the combined results", async () => {
+  it("shows the plan and a Start button, then runs a round, more rounds on Practice more, and Finish's combined results", async () => {
     await open();
     const p = plan([], loadSettings(), NOW.getTime());
     expect(screen.getAllByTestId("plan-step")).toHaveLength(3);
@@ -83,7 +83,9 @@ describe("Today's practice runner", () => {
     // Step 1: five-finger warm-up, 2 minutes; the bar shows the three steps.
     expect(screen.getByTestId("stage")).toBeTruthy();
     expect(screen.getByRole("list", { name: "Today's practice" }).querySelectorAll("li")).toHaveLength(3);
-    expect(screen.queryByRole("button", { name: /Start/ })).toBeNull(); // autoStart: no start screen
+    // Never played before: the step opens on the drill's how-to and its Start button.
+    expect(screen.getByText(/Finger 1 is the thumb/)).toBeTruthy();
+    click("Start 2-minute round");
     answerFinger();
     wait(60_000);
     expect(screen.getByRole("list", { name: "Today's practice" }).querySelector("li")!.getAttribute("data-state")).toBe("now");
@@ -92,6 +94,7 @@ describe("Today's practice runner", () => {
 
     // Step 2: the weak spot (note drill here).
     expect(screen.queryByRole("region", { name: "Results" })).toBeNull(); // no per-step results
+    click("Start 3-minute round"); // the note drill's first time too
     answerNote();
     wait(180_000);
     expect(stored().index).toBe(2);
@@ -105,28 +108,51 @@ describe("Today's practice runner", () => {
     playSong(song.id); // the first run after the minutes are up ends the step
     expect(stored().index).toBe(3);
 
-    // Results on the plain page.
+    // The round's results on the plain page, asking for more.
     expect(screen.queryByTestId("stage")).toBeNull();
-    const res = screen.getByRole("region", { name: "Results" });
-    expect(within(res).getByRole("heading", { name: "Practice done" })).toBeTruthy();
+    let res = screen.getByRole("region", { name: "Results" });
+    expect(within(res).getByRole("heading", { name: "Round 1 done" })).toBeTruthy();
     expect(within(res).getAllByTestId("result-card")).toHaveLength(3);
-    expect(screen.getByTestId("today-line").textContent).toBe("Today 10 min, counts for the streak. Streak 1 day.");
+    expect(stored().done).toEqual(["fingers", "notes", `song:${song.id}`]);
+
+    // Practice more: round 2 is planned now and runs at once, two steps, without what round 1 did.
+    click("Practice more (10 min)");
+    expect(screen.getByTestId("stage")).toBeTruthy();
+    expect(stored()).toMatchObject({ round: 2, index: 0 });
+    expect(stored().plan.steps.map((st) => st.target.minutes)).toEqual([5, 5]);
+    expect(stored().plan.steps[0].target).toMatchObject({ drill: "chords" });
+    expect(stored().plan.steps[1].target).toMatchObject({ kind: "song", scale: true });
+    expect(screen.getByRole("list", { name: "Today's practice" }).querySelectorAll("li")).toHaveLength(2);
+    click("Start 5-minute round"); // chords: first time
+    click("End round");
+    click("Finish step"); // the scale
+    expect(screen.getByRole("heading", { name: "Round 2 done" })).toBeTruthy();
+    expect(screen.getAllByTestId("result-card")).toHaveLength(2);
+    click("Finish");
+
+    // Finish: every round's results.
+    res = screen.getByRole("region", { name: "Results" });
+    expect(within(res).getByRole("heading", { name: "Practice done" })).toBeTruthy();
+    expect(within(res).getAllByTestId("result-card")).toHaveLength(5);
+    expect(screen.getByTestId("today-line").textContent).toMatch(/counts for the streak\. Streak 1 day\./);
     expect(within(res).getByRole("link", { name: "Done" }).getAttribute("href")).toBe("/piano");
     expect(within(res).getByRole("link", { name: "Keep going: free practice" }).getAttribute("href")).toBe("/piano/play");
-    expect(records().map((r) => r.drill).sort()).toEqual(["fingers", "notes", "songs", "songs"]);
+    expect(records().map((r) => r.drill).sort()).toEqual(["fingers", "notes", "songs", "songs"]); // ended rounds with no answers save nothing
 
-    // Opening again the same day shows the results; Practise again plans afresh.
+    // Opening again the same day shows the results; Practice more goes on with round 3.
     cleanup();
     await open();
-    expect(screen.getAllByTestId("result-card")).toHaveLength(3);
-    click("Practise again");
-    expect(screen.getByRole("button", { name: "Start practice" })).toBeTruthy();
-    expect(stored()).toMatchObject({ index: 0, started: false, cards: [] });
+    expect(screen.getAllByTestId("result-card")).toHaveLength(5);
+    click("Practice more (10 min)");
+    expect(screen.getByTestId("stage")).toBeTruthy();
+    expect(stored()).toMatchObject({ round: 3, index: 0, over: false });
+    expect(stored().pastCards).toHaveLength(5);
   });
 
   it("resumes at step 2 after a reload, starting that step from its beginning", async () => {
     await open();
     click("Start practice");
+    click("Start 2-minute round");
     answerFinger();
     wait(120_000);
     cleanup(); // reload
@@ -137,6 +163,7 @@ describe("Today's practice runner", () => {
     expect((screen.getByRole("button", { name: "Swap step 1" }) as HTMLButtonElement).disabled).toBe(true);
     click("Resume: step 2 of 3");
     expect(screen.getByTestId("stage")).toBeTruthy();
+    click("Start 3-minute round");
     expect(["C", "D", "E"]).toContain(target()); // the note drill's first group
   });
 
@@ -162,14 +189,33 @@ describe("Today's practice runner", () => {
     expect(screen.getByRole("button", { name: "Resume: step 1 of 3" })).toBeTruthy();
   });
 
+  const threeCards = [{ kind: "drill" as const, tag: "a", summary: {} as never }, { kind: "drill" as const, tag: "b", summary: {} as never }, { kind: "drill" as const, tag: "c", summary: {} as never }];
   it("?start=1 on a finished day shows the results and clears the flag", async () => {
     const p = plan([], loadSettings(), NOW.getTime());
-    saveToday({ ...newState(p, NOW.getTime()), started: true, index: 3, finished: ["warmup", "weak", "song"], cards: [{ kind: "drill", tag: "a", summary: {} as never }, { kind: "drill", tag: "b", summary: {} as never }, { kind: "drill", tag: "c", summary: {} as never }] });
+    saveToday({ ...newState(p, NOW.getTime()), started: true, index: 3, finished: ["warmup", "weak", "song"], cards: threeCards, over: true });
     window.history.replaceState({}, "", "/piano/practice?start=1");
     await open();
     expect(screen.queryByTestId("stage")).toBeNull();
     expect(screen.getAllByTestId("result-card")).toHaveLength(3);
     expect(replace).toHaveBeenCalledWith("/piano/practice");
+  });
+
+  it("?start=1 after a round (the home's Practice more) runs the next round at once", async () => {
+    const p = plan([], loadSettings(), NOW.getTime());
+    saveToday({ ...newState(p, NOW.getTime()), started: true, index: 3, finished: ["warmup", "weak", "song"], cards: threeCards, done: ["fingers", "notes", "song:x"] });
+    window.history.replaceState({}, "", "/piano/practice?start=1");
+    await open();
+    expect(screen.getByTestId("stage")).toBeTruthy();
+    expect(stored()).toMatchObject({ round: 2, index: 0 });
+  });
+
+  it("reads a session saved before rounds existed as round 1", async () => {
+    const p = plan([], loadSettings(), NOW.getTime());
+    const old: Record<string, unknown> = { ...newState(p, NOW.getTime()), started: true, index: 3, finished: ["warmup", "weak", "song"], cards: threeCards };
+    for (const k of ["round", "done", "pastCards", "over"]) delete old[k];
+    localStorage.setItem(sessionKey("2026-11-27"), JSON.stringify(old));
+    await open();
+    expect(screen.getByRole("heading", { name: "Practice done" })).toBeTruthy(); // all three steps were done: finished
   });
 
   it("Swap changes a step before starting and keeps the swap", async () => {

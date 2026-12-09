@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DrillRecord, ItemTotals } from "./pianoDrill";
 import type { PianoSettings } from "./pianoData";
-import { MAX_ITEMS, Plan, REVIEW_DAYS, SONG_MIN, SongTarget, DrillTarget, WARMUP_MIN, WEAK_MIN, canSwap, plan, swap } from "./pianoSession";
+import { LATER_WEAK_MIN, MAX_ITEMS, Plan, REVIEW_DAYS, SONG_MIN, SongTarget, DrillTarget, WARMUP_MIN, WEAK_MIN, canSwap, plan, swap, workOf } from "./pianoSession";
+import { SCALES } from "./pianoScales";
 import { SONGS } from "./pianoSongLibrary";
 
 const NOW = new Date(2026, 10, 27, 10, 0).getTime();
@@ -112,13 +113,17 @@ describe("weak spot", () => {
     const rs = [rec("fingers", day(0), { "RH-C-1": t(10, 2) }), rec("chords", day(0), { C: t(10, 2) })];
     expect(drillOf(plan(rs, settings(), NOW), 1).drill).toBe("chords");
   });
-  it("has no filter when the drill has no misses, and offers rhythm only once played", () => {
+  it("has no filter when the drill has no misses, and offers every drill, played or not", () => {
     const p = plan([rec("notes", day(0), { C: t(20) })], settings(), NOW);
     expect(drillOf(p, 1)).toEqual({ kind: "drill", drill: "notes", minutes: 3 });
-    expect(p.alternates[1].some((s) => (s.target as DrillTarget).drill === "rhythm")).toBe(false);
-    const p2 = plan([rec("rhythm", day(0), { r1: t(4, 4) })], settings(), NOW);
-    expect(p2.alternates[1].some((s) => (s.target as DrillTarget).drill === "rhythm")).toBe(true);
-    expect(drillOf(p2, 1).drill).toBe("notes");
+    const alt = p.alternates[1].map((s) => (s.target as DrillTarget).drill);
+    expect(alt).toEqual(["chords", "fingers", "rhythm", "ear"]);
+  });
+  it("marks a step whose drill was never played as an intro", () => {
+    const p = plan([rec("notes", day(0), { C: t(20) })], settings(), NOW);
+    expect(p.steps[1].intro).toBeUndefined();
+    const ear = p.alternates[1].find((s) => (s.target as DrillTarget).drill === "ear")!;
+    expect(ear.intro).toBe(true);
   });
   it("includes rhythm in the ranking when it has enough attempts", () => {
     const rs = [rec("rhythm", day(0), { r1: t(10, 5) }), rec("notes", day(0), { C: t(10, 1) })];
@@ -191,5 +196,45 @@ describe("swap", () => {
     expect(p.alternates[0]).toEqual([]);
     expect(swap(p, 0)).toBe(p);
     expect(canSwap(p, 0)).toBe(false);
+  });
+});
+
+describe("later rounds", () => {
+  const prog = (step: number, extra = {}) => ({ step, tempo: 60, best: 50, at: 100, ...extra });
+  it("are a 5-minute weak spot and a 5-minute scale, with no warm-up", () => {
+    const p = plan([], settings(), NOW, 2, []);
+    expect(p.steps.map((s) => s.id)).toEqual(["weak", "song"]);
+    expect(p.alternates).toHaveLength(2);
+    expect(drillOf(p, 0)).toEqual({ kind: "drill", drill: "notes", minutes: LATER_WEAK_MIN });
+    expect(p.steps[1].target).toMatchObject({ kind: "song", song: SCALES[0].id, scale: true, hands: "R", mode: "wait", minutes: SONG_MIN });
+    expect(p.steps.reduce((n, s) => n + s.target.minutes, 0)).toBe(10);
+  });
+  it("skip work done today, and pick a song once a scale was played", () => {
+    const p = plan([], settings(), NOW, 3, ["notes", "scale", `song:${SONGS[0].id}`]);
+    expect(drillOf(p, 0).drill).toBe("chords");
+    const s = p.steps[1].target as SongTarget;
+    expect(s.scale).toBeUndefined();
+    expect(s.song).not.toBe(SONGS[0].id);
+    expect(p.alternates[1].some((x) => (x.target as SongTarget).scale)).toBe(false); // done today: not offered again
+  });
+  it("allow repeats once everything in a slot is done", () => {
+    const done = ["notes", "chords", "fingers", "rhythm", "ear"];
+    expect(drillOf(plan([], settings(), NOW, 2, done), 0).drill).toBe("notes");
+  });
+  it("take the newest unlocked scale; a locked both-hands step plays the right hand at tempo", () => {
+    const songs = { [SCALES[0].id]: prog(2), [SCALES[1].id]: prog(2) };
+    const t2 = plan([], settings({ songs }), NOW, 2).steps[1].target as SongTarget;
+    expect(t2).toMatchObject({ song: SCALES[2].id, hands: "R", mode: "wait" });
+    const only = { [SCALES[0].id]: prog(2) };
+    expect(plan([], settings({ songs: only }), NOW, 2).steps[1].target).toMatchObject({ song: SCALES[1].id });
+    const cOnly = plan([], settings({ songs: { [SCALES[0].id]: prog(2, { best: 50 }) } }), NOW, 2).alternates[1].find((x) => x.target.kind === "song" && x.target.song === SCALES[0].id)!;
+    expect(cOnly.target).toMatchObject({ hands: "R", mode: "play" });
+    const open = plan([], settings({ songs: { [SCALES[0].id]: prog(2, { best: 95 }) } }), NOW, 2).alternates[1].find((x) => x.target.kind === "song" && x.target.song === SCALES[0].id)!;
+    expect(open.target).toMatchObject({ hands: "both", mode: "wait" });
+  });
+  it("workOf names the drill, any scale, or the song", () => {
+    expect(workOf({ kind: "drill", drill: "ear", minutes: 5 })).toBe("ear");
+    expect(workOf({ kind: "song", song: "x", scale: true, hands: "R", mode: "wait", tempo: 60, minutes: 5 })).toBe("scale");
+    expect(workOf({ kind: "song", song: "x", hands: "R", mode: "wait", tempo: 60, minutes: 5 })).toBe("song:x");
   });
 });

@@ -5,7 +5,7 @@ import { installFakeAudio } from "@/test/audio";
 import { fakeMidi, uninstallMidi } from "@/test/midi";
 import { saveDrillSettings, saveSession } from "@/lib/pianoData";
 import { DrillRecord } from "@/lib/pianoDrill";
-import { SessionState, completeStep, loadToday, newState, saveToday } from "@/lib/pianoSessionState";
+import { SessionState, completeStep, finish, loadToday, newState, saveToday } from "@/lib/pianoSessionState";
 import { plan } from "@/lib/pianoSession";
 import { loadSettings } from "@/lib/pianoData";
 import PianoLayout from "./layout";
@@ -121,8 +121,16 @@ describe("Piano home", () => {
     expect(screen.getAllByTestId("plan-step")[0].getAttribute("data-done")).toBe("true");
   });
 
-  it("when today's practice is done, links to the results instead of Start", async () => {
+  it("after a round, offers Practice more, which opens the next round running", async () => {
     saveToday([card, card, card].reduce(completeStep, newState(plan([], loadSettings(), NOW.getTime()), NOW.getTime())));
+    await open();
+    expect(screen.getByText(/Round 1 done/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Practice more (10 min)" }));
+    expect(push).toHaveBeenCalledWith("/piano/practice?start=1");
+  });
+
+  it("when today's practice is finished, links to the results instead of Start", async () => {
+    saveToday(finish([card, card, card].reduce(completeStep, newState(plan([], loadSettings(), NOW.getTime()), NOW.getTime()))));
     await open();
     expect(screen.queryByRole("button", { name: /Start|Resume/ })).toBeNull();
     expect(screen.getByRole("link", { name: "Practice done today · see results" }).getAttribute("href")).toBe("/piano/practice");

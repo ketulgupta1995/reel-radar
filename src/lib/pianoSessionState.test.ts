@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Plan, Step } from "./pianoSession";
-import { SESSION_PREFIX, completeStep, isDone, loadToday, newState, saveToday, sessionKey, startLabel, withSwap } from "./pianoSessionState";
+import { SESSION_PREFIX, allCards, completeStep, finish, isDone, loadToday, newState, nextRound, roundDone, saveToday, sessionKey, startLabel, withSwap } from "./pianoSessionState";
 
 const step = (id: Step["id"]): Step => ({ id, target: { kind: "drill", drill: "notes", minutes: 2 }, label: id, why: "" });
 const plan: Plan = { steps: [step("warmup"), step("weak"), step("song")], alternates: [[], [], []] };
@@ -13,7 +13,7 @@ beforeEach(() => localStorage.clear());
 describe("session state", () => {
   it("starts unstarted at step 1 with the local day", () => {
     const s = newState(plan, now);
-    expect(s).toMatchObject({ day: "2026-11-27", started: false, index: 0, finished: [], cards: [] });
+    expect(s).toMatchObject({ day: "2026-11-27", started: false, round: 1, index: 0, finished: [], cards: [], done: [], pastCards: [], over: false });
     expect(startLabel(s)).toBe("Start practice");
     expect(isDone(s)).toBe(false);
   });
@@ -23,9 +23,25 @@ describe("session state", () => {
     expect(s).toMatchObject({ started: true, index: 1, finished: ["warmup"] });
     expect(startLabel(s)).toBe("Resume: step 2 of 3");
     s = completeStep(completeStep(s, card), card);
-    expect(isDone(s)).toBe(true);
+    expect(roundDone(s)).toBe(true);
+    expect(isDone(s)).toBe(false); // the session goes on until Finish
     expect(s.cards).toHaveLength(3);
-    expect(startLabel(s)).toBe("Resume: step 3 of 3");
+    expect(s.done).toEqual(["notes", "notes", "notes"]);
+    expect(startLabel(s)).toBe("Practice more (10 min)");
+  });
+
+  it("nextRound moves the cards to pastCards and starts the new plan; finish ends the session", () => {
+    const done = [card, card, card].reduce(completeStep, newState(plan, now));
+    const two: Plan = { steps: [step("weak"), step("song")], alternates: [[], []] };
+    let s = nextRound(done, two);
+    expect(s).toMatchObject({ round: 2, index: 0, cards: [], finished: [], started: true, over: false });
+    expect(s.pastCards).toHaveLength(3);
+    expect(startLabel(s)).toBe("Resume: round 2 · step 1 of 2");
+    s = completeStep(s, card);
+    expect(allCards(s)).toHaveLength(4);
+    expect(isDone(finish(s))).toBe(true);
+    saveToday(s);
+    expect(loadToday(now)).toEqual(s);
   });
 
   it("withSwap replaces the plan only", () => {

@@ -7,8 +7,10 @@ import { EAR_DRILL } from "@/lib/pianoEarDrill";
 import { FINGER_DRILL } from "@/lib/pianoFingerDrill";
 import { NOTE_DRILL } from "@/lib/pianoNoteDrill";
 import { RHYTHM_ID } from "@/lib/pianoRhythm";
+import { scaleSongById } from "@/lib/pianoScales";
 import { Step } from "@/lib/pianoSession";
 import { songById } from "@/lib/pianoSongLibrary";
+import { BLURBS } from "../blurbs";
 import { DrillRunner } from "../DrillRunner";
 import { RhythmRunner } from "../RhythmRunner";
 import { ResultCard, songTag } from "../Results";
@@ -21,7 +23,8 @@ const PAUSE = "Pause practice"; // the stage's back button: the session stays an
 
 export type StepNames = { label: string; minutes: number }[];
 
-// One step of the session on its own Stage, started at once. `steps`/`index` feed the progress bar (the current
+// One step of the session on its own Stage, started at once (a drill step marked `intro`, a drill never played before,
+// opens on the drill's how-to and its Start button instead). `steps`/`index` feed the progress bar (the current
 // step's fraction is its elapsed time over its minutes). `onDone(card)` fires once. Mount it with a key per step so
 // the next step gets a new Stage (fullscreen carries over).
 export function StepRunner({ step, steps, index, onDone }: { step: Step; steps: StepNames; index: number; onDone: (card: ResultCard) => void }) {
@@ -51,14 +54,14 @@ export function StepRunner({ step, steps, index, onDone }: { step: Step; steps: 
   );
 
   if (t.kind === "drill") {
-    if (t.drill === RHYTHM_ID) return <RhythmRunner backLabel={PAUSE} autoStart showResults={false} lengthMs={lengthMs} top={top} onFinish={(summary) => done({ kind: "rhythm", tag: "Rhythm drill", summary })} />;
+    if (t.drill === RHYTHM_ID) return <RhythmRunner backLabel={PAUSE} autoStart={!step.intro} showResults={false} lengthMs={lengthMs} top={top} onFinish={(summary) => done({ kind: "rhythm", tag: "Rhythm drill", summary })} />;
     const def = DEFS[t.drill];
     return (
       <DrillRunner
         def={def}
         backLabel={PAUSE}
-        blurb={def.title}
-        autoStart
+        blurb={(step.intro && BLURBS[t.drill]) || def.title}
+        autoStart={!step.intro}
         showResults={false}
         lengthMs={lengthMs}
         items={t.items}
@@ -68,7 +71,7 @@ export function StepRunner({ step, steps, index, onDone }: { step: Step; steps: 
     );
   }
 
-  const song = songById(t.song);
+  const song = t.scale ? scaleSongById(t.song) : songById(t.song);
   if (!song) return <Stage top={top}>Song not found</Stage>;
   const card = (r: SongResult): ResultCard => ({ kind: "song", tag: songTag(song.title, r.hands), result: r });
   // After a finished run: another run until the step's minutes have gone by, then the step ends with the last finished
@@ -90,6 +93,7 @@ export function StepRunner({ step, steps, index, onDone }: { step: Step; steps: 
     <SongPlayer
       key={run}
       song={song}
+      scale={t.scale}
       hands={t.hands}
       mode={t.mode}
       tempo={run === 0 ? t.tempo : undefined}
