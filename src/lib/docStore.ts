@@ -50,12 +50,12 @@ function client(): Promise<Client> {
 }
 
 // ---------------- Encryption ----------------
-// The Money docs are stored encrypted (AES-256-GCM with the key in MONEY_ENCRYPTION_KEY), in Turso
-// and in data/ alike: "enc:v1:<iv>:<ciphertext + tag>", base64, bound to the doc's key so one
-// month can't be swapped for another. Without a valid key they can't be read or written, so they
-// are never stored as plain text. Plain ones saved before encryption are sealed when next read.
+// The Money docs, and the Google Calendar link (a secret address), are stored encrypted (AES-256-GCM with
+// the key in MONEY_ENCRYPTION_KEY), in Turso and in data/ alike: "enc:v1:<iv>:<ciphertext + tag>", base64,
+// bound to the doc's key so one doc can't be swapped for another. Without a valid key they can't be read
+// or written, so they are never stored as plain text. Plain ones saved before encryption are sealed when next read.
 
-const ENCRYPTED = /^money-/;
+const ENCRYPTED = /^(money-|calendar-link$)/;
 const SEALED = "enc:v1:";
 const TAG_BYTES = 16;
 

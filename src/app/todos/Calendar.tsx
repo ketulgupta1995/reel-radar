@@ -473,7 +473,7 @@ export function Calendar({
   const title = view === "week" ? `${formatShortDate(start)} – ${formatShortDate(shiftDate(start, 6))}` : new Date(anchor + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const step = (n: number) => onAnchor(view === "week" ? shiftDate(anchor, 7 * n) : shiftMonth(anchor, n));
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
+    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:max-w-[1600px] lg:px-6 lg:pb-12">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-xl font-black uppercase [font-stretch:125%]">{title}</h2>
         <button onClick={() => step(-1)} aria-label={`Previous ${view}`} className="grid h-9 w-9 place-items-center rounded-[10px] bg-bf-s1">

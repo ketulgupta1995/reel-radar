@@ -260,7 +260,7 @@ export default function PlannerPage() {
           initialArchived={linked.archived}
         />
       ) : (
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:max-w-[1600px] lg:px-6 lg:pb-12">
           <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Stats</h2>
           <Stats
             onOpenReview={() => {

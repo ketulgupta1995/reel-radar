@@ -29,8 +29,9 @@ import { formatDate } from "./planner";
 import { Templates, type Reminders } from "./Tools";
 import type { ThemeChoice } from "./theme";
 import type { Day } from "./useDay";
+import { CalendarLink } from "./CalendarLink";
 
-export type SettingsView = "appearance" | "log" | "tags" | "templates" | "reminders" | "sync" | "backup" | "bin";
+export type SettingsView = "appearance" | "log" | "tags" | "templates" | "reminders" | "calendar" | "sync" | "backup" | "bin";
 
 type Screen = { id: SettingsView; title: string; sub: string };
 const GROUPS: { title: string | null; screens: Screen[] }[] = [
@@ -42,6 +43,7 @@ const GROUPS: { title: string | null; screens: Screen[] }[] = [
       { id: "tags", title: "Tags", sub: "Names, up to 8" },
       { id: "templates", title: "Day templates", sub: "Save a day's layout, add it to another" },
       { id: "reminders", title: "Reminders", sub: "A notification before each block" },
+      { id: "calendar", title: "Google Calendar", sub: "Your events on the timeline, read only" },
     ],
   },
   {
@@ -116,6 +118,7 @@ export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day
             </>
           )}
           {screen.id === "reminders" && <ReminderScreen reminders={reminders} />}
+          {screen.id === "calendar" && <CalendarLink />}
           {screen.id === "backup" && <Backup day={day} />}
           {screen.id === "bin" && <Bin day={day} />}
           {screen.id === "sync" && <SyncScreen day={day} />}

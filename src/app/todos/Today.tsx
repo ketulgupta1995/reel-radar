@@ -16,6 +16,7 @@ import { WeekCalendar } from "./WeekCalendar";
 import { WrapUp } from "./WrapUp";
 import { FocusScreen } from "./FocusScreen";
 import { Timeline, type ScheduleActions } from "./Schedule";
+import { useCalendarEvents } from "./CalendarLink";
 import { TaskDetails } from "./TaskDetails";
 import { DayTools, Filters, filterTodos, NO_FILTER, NoMatches, type Filter, type Reminders, type ToolPanel } from "./Tools";
 import { Tasks } from "./Tasks";
@@ -84,6 +85,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
     setPanel(null);
   }, [date]);
 
+  const external = useCalendarEvents(date); // a hook, so it sits above the early return
   if (!date || !today) return null;
   const isToday = date === today;
 
@@ -293,7 +295,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
           and the details are a bottom sheet. */}
       <aside className="max-lg:contents lg:relative lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-[8.5rem] xl:col-start-3">
         <div className={`order-9 ${view === "timeline" ? "" : "max-lg:hidden"}`}>
-          <Timeline todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} />
+          <Timeline todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} external={external} />
         </div>
         {opened && <TaskDetails todo={opened} date={openedDate} onClose={() => setOpenTask(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
       </aside>

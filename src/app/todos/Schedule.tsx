@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_DURATION, type Todo } from "@/lib/todos";
 import { hhmm, laneMarks, timelineFrom, type DayMark } from "@/lib/plannerToday";
 import { tagColor } from "@/lib/plannerSettings";
+import type { CalEvent } from "@/lib/calendarIcs";
 import type { DayLog } from "@/lib/todos";
 import { HOUR_PX, LAPTOP_HOUR_PX, SNAP, fmtDuration, fmtTime, layoutBlocks, snap, useBlockResize, useLaptop } from "./planner";
 
@@ -61,14 +62,20 @@ function QuickAdd({ start, style, onDone }: { start: number; style: React.CSSPro
 // time and the first block (06:00 if neither) to midnight, scrolled to now on today. It has the time now, blocks in their tag colours, the time now, and the
 // Done lane down the right edge (wake, sleep, water and what was ticked without a block of its own; a block
 // shows its own tick time). Tap a gap to add; drag a block to move it, or its bottom edge to change its length.
-export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; log: DayLog; date: string; now: number | null; actions: ScheduleActions }) {
+export function Timeline({ todos, log, date, now, actions, external }: { todos: Todo[]; log: DayLog; date: string; now: number | null; actions: ScheduleActions; external?: CalEvent[] }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const laptop = useLaptop();
   const hourPx = laptop ? LAPTOP_HOUR_PX : HOUR_PX;
-  const from = laptop ? timelineFrom(log.wake, todos) : 0;
+  // Google Calendar events, read only: all-day ones as chips above the timeline, timed ones as grey blocks on it.
+  const day0 = new Date(`${date}T00:00`).getTime();
+  const minuteOf = (ms: number) => Math.max(0, Math.min(24 * 60, (ms - day0) / 60000));
+  const allDay = (external ?? []).filter((e) => e.allDay);
+  const timed = (external ?? []).flatMap((e) => (e.allDay ? [] : [{ title: e.title, start: minuteOf(e.start), end: minuteOf(e.end) }])).filter((e) => e.end > e.start);
+  // A laptop's timeline also starts early enough for the first event.
+  const from = laptop ? Math.min(timelineFrom(log.wake, todos), ...timed.map((e) => Math.floor(e.start / 60) * 60)) : 0;
   const px = (minutes: number) => ((minutes - from) / 60) * hourPx;
   const resize = useBlockResize((t, _date, duration) => actions.onLength(t, duration), hourPx);
   const blocks = todos.filter((t) => t.start !== undefined);
@@ -92,6 +99,16 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
   };
 
   return (
+    <>
+    {allDay.length > 0 && (
+      <ul aria-label="All-day events" className="mb-1.5 flex flex-wrap gap-1">
+        {allDay.map((e, i) => (
+          <li key={i} className="rounded-full bg-bf-s2 px-2 py-0.5 font-bfm text-[10.5px] font-semibold text-bf-muted">
+            {e.title}
+          </li>
+        ))}
+      </ul>
+    )}
     <section aria-label="Timeline" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-[14px] bg-bf-s1 lg:h-[calc(100vh-10rem)]">
       <div
         ref={gridRef}
@@ -170,6 +187,21 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
           </div>
         )}
 
+        {timed.map((e, i) => {
+          const top = px(e.start);
+          return (
+            <div
+              key={i}
+              data-testid="calendar-event"
+              title={`${e.title}, ${fmtTime(Math.round(e.start))} to ${fmtTime(Math.round(e.end))}`}
+              className="pointer-events-none absolute left-0 z-[1] w-[30%] overflow-hidden rounded-md border border-dashed border-bf-muted/60 bg-bf-muted/15 px-1.5 py-0.5 font-bfm text-[10px] leading-tight text-bf-muted"
+              style={{ top, height: Math.max(px(e.end) - top, 14) }}
+            >
+              <span className="block truncate font-semibold">{e.title}</span>
+              <span className="block truncate opacity-80">{fmtTime(Math.round(e.start))}</span>
+            </div>
+          );
+        })}
         <div data-slot="1" className={`absolute inset-y-0 left-0 ${marks.length ? LANE_RIGHT : "right-0"}`}>
           {blocks.map((t) => {
             const resizing = resize.preview?.id === t.id;
@@ -231,5 +263,6 @@ export function Timeline({ todos, log, date, now, actions }: { todos: Todo[]; lo
         )}
       </div>
     </section>
+    </>
   );
 }
