@@ -205,7 +205,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
   // one component, always there, and task details open over it.
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-2.5 px-3 pb-36 pt-3 lg:grid lg:max-w-[1600px] lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-x-4 lg:px-6 lg:pb-12 xl:grid-cols-[300px_minmax(0,1fr)_380px]">
-      <div className="max-lg:contents lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-2.5 xl:row-span-2">
+      <div className="max-lg:contents lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-2.5 xl:row-span-2 xl:sticky xl:top-[8.5rem] xl:max-h-[calc(100vh-8.5rem)] xl:overflow-y-auto xl:pb-4">
         {xl && (
           <div className="max-xl:hidden">
             <WeekCalendar date={date} today={today} todos={todos} onPick={day.setDate} />

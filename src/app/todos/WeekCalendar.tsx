@@ -61,6 +61,12 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
   const step = (n: number) => setAnchor((a) => (mode === "week" ? shiftDate(a, 7 * n) : shiftMonth(a, n)));
   const last = dates[dates.length - 1];
   const title = mode === "week" ? `${formatShortDate(first)} – ${formatShortDate(last)}` : new Date(anchor + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  // The hover text: the day's summary, its tasks (✓ done, ○ open, up to eight), then its deadlines, events and review.
+  const hover = (summary: string, list: Todo[], notes: string[]) => {
+    const tasks = list.slice(0, 8).map((t) => `${t.completed ? "✓" : "○"} ${t.text}`);
+    if (list.length > 8) tasks.push(`+ ${list.length - 8} more`);
+    return [summary, ...tasks, ...notes].join("\n");
+  };
   const label = (d: string) => {
     const list = listOf(d);
     return `${formatShortDate(d)}: ${list.length ? `${list.filter((t) => t.completed).length} of ${list.length} done` : "nothing planned"}`;
@@ -94,6 +100,7 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
                 <button
                   onClick={() => onPick(d)}
                   aria-label={notes.length ? `${label(d)}, ${notes.join(", ")}` : label(d)}
+                  title={hover(label(d), list, notes)}
                   aria-current={d === date ? "date" : undefined}
                   className={`flex w-full flex-col items-center gap-1 rounded-[8px] py-1 ${d === date ? "bg-bf-s2 ring-2 ring-bf-ink" : "hover:bg-bf-s2"}`}
                 >
@@ -104,7 +111,7 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
                   </span>
                   <LoadBar tags={tagCounts(list)} total={list.length} track="bg-bf-s2" className="h-1 w-full" />
                   <span className="font-bfm text-[10px] font-bold leading-none tabular-nums">{list.length || "·"}</span>
-                  {notes.length > 0 && <span aria-hidden title={notes.join(" · ")} className="h-1 w-1 rounded-full bg-bf-muted" />}
+                  {notes.length > 0 && <span aria-hidden className="h-1 w-1 rounded-full bg-bf-muted" />}
                 </button>
               </li>
             );
