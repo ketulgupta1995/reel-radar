@@ -26,22 +26,34 @@ import {
 } from "@/lib/plannerSettings";
 import { WEEK_ORDER, dayList, targetLabel } from "@/lib/plannerHabits";
 import { formatDate } from "./planner";
-import { Stats } from "./Stats";
 import { Templates, type Reminders } from "./Tools";
+import type { ThemeChoice } from "./theme";
 import type { Day } from "./useDay";
 
-export type MoreView = "menu" | "stats" | "log" | "tags" | "templates" | "reminders" | "backup" | "bin" | "sync";
+export type SettingsView = "appearance" | "log" | "tags" | "templates" | "reminders" | "sync" | "backup" | "bin";
 
-const SCREENS: { id: Exclude<MoreView, "menu">; title: string; sub: string }[] = [
-  { id: "stats", title: "Stats", sub: "Day log history, trends, completion, time" },
-  { id: "log", title: "Day log items", sub: "The ticks and counts on Today" },
-  { id: "tags", title: "Tags", sub: "Names, up to 8" },
-  { id: "templates", title: "Day templates", sub: "Save a day's layout, add it to another" },
-  { id: "reminders", title: "Reminders", sub: "A notification before each block" },
-  { id: "backup", title: "Backup", sub: "Export or import a file" },
-  { id: "bin", title: "Bin", sub: `Deleted tasks, kept ${BIN_DAYS} days` },
-  { id: "sync", title: "Sync", sub: "Your other devices" },
+type Screen = { id: SettingsView; title: string; sub: string };
+const GROUPS: { title: string | null; screens: Screen[] }[] = [
+  { title: null, screens: [{ id: "appearance", title: "Appearance", sub: "System, light or dark" }] },
+  {
+    title: "Your day",
+    screens: [
+      { id: "log", title: "Habits & day log", sub: "The ticks and counts on Today, with their targets" },
+      { id: "tags", title: "Tags", sub: "Names, up to 8" },
+      { id: "templates", title: "Day templates", sub: "Save a day's layout, add it to another" },
+      { id: "reminders", title: "Reminders", sub: "A notification before each block" },
+    ],
+  },
+  {
+    title: "Your data",
+    screens: [
+      { id: "sync", title: "Sync", sub: "Your other devices" },
+      { id: "backup", title: "Backup", sub: "Export or import a file" },
+      { id: "bin", title: "Bin", sub: `Deleted tasks, kept ${BIN_DAYS} days` },
+    ],
+  },
 ];
+const SCREENS = GROUPS.flatMap((g) => g.screens);
 
 const FIELD = "min-w-0 rounded-lg bg-bf-s2 px-2.5 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
 const PRIMARY = "shrink-0 rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-black uppercase text-bf-bg disabled:opacity-40";
@@ -50,60 +62,88 @@ const NOTE = "mt-2.5 font-bfm text-[11px] text-bf-muted";
 
 const SYNC_TEXT = { idle: "Up to date when this tab opens or comes back into view", syncing: "Syncing…", synced: "Synced", error: "Couldn't reach the server. Changes stay on this device until the next sync." };
 
-// The More tab: a plain menu, each item its own screen with today's behaviour.
-export function More({ day, reminders, view, onView, onOpenDay, onOpenReview }: { day: Day; reminders: Reminders; view: MoreView; onView: (v: MoreView) => void; onOpenDay: (date: string) => void; onOpenReview: () => void }) {
-  const screen = SCREENS.find((s) => s.id === view);
+// Settings, opened from the header's gear on every tab. On a phone it's a full screen: a menu, each item its own
+// screen, with ‹ to go back. From lg the menu stays on the left and the chosen screen shows beside it.
+export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day; reminders: Reminders; onClose: () => void; theme: ThemeChoice; onTheme: (t: ThemeChoice) => void }) {
+  const [view, setView] = useState<SettingsView | null>(null);
+  const screen = SCREENS.find((s) => s.id === (view ?? "appearance"))!;
   return (
-    <div className={`mx-auto flex flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12 ${view === "stats" ? "max-w-6xl" : "max-w-2xl"}`}>
-      {!screen ? (
-        <>
-          <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">More</h2>
-          <ul aria-label="More screens" className="flex flex-col gap-1.5">
-            {SCREENS.map((s) => (
-              <li key={s.id}>
-                <button onClick={() => onView(s.id)} className="flex w-full items-center gap-3 rounded-[14px] bg-bf-s1 px-3.5 py-3 text-left">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-extrabold">{s.title}</span>
-                    <span className="block font-bfm text-[11px] text-bf-muted">{s.id === "sync" ? SYNC_TEXT[day.syncStatus] : s.sub}</span>
-                  </span>
-                  {s.id === "sync" && <SyncDot status={day.syncStatus} />}
-                  {s.id === "reminders" && <span className="font-bfm text-[11px] font-bold">{reminders.lead === null ? "Off" : leadLabel(reminders.lead)}</span>}
-                  <span aria-hidden className="text-bf-muted">
-                    ›
-                  </span>
-                </button>
-              </li>
-            ))}
-            {/* The site-wide Log out button is hidden here on a phone, behind the tab bar. */}
-            <li className="lg:hidden">
-              <button onClick={logout} className="flex w-full items-center rounded-[14px] bg-bf-s1 px-3.5 py-3 text-left text-[15px] font-extrabold text-bf-late">
-                Log out
-              </button>
-            </li>
-          </ul>
-        </>
-      ) : (
-        <>
-          <button onClick={() => onView("menu")} className="self-start font-bfm text-xs text-bf-muted">
-            ‹ More
+    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
+      <div className="flex items-center gap-3">
+        <button onClick={view ? () => setView(null) : onClose} className="self-start font-bfm text-xs text-bf-muted lg:hidden">
+          {view ? "‹ Settings" : "‹ Back"}
+        </button>
+        <h2 className={`text-[26px] font-black uppercase [font-stretch:125%] ${view ? "max-lg:hidden" : ""}`}>Settings</h2>
+      </div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-6">
+        <nav aria-label="Settings screens" className={`flex flex-col gap-3 lg:w-64 lg:shrink-0 ${view ? "max-lg:hidden" : ""}`}>
+          {GROUPS.map((g) => (
+            <section key={g.title ?? "top"} aria-label={g.title ?? undefined} className="flex flex-col gap-1.5">
+              {g.title && <h3 className="px-1 font-bfm text-[11px] font-bold uppercase text-bf-muted">{g.title}</h3>}
+              <ul className="flex flex-col gap-1.5">
+                {g.screens.map((s) => (
+                  <li key={s.id}>
+                    <button onClick={() => setView(s.id)} aria-current={screen.id === s.id ? "true" : undefined} className={`flex w-full items-center gap-3 rounded-[14px] px-3.5 py-3 text-left ${screen.id === s.id ? "bg-bf-s1 lg:ring-2 lg:ring-bf-ink" : "bg-bf-s1"}`}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-extrabold">{s.title}</span>
+                        <span className="block font-bfm text-[11px] text-bf-muted">{s.id === "sync" ? SYNC_TEXT[day.syncStatus] : s.sub}</span>
+                      </span>
+                      {s.id === "sync" && <SyncDot status={day.syncStatus} />}
+                      {s.id === "reminders" && <span className="font-bfm text-[11px] font-bold">{reminders.lead === null ? "Off" : leadLabel(reminders.lead)}</span>}
+                      <span aria-hidden className="text-bf-muted">
+                        ›
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {/* The site-wide Log out button is hidden here on a phone, behind the tab bar. */}
+          <button onClick={logout} className="flex w-full items-center rounded-[14px] bg-bf-s1 px-3.5 py-3 text-left text-[15px] font-extrabold text-bf-late lg:hidden">
+            Log out
           </button>
-          <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">{screen.title}</h2>
-          {view === "stats" && <Stats onOpenReview={onOpenReview} onOpenToday={() => onOpenDay(day.today ?? "")} />}
-          {view === "log" && <LogItems onMessage={day.flash} />}
-          {view === "tags" && <Tags onMessage={day.flash} />}
-          {view === "templates" && day.date && (
+        </nav>
+        <div className={`flex min-w-0 flex-1 flex-col gap-3 lg:max-w-2xl ${view ? "" : "max-lg:hidden"}`}>
+          <h2 className="text-[26px] font-black uppercase [font-stretch:125%] lg:text-[20px]">{screen.title}</h2>
+          {screen.id === "appearance" && <Appearance theme={theme} onTheme={onTheme} />}
+          {screen.id === "log" && <LogItems onMessage={day.flash} />}
+          {screen.id === "tags" && <Tags onMessage={day.flash} />}
+          {screen.id === "templates" && day.date && (
             <>
               <p className="font-bfm text-[11px] text-bf-muted">Saving and applying use the day open on Today: {formatDate(day.date)}.</p>
               <Templates date={day.date} onApplied={() => day.refresh()} onMessage={day.flash} />
             </>
           )}
-          {view === "reminders" && <ReminderScreen reminders={reminders} />}
-          {view === "backup" && <Backup day={day} />}
-          {view === "bin" && <Bin day={day} />}
-          {view === "sync" && <SyncScreen day={day} />}
-        </>
-      )}
+          {screen.id === "reminders" && <ReminderScreen reminders={reminders} />}
+          {screen.id === "backup" && <Backup day={day} />}
+          {screen.id === "bin" && <Bin day={day} />}
+          {screen.id === "sync" && <SyncScreen day={day} />}
+        </div>
+      </div>
     </div>
+  );
+}
+
+const THEMES: { id: ThemeChoice; label: string; sub: string; swatch: string }[] = [
+  { id: "system", label: "System", sub: "Follows this device", swatch: "bg-[linear-gradient(135deg,#f3f3ef_50%,#0d0d0f_50%)]" },
+  { id: "light", label: "Light", sub: "Always light", swatch: "bg-[#f3f3ef]" },
+  { id: "dark", label: "Dark", sub: "Always dark", swatch: "bg-[#0d0d0f]" },
+];
+
+function Appearance({ theme, onTheme }: { theme: ThemeChoice; onTheme: (t: ThemeChoice) => void }) {
+  return (
+    <section className={PANEL}>
+      <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-2">
+        {THEMES.map((t) => (
+          <button key={t.id} onClick={() => onTheme(t.id)} aria-pressed={theme === t.id} className={`flex flex-col items-center gap-2 rounded-[14px] bg-bf-s2 p-3 ${theme === t.id ? "ring-2 ring-bf-ink" : ""}`}>
+            <span aria-hidden className={`h-12 w-full rounded-lg ring-1 ring-bf-line ${t.swatch}`} />
+            <span className="text-sm font-extrabold">{t.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className={NOTE}>Only for the planner, and only on this device. System follows the device&apos;s light or dark setting.</p>
+    </section>
   );
 }
 

@@ -2,6 +2,8 @@ import type { Config } from "tailwindcss";
 // bf-*: the new planner's Bold focus palette (/planner-next), set as CSS variables in globals.css so it follows the device's light or dark setting.
 const bf = (name: string) => `rgb(var(--bf-${name}) / <alpha-value>)`;
 export default {
+  // dark: follows the planner's theme the same way the palette does (globals.css): the device, unless Settings › Appearance forced light or dark.
+  darkMode: ["variant", ["@media (prefers-color-scheme: dark) { &:where(:not(.bf[data-theme=light] *)) }", "&:where(.bf[data-theme=dark] *)"]],
   content: ["./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {

@@ -69,8 +69,9 @@ describe("header and days", () => {
     expect(screen.queryByLabelText("Previous day")).toBeNull();
     fireEvent.click(bar.getByText("Calendar"));
     expect(screen.getByRole("group", { name: "Calendar view" })).toBeTruthy();
-    fireEvent.click(bar.getByText("More"));
-    expect(screen.getByRole("button", { name: /Stats/ })).toBeTruthy();
+    fireEvent.click(bar.getByText("Stats"));
+    expect(screen.getByRole("group", { name: "Section" })).toBeTruthy();
+    expect(bar.queryByText("More")).toBeNull();
     fireEvent.click(bar.getByText("Today"));
     expect(screen.getByLabelText("Add a task")).toBeTruthy();
     expect(bar.getByText("Today").getAttribute("aria-current")).toBe("page");

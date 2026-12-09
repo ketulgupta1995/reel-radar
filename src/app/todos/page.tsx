@@ -5,20 +5,22 @@ import { AppSwitcher } from "@/components/AppSwitcher";
 import { getTodayDate, shiftDate, weekday } from "@/lib/todos";
 import { DAY_NAMES, shiftMonth } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
-import { More, type MoreView } from "./More";
 import { Plans, type PlansView } from "./Plans";
 import { Search } from "./Search";
+import { Settings } from "./Settings";
+import { Stats } from "./Stats";
 import { useFocusAlert, useReminders } from "./Tools";
+import { useTheme } from "./theme";
 import { Today } from "./Today";
 import { useDay } from "./useDay";
 import { WeekStrip } from "./WeekStrip";
 
-type Tab = "today" | "calendar" | "plans" | "more";
+type Tab = "today" | "calendar" | "plans" | "stats";
 const TABS: { id: Tab; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "calendar", label: "Calendar" },
   { id: "plans", label: "Plans" },
-  { id: "more", label: "More" },
+  { id: "stats", label: "Stats" },
 ];
 
 // "Sun · Today" over "8 Nov"; a day further off shows its year when it isn't this one.
@@ -29,16 +31,21 @@ const dayLabel = (date: string, today: string) => {
   return { kicker: `${DAY_NAMES[weekday(date)]}${near ? ` · ${near}` : ""}`, title };
 };
 
+const SETTINGS_HASH = "#settings";
+
 // The Daily Planner (Bold focus): four tabs, a bar along the bottom on a phone and in the header on a laptop.
+// Settings opens from the gear in the header, over whichever tab is showing.
 export default function PlannerPage() {
   const day = useDay();
   const [tab, setTab] = useState<Tab>("today");
   const [calView, setCalView] = useState<CalendarView>("week");
   const [plansView, setPlansView] = useState<PlansView>("goals");
-  const [moreView, setMoreView] = useState<MoreView>("menu");
   const [linked, setLinked] = useState<{ list?: string; item?: string }>({});
   // Search opens over whichever tab is showing; null when it's closed.
   const [search, setSearch] = useState<string | null>(null);
+  // Settings opens over the tab too, with its own history entry (#settings) so a phone's Back closes it.
+  const [settings, setSettings] = useState(false);
+  const [theme, setTheme] = useTheme();
   // Reminders and the focus alert run whichever tab is open.
   const reminders = useReminders(day.date === day.today ? day.todos : [], day.now, day.flash);
   useFocusAlert(day.focus);
@@ -55,9 +62,24 @@ export default function PlannerPage() {
       setTab("plans");
     }
     if ([...q.keys()].length) window.history.replaceState(null, "", window.location.pathname);
+    // A reload opens Today, not Settings.
+    if (window.location.hash === SETTINGS_HASH) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    const onPop = () => setSettings(window.location.hash === SETTINGS_HASH);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
-  const tabRef = useRef({ tab, calView, search });
-  tabRef.current = { tab, calView, search };
+  const openSettings = () => {
+    setSearch(null);
+    setSettings(true);
+    if (window.location.hash !== SETTINGS_HASH) window.history.pushState(null, "", SETTINGS_HASH);
+  };
+  const closeSettings = () => {
+    setSettings(false);
+    // Going back drops the entry we pushed, which also clears the hash.
+    if (window.location.hash === SETTINGS_HASH) window.history.back();
+  };
+  const tabRef = useRef({ tab, calView, search, settings });
+  tabRef.current = { tab, calView, search, settings };
   const { date, setDate, today, reviewDue, message, setMessage, sync, syncStatus } = day;
 
   // ← → change the day (or the week or month in Calendar), T goes back to today, W and M open the
@@ -65,7 +87,11 @@ export default function PlannerPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable], [role=dialog]"))) return;
-      const { tab, calView, search } = tabRef.current;
+      const { tab, calView, search, settings } = tabRef.current;
+      if (settings) {
+        if (e.key === "Escape") closeSettings();
+        return;
+      }
       if (search !== null) return;
       const step = (n: number) => setDate((d) => d && (tab !== "calendar" ? shiftDate(d, n) : calView === "week" ? shiftDate(d, 7 * n) : shiftMonth(d, n)));
       const open = (v: CalendarView) => {
@@ -89,16 +115,14 @@ export default function PlannerPage() {
       key={t.id}
       onClick={() => {
         setSearch(null);
+        if (settings) closeSettings();
         // Tapping the open tab again goes back to its start.
-        if (tab === t.id) {
-          if (t.id === "more") setMoreView("menu");
-          if (t.id === "plans") setPlansView("goals");
-        }
+        if (tab === t.id && t.id === "plans") setPlansView("goals");
         setTab(t.id);
       }}
-      aria-current={tab === t.id && search === null ? "page" : undefined}
+      aria-current={tab === t.id && search === null && !settings ? "page" : undefined}
       className={`relative rounded-xl px-3 py-2 text-xs font-extrabold uppercase [font-stretch:110%] ${
-        tab === t.id && search === null ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-white/15 text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
+        tab === t.id && search === null && !settings ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-white/15 text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
       }`}
     >
       {t.label}
@@ -114,8 +138,18 @@ export default function PlannerPage() {
           <nav aria-label="Planner" className="ml-auto hidden gap-1 lg:flex">
             {TABS.map((t) => tabButton(t, "header"))}
           </nav>
-          <button onClick={() => setSearch((s) => (s === null ? "" : null))} aria-label="Search the planner" aria-pressed={search !== null} className={`ml-auto grid h-9 w-9 place-items-center rounded-[10px] lg:ml-0 ${search !== null ? "bg-white text-ink" : "bg-white/10"}`}>
+          <button onClick={() => {
+              if (settings) closeSettings();
+              setSearch((s) => (s === null ? "" : null));
+            }}
+            aria-label="Search the planner" aria-pressed={search !== null} className={`ml-auto grid h-9 w-9 place-items-center rounded-[10px] lg:ml-0 ${search !== null ? "bg-white text-ink" : "bg-white/10"}`}>
             ⌕
+          </button>
+          <button onClick={settings ? closeSettings : openSettings} aria-label="Settings" aria-pressed={settings} className={`flex h-9 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-xs font-extrabold uppercase ${settings ? "bg-white text-ink" : "bg-white/10"}`}>
+            <span aria-hidden className="text-base leading-none">
+              ⚙
+            </span>
+            <span className="hidden lg:inline">Settings</span>
           </button>
           <button
             onClick={sync}
@@ -127,7 +161,7 @@ export default function PlannerPage() {
             <span className={`h-2 w-2 rounded-full ${syncStatus === "error" ? "bg-red-400" : syncStatus === "syncing" ? "animate-pulse bg-gold" : "bg-emerald-400"}`} />
           </button>
         </div>
-        {tab === "today" && search === null && label && (
+        {tab === "today" && search === null && !settings && label && (
           <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 pb-3 lg:px-6">
             <div className="min-w-0 flex-1">
               <div className="font-bfm text-[11px] uppercase text-white/60">{label.kicker}</div>
@@ -148,7 +182,7 @@ export default function PlannerPage() {
         )}
       </header>
       {/* Scrolls away with the page, so the sticky header stays short on a phone. */}
-      {tab === "today" && search === null && date && today && (
+      {tab === "today" && search === null && !settings && date && today && (
         <div className="bg-ink pb-3 text-white">
           <div className="mx-auto max-w-6xl px-3 lg:px-6">
             <WeekStrip date={date} today={today} todos={day.todos} onPick={setDate} />
@@ -156,7 +190,9 @@ export default function PlannerPage() {
         </div>
       )}
 
-      {search !== null ? (
+      {settings ? (
+        <Settings day={day} reminders={reminders} onClose={closeSettings} theme={theme} onTheme={setTheme} />
+      ) : search !== null ? (
         <Search
           initialQuery={search}
           onClose={() => setSearch(null)}
@@ -214,20 +250,19 @@ export default function PlannerPage() {
           initialItem={linked.item}
         />
       ) : (
-        <More
-          day={day}
-          reminders={reminders}
-          view={moreView}
-          onView={setMoreView}
-          onOpenDay={(d) => {
-            setDate(d);
-            setTab("today");
-          }}
-          onOpenReview={() => {
-            setPlansView("review");
-            setTab("plans");
-          }}
-        />
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
+          <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Stats</h2>
+          <Stats
+            onOpenReview={() => {
+              setPlansView("review");
+              setTab("plans");
+            }}
+            onOpenToday={() => {
+              setDate(day.today ?? getTodayDate());
+              setTab("today");
+            }}
+          />
+        </div>
       )}
 
       <nav aria-label="Planner tabs" className="fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-4 gap-1 rounded-[18px] bg-bf-s1 p-1.5 shadow-lg ring-1 ring-bf-s2 lg:hidden">

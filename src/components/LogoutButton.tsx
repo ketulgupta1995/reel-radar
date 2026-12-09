@@ -12,7 +12,7 @@ export async function logout() {
 export function LogoutButton() {
   const path = usePathname();
   if (path === "/login") return null;
-  // On a phone the planner's tab bar sits where this button would, so the planner shows Log out in its More tab.
+  // On a phone the planner's tab bar sits where this button would, so the planner shows Log out at the bottom of its Settings menu.
   const planner = path?.startsWith("/todos");
 
   return (

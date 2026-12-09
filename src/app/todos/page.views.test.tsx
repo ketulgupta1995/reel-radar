@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
@@ -244,39 +244,136 @@ describe("links into the planner", () => {
   });
 });
 
-describe("more", () => {
+describe("settings", () => {
   const bar = () => within(screen.getByRole("navigation", { name: "Planner tabs" }));
   const openMore = async (item?: string) => {
     open();
     await screen.findByText("8 Nov");
-    fireEvent.click(bar().getByText("More"));
+    fireEvent.click(screen.getByLabelText("Settings"));
     if (item) fireEvent.click(menuItem(item));
   };
-  const back = () => fireEvent.click(screen.getByText("‹ More"));
-  const menuItem = (name: string) => within(screen.getByRole("list", { name: "More screens" })).getByRole("button", { name: new RegExp(`^${name}`) });
+  const back = () => fireEvent.click(screen.getByText("‹ Settings"));
+  const menuItem = (name: string) => within(screen.getByRole("navigation", { name: "Settings screens" })).getByRole("button", { name: new RegExp(`^${name}`) });
 
-  it("lists each screen, opens it, and goes back by the link or the tab", async () => {
+  it("lists each screen under Your day and Your data, opens it, and goes back by the link or a tab", async () => {
     await openMore();
     expect(menuItem("Reminders").textContent).toContain("Off");
-    for (const name of ["Stats", "Day log items", "Tags", "Day templates", "Reminders", "Backup", "Bin", "Sync"]) {
+    const menu = within(screen.getByRole("navigation", { name: "Settings screens" }));
+    expect(menu.getByText("Your day")).toBeTruthy();
+    expect(menu.getByText("Your data")).toBeTruthy();
+    expect(menu.queryByRole("button", { name: /^Stats/ })).toBeNull(); // Stats is a tab now
+    for (const name of ["Habits & day log", "Tags", "Day templates", "Reminders", "Sync", "Backup", "Bin", "Appearance"]) {
       fireEvent.click(menuItem(name));
       expect(screen.getByRole("heading", { name })).toBeTruthy();
       back();
     }
     fireEvent.click(menuItem("Tags"));
-    fireEvent.click(bar().getByText("More"));
-    expect(screen.getByRole("heading", { name: "More" })).toBeTruthy();
+    fireEvent.click(bar().getByText("Today"));
+    expect(screen.queryByRole("navigation", { name: "Settings screens" })).toBeNull();
+    expect(screen.getByLabelText("Add a task")).toBeTruthy();
   });
 
-  it("shows stats, with the review and today a tap away", async () => {
-    await openMore("Stats");
+  it("opens from the gear on every tab, adds a #settings history entry, and closes with Back, ‹, the gear and Esc", async () => {
+    open();
+    await screen.findByText("8 Nov");
+    const menu = () => screen.queryByRole("navigation", { name: "Settings screens" });
+    for (const tab of ["Calendar", "Plans", "Stats", "Today"]) {
+      fireEvent.click(bar().getByText(tab));
+      fireEvent.click(screen.getByLabelText("Settings"));
+      expect(menu()).toBeTruthy();
+      expect(window.location.hash).toBe("#settings");
+      expect(screen.getByLabelText("Settings").getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(screen.getByLabelText("Settings"));
+      await waitFor(() => expect(window.location.hash).toBe(""));
+      expect(menu()).toBeNull();
+    }
+    // The phone's Back gesture.
+    fireEvent.click(screen.getByLabelText("Settings"));
+    window.history.back();
+    await waitFor(() => expect(menu()).toBeNull());
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    // The ‹ Back button on the menu.
+    fireEvent.click(screen.getByLabelText("Settings"));
+    fireEvent.click(screen.getByText("‹ Back"));
+    await waitFor(() => expect(menu()).toBeNull());
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    // Esc, on the laptop; the day keys don't move the day meanwhile.
+    fireEvent.click(screen.getByLabelText("Settings"));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(menu()).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(menu()).toBeNull());
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    expect(screen.getByText("8 Nov")).toBeTruthy();
+  });
+
+  it("opens Today, not Settings, on a reload with #settings in the address", async () => {
+    window.history.replaceState(null, "", "#settings");
+    open();
+    await screen.findByText("8 Nov");
+    expect(screen.queryByRole("navigation", { name: "Settings screens" })).toBeNull();
+    expect(window.location.hash).toBe("");
+  });
+
+  it("has Log out at the bottom of the menu", async () => {
+    await openMore();
+    const called = vi.fn();
+    vi.stubGlobal("fetch", async (url: string) => {
+      called(url);
+      return new Response("{}");
+    });
+    const loc = window.location;
+    Object.defineProperty(window, "location", { value: { href: "", hash: "#settings", search: "", pathname: "/todos" }, configurable: true, writable: true });
+    fireEvent.click(screen.getByText("Log out"));
+    await waitFor(() => expect(called).toHaveBeenCalledWith("/api/auth/logout"));
+    Object.defineProperty(window, "location", { value: loc, configurable: true, writable: true });
+  });
+
+  it("chooses System, Light or Dark, sets data-theme on the wrapper and keeps it per device", async () => {
+    const wrap = document.createElement("div");
+    wrap.className = "bf";
+    document.body.append(wrap);
+    open();
+    await screen.findByText("8 Nov");
+    fireEvent.click(screen.getByLabelText("Settings"));
+    const theme = () => within(screen.getByRole("group", { name: "Theme" }));
+    expect(theme().getByText("System").closest("button")!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(theme().getByText("Dark"));
+    expect(wrap.getAttribute("data-theme")).toBe("dark");
+    expect(localStorage.getItem("reel-radar-planner-theme")).toBe("dark");
+    expect(theme().getByText("Dark").closest("button")!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(theme().getByText("Light"));
+    expect(wrap.getAttribute("data-theme")).toBe("light");
+    expect(localStorage.getItem("reel-radar-planner-theme")).toBe("light");
+    fireEvent.click(theme().getByText("System"));
+    expect(wrap.hasAttribute("data-theme")).toBe(false);
+    expect(localStorage.getItem("reel-radar-planner-theme")).toBeNull();
+    // A saved choice is read after the first render, on every tab.
+    localStorage.setItem("reel-radar-planner-theme", "dark");
+    cleanup();
+    open();
+    await waitFor(() => expect(wrap.getAttribute("data-theme")).toBe("dark"));
+    wrap.remove();
+  });
+
+  it("renders the first frame as System whatever is saved, so hydration matches", () => {
+    localStorage.setItem("reel-radar-planner-theme", "dark");
+    const html = renderToString(<PlannerPage />);
+    expect(html).not.toContain("data-theme");
+  });
+
+  it("shows stats as a tab, with the review and today a tap away", async () => {
+    open();
+    await screen.findByText("8 Nov");
+    fireEvent.click(bar().getByText("Stats"));
+    expect(screen.getByRole("heading", { name: "Stats" })).toBeTruthy();
     expect(await screen.findByText("Habits", { selector: "h3" })).toBeTruthy();
     const tasks = () => fireEvent.click(within(screen.getByRole("group", { name: "Section" })).getByText("Tasks"));
     tasks();
     fireEvent.click(screen.getByText("Plan your day"));
     expect(await screen.findByLabelText("Add a task")).toBeTruthy();
     saveTodos([todo("Taxes", { carriedFrom: "2026-11-04", postponed: 2 })], T);
-    fireEvent.click(bar().getByText("More"));
+    fireEvent.click(bar().getByText("Stats"));
     await screen.findByRole("group", { name: "Section" });
     tasks();
     fireEvent.click(await screen.findByText(/in the weekly review/));
@@ -284,7 +381,7 @@ describe("more", () => {
   });
 
   it("adds, renames, reorders and removes day log items, and Today follows", async () => {
-    await openMore("Day log items");
+    await openMore("Habits & day log");
     fireEvent.change(screen.getByLabelText("Rename Med 1"), { target: { value: "Metformin" } });
     fireEvent.blur(screen.getByLabelText("Rename Med 1"));
     fireEvent.change(await screen.findByLabelText("New log item"), { target: { value: "Pushups" } });
@@ -319,7 +416,7 @@ describe("more", () => {
   });
 
   it("sets habit targets and the water goal", async () => {
-    await openMore("Day log items");
+    await openMore("Habits & day log");
     const target = (name: string) => allLogItems().find((i) => i.label === name)!.target;
     // Times a week for a tick, refusing more than seven.
     fireEvent.click(await screen.findByLabelText("Target for Yoga"));
@@ -487,7 +584,7 @@ describe("more", () => {
     fireEvent.click(await tasks().findByLabelText("Open “Report”"));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Task details" })).getByText("Delete"));
     await flashed("Deleted “Report”");
-    fireEvent.click(bar().getByText("More"));
+    fireEvent.click(screen.getByLabelText("Settings"));
     fireEvent.click(menuItem("Bin"));
     const bin = () => within(screen.getByRole("list", { name: "Deleted tasks" }));
     expect((await screen.findByRole("list", { name: "Deleted tasks" })).textContent).toContain("deleted just now · gone in 7d");
