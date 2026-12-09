@@ -11,6 +11,8 @@ import { Lists } from "./Lists";
 // Opens straight on a list, as the current page does; the tiles have their own tests below.
 const ListsPage = (props: { initialList?: string; initialItem?: string }) => <Lists startOn="list" {...props} />;
 
+// A list tile, not its Archive or Delete button.
+const TILE = (name: string) => new RegExp(`^(?!Archive “|Delete “).*${name}`);
 const row = (text: string) => screen.getByText(text).closest("li") as HTMLElement;
 const openRow = (text: string) => fireEvent.click(screen.getByText(text));
 const photo = { id: "photo-0001", kind: "image" as const, mime: "image/jpeg", size: 10 };
@@ -96,7 +98,7 @@ describe("ListsPage", () => {
     expect(within(row("Headphones")).getByText("🔗 amazon.in")).toBeTruthy();
     expect(screen.getByText("Total ₹3,299")).toBeTruthy();
     fireEvent.click(screen.getByText("‹ All lists"));
-    expect(within(screen.getByRole("button", { name: /Wishlist/ })).getByText("2 open · ₹3,299 still to get")).toBeTruthy();
+    expect(within(screen.getByRole("button", { name: TILE("Wishlist") })).getByText("2 open · ₹3,299 still to get")).toBeTruthy();
   });
 
   it("ticks items off into a Done section and clears them", async () => {
@@ -355,7 +357,7 @@ describe("ListsPage", () => {
     fireEvent.change(screen.getByLabelText("Search all lists"), { target: { value: "hat" } });
     expect(screen.queryByRole("list", { name: "All lists" })).toBeNull(); // results instead of tiles
     fireEvent.change(screen.getByLabelText("Search all lists"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: /Wishlist/ }));
+    fireEvent.click(screen.getByRole("button", { name: TILE("Wishlist") }));
     expect((screen.getByLabelText("Search all lists") as HTMLInputElement).value).toBe("");
     expect(screen.getByText("Hat")).toBeTruthy();
     expect(screen.queryByText("Blue Book")).toBeNull();
@@ -428,9 +430,9 @@ describe("list tiles", () => {
     addList("Ideas");
     render(<Lists />);
     const tiles = within(await screen.findByRole("list", { name: "All lists" }));
-    expect(tiles.getByRole("button", { name: /Wishlist/ }).textContent).toContain("1 open · ₹2,999 still to get");
-    expect(tiles.getByRole("button", { name: /Ideas/ }).textContent).toContain("📌Ideas0 open");
-    fireEvent.click(tiles.getByRole("button", { name: /Wishlist/ }));
+    expect(tiles.getByRole("button", { name: TILE("Wishlist") }).textContent).toContain("1 open · ₹2,999 still to get");
+    expect(tiles.getByRole("button", { name: TILE("Ideas") }).textContent).toContain("📌Ideas0 open");
+    fireEvent.click(tiles.getByRole("button", { name: TILE("Wishlist") }));
     expect(screen.getByRole("heading", { name: /Wishlist/ })).toBeTruthy();
     expect(screen.getByText("Headphones")).toBeTruthy();
     fireEvent.click(screen.getByText("‹ All lists"));
@@ -481,10 +483,35 @@ describe("archiving lists", () => {
     expect(loadLists().every((l) => !l.archivedAt)).toBe(true);
     expect(screen.queryByText(/Archived ·/)).toBeNull();
     archiveList(old.id, true);
-    fireEvent.click(within(screen.getByRole("list", { name: "All lists" })).getByRole("button", { name: /Wishlist/ }));
+    fireEvent.click(within(screen.getByRole("list", { name: "All lists" })).getByRole("button", { name: TILE("Wishlist") }));
     openRow("Headphones");
     const options = within(screen.getByLabelText("Move to list")).getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["In Wishlist", "Move to Ideas"]);
+  });
+
+  it("archives and deletes a list from its tile, asking before it deletes", async () => {
+    const fetch = routeFetch({ [`/api/media/${photo.id}`]: { ok: true } });
+    const trip = addList("Goa trip", "✈️");
+    const wish = addList("Wishlist");
+    addItem(wish.id, "Headphones", { media: [photo] });
+    render(<Lists />);
+    const tiles = () => within(screen.getByRole("list", { name: "All lists" }));
+    fireEvent.click(await screen.findByLabelText("Archive “Goa trip”"));
+    expect(loadLists().find((l) => l.id === trip.id)!.archivedAt).toEqual(expect.any(Number));
+    expect(screen.getByRole("status").textContent).toBe("Archived “Goa trip”");
+    expect(tiles().queryByText("Goa trip")).toBeNull();
+    expect(screen.getByText(/Archived · 1/)).toBeTruthy();
+    // Delete asks first; Keep leaves it alone.
+    fireEvent.click(tiles().getByLabelText("Delete “Wishlist”"));
+    expect(tiles().getByText(/and everything in it\?/)).toBeTruthy();
+    fireEvent.click(tiles().getByText("Keep"));
+    expect(loadLists().some((l) => l.id === wish.id)).toBe(true);
+    fireEvent.click(tiles().getByLabelText("Delete “Wishlist”"));
+    fireEvent.click(tiles().getByText("Delete"));
+    expect(loadLists().some((l) => l.id === wish.id)).toBe(false);
+    expect(loadItems(wish.id)).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("Deleted “Wishlist”");
+    await waitFor(() => expect(requests(fetch, `/api/media/${photo.id}`).map((r) => r.init?.method)).toEqual(["DELETE"]));
   });
 
   it("starts on a list that isn't archived", async () => {
@@ -523,7 +550,7 @@ describe("arranging", () => {
     expect(loadLists().map((l) => l.name)).toEqual(["C", "B", "A"]);
     fireEvent.click(box.getByText("Done"));
     const tiles = within(screen.getByRole("list", { name: "All lists" }));
-    expect(tiles.getAllByRole("button").map((b) => b.textContent?.replace(/\d.*/, "").replace("📌", ""))).toEqual(["C", "B", "A", "+ New list"]);
+    expect(tiles.getAllByRole("button").filter((b) => !b.getAttribute("aria-label")).map((b) => b.textContent?.replace(/\d.*/, "").replace("📌", ""))).toEqual(["C", "B", "A", "+ New list"]);
   });
 
   it("puts a list's open items in order by dragging or with the arrow keys", async () => {

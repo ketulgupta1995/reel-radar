@@ -63,6 +63,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
   const [creating, setCreating] = useState(false);
   const [arranging, setArranging] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null); // the tile asking "delete this list?"
   const [browsing, setBrowsing] = useState(startOn === "tiles" && !initialList && !initialItem); // the tiles, before a list is opened
   const photoInput = useRef<HTMLInputElement>(null);
   const photoTarget = useRef<string | null>(null);
@@ -281,8 +282,33 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
               <ul aria-label="All lists" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {active.map((l) => {
                   const left = totalPrice(loadItems(l.id));
+                  if (deleting === l.id) {
+                    return (
+                      <li key={l.id} className="flex min-h-[120px] flex-col justify-between gap-2 rounded-[16px] bg-bf-s1 p-3.5 text-sm">
+                        <span>
+                          Delete <b>{l.name}</b> and everything in it?
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <button
+                            onClick={() => {
+                              dropMedia(deleteList(l.id));
+                              setDeleting(null);
+                              refresh();
+                              setNotice(`Deleted “${l.name}”`);
+                            }}
+                            className="font-semibold text-bf-late"
+                          >
+                            Delete
+                          </button>
+                          <button onClick={() => setDeleting(null)} className="text-bf-muted">
+                            Keep
+                          </button>
+                        </span>
+                      </li>
+                    );
+                  }
                   return (
-                    <li key={l.id}>
+                    <li key={l.id} className="relative">
                       <button onClick={() => pick(l.id)} className="flex min-h-[120px] w-full flex-col gap-1.5 rounded-[16px] bg-bf-s1 p-3.5 text-left">
                         <span className="text-2xl">{l.icon ?? "📌"}</span>
                         <b className="break-words text-base font-black [font-stretch:110%]">{l.name}</b>
@@ -290,6 +316,28 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                           {counts[l.id] ?? 0} open{left ? ` · ${rupees(left)} still to get` : ""}
                         </small>
                       </button>
+                      <span className="absolute right-1.5 top-1.5 flex gap-0.5">
+                        <button
+                          onClick={() => {
+                            archiveList(l.id, true);
+                            refresh();
+                            setNotice(`Archived “${l.name}”`);
+                          }}
+                          aria-label={`Archive “${l.name}”`}
+                          title="Archive"
+                          className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
+                        >
+                          🗄️
+                        </button>
+                        <button
+                          onClick={() => setDeleting(l.id)}
+                          aria-label={`Delete “${l.name}”`}
+                          title="Delete"
+                          className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
+                        >
+                          🗑️
+                        </button>
+                      </span>
                     </li>
                   );
                 })}
