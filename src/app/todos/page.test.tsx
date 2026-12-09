@@ -35,7 +35,7 @@ describe("header and days", () => {
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(await screen.findByText("Mon · Tomorrow")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Next day"));
-    expect(await screen.findByText("Tue")).toBeTruthy();
+    expect(await screen.findByText("Tue", { selector: "header div" })).toBeTruthy();
     expect(screen.getByText("10 Nov")).toBeTruthy();
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     fireEvent.keyDown(window, { key: "t" });

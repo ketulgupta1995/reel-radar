@@ -3,9 +3,9 @@
 import { forwardRef, useLayoutEffect, useRef } from "react";
 import { updateDayLog, type DayLog } from "@/lib/todos";
 
-const FIELD = "block w-full resize-none overflow-hidden rounded-lg bg-bf-s2 px-2.5 py-1.5 text-sm text-bf-ink placeholder-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
+const FIELD = "block w-full resize-none overflow-hidden rounded-lg bg-bf-s1 px-2.5 py-1.5 text-sm lg:min-h-[3.6rem] text-bf-ink placeholder-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
 
-// A one-line box that grows with what's typed in it.
+// A one-line box (two lines on a laptop) that grows with what's typed in it.
 function Note({ value, label, hint, onChange }: { value: string; label: string; hint: string; onChange: (value: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {

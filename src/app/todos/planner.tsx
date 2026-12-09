@@ -2,13 +2,14 @@
 
 // Pieces shared by the planner's screens: dates, lengths, block layout and resizing.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DEFAULT_DURATION, getTodayDate, shiftDate, type Todo } from "@/lib/todos";
 import { fmtTime } from "@/lib/reminders";
 
 export { fmtTime };
 
 export const HOUR_PX = 64;
+export const LAPTOP_HOUR_PX = 55; // the laptop's timeline is a little tighter
 export const SNAP = 15; // minutes
 const MIN_BLOCK_PX = 22; // shortest a block is drawn, so its text stays readable
 const MIN_BLOCK_MINUTES = (MIN_BLOCK_PX / HOUR_PX) * 60;
@@ -70,7 +71,7 @@ export type BlockResize = ReturnType<typeof useBlockResize>;
 
 // Drag a block's bottom edge to change its length. The block shows the preview while dragging;
 // `onCommit` runs once on release, only if the length changed.
-export function useBlockResize(onCommit: (todo: Todo, date: string, duration: number) => void) {
+export function useBlockResize(onCommit: (todo: Todo, date: string, duration: number) => void, hourPx = HOUR_PX) {
   const [preview, setPreview] = useState<{ id: string; duration: number } | null>(null);
   const active = useRef(false);
 
@@ -83,7 +84,7 @@ export function useBlockResize(onCommit: (todo: Todo, date: string, duration: nu
     const max = 24 * 60 - todo.start!;
     let duration = base;
     const move = (ev: PointerEvent) => {
-      duration = Math.max(SNAP, Math.min(max, snap(base + ((ev.clientY - startY) / HOUR_PX) * 60)));
+      duration = Math.max(SNAP, Math.min(max, snap(base + ((ev.clientY - startY) / hourPx) * 60)));
       setPreview({ id: todo.id, duration });
     };
     const end = () => {
@@ -102,3 +103,20 @@ export function useBlockResize(onCommit: (todo: Todo, date: string, duration: nu
 
   return { preview, active, start };
 }
+
+// Whether a media query matches. False on the first render (the server and the browser agree), then read in an effect.
+export function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia(query);
+    const on = () => setMatches(mq.matches);
+    on();
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, [query]);
+  return matches;
+}
+
+// The laptop layout starts at lg (1024 px).
+export const useLaptop = () => useMedia("(min-width: 1024px)");

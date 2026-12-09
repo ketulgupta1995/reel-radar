@@ -216,21 +216,22 @@ export function Templates({ date, onApplied, onMessage }: { date: string; onAppl
   );
 }
 
-// The tools above the list: auto-schedule, day templates and reminders.
-export function DayTools({ todos, date, reminders, onApplied, onMessage }: { todos: Todo[]; date: string; reminders: Reminders; onApplied: () => void; onMessage: (text: string) => void }) {
-  const [open, setOpen] = useState<"plan" | "templates" | null>(null);
-  const toggle = (p: "plan" | "templates") => setOpen((o) => (o === p ? null : p));
-  useEffect(() => setOpen(null), [date]);
+// The day tools: auto-schedule, day templates and the reminders lead. The page owns which panel is open and whether the
+// chips show (behind ⋯), so a laptop's Auto-plan button can open the plan beside the add box. On a laptop the chips leave
+// auto-schedule out, because that button is there.
+export type ToolPanel = "plan" | "templates" | null;
+export function DayTools({ todos, date, reminders, panel, onPanel, chips, onApplied, onMessage }: { todos: Todo[]; date: string; reminders: Reminders; panel: ToolPanel; onPanel: (p: ToolPanel) => void; chips: boolean; onApplied: () => void; onMessage: (text: string) => void }) {
+  const toggle = (p: "plan" | "templates") => onPanel(panel === p ? null : p);
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className={`flex-wrap items-center gap-1.5 ${chips ? "flex" : "hidden"}`}>
         {todos.some(canAutoSchedule) && (
-          <button onClick={() => toggle("plan")} aria-expanded={open === "plan"} title="Place unscheduled tasks in your free time. You can change the plan before it's saved." className={CHIP}>
+          <button onClick={() => toggle("plan")} aria-expanded={panel === "plan"} title="Place unscheduled tasks in your free time. You can change the plan before it's saved." className={`${CHIP} lg:hidden`}>
             ✨ Auto-schedule
           </button>
         )}
-        <button onClick={() => toggle("templates")} aria-expanded={open === "templates"} className={CHIP}>
-          Templates {open === "templates" ? "▴" : "▾"}
+        <button onClick={() => toggle("templates")} aria-expanded={panel === "templates"} className={CHIP}>
+          Templates {panel === "templates" ? "▴" : "▾"}
         </button>
         <select value={reminders.lead ?? ""} onChange={(e) => reminders.change(e.target.value)} aria-label="Reminders" title="Notification on this device before each block" className={`${CHIP} focus:outline-none`}>
           <option value="">🔕 No reminders</option>
@@ -241,8 +242,8 @@ export function DayTools({ todos, date, reminders, onApplied, onMessage }: { tod
           ))}
         </select>
       </div>
-      {open === "plan" && <AutoPlan todos={todos} date={date} onApplied={onApplied} onMessage={onMessage} onClose={() => setOpen(null)} />}
-      {open === "templates" && <Templates date={date} onApplied={onApplied} onMessage={onMessage} />}
+      {panel === "plan" && <AutoPlan todos={todos} date={date} onApplied={onApplied} onMessage={onMessage} onClose={() => onPanel(null)} />}
+      {panel === "templates" && <Templates date={date} onApplied={onApplied} onMessage={onMessage} />}
     </div>
   );
 }

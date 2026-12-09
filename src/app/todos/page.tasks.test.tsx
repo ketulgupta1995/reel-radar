@@ -546,14 +546,14 @@ describe("the timeline (phone)", () => {
     expect(timeline.getAllByTestId("day-mark").map((m) => m.textContent)).toEqual(["🌅06:40", "💧09:15"]);
     expect(timeline.getAllByTestId("day-mark").map((m) => m.title)).toEqual(["🌅 Woke 6:40 AM", "💧 250 ml · 9:15 AM"]);
     expect(within(timeline.getByText("Gym").closest("[data-block]") as HTMLElement).getByText("✓ 07:50")).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Tasks" }).closest(".hidden")).toBeTruthy(); // the list is the other view, on a phone
+    expect(screen.getByRole("list", { name: "Tasks" }).closest(".max-lg\\:hidden")).toBeTruthy(); // the list is the other view, on a phone
     fireEvent.click(timeline.getByLabelText("Mark “Report” done"));
     expect(loadTodos(T).find((t) => t.id === "Report")!.completed).toBe(true);
     fireEvent.click(timeline.getByText("Short"));
     expect(screen.getByRole("dialog", { name: "Task details" })).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Close details"));
     fireEvent.click(screen.getByRole("button", { name: "list" }));
-    expect(screen.getByRole("list", { name: "Tasks" }).closest(".hidden")).toBeNull();
+    expect(screen.getByRole("list", { name: "Tasks" }).closest(".max-lg\\:hidden")).toBeNull();
   });
 
   it("puts ticked unscheduled tasks in the Done lane at their tick time, merging quick ticks, and shows the full text on a tap", async () => {
@@ -635,66 +635,106 @@ describe("the timeline (phone)", () => {
   });
 });
 
-describe("the day bar (laptop)", () => {
-  // 6 AM to midnight across 1080px: a minute a pixel, from x = 0 at 6 AM.
-  const bar = async () => {
-    const el = await screen.findByTestId("day-bar");
-    box(el, { left: 0, width: 1080 });
+describe("the timeline (laptop)", () => {
+  // A laptop is told by a media query. 55 px an hour, from 6 AM unless the wake time or a block is earlier.
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("1024"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  });
+  afterEach(() => {
+    vi.stubGlobal("matchMedia", undefined);
+  });
+  const grid = async () => {
+    const el = await screen.findByTestId("timeline-grid");
+    box(el, { top: 0 });
     return el;
   };
+  const px = (h: number) => `${Math.round(h * 55)}px`;
 
-  it("schedules a task dropped on it, moves blocks, and opens one", async () => {
+  it("runs from 6 AM to midnight at 55 px an hour, and scrolls to now on today", async () => {
+    open();
+    const el = await grid();
+    await waitFor(() => expect(el.style.height).toBe(px(18)));
+    expect(within(el).getByText("6AM")).toBeTruthy();
+    expect(within(el).queryByText("5AM")).toBeNull();
+    // Now is 9:40: 3h40m below 6 AM, and the pane opens an hour above it.
+    expect((within(el).getByLabelText("Now, 9:40 AM") as HTMLElement).style.top).toBe(`${(220 / 60) * 55}px`);
+    expect(screen.getByRole("region", { name: "Timeline" }).scrollTop).toBeCloseTo((220 / 60) * 55 - 55, 1);
+  });
+
+  it("starts at the hour of the wake time or the first block, whichever is earlier", async () => {
+    updateDayLog(T, { wake: "05:40" });
+    saveTodos([todo("Early", { start: 450, duration: 30 })], T);
+    open();
+    const el = await grid();
+    await waitFor(() => expect(el.style.height).toBe(px(19))); // from 5 AM
+    expect(within(el).getByText("5AM")).toBeTruthy();
+    expect((el.querySelector("[data-block='Early']") as HTMLElement).style.top).toBe(`${(150 / 60) * 55 + 1}px`);
+    // A block before the wake time pulls the start earlier still.
+    saveTodos([todo("Early", { start: 450, duration: 30 }), todo("Dawn", { start: 240, duration: 30 })], T);
+    fireEvent.click(screen.getByLabelText("Next day"));
+    fireEvent.click(screen.getByLabelText("Previous day"));
+    await waitFor(() => expect(screen.getByTestId("timeline-grid").style.height).toBe(px(20))); // from 4 AM
+  });
+
+  it("schedules a task dropped on it, shows the drop time, opens a block, and has a task row to drag", async () => {
+    updateDayLog(T, { wake: "06:00" });
     saveTodos([todo("Report", { start: 570, duration: 90, tag: "work" }), todo("Dentist")], T);
     open();
-    const el = await bar();
-    dragTo("dragOver", el, "Dentist", { clientX: 240 });
-    expect(within(el).getByText("10 AM")).toBeTruthy();
+    const el = await grid();
+    await waitFor(() => expect(el.style.height).toBe(px(18)));
+    dragTo("dragOver", el, "Dentist", { clientY: 4 * 55 });
+    expect(within(el).getByText("10 AM")).toBeTruthy(); // 6 AM + 4 hours
     fireEvent.dragLeave(el);
-    dragTo("drop", el, "Dentist", { clientX: 240 });
+    dragTo("drop", el, "Dentist", { clientY: 4 * 55 });
     expect(loadTodos(T).find((t) => t.id === "Dentist")).toMatchObject({ start: 600, duration: 60 });
-    dragTo("drop", el, "", { clientX: 10 });
+    dragTo("drop", el, "", { clientY: 10 });
     fireEvent.click(el.querySelector("[data-block='Report']")!);
     expect(screen.getByRole("dialog", { name: "Task details" })).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Close details"));
-    // A task row can be dragged onto it.
     const row = tasks().getByText("Report").closest("li")!;
     const setData = vi.fn();
     fireEvent(row, createEvent.dragStart(row, { dataTransfer: { setData } }));
     expect(setData).toHaveBeenCalledWith("text/todo-id", "Report");
   });
 
-  it("starts earlier when a block does, changes length by the right edge, and adds in a gap", async () => {
-    saveTodos([todo("Early", { start: 300, duration: 30 })], T);
+  it("changes a block's length by its bottom edge at 55 px an hour, and adds a task in a tapped slot", async () => {
+    updateDayLog(T, { wake: "06:00" });
+    saveTodos([todo("Report", { start: 600, duration: 60 })], T);
     open();
-    const el = await bar(); // now from 5 AM: 1140 minutes over 1080px
-    expect(within(el).getByText("5")).toBeTruthy();
-    const block = el.querySelector<HTMLElement>("[data-block='Early']")!;
-    act(() => void within(block).getByTestId("resize-edge").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 30 })));
-    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientX: 60 })));
-    fireEvent(block, createEvent.dragStart(block, { dataTransfer: { setData: vi.fn() } }));
+    const el = await grid();
+    await waitFor(() => expect(el.style.height).toBe(px(18)));
+    const handle = within(el.querySelector<HTMLElement>("[data-block='Report']")!).getByTestId("resize-handle");
+    act(() => void handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientY: 300 })));
+    act(() => void window.dispatchEvent(new MouseEvent("pointermove", { clientY: 355 }))); // an hour of 55 px
     act(() => void window.dispatchEvent(new MouseEvent("pointerup")));
-    expect(loadTodos(T)[0].duration).toBe(60);
-    fireEvent.click(block);
-    expect(screen.queryByRole("dialog", { name: "Task details" })).toBeNull();
-    fireEvent.click(el, { clientX: 1080 * (15 * 60 - 300) / 1140 + 5 });
-    fireEvent.change(screen.getByLabelText("What's planned at 3 PM?"), { target: { value: "Tea" } });
-    fireEvent.keyDown(screen.getByLabelText("What's planned at 3 PM?"), { key: "Enter" });
-    expect(loadTodos(T).find((t) => t.text === "Tea")).toMatchObject({ start: 900 });
-    // A resize that ends where it started changes nothing.
-    act(() => void within(el.querySelector<HTMLElement>("[data-block='Early']")!).getByTestId("resize-edge").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 30 })));
-    act(() => void window.dispatchEvent(new MouseEvent("pointercancel")));
-    expect(loadTodos(T)[0].duration).toBe(60);
+    expect(loadTodos(T)[0].duration).toBe(120);
+    fireEvent.click(el, { clientY: 8.5 * 55 + 5 }); // 6 AM + 8.5 hours = 2:30 PM
+    fireEvent.change(screen.getByLabelText("What's planned at 2:30 PM?"), { target: { value: "Tea" } });
+    fireEvent.keyDown(screen.getByLabelText("What's planned at 2:30 PM?"), { key: "Enter" });
+    expect(loadTodos(T).find((t) => t.text === "Tea")).toMatchObject({ start: 870 });
   });
 
-  it("puts what was done underneath, close marks on separate rows", async () => {
+  it("has the Done lane, with each tick at its time", async () => {
     updateDayLog(T, { wake: "06:40", drinks: [{ at: 405, ml: 250 }] });
+    saveTodos([todo("Reply", { completed: true, doneAt: new Date(2026, 10, 8, 8, 5).getTime() })], T);
     open();
-    await bar();
-    const marks = within(screen.getByRole("region", { name: "Day bar" })).getAllByTestId("day-mark");
-    expect(marks.map((m) => [m.textContent, m.style.top])).toEqual([
-      ["🌅 Woke 6:40 AM", "0px"],
-      ["💧 250 ml · 6:45 AM", "22px"],
-    ]);
+    await grid();
+    const marks = within(screen.getByRole("region", { name: "Timeline" })).getAllByTestId("day-mark");
+    expect(marks.map((m) => m.textContent)).toEqual(["🌅06:40", "💧06:45", "✓08:05"]);
+  });
+
+  it("shows the task's details over the timeline, which comes back when they close", async () => {
+    saveTodos([todo("Report", { start: 570, duration: 90 })], T);
+    open();
+    const el = await grid();
+    const pane = screen.getByRole("region", { name: "Timeline" }).closest("aside")!;
+    fireEvent.click(el.querySelector("[data-block='Report']")!);
+    const details = screen.getByRole("dialog", { name: "Task details" });
+    expect(pane.contains(details)).toBe(true); // in the right pane, so the task list never moves
+    expect(details.className).toContain("lg:absolute");
+    fireEvent.click(within(details).getByLabelText("Close"));
+    expect(screen.queryByRole("dialog", { name: "Task details" })).toBeNull();
+    expect(screen.getByTestId("timeline-grid")).toBeTruthy();
   });
 });
 
@@ -703,9 +743,9 @@ describe("day tools behind ⋯ (phone)", () => {
     saveTodos([todo("Write")], T);
     open();
     const more = await screen.findByRole("button", { name: "Day tools" });
-    const wrapper = () => screen.getByLabelText("Reminders").closest(".max-lg\\:hidden");
+    const wrapper = () => screen.getByLabelText("Reminders").closest(".hidden");
     expect(more.getAttribute("aria-expanded")).toBe("false");
-    expect(wrapper()).toBeTruthy(); // hidden below lg until it's opened
+    expect(wrapper()).toBeTruthy(); // the chips stay put away until ⋯ is tapped
     expect(more.parentElement!.querySelector("[role=group][aria-label=Show]")).toBeTruthy(); // beside the List / Timeline switch
     fireEvent.click(more);
     expect(more.getAttribute("aria-expanded")).toBe("true");

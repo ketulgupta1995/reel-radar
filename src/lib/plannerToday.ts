@@ -136,17 +136,18 @@ export function groupMarks(marks: DayMark[]): LaneMark[] {
 }
 
 // Push each mark down until it is `minGap` minutes below the one above (marks sorted by `at`).
-export function stackMarks(marks: LaneMark[], minGap: number): LaneMark[] {
+// `floor` is the earliest a mark may sit (a laptop's timeline starts after midnight; a mark from before that sits at its top).
+export function stackMarks(marks: LaneMark[], minGap: number, floor = 0): LaneMark[] {
   let bottom = -Infinity;
   return marks.map((m) => {
-    const y = Math.max(m.at, bottom + minGap);
+    const y = Math.max(m.at, floor, bottom + minGap);
     bottom = y;
     return { ...m, y };
   });
 }
 
 // What the lane holds for a day, ready to draw. `minGap` is one mark's height in minutes.
-export const laneMarks = (log: DayLog, todos: Todo[], date: string, minGap: number): LaneMark[] => stackMarks(groupMarks(dayMarks(log, todos, date, { lane: true })), minGap);
+export const laneMarks = (log: DayLog, todos: Todo[], date: string, minGap: number, floor = 0): LaneMark[] => stackMarks(groupMarks(dayMarks(log, todos, date, { lane: true })), minGap, floor);
 
 // ---------------- Left from earlier ----------------
 
@@ -186,4 +187,11 @@ export function leftoverHidden(today: string, ids: string[]): boolean {
   } catch {
     return false;
   }
+}
+
+// Where the laptop's timeline starts: the hour of the earlier of the wake time and the first block, 06:00 if neither.
+export function timelineFrom(wake: string | undefined, todos: Todo[]): number {
+  const starts = todos.filter((t) => t.start !== undefined).map((t) => t.start!);
+  if (wake && /^\d{2}:\d{2}$/.test(wake)) starts.push(Number(wake.slice(0, 2)) * 60 + Number(wake.slice(3)));
+  return starts.length ? Math.floor(Math.min(...starts) / 60) * 60 : 6 * 60;
 }

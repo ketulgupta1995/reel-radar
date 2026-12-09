@@ -12,7 +12,7 @@ const minuteNow = () => {
 };
 // A run this long or longer shows as "🔥n" on the tile ("🔥nw" for weeks).
 const STREAK_FROM = 2;
-const TILE = "flex min-h-[58px] shrink-0 basis-[31%] flex-col items-start justify-between gap-1 rounded-[10px] px-2 py-1.5 text-left text-[11.5px] font-extrabold leading-tight transition [&_small]:max-w-full [&_small]:truncate lg:basis-[calc((100%-0.75rem)/3)]";
+const TILE = "flex min-h-[58px] shrink-0 basis-[31%] flex-col items-start justify-between gap-1 rounded-[10px] px-2 py-1.5 text-left text-[11.5px] font-extrabold leading-tight transition [&_small]:max-w-full [&_small]:truncate xl:basis-auto xl:min-h-[48px] xl:w-full";
 // 4800 -> "4.8k", 8000 -> "8k"
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
 
@@ -109,7 +109,7 @@ export function Habits({ date, log, onChange }: { date: string; log: DayLog; onC
 
   return (
     <section aria-label="Habits">
-      <div role="group" aria-label="Log items" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+      <div role="group" aria-label="Log items" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] xl:flex-col xl:overflow-visible">
         {todo.map(tile)}
         {done.length > 0 && (
           <button onClick={() => setFoldOpen((o) => !o)} aria-expanded={foldOpen} className={`${TILE} justify-center bg-bf-ink text-bf-bg`}>

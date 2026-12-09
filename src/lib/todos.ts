@@ -584,9 +584,22 @@ function syncDailyFrom(todo: Todo | undefined): void {
 // Load a day's todos, adding that day's copy of every daily task it is missing.
 export function loadTodosWithDaily(date: string): Todo[] {
   const todos = loadTodos(date);
+  const updated = withDailyCopies(todos, date);
+  if (updated === todos) return todos;
+  saveTodos(updated, date);
+  return updated;
+}
+
+// The same list, but the repeats' missing copies are only worked out, never saved. For screens that look at days other
+// than the one being edited (the week calendar's load bars), so looking never writes or syncs anything.
+export function previewTodosWithDaily(date: string): Todo[] {
+  return withDailyCopies(loadTodos(date), date);
+}
+
+function withDailyCopies(todos: Todo[], date: string): Todo[] {
   const missing = missingDailyTasks(loadDailyTasks(), todos, date, (d) => timesDone(d, date, date));
   if (missing.length === 0) return todos;
-  const updated = [
+  return [
     ...todos,
     ...missing.map((d) => ({
       // Fixed per task and day, so two devices adding the same day's copy agree on one todo.
@@ -605,8 +618,6 @@ export function loadTodosWithDaily(date: string): Todo[] {
       ...(d.start !== undefined ? { start: d.start, duration: d.duration ?? DEFAULT_DURATION } : {}),
     })),
   ];
-  saveTodos(updated, date);
-  return updated;
 }
 
 const doneOn = (task: DailyTask, day: string) =>

@@ -221,9 +221,10 @@ export function TaskDetails({
   };
 
   return (
-    <div role="dialog" aria-label="Task details" className="fixed inset-0 z-50 flex">
-      <button aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-black/45" />
-      <div className="relative mt-auto max-h-[88vh] w-full overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink lg:ml-auto lg:mt-0 lg:h-full lg:max-h-none lg:w-[420px] lg:rounded-none lg:pt-6">
+    <div role="dialog" aria-label="Task details" className="fixed inset-0 z-50 flex lg:absolute lg:z-30">
+      {/* A bottom sheet on a phone. On a laptop it fills the right pane (the timeline's place, which this is rendered in), with no dimming. */}
+      <button aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-black/45 lg:hidden" />
+      <div className="relative mt-auto max-h-[88vh] w-full overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink lg:mt-0 lg:h-full lg:max-h-none lg:rounded-[14px] lg:bg-bf-s1 lg:pt-5">
         <div className="flex items-start gap-2">
           <span aria-hidden className="mt-2 h-3 w-3 shrink-0 rounded-full" style={{ background: tagColor(todo.tag ?? "") }} />
           <input

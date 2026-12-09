@@ -181,9 +181,9 @@ export default function PlannerPage() {
           </div>
         )}
       </header>
-      {/* Scrolls away with the page, so the sticky header stays short on a phone. */}
+      {/* Scrolls away with the page, so the sticky header stays short on a phone. From xl the left pane has a week calendar instead. */}
       {tab === "today" && search === null && !settings && date && today && (
-        <div className="bg-ink pb-3 text-white">
+        <div className="bg-ink pb-3 text-white xl:hidden">
           <div className="mx-auto max-w-6xl px-3 lg:px-6">
             <WeekStrip date={date} today={today} todos={day.todos} onPick={setDate} />
           </div>

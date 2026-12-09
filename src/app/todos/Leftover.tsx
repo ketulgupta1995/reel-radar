@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { binTodo, carryOverFromYesterday, carryOverdueTo, moveTodoToDate, postponeCount, SLIPPING_AFTER, type OverdueTodo } from "@/lib/todos";
 import { hideLeftover, leftFromEarlier, leftoverHidden } from "@/lib/plannerToday";
-import { formatShortDate } from "./planner";
+import { formatShortDate, useLaptop } from "./planner";
 import type { Day } from "./useDay";
 
 const SMALL = "rounded-[9px] bg-bf-s2 px-2.5 py-1.5 text-xs font-bold";
@@ -14,7 +14,10 @@ const PRIMARY = "rounded-[9px] bg-gold px-2.5 py-1.5 text-xs font-bold text-bf-o
 // added to the day shown (Today on today), moved to a day you pick, or dropped. ✕ puts it away for the rest
 // of today on this device.
 export function Leftover({ day }: { day: Day }) {
-  const [open, setOpen] = useState(false);
+  // Closed on a phone; open by default on a laptop (read after the first render), until it is toggled.
+  const [toggled, setOpen] = useState<boolean | null>(null);
+  const laptop = useLaptop();
+  const open = toggled ?? laptop;
   const [picking, setPicking] = useState<string | null>(null);
   const [, redraw] = useState(0);
   const { attention, date, today, refresh, flash, removed } = day;
@@ -52,7 +55,7 @@ export function Leftover({ day }: { day: Day }) {
   return (
     <section aria-label="Left from earlier" className="rounded-[14px] border border-dashed border-bf-line">
       <div className="flex items-center gap-1.5 px-3 py-2">
-        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`${title}, ${open ? "close" : "open"} the list`} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px] font-bold">
+        <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${title}, ${open ? "close" : "open"} the list`} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px] font-bold">
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <span aria-hidden>{open ? "⌃" : "⌄"}</span>
         </button>

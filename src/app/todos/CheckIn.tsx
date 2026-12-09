@@ -38,7 +38,7 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; log: DayLog; o
 
   return (
     <section aria-label="Check-in" ref={ref} tabIndex={-1} className="focus:outline-none">
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-4 gap-1.5 xl:grid-cols-2">
         <ClockTimePicker label="Woke up" value={log.wake ?? ""} fallback="07:00" compact onChange={(v) => onChange(updateDayLog(date, { wake: v || undefined }))} />
         <ClockTimePicker
           label="Went to sleep"

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { LEFTOVER_HIDDEN_KEY, dayMarks, dayProgress, groupMarks, hhmm, hideLeftover, laneMarks, leftFromEarlier, leftoverHidden, stackMarks, todayCard } from "./plannerToday";
+import { LEFTOVER_HIDDEN_KEY, dayMarks, dayProgress, groupMarks, hhmm, hideLeftover, laneMarks, leftFromEarlier, leftoverHidden, stackMarks, timelineFrom, todayCard } from "./plannerToday";
 import type { Todo } from "./todos";
 
 const t = (id: string, extra: Partial<Todo> = {}): Todo => ({ id, text: id, completed: false, createdAt: "2026-11-08T00:00:00.000Z", ...extra });
@@ -141,6 +141,12 @@ describe("the Done lane", () => {
     expect(marks.map((m) => m.y)).toEqual([420, 720]);
   });
 
+  it("keeps a mark from before a timeline's start at its top, still apart from the next", () => {
+    const marks = stackMarks(groupMarks(dayMarks({ wake: "07:00" }, [done("A", at(5, 30)), done("B", at(5, 40))], D, { lane: true })), 24, 400);
+    expect(marks.map((m) => m.y)).toEqual([400, 424, 448]);
+    expect(marks.find((m) => m.key === "wake")!.time).toBe("07:00");
+  });
+
   it("formats a short time", () => {
     expect(hhmm(5)).toBe("00:05");
     expect(hhmm(1425)).toBe("23:45");
@@ -196,5 +202,23 @@ describe("hiding the leftover card", () => {
     });
     expect(() => hideLeftover("2026-11-08", ["a"])).not.toThrow();
     vi.restoreAllMocks();
+  });
+});
+
+describe("timelineFrom", () => {
+  it("is 06:00 with neither a wake time nor a block", () => {
+    expect(timelineFrom(undefined, [])).toBe(360);
+    expect(timelineFrom(undefined, [t("a")])).toBe(360); // no block with a time
+  });
+
+  it("starts at the hour of the earlier of the wake time and the first block", () => {
+    expect(timelineFrom("07:10", [])).toBe(420);
+    expect(timelineFrom(undefined, [t("a", { start: 585 }), t("b", { start: 840 })])).toBe(540);
+    expect(timelineFrom("07:10", [t("a", { start: 585 })])).toBe(420);
+    expect(timelineFrom("10:00", [t("a", { start: 585 })])).toBe(540);
+  });
+
+  it("ignores a wake time that isn't a time", () => {
+    expect(timelineFrom("soon", [])).toBe(360);
   });
 });

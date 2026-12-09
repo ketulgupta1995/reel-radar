@@ -52,6 +52,7 @@ import {
   loadDailyTasks,
   loadTodos,
   loadTodosWithDaily,
+  previewTodosWithDaily,
   makeTodoDaily,
   restoreTodo,
   saveTodos,
@@ -459,6 +460,17 @@ describe("daily tasks", () => {
     expect(d2[0]).toMatchObject({ text: "Stretch", dailyId: task.id, completed: false, start: 420 });
     expect(loadTodosWithDaily(D2)).toEqual(d2); // not duplicated on reload
     expect(loadTodosWithDaily("2026-02-28")).toEqual([]); // not before its start date
+  });
+
+  it("previews a day's repeat copies without saving them", () => {
+    addTodo("Stretch", D1, "medium", { start: 420, duration: 15 }, true);
+    const preview = previewTodosWithDaily(D2);
+    expect(preview).toHaveLength(1);
+    expect(preview[0]).toMatchObject({ text: "Stretch", completed: false, start: 420 });
+    expect(loadTodos(D2)).toEqual([]); // nothing was written
+    expect(loadTodosWithDaily(D2)).toHaveLength(1); // the real load still creates it
+    expect(loadTodos(D2)).toHaveLength(1);
+    expect(previewTodosWithDaily(D2)).toHaveLength(1); // and a day that has its copy isn't doubled
   });
 
   it("keeps completion per day", () => {
