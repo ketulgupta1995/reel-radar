@@ -85,30 +85,26 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
         ))}
       </div>
       {mode === "week" ? (
-        <ul aria-label="Days of the week" className="mt-2 flex flex-col gap-1">
+        <ul aria-label="Days of the week" className="mt-2 grid grid-cols-7 gap-1">
           {dates.map((d) => {
             const list = listOf(d);
             const notes = [...(due[d] ?? []).map((t) => `${t} due`), ...eventsOn(d), ...(weekday(d) === 0 ? ["Weekly review"] : [])];
             return (
-              <li key={d}>
+              <li key={d} className="min-w-0">
                 <button
                   onClick={() => onPick(d)}
-                  aria-label={label(d)}
+                  aria-label={notes.length ? `${label(d)}, ${notes.join(", ")}` : label(d)}
                   aria-current={d === date ? "date" : undefined}
-                  className={`flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left ${d === date ? "bg-bf-s2 ring-2 ring-bf-ink" : "hover:bg-bf-s2"}`}
+                  className={`flex w-full flex-col items-center gap-1 rounded-[8px] py-1 ${d === date ? "bg-bf-s2 ring-2 ring-bf-ink" : "hover:bg-bf-s2"}`}
                 >
-                  <span className="w-9 shrink-0 font-bfm text-[10.5px] font-bold uppercase text-bf-muted">
-                    {DAY_NAMES[weekday(d)]}
-                    <span className="block text-[15px] font-black text-bf-ink">
-                      {Number(d.slice(8))}
-                      {d === today && <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-gold align-top" />}
-                    </span>
+                  <span className="font-bfm text-[9px] font-bold uppercase leading-none text-bf-muted">{DAY_NAMES[weekday(d)]}</span>
+                  <span className="text-[13px] font-black leading-none text-bf-ink">
+                    {Number(d.slice(8))}
+                    {d === today && <span className="ml-0.5 inline-block h-1 w-1 rounded-full bg-gold align-top" />}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <LoadBar tags={tagCounts(list)} total={list.length} track="bg-bf-s2" className="h-1.5 w-full" />
-                    {notes.length > 0 && <span className="mt-0.5 block truncate font-bfm text-[10.5px] text-bf-muted">{notes.join(" · ")}</span>}
-                  </span>
-                  <span className="shrink-0 font-bfm text-xs font-bold tabular-nums">{list.length || ""}</span>
+                  <LoadBar tags={tagCounts(list)} total={list.length} track="bg-bf-s2" className="h-1 w-full" />
+                  <span className="font-bfm text-[10px] font-bold leading-none tabular-nums">{list.length || "·"}</span>
+                  {notes.length > 0 && <span aria-hidden title={notes.join(" · ")} className="h-1 w-1 rounded-full bg-bf-muted" />}
                 </button>
               </li>
             );

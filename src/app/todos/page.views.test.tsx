@@ -92,9 +92,9 @@ describe("laptop Today", () => {
     await waitFor(() => expect(row(/Nov 3/).textContent).toContain("3")); // three tasks
     expect(cal().getByLabelText("Nov 3: 1 of 3 done")).toBeTruthy();
     expect(within(row(/Nov 3/)).getByTestId("load-bar")).toBeTruthy();
-    expect(row(/Nov 6/).textContent).toContain("Tax filing due");
-    expect(row(/Nov 7/).textContent).toContain("✈️ Goa");
-    expect(row(/Nov 8/).textContent).toContain("Weekly review");
+    expect(cal().getByLabelText(/Nov 6/).getAttribute("aria-label")).toContain("Tax filing due");
+    expect(cal().getByLabelText(/Nov 7/).getAttribute("aria-label")).toContain("✈️ Goa");
+    expect(cal().getByLabelText(/Nov 8/).getAttribute("aria-label")).toContain("Weekly review");
     expect(cal().getByLabelText(/Nov 8/).getAttribute("aria-current")).toBe("date"); // the day shown
     fireEvent.click(cal().getByLabelText("Nov 3: 1 of 3 done"));
     expect(await screen.findByText("3 Nov")).toBeTruthy();
