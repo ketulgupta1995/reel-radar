@@ -11,6 +11,7 @@ export const MAX_MEDIA_BYTES = 1_500_000; // per file, after shrinking
 export const MAX_VOICE_SECONDS = 120;
 export const MAX_ITEM_MEDIA = 6;
 export const MAX_NAME = 120;
+export const MAX_DELETE = 500; // ids per bulk DELETE /api/media
 
 // What the route accepts and serves back. Codec parameters ("audio/webm;codecs=opus") are dropped.
 export const MEDIA_TYPES: Record<string, MediaKind> = {

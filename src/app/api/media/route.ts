@@ -1,5 +1,5 @@
 import { deleteDocs, flushUsage, listMedia } from "@/lib/docStore";
-import { MEDIA_ID } from "@/lib/media";
+import { MAX_DELETE, MEDIA_ID } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;
@@ -9,7 +9,6 @@ export const maxDuration = 10;
 // in one write.
 
 const noStore = { "Cache-Control": "no-store" };
-export const MAX_DELETE = 500;
 
 export async function GET() {
   try {

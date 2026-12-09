@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MEDIA_TYPES, fmtBytes, isText, mediaUrl, type MediaKind, type StoredMedia } from "@/lib/media";
+import { MAX_DELETE, MEDIA_TYPES, fmtBytes, isText, mediaUrl, type MediaKind, type StoredMedia } from "@/lib/media";
 import { forgetMedia, leftoverMedia, mediaUses, oldTaskMedia, type MediaUse } from "@/lib/plannerMedia";
 import { syncLists } from "@/lib/lists";
 import { getTodayDate, syncAllPlanner, syncBin } from "@/lib/todos";
@@ -13,7 +13,7 @@ import { Card } from "./StatsParts";
 
 const OLD_DAYS = [30, 90, 180] as const;
 const KIND_LABEL: Record<MediaKind, string> = { image: "Photos", voice: "Voice notes", file: "Files" };
-const BATCH = 500; // the route's MAX_DELETE
+const BATCH = MAX_DELETE;
 const sum = (files: StoredMedia[]) => files.reduce((n, f) => n + f.size, 0);
 const countText = (files: StoredMedia[]) => `${files.length} file${files.length === 1 ? "" : "s"}, ${fmtBytes(sum(files))}`;
 
