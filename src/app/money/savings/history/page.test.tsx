@@ -36,6 +36,8 @@ describe("SavingsHistoryPage", () => {
     expect(screen.getByTestId(`total-${now}`).textContent).toBe("₹3,91,200");
     expect(screen.getByTestId(`total-${ago(2)}`).textContent).toBe("₹0");
     expect(screen.getByText(/^Save/).hasAttribute("disabled")).toBe(true);
+    const label = new Date(`${now}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+    expect(document.querySelector(`tr[data-month="${now}"] th`)!.textContent).toBe(label);
   });
 
   it("fills old months, clears one, and saves them in one write", () => {

@@ -116,7 +116,7 @@ export default function SavingsHistoryPage() {
                   {months.map((m) => (
                     <tr key={m} data-month={m}>
                       <th scope="row" className="sticky left-0 z-10 whitespace-nowrap border-t border-white/[.07] bg-panel px-2.5 py-1.5 text-left font-normal">
-                        {monthLabel(m)}
+                        {monthLabel(m, true)}
                       </th>
                       {holdings.map((h) => {
                         const text = textOf(h, m);
