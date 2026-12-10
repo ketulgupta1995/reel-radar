@@ -1,0 +1,91 @@
+import { flushUsage } from "@/lib/docStore";
+import { clientIdOk, GoogleAuthError, listCalendars, revoke } from "@/lib/googleCalendar";
+import { deleteGoogleDoc, readGoogleDoc, writeGoogleDoc } from "@/lib/googleCalendarDoc";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 10;
+
+// Settings › Google Calendar, the OAuth side. GET: whether the client keys are saved, whether Google is
+// connected, and (when it is) every calendar the account can see with the ticked ones marked. PUT { clientId,
+// clientSecret }: save the keys (a new pair drops the old connection). PATCH { calendars }: tick calendars.
+// DELETE: disconnect (?keys=1 also forgets the keys). The secret and the refresh token never leave the server.
+
+const noStore = { "Cache-Control": "no-store" };
+const MAX_SECRET = 200;
+const MAX_CALENDARS = 50;
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: noStore });
+
+export async function GET() {
+  try {
+    const doc = await readGoogleDoc();
+    if (!doc) return json({ keys: false, connected: false });
+    const base = { keys: true, clientId: doc.clientId, connected: Boolean(doc.refreshToken) };
+    if (!doc.refreshToken) return json(base);
+    try {
+      const ticked = new Set(doc.calendars ?? []);
+      const calendars = (await listCalendars(doc)).map((c) => ({ id: c.id, name: c.name, on: ticked.has(c.id) }));
+      return json({ ...base, calendars });
+    } catch (err) {
+      if (err instanceof GoogleAuthError) return json({ ...base, error: "Google ended the connection. Connect again." });
+      console.error("[Google Calendar] List failed", err instanceof Error ? err.name : "unknown");
+      return json({ ...base, error: "Couldn't reach Google." });
+    }
+  } catch (err) {
+    console.error("[Google Calendar] Read failed", err instanceof Error ? err.name : "unknown");
+    return json({ error: "Couldn't read the settings" }, 500);
+  } finally {
+    await flushUsage();
+  }
+}
+
+export async function PUT(req: Request) {
+  const body = (await req.json().catch(() => null)) as { clientId?: unknown; clientSecret?: unknown } | null;
+  const clientId = typeof body?.clientId === "string" ? body.clientId.trim() : "";
+  const clientSecret = typeof body?.clientSecret === "string" ? body.clientSecret.trim() : "";
+  if (!clientIdOk(clientId)) return json({ error: "That isn't a Google OAuth client ID (it ends in .apps.googleusercontent.com)" }, 400);
+  if (!clientSecret || clientSecret.length > MAX_SECRET || /\s/.test(clientSecret)) return json({ error: "That isn't a client secret" }, 400);
+  try {
+    const old = await readGoogleDoc();
+    if (old?.refreshToken) await revoke(old.refreshToken);
+    await writeGoogleDoc({ clientId, clientSecret });
+    return json({ ok: true });
+  } catch (err) {
+    console.error("[Google Calendar] Save failed", err instanceof Error ? err.name : "unknown");
+    return json({ error: "Couldn't save the keys" }, 500);
+  } finally {
+    await flushUsage(true);
+  }
+}
+
+export async function PATCH(req: Request) {
+  const body = (await req.json().catch(() => null)) as { calendars?: unknown } | null;
+  const list = Array.isArray(body?.calendars) ? body.calendars : null;
+  if (!list || list.length > MAX_CALENDARS || !list.every((c) => typeof c === "string" && c.length > 0 && c.length <= 300)) return json({ error: "Bad calendar list" }, 400);
+  try {
+    const doc = await readGoogleDoc();
+    if (!doc?.refreshToken) return json({ error: "Google isn't connected" }, 409);
+    await writeGoogleDoc({ ...doc, calendars: [...new Set(list as string[])] });
+    return json({ ok: true });
+  } catch (err) {
+    console.error("[Google Calendar] Save failed", err instanceof Error ? err.name : "unknown");
+    return json({ error: "Couldn't save the calendars" }, 500);
+  } finally {
+    await flushUsage(true);
+  }
+}
+
+export async function DELETE(req: Request) {
+  const keys = new URL(req.url).searchParams.get("keys") === "1";
+  try {
+    const doc = await readGoogleDoc();
+    if (doc?.refreshToken) await revoke(doc.refreshToken);
+    if (keys) await deleteGoogleDoc();
+    else if (doc) await writeGoogleDoc({ clientId: doc.clientId, clientSecret: doc.clientSecret });
+    return json({ ok: true });
+  } catch (err) {
+    console.error("[Google Calendar] Delete failed", err instanceof Error ? err.name : "unknown");
+    return json({ error: "Couldn't disconnect" }, 500);
+  } finally {
+    await flushUsage(true);
+  }
+}

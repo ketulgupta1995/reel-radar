@@ -234,12 +234,16 @@ function startsBetween(e: Raw, from: number, to: number): number[] {
   return out;
 }
 
-// The events on `date` (YYYY-MM-DD) as the viewer's zone `tz` sees it: all-day ones first, then by start.
-export function eventsOn(raws: Raw[], date: string, tz: string): CalEvent[] {
+// When `date` (YYYY-MM-DD) starts and ends in the zone `tz`, in ms, and its day count from 1970-01-01.
+export function dayBounds(date: string, tz: string): { day: number; from: number; to: number } {
   const [y, m, d] = date.split("-").map(Number);
   const day = dayOf(y, m, d);
-  const from = instantOf(day, 0, tz);
-  const to = instantOf(day + 1, 0, tz);
+  return { day, from: instantOf(day, 0, tz), to: instantOf(day + 1, 0, tz) };
+}
+
+// The events on `date` (YYYY-MM-DD) as the viewer's zone `tz` sees it: all-day ones first, then by start.
+export function eventsOn(raws: Raw[], date: string, tz: string): CalEvent[] {
+  const { day, from, to } = dayBounds(date, tz);
   const found: { at: number; event: CalEvent }[] = [];
   for (const e of raws) {
     if (e.allDay) {

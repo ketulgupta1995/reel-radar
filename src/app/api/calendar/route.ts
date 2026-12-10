@@ -1,5 +1,7 @@
 import { deleteDoc, flushUsage, readDoc, writeDoc } from "@/lib/docStore";
-import { calendarLinkOk, eventsOn, parseIcs, zoneOk, type Raw } from "@/lib/calendarIcs";
+import { calendarLinkOk, eventsOn, parseIcs, zoneOk, type CalEvent, type Raw } from "@/lib/calendarIcs";
+import { googleEventsOn } from "@/lib/googleCalendar";
+import { readGoogleDoc } from "@/lib/googleCalendarDoc";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;
@@ -8,7 +10,8 @@ export const maxDuration = 10;
 // (calendar-link, { url }). GET ?date=YYYY-MM-DD&tz=Zone returns that day's events. The feed is fetched
 // here, never by the browser, and parsed once per instance, then kept for 15 minutes. The saved link is
 // re-read after a minute, so a change made through another instance reaches this one. The link is
-// never returned or logged.
+// never returned or logged. The day's events also include the calendars ticked under the Google sign-in
+// (google-calendar, see /api/calendar/google): an event on both shows twice, as it would in two feeds.
 
 const KEY = "calendar-link";
 const TTL = 15 * 60 * 1000;
@@ -50,9 +53,17 @@ export async function GET(req: Request) {
   try {
     if (!date) return Response.json({ configured: Boolean(await storedLink()) }, { headers: noStore });
     if (!DATE.test(date) || !tz || !zoneOk(tz)) return Response.json({ error: "Bad date or time zone" }, { status: 400, headers: noStore });
-    const url = await storedLink();
-    if (!url) return Response.json({ configured: false, events: [] }, { headers: noStore });
-    const events = eventsOn(await eventsFeed(url), date, tz);
+    const [url, google] = await Promise.all([storedLink(), readGoogleDoc()]);
+    const sources: Promise<CalEvent[]>[] = [];
+    if (url) sources.push(eventsFeed(url).then((raws) => eventsOn(raws, date, tz)));
+    if (google?.refreshToken && google.calendars?.length) sources.push(googleEventsOn(google, date, tz));
+    if (!sources.length) return Response.json({ configured: false, events: [] }, { headers: noStore });
+    // One source failing still shows the other's events; only when every one fails is it an error.
+    const results = await Promise.allSettled(sources);
+    const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    for (const r of results) if (r.status === "rejected") console.error("[Calendar API] A source failed", r.reason instanceof Error ? r.reason.name : "unknown");
+    if (!ok.length) throw new Error("every calendar source failed");
+    const events = ok.flat().sort((a, b) => (a.allDay ? (b.allDay ? 0 : -1) : b.allDay ? 1 : a.start - b.start));
     return Response.json({ configured: true, events }, { headers: noStore }); // the page keeps its own copy, which Save and Disconnect clear
   } catch (err) {
     console.error("[Calendar API] Read failed", err instanceof Error ? err.name : "unknown");

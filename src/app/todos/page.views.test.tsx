@@ -513,6 +513,14 @@ describe("settings", () => {
     expect(screen.getByLabelText("Add a task")).toBeTruthy();
   });
 
+  it("shows the Google sign-in and the iCal address on the Google Calendar screen", async () => {
+    await openMore("Google Calendar");
+    expect(screen.getByRole("heading", { name: "Google Calendar" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Connect Google" })).toBeTruthy();
+    expect(await screen.findByLabelText("Client ID")).toBeTruthy();
+    expect(await screen.findByLabelText("Secret address in iCal format")).toBeTruthy();
+  });
+
   it("opens from the gear on every tab, adds a #settings history entry, and closes with Back, ‹, the gear and Esc", async () => {
     open();
     await screen.findByText("8 Nov");

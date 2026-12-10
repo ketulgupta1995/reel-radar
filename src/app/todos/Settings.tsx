@@ -30,6 +30,7 @@ import { Templates, type Reminders } from "./Tools";
 import type { ThemeChoice } from "./theme";
 import type { Day } from "./useDay";
 import { CalendarLink } from "./CalendarLink";
+import { GoogleConnect } from "./GoogleConnect";
 
 export type SettingsView = "appearance" | "log" | "tags" | "templates" | "reminders" | "calendar" | "sync" | "backup" | "bin";
 
@@ -118,7 +119,12 @@ export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day
             </>
           )}
           {screen.id === "reminders" && <ReminderScreen reminders={reminders} />}
-          {screen.id === "calendar" && <CalendarLink />}
+          {screen.id === "calendar" && (
+            <div className="flex flex-col gap-3">
+              <GoogleConnect />
+              <CalendarLink />
+            </div>
+          )}
           {screen.id === "backup" && <Backup day={day} />}
           {screen.id === "bin" && <Bin day={day} />}
           {screen.id === "sync" && <SyncScreen day={day} />}
