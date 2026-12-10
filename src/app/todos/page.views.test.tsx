@@ -47,12 +47,31 @@ describe("laptop Today", () => {
     expect(centre).toBeTruthy();
     expect(centre.className).toContain("xl:col-start-2");
     expect(right.className).toContain("xl:col-start-3");
-    // The left pane holds the calendar, heads-up, check-in and habits; the centre the card, add box, tasks and wrap-up.
-    expect(left.contains(screen.getByRole("region", { name: "Check-in" }))).toBe(true);
+    // The left pane holds the calendar, heads-up and habits; the check-in sits in the header's date row, four to a row on
+    // dark tokens; the centre holds the card, add box, tasks and wrap-up.
+    const checkIn = await screen.findByRole("region", { name: "Check-in" });
+    expect(left.contains(checkIn)).toBe(false);
+    expect(screen.getByRole("banner").contains(checkIn)).toBe(true);
+    expect(checkIn.closest(".bf")!.getAttribute("data-theme")).toBe("dark");
+    expect(checkIn.firstElementChild!.className).not.toContain("xl:grid-cols-2");
+    expect(screen.getAllByRole("region", { name: "Check-in" })).toHaveLength(1);
     expect(left.contains(screen.getByRole("group", { name: "Log items" }))).toBe(true);
     expect(centre.contains(screen.getByRole("region", { name: "Wrap-up" }))).toBe(true);
     expect(centre.contains(screen.getByLabelText("Add a task"))).toBe(true);
     expect(right.contains(screen.getByTestId("timeline-grid"))).toBe(true);
+  });
+
+  it("logs from the check-in in the header's date row, the water details dropping over the page", async () => {
+    laptop();
+    open();
+    const check = within(await screen.findByRole("region", { name: "Check-in" }));
+    fireEvent.change(check.getByLabelText("Weight in kg"), { target: { value: "70.5" } });
+    fireEvent.click(check.getByLabelText("More water"));
+    expect(loadDayLog(T)).toMatchObject({ weight: 70.5, water: 250 });
+    fireEvent.click(check.getByLabelText("Water details"));
+    expect(check.getByLabelText("Drink times").parentElement!.className).toContain("absolute");
+    fireEvent.keyDown(window, { key: "l" }); // L still reaches it up there
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Check-in" }));
   });
 
   it("has no week calendar between lg and xl, or on a phone, so those never load its days", async () => {

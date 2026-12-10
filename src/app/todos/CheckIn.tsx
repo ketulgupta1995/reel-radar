@@ -54,8 +54,9 @@ function Glass({ share }: { share: number }) {
 
 // The check-in: woke up, slept, weight and water in one row, always on Today. Woke and slept open the clock
 // picker. Slept shows the hours as Stats counts them with the bedtime under it. Water adds a glass in a tap;
-// its litres open − glass, + bottle and the times of the day's drinks.
-export const CheckIn = forwardRef<HTMLDivElement, { date: string; log: DayLog; onChange: (log: DayLog) => void }>(function CheckIn({ date, log, onChange }, ref) {
+// its litres open − glass, + bottle and the times of the day's drinks. `bar`: the laptop's place in the header's date
+// row, four to a row at every width, with the water details dropping over the page instead of pushing the header down.
+export const CheckIn = forwardRef<HTMLDivElement, { date: string; log: DayLog; onChange: (log: DayLog) => void; bar?: boolean }>(function CheckIn({ date, log, onChange, bar }, ref) {
   const [weight, setWeight] = useState("");
   const [waterOpen, setWaterOpen] = useState(false);
   // Follow the stored weight when it arrives or changes elsewhere, but not while it's being typed (the same number).
@@ -73,8 +74,8 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; log: DayLog; o
   const streak = useMemo(() => habitStreak(logs, waterItem(goal), date), [logs, goal, date]);
 
   return (
-    <section aria-label="Check-in" ref={ref} tabIndex={-1} className="focus:outline-none">
-      <div className="grid grid-cols-4 gap-1.5 xl:grid-cols-2">
+    <section aria-label="Check-in" ref={ref} tabIndex={-1} className={`focus:outline-none ${bar ? "relative" : ""}`}>
+      <div className={`grid grid-cols-4 gap-1.5 ${bar ? "" : "xl:grid-cols-2"}`}>
         <ClockTimePicker label="Woke up" value={log.wake ?? ""} fallback="07:00" compact onChange={(v) => onChange(updateDayLog(date, { wake: v || undefined }))} />
         <ClockTimePicker
           label="Went to sleep"
@@ -139,7 +140,7 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; log: DayLog; o
         </div>
       </div>
       {waterOpen && (
-        <div className="mt-1.5 flex flex-col gap-1.5 rounded-xl bg-bf-s1 px-2.5 py-2">
+        <div className={`mt-1.5 flex flex-col gap-1.5 rounded-xl bg-bf-s1 px-2.5 py-2 ${bar ? "absolute right-0 z-50 w-72 border border-bf-line shadow-2xl" : ""}`}>
           <div className="flex gap-1">
             <button aria-label="Less water" onClick={() => onChange(addWater(date, -WATER_STEP))} className={SMALL}>
               − Glass

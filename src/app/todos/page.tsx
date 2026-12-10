@@ -46,6 +46,8 @@ export default function PlannerPage() {
   // Settings opens over the tab too, with its own history entry (#settings) so a phone's Back closes it.
   const [settings, setSettings] = useState(false);
   const [theme, setTheme] = useTheme();
+  // On a laptop Today puts its check-in into the date row here (a portal), so it sits beside the date.
+  const [checkInSlot, setCheckInSlot] = useState<HTMLDivElement | null>(null);
   useDaypart();
   // Reminders and the focus alert run whichever tab is open.
   const reminders = useReminders(day.date === day.today ? day.todos : [], day.now, day.flash);
@@ -168,6 +170,8 @@ export default function PlannerPage() {
               <div className="font-bfm text-[11px] uppercase text-white/60">{label.kicker}</div>
               <h1 className="text-[22px] font-black uppercase leading-tight [font-stretch:125%]">{label.title}</h1>
             </div>
+            {/* Dark tokens inside the always-dark header; empty (and hidden) on a phone. */}
+            <div ref={setCheckInSlot} data-theme="dark" className="bf hidden shrink-0 empty:hidden lg:block lg:w-[30rem] xl:w-[36rem]" />
             {date !== today && (
               <button onClick={() => setDate(getTodayDate())} aria-label="Go to today" className="rounded-lg bg-white/10 px-3 py-2 text-xs font-extrabold uppercase">
                 Today
@@ -218,6 +222,7 @@ export default function PlannerPage() {
       ) : tab === "today" ? (
         <Today
           day={day}
+          checkInSlot={checkInSlot}
           reminders={reminders}
           onSearch={setSearch}
           onOpenEvents={() => {

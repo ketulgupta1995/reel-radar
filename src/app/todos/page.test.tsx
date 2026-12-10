@@ -483,7 +483,8 @@ describe("day log", () => {
 
   it("adds water from the check-in", async () => {
     open();
-    await screen.findByRole("region", { name: "Check-in" });
+    const region = await screen.findByRole("region", { name: "Check-in" });
+    expect(screen.getByRole("banner").contains(region)).toBe(false); // a phone keeps it in the column
     fireEvent.click(check().getByLabelText("More water"));
     expect(loadDayLog(T)).toEqual({ water: 250, drinks: [{ at: 580, ml: 250 }] });
     expect(check().getByTestId("water-total").textContent).toBe("0.25 L");

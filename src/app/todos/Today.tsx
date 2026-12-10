@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, sortTodos, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
 import { dayProgress, todayCard } from "@/lib/plannerToday";
 import { canAutoSchedule } from "@/lib/autoSchedule";
 import type { Goal } from "@/lib/plannerSettings";
-import { clampStart, fmtDuration, getRelativeDateLabel, useMedia } from "./planner";
+import { clampStart, fmtDuration, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
 import { AddBox, type Destination } from "./AddBox";
 import { CurrentCard, Segments } from "./CurrentCard";
 import { Icon } from "./Icon";
@@ -78,11 +79,13 @@ function currentTask(todos: Todo[], now: number, focusId?: string): Todo | null 
 
 // The day shown, top to bottom: what's on now (with the day's progress), what was left from earlier, the heads-up,
 // the check-in, the habits, the add box, the tasks (or the timeline) and the wrap-up.
-export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void }) {
+export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; checkInSlot?: HTMLElement | null }) {
   const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed } = day;
   const [toolsOpen, setToolsOpen] = useState(false);
   // The week calendar only exists from xl (read after the first render), so a phone never loads its days.
   const xl = useMedia("(min-width: 1280px)");
+  // From lg the check-in sits in the header's date row (the page's slot); on a phone it stays in the column.
+  const laptop = useLaptop();
   const [panel, setPanel] = useState<ToolPanel>(null);
   const [destination, setDestination] = useState<Destination>({ kind: "day" });
   // A task opened for its details; a deadline from the heads-up can be planned on another day than the one shown.
@@ -236,7 +239,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
   );
 
   // Today is one flat set of sections that CSS places. Phone: one column in the order of `order-*`. From lg: the left pane's
-  // sections (week calendar from xl, heads-up, check-in, habits) and the centre's (card, left from earlier, add box, tasks,
+  // sections (week calendar from xl, heads-up, habits; the check-in moves up into the header's date row) and the centre's (card, left from earlier, add box, tasks,
   // wrap-up) stack in one column with the timeline beside it; from xl the left pane is its own 300 px column. The timeline is
   // one component, always there, and task details open over it.
   return (
@@ -250,8 +253,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
         <div className="order-3 empty:hidden">
           <HeadsUp day={day} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from })} onOpenEvents={onOpenEvents} />
         </div>
-        <div className="order-4">
-          <CheckIn ref={checkInRef} date={date} log={log} onChange={setLog} />
+        <div className="order-4 empty:hidden">
+          {laptop && checkInSlot ? createPortal(<CheckIn ref={checkInRef} date={date} log={log} onChange={setLog} bar />, checkInSlot) : <CheckIn ref={checkInRef} date={date} log={log} onChange={setLog} />}
         </div>
         <div className="order-5">
           <Habits date={date} log={log} onChange={setLog} />
