@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
-import { parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { fromSpeech, parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
 import { addTodo, DEFAULT_DURATION, normalizeRepeat, repeatsOn, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
 import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/lists";
 import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
+import { Icon } from "./Icon";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
 import { DAY_NAMES, DURATIONS, fmtDuration, fmtTime, formatShortDate, fromInputTime, getRelativeDateLabel } from "./planner";
 
@@ -24,6 +25,7 @@ export function AddBox({
   inputRef,
   onAdded,
   onMessage,
+  prefill,
 }: {
   date: string;
   destination: Destination;
@@ -31,8 +33,15 @@ export function AddBox({
   inputRef: RefObject<HTMLInputElement | null>;
   onAdded: () => void;
   onMessage: (text: string) => void;
+  prefill?: string; // text another app shared into the planner, waiting for a destination
 }) {
   const [text, setText] = useState("");
+  useEffect(() => {
+    if (!prefill) return;
+    setText(prefill);
+    inputRef.current?.focus();
+  }, [prefill, inputRef]);
+  const voice = useVoice((heard) => setText((t) => (t.trim() ? `${t.trim()} ${heard}` : heard)), onMessage);
   const [more, setMore] = useState(false);
   const [opts, setOpts] = useState<Options>(NO_OPTIONS);
   const tags = useTags();
@@ -87,6 +96,18 @@ export function AddBox({
           autoComplete="off"
           className="min-w-0 flex-1 rounded-2xl border-2 border-bf-s2 bg-bf-bg px-3.5 py-3 text-base font-bold text-bf-ink placeholder:font-medium placeholder:text-bf-muted focus:border-bf-ink focus:outline-none"
         />
+        {voice.supported && (
+          <button
+            type="button"
+            onClick={voice.toggle}
+            aria-pressed={voice.listening}
+            aria-label={voice.listening ? "Stop listening" : "Say a task"}
+            title={voice.listening ? "Listening… tap to stop" : "Say a task, e.g. call bank tomorrow 4pm 15 minutes"}
+            className={`shrink-0 rounded-2xl border-2 px-3 ${voice.listening ? "animate-pulse border-bf-late bg-bf-late text-bf-bg" : "border-bf-s2 text-bf-ink"}`}
+          >
+            <Icon name="mic" className="text-lg" />
+          </button>
+        )}
         <button type="submit" className="shrink-0 rounded-2xl bg-bf-ink px-4 font-black uppercase text-bf-bg [font-stretch:115%]">
           Add
         </button>
@@ -208,4 +229,68 @@ export function quickAddChips(quick: QuickAdd): string[] {
   if (quick.repeat) chips.push(`↻ ${repeatLabel(quick.repeat)}`);
   else if (quick.daily) chips.push("↻ Every day");
   return chips;
+}
+
+// The browser's speech recognition (Chrome, Edge, Safari; Chrome sends the audio to Google to transcribe).
+type Recognition = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type RecognitionCtor = new () => Recognition;
+const recognitionCtor = (): RecognitionCtor | undefined => {
+  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+};
+
+// One spoken phrase into the add box, as shorthand (fromSpeech). Read after the first render, so the button
+// never changes what the server rendered; browsers without speech recognition get no button.
+function useVoice(onHeard: (text: string) => void, onMessage: (text: string) => void) {
+  const [supported, setSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const rec = useRef<Recognition | null>(null);
+  const heard = useRef({ onHeard, onMessage });
+  heard.current = { onHeard, onMessage };
+  useEffect(() => setSupported(!!recognitionCtor()), []);
+  useEffect(() => () => rec.current?.stop(), []);
+  const toggle = () => {
+    if (rec.current) return rec.current.stop();
+    const Ctor = recognitionCtor();
+    if (!Ctor) return;
+    const r = new Ctor();
+    r.lang = navigator.language || "en-IN";
+    r.interimResults = false;
+    r.continuous = false;
+    r.onresult = (e) => {
+      const said = Array.from(e.results)
+        .filter((res) => res.isFinal)
+        .map((res) => res[0]?.transcript ?? "")
+        .join(" ");
+      const text = fromSpeech(said);
+      if (text) heard.current.onHeard(text);
+    };
+    r.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") heard.current.onMessage("Allow the microphone to add tasks by voice");
+      else if (e.error === "no-speech") heard.current.onMessage("Didn't hear anything. Tap the mic and try again");
+      else if (e.error !== "aborted") heard.current.onMessage("Voice input stopped. Try again or type it");
+    };
+    r.onend = () => {
+      rec.current = null;
+      setListening(false);
+    };
+    rec.current = r;
+    setListening(true);
+    try {
+      r.start();
+    } catch {
+      rec.current = null;
+      setListening(false);
+    }
+  };
+  return { supported, listening, toggle };
 }

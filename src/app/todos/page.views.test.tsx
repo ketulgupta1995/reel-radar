@@ -4,7 +4,7 @@ import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from "@
 import { renderToString } from "react-dom/server";
 import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
-import { addItem, addList } from "@/lib/lists";
+import { addItem, addList, loadItems } from "@/lib/lists";
 import { addGoal, allLogItems, loadGoals, saveEvent, setGoalArchived, waterGoal } from "@/lib/plannerSettings";
 import { addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
 import { T, Y, todo, at, open, tasks, flashed, FakeNotification, resetNotifications, weekDrag } from "@/test/planner";
@@ -500,6 +500,32 @@ describe("links into the planner", () => {
     open();
     expect(await screen.findByRole("heading", { name: /Gifts/ })).toBeTruthy();
     expect(screen.getByLabelText("Item text")).toBeTruthy(); // the item is open
+    expect(window.location.search).toBe("");
+  });
+
+  it("puts what another app shared into the add box, ready for a day or a list", async () => {
+    const list = addList("Watch later", "🎬");
+    const q = new URLSearchParams({ shared_title: "Funny reel", shared_text: "Funny reel https://instagram.com/reel/abc", shared_url: "" });
+    window.history.replaceState(null, "", `/todos?${q}`);
+    open();
+    const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("Funny reel https://instagram.com/reel/abc"));
+    expect(document.activeElement).toBe(input);
+    expect(await screen.findByText("Shared: pick a day or a list, then Add")).toBeTruthy();
+    expect(window.location.search).toBe("");
+    const where = screen.getByLabelText("Add to");
+    await waitFor(() => expect(within(where).getByText("List · 🎬 Watch later")).toBeTruthy());
+    fireEvent.change(where, { target: { value: `list:${list.id}` } });
+    fireEvent.submit(input);
+    expect(loadItems(list.id)[0]).toMatchObject({ text: "Funny reel", link: "https://instagram.com/reel/abc" });
+  });
+
+  it("ignores an empty share", async () => {
+    window.history.replaceState(null, "", "/todos?shared_text=%20&shared_url=");
+    open();
+    const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    expect(input.value).toBe("");
+    expect(screen.queryByText(/^Shared:/)).toBeNull();
     expect(window.location.search).toBe("");
   });
 });

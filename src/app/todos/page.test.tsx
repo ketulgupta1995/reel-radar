@@ -720,6 +720,114 @@ describe("adding", () => {
   });
 });
 
+describe("adding by voice", () => {
+  // A stand-in for the browser's speech recognition: the test says what was heard, or what went wrong.
+  class FakeRecognition {
+    static last: FakeRecognition | null = null;
+    static failStart = false;
+    lang = "";
+    interimResults = true;
+    continuous = true;
+    started = false;
+    onresult: ((e: unknown) => void) | null = null;
+    onerror: ((e: { error: string }) => void) | null = null;
+    onend: (() => void) | null = null;
+    constructor() {
+      FakeRecognition.last = this;
+    }
+    start() {
+      if (FakeRecognition.failStart) throw new Error("busy");
+      this.started = true;
+    }
+    stop() {
+      this.started = false;
+      this.onend?.();
+    }
+    hear(...phrases: [string, boolean][]) {
+      act(() => {
+        this.onresult?.({ results: phrases.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal })) });
+        this.onend?.();
+      });
+    }
+    fail(error: string) {
+      act(() => {
+        this.onerror?.({ error });
+        this.onend?.();
+      });
+    }
+  }
+  beforeEach(() => {
+    FakeRecognition.last = null;
+    FakeRecognition.failStart = false;
+    vi.stubGlobal("webkitSpeechRecognition", FakeRecognition);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("turns what was said into shorthand in the add box", async () => {
+    open();
+    const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    fireEvent.click(await screen.findByRole("button", { name: "Say a task" }));
+    const rec = FakeRecognition.last!;
+    expect(rec).toMatchObject({ started: true, interimResults: false, continuous: false });
+    expect(rec.lang).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop listening" }).getAttribute("aria-pressed")).toBe("true");
+    rec.hear(["call bank tomorrow 4 p.m. 15 minutes", true], ["ignored", false]);
+    expect(input.value).toBe("call bank tomorrow 4 pm 15m");
+    expect(screen.getByTestId("quick-add-preview").textContent).toContain("⏰ 4 PM · 15m");
+    expect(screen.getByRole("button", { name: "Say a task" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.submit(input);
+    await waitFor(() => expect(loadTodos("2026-11-09")[0]).toMatchObject({ text: "call bank", start: 16 * 60, duration: 15 }));
+  });
+
+  it("adds to what was typed, and hearing nothing changes nothing", async () => {
+    open();
+    const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Gym " } });
+    fireEvent.click(await screen.findByRole("button", { name: "Say a task" }));
+    FakeRecognition.last!.hear(["6 p.m. for an hour", true]);
+    expect(input.value).toBe("Gym 6 pm for 1h");
+    fireEvent.click(screen.getByRole("button", { name: "Say a task" }));
+    FakeRecognition.last!.hear(["", true]);
+    expect(input.value).toBe("Gym 6 pm for 1h");
+  });
+
+  it("tapping again stops listening", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Say a task" }));
+    const rec = FakeRecognition.last!;
+    fireEvent.click(screen.getByRole("button", { name: "Stop listening" }));
+    expect(rec.started).toBe(false);
+    expect(screen.getByRole("button", { name: "Say a task" })).toBeTruthy();
+  });
+
+  it("explains a blocked microphone, silence and other failures", async () => {
+    open();
+    const mic = await screen.findByRole("button", { name: "Say a task" });
+    fireEvent.click(mic);
+    FakeRecognition.last!.fail("not-allowed");
+    expect(await flashed("Allow the microphone to add tasks by voice")).toBeTruthy();
+    fireEvent.click(mic);
+    FakeRecognition.last!.fail("no-speech");
+    expect(await flashed("Didn't hear anything. Tap the mic and try again")).toBeTruthy();
+    fireEvent.click(mic);
+    FakeRecognition.last!.fail("network");
+    expect(await flashed("Voice input stopped. Try again or type it")).toBeTruthy();
+    fireEvent.click(mic);
+    FakeRecognition.last!.fail("aborted");
+    expect(screen.getByText("Voice input stopped. Try again or type it")).toBeTruthy(); // aborted says nothing new
+    FakeRecognition.failStart = true;
+    fireEvent.click(mic);
+    expect(screen.getByRole("button", { name: "Say a task" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("shows no mic where the browser can't listen", async () => {
+    vi.unstubAllGlobals();
+    open();
+    await screen.findByLabelText("Add a task");
+    expect(screen.queryByRole("button", { name: "Say a task" })).toBeNull();
+  });
+});
+
 describe("tasks", () => {
   it("lists blocks in time order with their details, and moves finished ones to Done with when", async () => {
     addGoal("Q4 launch");

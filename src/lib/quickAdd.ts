@@ -236,3 +236,33 @@ export function parseQuickAdd(input: string, today = getTodayDate()): QuickAdd {
   if (out.repeat?.days?.length === 0) out.repeat = { days: [weekday(out.date ?? today)] };
   return out;
 }
+
+const NUMBER_WORDS: Record<string, string> = {
+  one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
+  eleven: "11", twelve: "12", fifteen: "15", twenty: "20", thirty: "30", forty: "40", "forty-five": "45", ninety: "90",
+};
+
+// Speech recognition writes "4 p.m.", "15 minutes", "hashtag work"; the shorthand above wants "4pm", "15m", "#work".
+// Only those spoken forms change: everything else stays as heard.
+export function fromSpeech(heard: string): string {
+  return heard
+    .trim()
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty-five|forty|ninety)(?=\s+(?:minutes?|mins?|hours?|hrs?)\b)/gi, (w) => NUMBER_WORDS[w.toLowerCase()])
+    .replace(/\b([ap])\.\s?m\.?(?=\s|$)/gi, (_, a: string) => `${a.toLowerCase()}m`)
+    .replace(/\b(?:at\s+)?(\d{1,2})\s+o'?clock\b/gi, "at $1")
+    .replace(/\bhalf (?:an|a) hour\b/gi, "30m")
+    .replace(/\b(?:an|one) hour\b/gi, "1h")
+    .replace(/\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\b/gi, "$1h")
+    .replace(/\b(\d+)\s*(?:minutes?|mins?)\b/gi, "$1m")
+    .replace(/\b(?:hashtag|hash)\s+(\w+)/gi, (_, t: string) => `#${t.toLowerCase()}`)
+    .replace(/\b(high|medium|low) priority\b/gi, (_, p: string) => `!${p.toLowerCase()}`)
+    .replace(/\s+/g, " ");
+}
+
+// What another app shared (Web Share Target: title, text, url) as one line for the add box. Apps often repeat
+// themselves (the title in the text, the link in both), so each part is kept only when it adds something.
+export function fromShare(title?: string | null, text?: string | null, url?: string | null): string {
+  const all = [title, text, url].map((raw) => raw?.replace(/\s+/g, " ").trim() ?? "").filter(Boolean);
+  const parts = all.filter((part, i) => !all.some((other, j) => j !== i && other.includes(part) && (other !== part || j < i)));
+  return parts.join(" ").slice(0, 500);
+}

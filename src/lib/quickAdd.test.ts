@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { addTag } from "./plannerSettings";
-import { parseQuickAdd } from "./quickAdd";
+import { fromShare, fromSpeech, parseQuickAdd } from "./quickAdd";
 
 describe("parseQuickAdd", () => {
   it("leaves plain titles alone, numbers included", () => {
@@ -180,5 +180,34 @@ describe("deadlines in the add box", () => {
     expect(parseQuickAdd("Rent due", TODAY).text).toBe("Rent due");
     expect(parseQuickAdd("Rent due by", TODAY).text).toBe("Rent due by");
     expect(parseQuickAdd("Finish by 5pm", TODAY)).toEqual({ text: "Finish by", start: 17 * 60 });
+  });
+});
+
+describe("speech into the add box", () => {
+  const T0 = "2026-11-09"; // a Monday
+  it("turns spoken times, lengths, tags and priorities into the shorthand", () => {
+    expect(fromSpeech("call bank tomorrow 4 p.m. 15 minutes")).toBe("call bank tomorrow 4 pm 15m");
+    expect(fromSpeech("Gym 6:30 P.M. for an hour hashtag Health high priority")).toBe("Gym 6:30 pm for 1h #health !high");
+    expect(fromSpeech("read fifteen minutes")).toBe("read 15m");
+    expect(fromSpeech("walk half an hour at 7 a.m.")).toBe("walk 30m at 7 am");
+    expect(fromSpeech("meeting at 3 o'clock 1.5 hours")).toBe("meeting at 3 1.5h");
+    expect(fromSpeech("study 2 hrs and 10 mins")).toBe("study 2h and 10m");
+    expect(fromSpeech("  buy milk  ")).toBe("buy milk");
+  });
+  it("is read by the quick-add parser", () => {
+    const q = parseQuickAdd(fromSpeech("call bank tomorrow 4 p.m. 15 minutes"), T0);
+    expect(q).toMatchObject({ text: "call bank", date: "2026-11-10", start: 16 * 60, duration: 15 });
+    expect(parseQuickAdd(fromSpeech("pay rent 3 o'clock"), T0)).toMatchObject({ text: "pay rent", start: 15 * 60 });
+  });
+});
+
+describe("shared from another app", () => {
+  it("joins title, text and link once each", () => {
+    expect(fromShare("Cool reel", "https://instagram.com/reel/abc", "")).toBe("Cool reel https://instagram.com/reel/abc");
+    expect(fromShare("Recipe", "Recipe https://x.com/r", "https://x.com/r")).toBe("Recipe https://x.com/r");
+    expect(fromShare(null, "same", "same")).toBe("same");
+    expect(fromShare(undefined, "  lots \n of   space ", null)).toBe("lots of space");
+    expect(fromShare(null, null, null)).toBe("");
+    expect(fromShare("a".repeat(600))).toHaveLength(500);
   });
 });

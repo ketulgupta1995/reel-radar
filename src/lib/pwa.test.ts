@@ -17,6 +17,10 @@ describe("manifest", () => {
     expect(existsSync(publicFile("apple-touch-icon.png"))).toBe(true);
   });
 
+  it("takes shares from other apps into the planner's add box", () => {
+    expect(manifest.share_target).toEqual({ action: "/todos", method: "GET", params: { title: "shared_title", text: "shared_text", url: "shared_url" } });
+  });
+
   it("and the icons load without a session", () => {
     const matches = (p: string) => new RegExp(`^${config.matcher[0]}$`).test(p);
     for (const p of ["/manifest.webmanifest", "/icon-192.png", "/apple-touch-icon.png", "/sw.js"]) expect(matches(p)).toBe(false);

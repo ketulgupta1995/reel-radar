@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AppSwitcher } from "@/components/AppSwitcher";
+import { fromShare } from "@/lib/quickAdd";
 import { getTodayDate, shiftDate, weekday } from "@/lib/todos";
 import { DAY_NAMES, shiftMonth } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
@@ -41,6 +42,8 @@ export default function PlannerPage() {
   const [calView, setCalView] = useState<CalendarView>("week");
   const [plansView, setPlansView] = useState<PlansView>("all");
   const [linked, setLinked] = useState<{ list?: string; item?: string; archived?: boolean }>({});
+  // Text another app shared to the planner (the manifest's share_target), put in Today's add box.
+  const [shared, setShared] = useState<string>();
   // Search opens over whichever tab is showing; null when it's closed.
   const [search, setSearch] = useState<string | null>(null);
   // Settings opens over the tab too, with its own history entry (#settings) so a phone's Back closes it.
@@ -53,8 +56,8 @@ export default function PlannerPage() {
   const reminders = useReminders(day.date === day.today ? day.todos : [], day.now, day.flash);
   useFocusAlert(day.focus);
 
-  // Search and Goals link straight to a day (?date=) or a list item (?list=&item=). The parameters are
-  // cleared, so a later reload opens on today.
+  // Search and Goals link straight to a day (?date=) or a list item (?list=&item=), and the phone's Share menu
+  // opens ?shared_title=&shared_text=&shared_url=. The parameters are cleared, so a later reload opens on today.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const list = q.get("list") ?? undefined;
@@ -63,6 +66,11 @@ export default function PlannerPage() {
       setLinked({ list, item });
       setPlansView("lists");
       setTab("plans");
+    }
+    const share = fromShare(q.get("shared_title"), q.get("shared_text"), q.get("shared_url"));
+    if (share) {
+      setShared(share);
+      day.flash("Shared: pick a day or a list, then Add");
     }
     if ([...q.keys()].length) window.history.replaceState(null, "", window.location.pathname);
     // A reload opens Today, not Settings.
@@ -223,6 +231,7 @@ export default function PlannerPage() {
         <Today
           day={day}
           checkInSlot={checkInSlot}
+          shared={shared}
           reminders={reminders}
           onSearch={setSearch}
           onOpenEvents={() => {

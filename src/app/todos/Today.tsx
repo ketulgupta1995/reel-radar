@@ -79,7 +79,7 @@ function currentTask(todos: Todo[], now: number, focusId?: string): Todo | null 
 
 // The day shown, top to bottom: what's on now (with the day's progress), what was left from earlier, the heads-up,
 // the check-in, the habits, the add box, the tasks (or the timeline) and the wrap-up.
-export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; checkInSlot?: HTMLElement | null }) {
+export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, shared }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; checkInSlot?: HTMLElement | null; shared?: string }) {
   const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed, synced } = day;
   const [toolsOpen, setToolsOpen] = useState(false);
   // The week calendar only exists from xl (read after the first render), so a phone never loads its days.
@@ -279,7 +279,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot }: {
           <Leftover day={day} />
         </div>
         <div className="order-6">
-          <AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} />
+          <AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} prefill={shared} />
         </div>
         <div className="order-7 flex gap-1.5">
           <div role="group" aria-label="Show" className="flex flex-1 gap-1.5 lg:hidden">
