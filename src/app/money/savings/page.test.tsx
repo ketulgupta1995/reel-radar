@@ -123,6 +123,27 @@ describe("SavingsPage", () => {
       expect(within(figure).getByText(new RegExp(`${mon(m(1))} \\d{4}: ₹3,20,000, down on the month before`))).toBeTruthy();
     });
 
+    it("switches the chart between recent months and every month", () => {
+      const h = saveHolding({ name: "HDFC savings", categoryId: "bank" });
+      for (let i = 29; i >= 0; i--) saveSnapshots(m(i), { [h.id]: 100000 + (29 - i) * 1000 });
+      show();
+      const figure = () => screen.getByRole("img", { name: /^Total savings/ }).closest("figure")!;
+      expect(figure().querySelectorAll("svg circle")).toHaveLength(12);
+      fireEvent.click(screen.getByRole("button", { name: "All 30 months" }));
+      expect(figure().querySelectorAll("svg circle")).toHaveLength(30);
+      expect(figure().querySelectorAll("svg text").length).toBeLessThan(20); // about eight month labels plus the axis
+      expect(within(figure()).getByText(`${mon(now)} '${now.slice(2, 4)}`)).toBeTruthy();
+      expect(screen.getByLabelText("Total by month").textContent).toMatch(new RegExp(`since ${mon(m(29))} \\d{4}`));
+      fireEvent.click(screen.getByRole("button", { name: "Last 12 months" }));
+      expect(figure().querySelectorAll("svg circle")).toHaveLength(12);
+    });
+
+    it("has no all-months switch while every month already fits", () => {
+      seedMonths();
+      show();
+      expect(screen.queryByRole("button", { name: /^All \d+ months$/ })).toBeNull();
+    });
+
     it("shows the mix, the category rows and the growth table by category", () => {
       seedMonths();
       show();

@@ -680,6 +680,8 @@ describe("overview and growth", () => {
     expect(totalSeries(totals)).toHaveLength(12);
     expect(totalSeries(totals.slice(0, 3))).toHaveLength(3);
     expect(totalSeries([])).toEqual([]);
+    expect(totalSeries(totals, Infinity)).toHaveLength(totals.length);
+    expect(totalSeries(totals, 3).map((p) => p.month)).toEqual(totals.slice(-3).map((t) => t.month));
   });
 
   it("marks a month that went down and reads the trend out", () => {

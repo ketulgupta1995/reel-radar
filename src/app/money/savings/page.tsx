@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from "next/link";
 import { loadMonth, loadSettings, monthKey, monthOf, summarize, valueOf, type MoneySettings, type Txn } from "@/lib/money";
 import { inflation, loadSavings, setTaxSlab, syncSavings, taxSlab, taxSlabSet, useSavingsSync, type SavingsDoc } from "@/lib/savings";
-import { change, fdEvents, growthTable, latestChange, monthLabel, monthTotals, overviewTiles, rateBars, renewalPrompts, monthlyPlan, saveEachMonthTotal, shiftMonth, taxRate, totalSeries, upcomingExpenses } from "@/lib/savingsMath";
+import { change, chartMonths, fdEvents, growthTable, latestChange, monthLabel, monthTotals, overviewTiles, rateBars, renewalPrompts, monthlyPlan, saveEachMonthTotal, shiftMonth, taxRate, totalSeries, upcomingExpenses } from "@/lib/savingsMath";
 import { getTodayDate } from "@/lib/todos";
 import { CARD, MoneyShell, formatMonth, inr } from "../shared";
 import { BigExpensesCard } from "./ExpenseParts";
@@ -22,6 +22,7 @@ export default function SavingsPage() {
   const [settings, setSettings] = useState<MoneySettings | null>(null);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [adding, setAdding] = useState(false);
+  const [allMonths, setAllMonths] = useState(false); // the total chart shows every month, not only the recent ones
   const [pulled, setPulled] = useState(false); // the settings pull has finished (or failed), so the slab is trustworthy
   const todayRef = useRef(""); // the day the page opened on: the label and the transactions read use the same one
   const reload = useCallback(() => {
@@ -82,7 +83,8 @@ export default function SavingsPage() {
 
   const latest = totals.at(-1)!;
   const diff = latestChange(totals);
-  const series = totalSeries(totals);
+  const recent = chartMonths(totals.length);
+  const series = totalSeries(totals, allMonths ? Infinity : recent);
   const tiles = overviewTiles({
     holdings: doc.holdings,
     snapshots: doc.snapshots,
@@ -194,12 +196,19 @@ export default function SavingsPage() {
       <div className="grid grid-cols-2 items-stretch gap-5 min-[900px]:grid-cols-3">
         <section aria-label="Total by month" className={`${SLOT} order-1 col-span-2 min-[900px]:order-none`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label>Total by month</Label>
+            <div className="flex items-center gap-2">
+              <Label>Total by month</Label>
+              {totals.length > recent && (
+                <button onClick={() => setAllMonths(!allMonths)} aria-pressed={allMonths} className="-my-3 inline-flex min-h-11 items-center px-1 text-xs text-gold">
+                  {allMonths ? `Last ${recent} months` : `All ${totals.length} months`}
+                </button>
+              )}
+            </div>
             <span className="text-xs tabular-nums text-white/60">
               {since && since.amount !== 0 ? (
                 <span className={since.amount > 0 ? "text-emerald-300" : "text-rose-300"}>
                   {since.amount > 0 ? "▲" : "▼"} {inr(Math.abs(since.amount))}
-                  {since.pct !== null && ` (${Math.abs(since.pct).toFixed(1)}%)`} since {monthLabel(firstSeries.month)}
+                  {since.pct !== null && ` (${Math.abs(since.pct).toFixed(1)}%)`} since {monthLabel(firstSeries.month, allMonths)}
                 </span>
               ) : null}{" "}
               <Link href="/money/savings/table" className="text-sm text-gold min-[900px]:hidden -my-3 inline-block py-3">

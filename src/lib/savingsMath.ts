@@ -634,9 +634,9 @@ export const chartMonths = (available: number) => (available >= 12 ? 12 : 6);
 
 export type SeriesPoint = { month: string; total: number; down: boolean };
 
-/** The chart's months (the last `chartMonths`), each flagged `down` when it fell below the month before. */
-export function totalSeries(totals: { month: string; total: number }[]): SeriesPoint[] {
-  const from = Math.max(0, totals.length - chartMonths(totals.length));
+/** The chart's months (the last `months`, by default `chartMonths`; Infinity for all), each flagged `down` when it fell below the month before. */
+export function totalSeries(totals: { month: string; total: number }[], months = chartMonths(totals.length)): SeriesPoint[] {
+  const from = Math.max(0, totals.length - months);
   return totals.slice(from).map((t, i) => ({ ...t, down: from + i > 0 && t.total < totals[from + i - 1].total }));
 }
 

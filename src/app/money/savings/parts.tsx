@@ -74,6 +74,12 @@ export function TotalChart({ series }: { series: SeriesPoint[] }) {
   const step = series.length === 1 ? W : (W - PAD.left - PAD.right) / (series.length - 1);
   const shown = series[hover ?? series.length - 1];
   const last = series.length - 1;
+  // A long range labels about eight months, with the year, and draws smaller points.
+  const long = series.length > 12;
+  const every = long ? Math.ceil(series.length / 8) : 1;
+  const tick = (i: number) => !long || (last - i) % every === 0;
+  const tickLabel = (month: string) => (long ? `${monthLabel(month)} '${month.slice(2, 4)}` : monthLabel(month));
+  const r = series.length > 24 ? 2.5 : 4;
 
   return (
     <figure className="min-w-0">
@@ -93,10 +99,12 @@ export function TotalChart({ series }: { series: SeriesPoint[] }) {
         {series.length > 1 && <polyline aria-hidden points={line} fill="none" stroke="#f6c453" strokeWidth="2.5" strokeLinejoin="round" />}
         {series.map((p, i) => (
           <g key={p.month} aria-hidden>
-            <circle cx={x(i)} cy={y(p.total)} r={i === last ? 5 : 4} fill={p.down ? "#fda4af" : "#f6c453"} data-down={p.down ? "true" : undefined} stroke={i === (hover ?? last) ? "#fff" : "none"} strokeWidth="1.5" />
-            <text x={x(i)} y={H - 6} fill="rgba(255,255,255,.6)" fontSize="12" textAnchor="middle">
-              {monthLabel(p.month)}
-            </text>
+            <circle cx={x(i)} cy={y(p.total)} r={i === last ? r + 1 : r} fill={p.down ? "#fda4af" : "#f6c453"} data-down={p.down ? "true" : undefined} stroke={i === (hover ?? last) ? "#fff" : "none"} strokeWidth="1.5" />
+            {tick(i) && (
+              <text x={x(i)} y={H - 6} fill="rgba(255,255,255,.6)" fontSize="12" textAnchor="middle">
+                {tickLabel(p.month)}
+              </text>
+            )}
             <rect x={x(i) - step / 2} y={0} width={step} height={H} fill="transparent" onMouseEnter={() => setHover(i)} onClick={() => setHover(i)} />
           </g>
         ))}
