@@ -503,21 +503,80 @@ describe("links into the planner", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("puts what another app shared into the add box, ready for a day or a list", async () => {
+  const share = (text: string) => window.history.replaceState(null, "", `/todos?${new URLSearchParams({ shared_text: text, shared_url: "" })}`);
+  const sheet = () => within(screen.getByRole("dialog", { name: "Where should this go?" }));
+
+  it("asks where a share goes and sends it to the list picked", async () => {
     const list = addList("Watch later", "🎬");
     const q = new URLSearchParams({ shared_title: "Funny reel", shared_text: "Funny reel https://instagram.com/reel/abc", shared_url: "" });
     window.history.replaceState(null, "", `/todos?${q}`);
     open();
     const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
     await waitFor(() => expect(input.value).toBe("Funny reel https://instagram.com/reel/abc"));
-    expect(document.activeElement).toBe(input);
-    expect(await screen.findByText("Shared: pick a day or a list, then Add")).toBeTruthy();
     expect(window.location.search).toBe("");
-    const where = screen.getByLabelText("Add to");
-    await waitFor(() => expect(within(where).getByText("List · 🎬 Watch later")).toBeTruthy());
-    fireEvent.change(where, { target: { value: `list:${list.id}` } });
+    expect(sheet().getByTestId("shared-text").textContent).toBe("Funny reel https://instagram.com/reel/abc");
+    fireEvent.click(await sheet().findByRole("button", { name: /Watch later/ }));
+    expect(screen.queryByRole("dialog", { name: "Where should this go?" })).toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect((screen.getByLabelText("Add to") as HTMLSelectElement).value).toBe(`list:${list.id}`);
     fireEvent.submit(input);
     expect(loadItems(list.id)[0]).toMatchObject({ text: "Funny reel", link: "https://instagram.com/reel/abc" });
+  });
+
+  it("sends a share to tomorrow, then the box goes back to the day shown", async () => {
+    share("Read article https://example.com/a");
+    open();
+    const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    fireEvent.click(await sheet().findByRole("button", { name: "Tomorrow" }));
+    expect(input.placeholder).toMatch(/^Add to Tomorrow/);
+    expect((screen.getByLabelText("Add to") as HTMLSelectElement).value).toBe("day:2026-11-09");
+    fireEvent.submit(input);
+    await waitFor(() => expect(loadTodos("2026-11-09")[0]).toMatchObject({ text: "Read article https://example.com/a" }));
+    expect(loadTodos(T)).toEqual([]);
+    expect((screen.getByLabelText("Add to") as HTMLSelectElement).value).toBe("day");
+  });
+
+  it("sends a share to a picked day, the day shown, or a goal", async () => {
+    addGoal("Learn Spanish");
+    const goal = loadGoals()[0];
+    share("Spanish video");
+    open();
+    const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    fireEvent.change(await sheet().findByLabelText("Pick a day"), { target: { value: "2026-11-20" } });
+    fireEvent.submit(input);
+    await waitFor(() => expect(loadTodos("2026-11-20")[0]).toMatchObject({ text: "Spanish video" }));
+
+    cleanup();
+    share("Spanish video");
+    open();
+    await screen.findByLabelText("Add a task");
+    fireEvent.change(await sheet().findByLabelText("Pick a day"), { target: { value: T } }); // the day shown: no extra option
+    expect((screen.getByLabelText("Add to") as HTMLSelectElement).value).toBe("day");
+
+    cleanup();
+    share("Spanish video");
+    open();
+    const box = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    fireEvent.click(await sheet().findByRole("button", { name: /Learn Spanish/ }));
+    fireEvent.submit(box);
+    expect(loadTodos(T)[0]).toMatchObject({ text: "Spanish video", goalId: goal.id });
+  });
+
+  it("closing the sheet or picking the day shown leaves the share in the box for the day", async () => {
+    share("Call Ravi");
+    open();
+    const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    fireEvent.click((await sheet().findAllByRole("button", { name: "Close" }))[1]);
+    expect(screen.queryByRole("dialog", { name: "Where should this go?" })).toBeNull();
+    expect(input.value).toBe("Call Ravi");
+
+    cleanup();
+    share("Call Ravi");
+    open();
+    const box = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
+    fireEvent.click(await sheet().findByRole("button", { name: "Today" }));
+    fireEvent.submit(box);
+    expect(loadTodos(T)[0]).toMatchObject({ text: "Call Ravi" });
   });
 
   it("ignores an empty share", async () => {
@@ -525,7 +584,7 @@ describe("links into the planner", () => {
     open();
     const input = (await screen.findByLabelText("Add a task")) as HTMLInputElement;
     expect(input.value).toBe("");
-    expect(screen.queryByText(/^Shared:/)).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Where should this go?" })).toBeNull();
     expect(window.location.search).toBe("");
   });
 });

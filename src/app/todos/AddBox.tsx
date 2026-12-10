@@ -2,19 +2,21 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fromSpeech, parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
-import { addTodo, DEFAULT_DURATION, normalizeRepeat, repeatsOn, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
+import { addTodo, DEFAULT_DURATION, getTodayDate, normalizeRepeat, repeatsOn, shiftDate, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
 import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/lists";
 import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
 import { Icon } from "./Icon";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
 import { DAY_NAMES, DURATIONS, fmtDuration, fmtTime, formatShortDate, fromInputTime, getRelativeDateLabel } from "./planner";
 
-// Where a new entry goes: the day shown (on its own, or as a step towards a goal), or a list.
-export type Destination = { kind: "day" } | { kind: "goal"; id: string } | { kind: "list"; id: string };
-const encode = (d: Destination) => (d.kind === "day" ? "day" : `${d.kind}:${d.id}`);
+// Where a new entry goes: the day shown, or another day picked for something shared (`date`), on its own or as a
+// step towards a goal, or a list.
+export type Destination = { kind: "day"; date?: string } | { kind: "goal"; id: string } | { kind: "list"; id: string };
+const encode = (d: Destination) => (d.kind === "day" ? (d.date ? `day:${d.date}` : "day") : `${d.kind}:${d.id}`);
 const decode = (v: string): Destination => {
-  const [kind, id] = v.split(":") as ["goal" | "list", string];
-  return v === "day" ? { kind: "day" } : { kind, id };
+  const [kind, id] = v.split(":") as ["day" | "goal" | "list", string];
+  if (kind === "day") return id ? { kind, date: id } : { kind };
+  return { kind, id };
 };
 
 // The one add box: the shorthand and its preview as everywhere in the planner, plus where it goes.
@@ -36,11 +38,20 @@ export function AddBox({
   prefill?: string; // text another app shared into the planner, waiting for a destination
 }) {
   const [text, setText] = useState("");
+  // Something shared waits in the "Where should this go?" sheet until a place is picked or the sheet is closed.
+  const [choosing, setChoosing] = useState(false);
   useEffect(() => {
     if (!prefill) return;
     setText(prefill);
+    setChoosing(true);
+  }, [prefill]);
+  const choose = (d: Destination) => {
+    onDestination(d);
+    setChoosing(false);
     inputRef.current?.focus();
-  }, [prefill, inputRef]);
+  };
+  // A day picked for a share is the day shown when it is that day.
+  const otherDay = destination.kind === "day" && destination.date && destination.date !== date ? destination.date : undefined;
   const voice = useVoice((heard) => setText((t) => (t.trim() ? `${t.trim()} ${heard}` : heard)), onMessage);
   const [more, setMore] = useState(false);
   const [opts, setOpts] = useState<Options>(NO_OPTIONS);
@@ -68,7 +79,8 @@ export function AddBox({
     }
     // Shorthand in the text wins over the options, as in the current add box.
     const q = parseQuickAdd(text);
-    const to = q.date ?? date;
+    const to = q.date ?? otherDay ?? date;
+    if (otherDay) onDestination({ kind: "day" }); // a day picked for a share is for that one task
     const repeat: RepeatRule | false = q.repeat ?? (q.daily ? {} : opts.repeat ?? false);
     const start = q.start ?? fromInputTime(opts.time);
     const schedule = start !== null ? { start, duration: q.duration ?? opts.duration } : undefined;
@@ -92,7 +104,7 @@ export function AddBox({
           value={text}
           onChange={(e) => setText(e.target.value)}
           aria-label="Add a task"
-          placeholder={toList ? "Add to the list, e.g. Headphones ₹2,999" : `Add to ${getRelativeDateLabel(date)}, e.g. Gym 6pm 45m #health`}
+          placeholder={toList ? "Add to the list, e.g. Headphones ₹2,999" : `Add to ${getRelativeDateLabel(otherDay ?? date)}, e.g. Gym 6pm 45m #health`}
           autoComplete="off"
           className="min-w-0 flex-1 rounded-2xl border-2 border-bf-s2 bg-bf-bg px-3.5 py-3 text-base font-bold text-bf-ink placeholder:font-medium placeholder:text-bf-muted focus:border-bf-ink focus:outline-none"
         />
@@ -122,6 +134,7 @@ export function AddBox({
             className="max-w-[14rem] rounded-lg bg-bf-s2 px-2 py-1 font-bfd text-xs font-bold text-bf-ink focus:outline-none"
           >
             <option value="day">{getRelativeDateLabel(date)}</option>
+            {otherDay && <option value={`day:${otherDay}`}>{getRelativeDateLabel(otherDay)}</option>}
             {goals.length > 0 && (
               <optgroup label="A step towards a goal">
                 {goals.map((g) => (
@@ -165,7 +178,90 @@ export function AddBox({
         </span>
       </div>
       {more && !toList && <MoreOptions date={date} opts={opts} onChange={setOpts} tags={tags} />}
+      {choosing && <ShareSheet text={text} date={date} goals={goals} lists={lists} onChoose={choose} onClose={() => choose(destination)} />}
     </form>
+  );
+}
+
+const PLACE = "flex w-full items-center gap-2 rounded-xl bg-bf-s1 px-3 py-3 text-left text-sm font-bold text-bf-ink";
+
+// What another app shared, and the places it can go: the day shown, tomorrow, a picked day, a goal or a list.
+// Picking one only chooses the add box's destination; the text stays in the box to edit before Add.
+function ShareSheet({
+  text,
+  date,
+  goals,
+  lists,
+  onChoose,
+  onClose,
+}: {
+  text: string;
+  date: string;
+  goals: { id: string; name: string }[];
+  lists: RememberList[];
+  onChoose: (d: Destination) => void;
+  onClose: () => void;
+}) {
+  const tomorrow = shiftDate(getTodayDate(), 1);
+  const day = (d: string): Destination => (d === date ? { kind: "day" } : { kind: "day", date: d });
+  return (
+    <div role="dialog" aria-label="Where should this go?" className="fixed inset-0 z-50 flex">
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/45" />
+      <div className="relative mx-auto mt-auto max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink sm:mb-auto sm:rounded-2xl">
+        <div className="flex items-start gap-2">
+          <h2 className="flex-1 text-xl font-black [font-stretch:110%]">Where should this go?</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-bf-s2">
+            <Icon name="x" />
+          </button>
+        </div>
+        <p data-testid="shared-text" className="mt-1 line-clamp-3 break-words font-bfm text-[13px] text-bf-muted">
+          {text}
+        </p>
+        <div className="mt-3 flex flex-col gap-1.5">
+          <button type="button" onClick={() => onChoose({ kind: "day" })} className={PLACE}>
+            <Icon name="calendar" className="text-bf-muted" />
+            {getRelativeDateLabel(date)}
+          </button>
+          {tomorrow !== date && (
+            <button type="button" onClick={() => onChoose(day(tomorrow))} className={PLACE}>
+              <Icon name="calendar" className="text-bf-muted" />
+              Tomorrow
+            </button>
+          )}
+          <label className={PLACE}>
+            <Icon name="calendar" className="text-bf-muted" />
+            <span className="flex-1">Pick a day</span>
+            <input type="date" aria-label="Pick a day" onChange={(e) => e.target.value && onChoose(day(e.target.value))} className="rounded-lg bg-bf-s2 px-2 py-1 text-xs font-bold text-bf-ink focus:outline-none" />
+          </label>
+        </div>
+        {goals.length > 0 && (
+          <>
+            <h3 className="mt-4 font-bfm text-xs uppercase text-bf-muted">A step towards a goal</h3>
+            <div className="mt-1.5 flex flex-col gap-1.5">
+              {goals.map((g) => (
+                <button key={g.id} type="button" onClick={() => onChoose({ kind: "goal", id: g.id })} className={PLACE}>
+                  <Icon name="target" className="text-bf-muted" />
+                  {g.name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {lists.length > 0 && (
+          <>
+            <h3 className="mt-4 font-bfm text-xs uppercase text-bf-muted">A list</h3>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              {lists.map((l) => (
+                <button key={l.id} type="button" onClick={() => onChoose({ kind: "list", id: l.id })} className={PLACE}>
+                  {l.icon ? <span aria-hidden>{l.icon}</span> : <Icon name="checklist" className="text-bf-muted" />}
+                  <span className="min-w-0 truncate">{l.name}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

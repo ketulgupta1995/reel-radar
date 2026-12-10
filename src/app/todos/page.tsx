@@ -68,10 +68,7 @@ export default function PlannerPage() {
       setTab("plans");
     }
     const share = fromShare(q.get("shared_title"), q.get("shared_text"), q.get("shared_url"));
-    if (share) {
-      setShared(share);
-      day.flash("Shared: pick a day or a list, then Add");
-    }
+    if (share) setShared(share);
     if ([...q.keys()].length) window.history.replaceState(null, "", window.location.pathname);
     // A reload opens Today, not Settings.
     if (window.location.hash === SETTINGS_HASH) window.history.replaceState(null, "", window.location.pathname + window.location.search);
