@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CALLBACK_PATH } from "@/lib/googleCalendar";
-import { clearCalendarCache } from "./CalendarLink";
+import { CalendarSync, clearCalendarCache } from "./CalendarLink";
 
 // Settings › Google Calendar, the sign-in: paste the OAuth client's ID and secret (kept encrypted on the server),
 // then Connect Google. Once connected, tick the calendars to show; shared ones (a work calendar shared with this
@@ -140,6 +140,7 @@ export function GoogleConnect() {
               </ul>
             </fieldset>
           )}
+          {!status.error && <CalendarSync />}
           <div className="flex gap-2">
             <button onClick={() => disconnect(false)} disabled={busy} className={`${SECONDARY} text-bf-late`}>
               Disconnect

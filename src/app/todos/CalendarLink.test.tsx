@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { CalendarLink, clearCalendarCache, useCalendarEvents } from "./CalendarLink";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { CALENDAR_TTL, CalendarLink, CalendarSync, clearCalendarCache, useCalendarEvents } from "./CalendarLink";
 import { Timeline } from "./Schedule";
 import type { DayLog } from "@/lib/todos";
 import type { CalEvent } from "@/lib/calendarIcs";
@@ -151,6 +151,42 @@ describe("useCalendarEvents", () => {
     expect(await screen.findByText("Dentist, Holiday")).toBeTruthy();
   });
 
+  const dayCalls = (date: string) => fetchMock.mock.calls.filter(([input]) => String(input).startsWith(`/api/calendar?date=${date}`));
+
+  it("keeps the day's events for an hour across a reload, then reads again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 10, 9, 0));
+    const { unmount } = render(<Probe date="2026-12-18" />);
+    expect(await screen.findByText("Dentist, Holiday")).toBeTruthy();
+    unmount();
+    // A reload starts with an empty page: the events come back from this device's storage, not the server.
+    vi.resetModules();
+    const fresh = await import("./CalendarLink");
+    function Reloaded() {
+      return <p>{fresh.useCalendarEvents("2026-12-18").map((e) => e.title).join(", ") || "no events"}</p>;
+    }
+    const again = render(<Reloaded />);
+    expect(await screen.findByText("Dentist, Holiday")).toBeTruthy();
+    expect(dayCalls("2026-12-18")).toHaveLength(1);
+    again.unmount();
+    vi.setSystemTime(new Date(2026, 11, 10, 10, 1));
+    render(<Reloaded />);
+    await waitFor(() => expect(dayCalls("2026-12-18")).toHaveLength(2));
+    vi.useRealTimers();
+  });
+
+  it("reads again once an hour while the page stays open, keeping what it shows meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date(2026, 11, 10, 9, 0));
+    render(<Probe date="2026-12-19" />);
+    expect(await screen.findByText("Dentist, Holiday")).toBeTruthy();
+    fetchMock.mockRejectedValue(new Error("offline"));
+    act(() => vi.advanceTimersByTime(CALENDAR_TTL));
+    await waitFor(() => expect(dayCalls("2026-12-19")).toHaveLength(2));
+    expect(screen.getByText("Dentist, Holiday")).toBeTruthy();
+    vi.useRealTimers();
+  });
+
   it("drops a late answer after the day has changed", async () => {
     let answer: (v: Response) => void = () => {};
     fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve)));
@@ -183,5 +219,28 @@ describe("Timeline with Google Calendar events", () => {
     render(<Timeline todos={[]} log={{} as DayLog} date="2026-12-10" now={null} actions={{} as ScheduleActions} />);
     expect(screen.queryByLabelText("All-day events")).toBeNull();
     expect(screen.queryAllByTestId("calendar-event")).toHaveLength(0);
+  });
+});
+
+describe("Sync now", () => {
+  it("reads the calendar once and has the open timeline show the latest events", async () => {
+    render(<Probe date={new Date().toLocaleDateString("en-CA")} />);
+    expect(await screen.findByText("Dentist, Holiday")).toBeTruthy();
+    fetchMock.mockImplementation(async (input: string) =>
+      String(input).startsWith("/api/calendar?date=") ? jsonResponse({ configured: true, events: [{ title: "New meeting", allDay: true }] }) : jsonResponse({}),
+    );
+    render(<CalendarSync />);
+    expect(screen.getByRole("status").textContent).toBe("The calendar is read once an hour.");
+    fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    expect(await screen.findByText(/^Synced at /)).toBeTruthy();
+    expect(await screen.findByText("New meeting")).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith("/api/calendar?date="))).toHaveLength(2);
+  });
+
+  it("says so when the calendar can't be reached", async () => {
+    fetchMock.mockRejectedValue(new Error("offline"));
+    render(<CalendarSync />);
+    fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    expect(await screen.findByText("Couldn't reach the calendar. Try again later.")).toBeTruthy();
   });
 });
