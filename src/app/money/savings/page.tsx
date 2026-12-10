@@ -288,6 +288,9 @@ function Actions({ month, onAdd }: { month: string; onAdd: () => void }) {
       <button onClick={onAdd} className="min-h-11 rounded-xl border border-white/15 px-5 text-sm">
         + Add holding
       </button>
+      <Link href="/money/savings/history" className="inline-flex min-h-11 items-center rounded-xl border border-white/15 px-5 text-sm">
+        Fill past months
+      </Link>
     </div>
   );
 }

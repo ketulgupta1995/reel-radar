@@ -49,6 +49,9 @@ export default function GrowthTablePage() {
           ))}
         </select>
       </div>
+      <Link href="/money/savings/history" className="-mt-2 inline-flex min-h-11 items-center text-sm text-gold">
+        Fill past months →
+      </Link>
 
       {table.months.length === 0 ? (
         <section className={`${CARD} text-center text-sm text-white/60`}>

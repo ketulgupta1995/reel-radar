@@ -229,6 +229,18 @@ export function saveSnapshots(month: string, values: Record<string, number>): vo
   }));
 }
 
+// Fill or clear many months at once (the past-months grid): a number saves that month's value, null
+// removes the month's snapshot so it carries the month before again. One write for the lot.
+export function editSnapshots(cells: { holdingId: string; month: string; value: number | null }[]): void {
+  const updatedAt = Date.now();
+  update((d) => ({
+    snapshots: cells.reduce((list, { holdingId, month, value }) => {
+      const id = `${holdingId}:${month}`;
+      return value === null ? without(list, id) : put(list, { id, holdingId, month, value, updatedAt });
+    }, d.snapshots),
+  }));
+}
+
 export function saveExpense(input: Input<BigExpense>): BigExpense {
   const expense = stamp<BigExpense>(input);
   update((d) => ({ expenses: put(d.expenses, expense) }));

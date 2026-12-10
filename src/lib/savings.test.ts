@@ -17,6 +17,7 @@ import {
   archiveHolding,
   deleteExpense,
   deleteHolding,
+  editSnapshots,
   deleteRecurring,
   confirmFdRate,
   inflation,
@@ -129,6 +130,21 @@ describe("write helpers", () => {
     saveSnapshots("2026-10", { h: 100 });
     saveSnapshots("2026-10", { h: 150 });
     expect(loadSavings().snapshots).toMatchObject([{ id: "h:2026-10", holdingId: "h", month: "2026-10", value: 150 }]);
+  });
+
+  it("fills and clears many months in one write", () => {
+    saveSnapshots("2026-10", { h: 100, g: 5 });
+    vi.mocked(markDirty).mockClear();
+    editSnapshots([
+      { holdingId: "h", month: "2026-01", value: 40 },
+      { holdingId: "h", month: "2026-10", value: 120 },
+      { holdingId: "g", month: "2026-10", value: null },
+    ]);
+    expect(markDirty).toHaveBeenCalledTimes(1);
+    const list = loadSavings().snapshots.map((s) => [s.id, s.value]).sort();
+    expect(list).toEqual([["h:2026-01", 40], ["h:2026-10", 120]]);
+    editSnapshots([]);
+    expect(markDirty).toHaveBeenCalledTimes(1);
   });
 
   it("archives a holding for a month, keeping its history", () => {
