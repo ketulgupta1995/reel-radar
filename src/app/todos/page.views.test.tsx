@@ -150,10 +150,10 @@ describe("laptop Today", () => {
     fireEvent.click(within(strip).getByRole("button", { name: /left from earlier/ }));
     expect(within(strip).queryByText("Old one")).toBeNull(); // and it can be closed
     // Auto-plan opens the plan; the chips stay behind ⋯.
-    fireEvent.click(screen.getByText("✨ Auto-plan"));
+    fireEvent.click(screen.getByText("Auto-plan"));
     expect(screen.getByRole("region", { name: "Proposed schedule" })).toBeTruthy();
     expect(screen.getByLabelText("Reminders").closest(".hidden")).toBeTruthy();
-    fireEvent.click(screen.getByText("✨ Auto-plan"));
+    fireEvent.click(screen.getByText("Auto-plan"));
     expect(screen.queryByRole("region", { name: "Proposed schedule" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Day tools" }));
     expect(screen.getByLabelText("Reminders").closest(".hidden")).toBeNull();
@@ -175,7 +175,7 @@ describe("laptop Today", () => {
     saveTodos([todo("Daily", { dailyId: "d1" })], T);
     open();
     await screen.findByLabelText("Add a task");
-    expect(screen.queryByText("✨ Auto-plan")).toBeNull();
+    expect(screen.queryByText("Auto-plan")).toBeNull();
   });
 });
 

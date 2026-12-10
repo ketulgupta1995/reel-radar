@@ -85,13 +85,13 @@ export function AddBox({
           aria-label="Add a task"
           placeholder={toList ? "Add to the list, e.g. Headphones ₹2,999" : `Add to ${getRelativeDateLabel(date)}, e.g. Gym 6pm 45m #health`}
           autoComplete="off"
-          className="min-w-0 flex-1 rounded-[14px] border-2 border-bf-s2 bg-bf-bg px-3.5 py-3 text-base font-bold text-bf-ink placeholder:font-medium placeholder:text-bf-muted focus:border-bf-ink focus:outline-none"
+          className="min-w-0 flex-1 rounded-2xl border-2 border-bf-s2 bg-bf-bg px-3.5 py-3 text-base font-bold text-bf-ink placeholder:font-medium placeholder:text-bf-muted focus:border-bf-ink focus:outline-none"
         />
-        <button type="submit" className="shrink-0 rounded-[14px] bg-bf-ink px-4 font-black uppercase text-bf-bg [font-stretch:115%]">
+        <button type="submit" className="shrink-0 rounded-2xl bg-bf-ink px-4 font-black uppercase text-bf-bg [font-stretch:115%]">
           Add
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <label className="flex items-center gap-1.5 font-bfm text-bf-muted">
           to
           <select
@@ -156,7 +156,7 @@ const OPT = "rounded-lg bg-bf-s2 px-2 py-1.5 text-xs font-bold text-bf-ink focus
 function MoreOptions({ date, opts, onChange, tags }: { date: string; opts: Options; onChange: (o: Options) => void; tags: TagDef[] }) {
   const set = (o: Partial<Options>) => onChange({ ...opts, ...o });
   return (
-    <div className="flex flex-col gap-2 rounded-[14px] bg-bf-s1 p-2.5">
+    <div className="flex flex-col gap-2 rounded-2xl bg-bf-s1 p-2.5">
       <div className="flex flex-wrap gap-1.5">
         <select value={opts.priority ?? ""} onChange={(e) => set({ priority: (e.target.value || undefined) as Priority | undefined })} aria-label="Priority" className={OPT}>
           <option value="">No priority</option>

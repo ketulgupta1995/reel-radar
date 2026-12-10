@@ -5,6 +5,8 @@ import { DEFAULT_DURATION, getDailyStreak, sortTodos, type Todo } from "@/lib/to
 import { loadGoals, tagColor, tagLabel } from "@/lib/plannerSettings";
 import { daysUntil } from "./Deadlines";
 import { fmtDuration } from "./planner";
+import { Icon } from "./Icon";
+import { motionOK, transitionName, withTransition } from "./motion";
 import { useListReorder, type ListReorder } from "./useListReorder";
 
 function TimeBlock({ todo }: { todo: Todo }) {
@@ -14,8 +16,11 @@ function TimeBlock({ todo }: { todo: Todo }) {
     const [t, p] = split(d.getHours() * 60 + d.getMinutes());
     return (
       <span className={`${base} ${todo.start !== undefined ? "text-bf-ontag" : "bg-bf-s2"}`} style={todo.start !== undefined ? { background: tagColor(todo.tag ?? "") } : undefined} title="When it was ticked">
-        ✓ {t}
-        <small className="text-[10px] font-medium opacity-75">{p}</small>
+        <span className="flex items-center gap-0.5">
+          <Icon name="check" />
+          {t}
+        </span>
+        <small className="text-[11px] font-medium opacity-75">{p}</small>
       </span>
     );
   }
@@ -23,14 +28,14 @@ function TimeBlock({ todo }: { todo: Todo }) {
     return (
       <span className={`${base} bg-bf-s2 text-bf-muted`}>
         Any
-        <small className="text-[10px] font-medium">time</small>
+        <small className="text-[11px] font-medium">time</small>
       </span>
     );
   const [t, p] = split(todo.start);
   return (
     <span className={`${base} text-bf-ontag`} style={{ background: tagColor(todo.tag ?? "") }}>
       {t}
-      <small className="text-[10px] font-medium opacity-75">{p}</small>
+      <small className="text-[11px] font-medium opacity-75">{p}</small>
     </span>
   );
 }
@@ -45,7 +50,7 @@ function Markers({ todo, date, today, streak }: { todo: Todo; date: string; toda
   const checked = todo.subtasks?.filter((s) => s.done).length ?? 0;
   const lateDue = todo.due && !todo.completed && (daysUntil(todo.due, today) < 0 || date > todo.due);
   return (
-    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-bfm text-[11px] text-bf-muted">
+    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-bfm text-[11px] text-bf-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1">
       {todo.start !== undefined && <span>{fmtDuration(todo.duration ?? DEFAULT_DURATION)}</span>}
       {todo.tag && (
         <span className="flex items-center gap-1">
@@ -53,23 +58,52 @@ function Markers({ todo, date, today, streak }: { todo: Todo; date: string; toda
           {tagLabel(todo.tag)}
         </span>
       )}
-      {todo.priority === "high" && <span className="text-bf-late">⚑ High</span>}
-      {todo.priority === "medium" && <span>⚑ Medium</span>}
-      {todo.priority === "low" && <span>⚑ Low</span>}
-      {streak ? <span>🔥 {streak}</span> : null}
-      {todo.due && <span className={lateDue ? "text-bf-late" : ""}>🏁 {todo.due === today ? "today" : fmtDue(todo.due)}</span>}
-      {goal && <span>◎ {goal.name}</span>}
-      {todo.subtasks?.length ? (
+      {todo.priority === "high" && <span className="text-bf-late">
+          <Icon name="flag" />
+          High
+        </span>}
+      {todo.priority === "medium" && <span>
+          <Icon name="flag" />
+          Medium
+        </span>}
+      {todo.priority === "low" && <span>
+          <Icon name="flag" />
+          Low
+        </span>}
+      {streak ? (
         <span>
-          ☑ {checked}/{todo.subtasks.length}
+          <Icon name="flame" className="text-orange-500" />
+          {streak}
         </span>
       ) : null}
-      {todo.media?.length ? <span aria-label={`${todo.media.length} attachment${todo.media.length === 1 ? "" : "s"}`}>📎 {todo.media.length}</span> : null}
+      {todo.due && (
+        <span className={lateDue ? "text-bf-late" : ""}>
+          <Icon name="due" />
+          {todo.due === today ? "today" : fmtDue(todo.due)}
+        </span>
+      )}
+      {goal && (
+        <span>
+          <Icon name="target" />
+          {goal.name}
+        </span>
+      )}
+      {todo.subtasks?.length ? (
+        <span>
+          <Icon name="checklist" />
+          {checked}/{todo.subtasks.length}
+        </span>
+      ) : null}
+      {todo.media?.length ? <span aria-label={`${todo.media.length} attachment${todo.media.length === 1 ? "" : "s"}`}>
+          <Icon name="clip" />
+          {todo.media.length}
+        </span> : null}
     </span>
   );
 }
 const fmtDue = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
+const TICK_MS = 380; // how long a ticked row stays to show its check before it moves to Done
 const SWIPE = 90; // px a row must travel to count as a swipe
 const AFTER_SWIPE_MS = 400;
 // When the last swipe ended. Finishing a task moves its row, so the tap that ends the gesture can land on
@@ -125,6 +159,15 @@ function Row({ todo, date, today, streak, reorder, actions }: { todo: Todo; date
     () => !todo.completed && actions.onSwipeDone(todo),
     () => actions.onSwipeTomorrow(todo)
   );
+  // Ticked a moment ago: the check draws in and the line runs through the text, then the row leaves for the Done group.
+  const [ticking, setTicking] = useState(false);
+  const done = todo.completed || ticking;
+  const tick = () => {
+    if (todo.completed || !motionOK()) return actions.onTick(todo);
+    if (ticking) return;
+    setTicking(true);
+    setTimeout(() => withTransition(() => actions.onTick(todo)), TICK_MS);
+  };
   const lifted = reorder.drag?.id === todo.id;
   const shift = lifted ? reorder.drag!.dy : 0;
   return (
@@ -135,8 +178,8 @@ function Row({ todo, date, today, streak, reorder, actions }: { todo: Todo; date
       // On a laptop, drag a task onto the day bar to schedule it.
       draggable={!todo.completed}
       onDragStart={(e) => e.dataTransfer.setData("text/todo-id", todo.id)}
-      style={swipe.dx || shift ? { transform: `translate(${swipe.dx}px, ${shift}px)` } : undefined}
-      className={`relative flex min-h-[58px] touch-pan-y items-center gap-3 overflow-hidden rounded-[14px] bg-bf-s1 pr-1.5 ${swipe.dx || lifted ? "z-10 shadow-lg" : "transition"} ${todo.completed ? "opacity-60" : ""} ${
+      style={{ viewTransitionName: transitionName(todo.id), ...(swipe.dx || shift ? { transform: `translate(${swipe.dx}px, ${shift}px)` } : {}) }}
+      className={`relative flex min-h-[58px] touch-pan-y items-center gap-3 overflow-hidden rounded-2xl bg-bf-s1 pr-1.5 ${swipe.dx || lifted ? "z-10 shadow-lg" : "transition"} ${todo.completed ? "opacity-60" : ""} ${
         swipe.dx > SWIPE ? "ring-2 ring-emerald-500" : swipe.dx < -SWIPE ? "ring-2 ring-sky-500" : ""
       }`}
     >
@@ -146,22 +189,29 @@ function Row({ todo, date, today, streak, reorder, actions }: { todo: Todo; date
         aria-label={`Open “${todo.text}”`}
         className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch py-2.5 text-left"
       >
-        <span className={`break-words text-[15px] font-bold ${todo.completed ? "line-through" : ""}`}>{todo.text}</span>
+        <span className={`break-words text-[15px] font-bold transition-opacity ${ticking ? "opacity-60" : ""}`}>
+          <span className="bf-strike" data-done={done || undefined}>
+            {todo.text}
+          </span>
+        </span>
         <Markers todo={todo} date={date} today={today} streak={streak} />
       </button>
       {!todo.completed && (
-        <button data-noswipe onClick={() => actions.onFocus(todo)} aria-label={`Focus on “${todo.text}”`} className="h-[30px] w-[30px] shrink-0 rounded-lg bg-bf-s2 text-xs">
-          ▶
+        <button data-noswipe onClick={() => actions.onFocus(todo)} aria-label={`Focus on “${todo.text}”`} className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-lg bg-bf-s2 text-xs">
+          <Icon name="play" />
         </button>
       )}
       <button
         data-noswipe
-        onClick={() => actions.onTick(todo)}
+        onClick={tick}
         aria-label={todo.completed ? `Mark “${todo.text}” not done` : `Mark “${todo.text}” done`}
         aria-pressed={todo.completed}
-        className={`grid h-[26px] w-[26px] shrink-0 place-items-center rounded-lg border-2 font-black ${todo.completed ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-line text-transparent"}`}
+        data-ticking={ticking || undefined}
+        className={`grid h-[26px] w-[26px] shrink-0 place-items-center rounded-lg border-2 transition-colors duration-200 ${done ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-line text-transparent"}`}
       >
-        ✓
+        <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6 9 17l-5-5" pathLength={1} className="bf-check" />
+        </svg>
       </button>
       {todo.completed ? (
         <span className="w-6 shrink-0" />
@@ -181,7 +231,7 @@ function Row({ todo, date, today, streak, reorder, actions }: { todo: Todo; date
           }}
           className={`h-8 w-6 shrink-0 touch-none select-none text-bf-line ${lifted ? "cursor-grabbing" : "cursor-grab"}`}
         >
-          ⋮⋮
+          <Icon name="grip" className="text-base" />
         </button>
       )}
     </li>
@@ -216,7 +266,7 @@ export function Tasks({ todos, date, today, actions, onReorder, onClearDone }: {
               {done.length} done · {done.map((t) => t.text).join(", ")}
             </span>
             <span aria-hidden className="shrink-0 pl-2">
-              {doneOpen ? "▴" : "▾"}
+              <Icon name={doneOpen ? "chevronUp" : "chevronDown"} />
             </span>
           </button>
           {doneOpen && (

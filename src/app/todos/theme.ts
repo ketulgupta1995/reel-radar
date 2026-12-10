@@ -42,3 +42,28 @@ export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {
   }, []);
   return [theme, choose];
 }
+
+// The time of day the page ground is tinted for (globals.css): morning 5:00-11:00, midday to 16:00, evening to 21:00, then night.
+export type Daypart = "morning" | "midday" | "evening" | "night";
+export function daypart(hour: number): Daypart {
+  if (hour >= 5 && hour < 11) return "morning";
+  if (hour >= 11 && hour < 16) return "midday";
+  if (hour >= 16 && hour < 21) return "evening";
+  return "night";
+}
+
+// Puts data-daypart on the `.bf` wrapper after the first render (so the server and the browser agree), and checks again
+// every ten minutes so a page left open follows the day.
+export function useDaypart() {
+  useEffect(() => {
+    const root = document.querySelector(".bf");
+    if (!root) return;
+    const set = () => root.setAttribute("data-daypart", daypart(new Date().getHours()));
+    set();
+    const id = setInterval(set, 10 * 60 * 1000);
+    return () => {
+      clearInterval(id);
+      root.removeAttribute("data-daypart");
+    };
+  }, []);
+}

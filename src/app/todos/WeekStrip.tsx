@@ -45,9 +45,9 @@ export function WeekStrip({ date, today, todos, onPick }: { date: string; today:
             aria-label={label}
             aria-current={selected ? "date" : undefined}
             title={label}
-            className={`flex flex-col items-center rounded-[10px] py-1.5 ${selected ? "bg-white text-ink" : "bg-white/10 text-white/80 hover:bg-white/15"}`}
+            className={`flex flex-col items-center rounded-lg py-1.5 ${selected ? "bg-white text-ink" : "bg-white/10 text-white/80 hover:bg-white/15"}`}
           >
-            <span className={`font-bfm text-[10px] font-bold ${selected ? "text-ink/60" : "text-white/50"}`}>{DAY_LETTERS[weekday(d.date)]}</span>
+            <span className={`font-bfm text-[11px] font-bold ${selected ? "text-ink/60" : "text-white/50"}`}>{DAY_LETTERS[weekday(d.date)]}</span>
             <span className="text-[15px] font-black tabular-nums">
               {Number(d.date.slice(8))}
               {d.date === today && !selected && <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-gold align-top" />}

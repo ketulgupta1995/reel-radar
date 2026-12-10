@@ -112,7 +112,7 @@ export function MediaStrip({ media, onRemove }: { media: MediaRef[]; onRemove?: 
         type="button"
         onClick={() => onRemove(m)}
         aria-label={REMOVE_LABEL[m.kind]}
-        className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/80 text-[10px] text-white/80 hover:text-red-300"
+        className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/80 text-[11px] text-white/80 hover:text-red-300"
       >
         ✕
       </button>
@@ -192,7 +192,7 @@ function FileRow({ file, remove }: { file: MediaRef; remove: React.ReactNode }) 
         </a>
       )}
       {shown && (
-        <pre aria-label={`Text of ${name}`} className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bf-s1 p-3 font-bfm text-[12px] text-bf-ink">
+        <pre aria-label={`Text of ${name}`} className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bf-s1 p-3 font-bfm text-xs text-bf-ink">
           {text ?? "Loading…"}
         </pre>
       )}

@@ -84,6 +84,68 @@ button {
     color-scheme: dark;
   }
 }
+/* Time of day (data-daypart, set in an effect by useDaypart): a faint tint on the page ground only. Warm in the morning,
+   neutral at midday, cooler in the evening and at night. The dark variants carry one more attribute, so they win. */
+.bf[data-daypart="morning"] { --bf-bg: 247 241 231; }
+.bf[data-daypart="evening"] { --bf-bg: 237 239 245; }
+.bf[data-daypart="night"] { --bf-bg: 233 235 243; }
+.bf[data-theme="dark"][data-daypart="morning"] { --bf-bg: 19 16 12; }
+.bf[data-theme="dark"][data-daypart="midday"] { --bf-bg: 13 13 15; }
+.bf[data-theme="dark"][data-daypart="evening"] { --bf-bg: 11 13 20; }
+.bf[data-theme="dark"][data-daypart="night"] { --bf-bg: 9 10 18; }
+@media (prefers-color-scheme: dark) {
+  .bf:not([data-theme="light"])[data-daypart="morning"] { --bf-bg: 19 16 12; }
+  .bf:not([data-theme="light"])[data-daypart="midday"] { --bf-bg: 13 13 15; }
+  .bf:not([data-theme="light"])[data-daypart="evening"] { --bf-bg: 11 13 20; }
+  .bf:not([data-theme="light"])[data-daypart="night"] { --bf-bg: 9 10 18; }
+}
+.bf { transition: background-color 1.5s ease; }
+
+/* A ticked task: the check draws itself in and a line runs through the text (one per line when it wraps). */
+.bf-check {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.25s ease-out 0.05s;
+}
+[aria-pressed="true"] > svg > .bf-check,
+[data-ticking] > svg > .bf-check {
+  stroke-dashoffset: 0;
+}
+.bf-strike {
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 60% / 0 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size 0.3s ease-out;
+}
+.bf-strike[data-done] {
+  background-size: 100% 2px;
+}
+
+/* The last task of the day: a burst of colour from the middle of the screen (Celebration in Today.tsx). */
+@keyframes bf-burst {
+  0% { transform: translate(0, 0) rotate(0) scale(0.6); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate(var(--bx), var(--by)) rotate(var(--br)) scale(1); opacity: 0; }
+}
+.bf-burst > i {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 9px;
+  height: 14px;
+  border-radius: 3px;
+  animation: bf-burst 1.3s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+@keyframes bf-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+.bf-pop { animation: bf-pop 0.5s ease-out; }
+
+/* Rows moving between the list and Done slide rather than jump (withTransition in motion.ts). */
+::view-transition-group(*) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
 @media (prefers-reduced-motion: reduce) {
   .bf *, .bf *::before, .bf *::after {
     transition: none !important;

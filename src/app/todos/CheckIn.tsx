@@ -1,11 +1,12 @@
 "use client";
 
-import { forwardRef, useEffect, useMemo, useState } from "react";
+import { forwardRef, useEffect, useId, useMemo, useState } from "react";
 import { addWater, getTodayDate, loadAllDayLogs, updateDayLog, WATER_STEP, type DayLog } from "@/lib/todos";
 import { habitStreak, waterItem } from "@/lib/plannerHabits";
 import { sleepHours } from "@/lib/plannerInsights";
 import { useWaterGoal } from "@/lib/plannerSettings";
 import { ClockTimePicker, formatClock } from "./ClockTimePicker";
+import { Icon } from "./Icon";
 import { fmtTime } from "./planner";
 
 const litres = (ml: number) => `${(ml / 1000).toFixed(2).replace(/\.?0+$/, "")} L`;
@@ -14,8 +15,42 @@ const minuteNow = () => {
   return d.getHours() * 60 + d.getMinutes();
 };
 const CELL = "flex min-w-0 flex-col items-start gap-0.5 rounded-xl bg-bf-s1 px-2 py-1.5 text-left";
-const LABEL = "font-bfm text-[10px] uppercase tracking-wide text-bf-muted";
+const LABEL = "font-bfm text-[11px] uppercase tracking-wide text-bf-muted";
 const SMALL = "flex-1 rounded-lg bg-bf-s2 px-1.5 py-1 text-[11px] font-bold";
+
+// The last weight logged before `date`, to show the change from it.
+export function previousWeight(logs: Record<string, DayLog>, date: string): number | undefined {
+  const before = Object.keys(logs)
+    .filter((d) => d < date && logs[d].weight !== undefined)
+    .sort();
+  return before.length ? logs[before[before.length - 1]].weight : undefined;
+}
+
+// "▲0.3" / "▼0.5" / "±0" from the last weight logged, in kg.
+export function weightChange(now: number | undefined, before: number | undefined): string | null {
+  if (now === undefined || before === undefined) return null;
+  const d = Math.round((now - before) * 10) / 10;
+  return d > 0 ? `▲${d.toFixed(1)}` : d < 0 ? `▼${Math.abs(d).toFixed(1)}` : "±0";
+}
+
+// A glass that fills with the day's water, up to the goal.
+function Glass({ share }: { share: number }) {
+  const clip = useId();
+  return (
+    <svg aria-hidden data-testid="water-glass" viewBox="0 0 20 28" className="h-8 w-[22px] shrink-0">
+      <defs>
+        <clipPath id={clip}>
+          <path d="M2.5 2h15l-2.2 23.5h-10.6z" />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        <rect x="0" y="0" width="20" height="28" className="fill-current opacity-10" />
+        <rect x="0" y="0" width="20" height="28" className="fill-current opacity-70 transition-transform duration-500 ease-out" style={{ transform: `scaleY(${share})`, transformOrigin: "bottom", transformBox: "fill-box" }} />
+      </g>
+      <path d="M2.5 2h15l-2.2 23.5h-10.6z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 // The check-in: woke up, slept, weight and water in one row, always on Today. Woke and slept open the clock
 // picker. Slept shows the hours as Stats counts them with the bedtime under it. Water adds a glass in a tap;
@@ -34,6 +69,7 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; log: DayLog; o
   // Re-read the stored logs when this day's log changes, so the hours and the streak follow at once.
   const logs = useMemo(() => ({ ...loadAllDayLogs(), [date]: log }), [date, log]);
   const slept = sleepHours(logs, date);
+  const change = weightChange(log.weight, previousWeight(logs, date));
   const streak = useMemo(() => habitStreak(logs, waterItem(goal), date), [logs, goal, date]);
 
   return (
@@ -69,26 +105,37 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; log: DayLog; o
               }}
               className="w-full min-w-0 bg-transparent placeholder-bf-muted focus:outline-none"
             />
-            <span className="text-[10px] font-normal text-bf-muted">kg</span>
+            <span className="text-[11px] font-normal text-bf-muted">kg</span>
           </span>
+          {change && (
+            <span aria-label={`Change since the last weight: ${change}`} className="font-bfm text-[11px] text-bf-muted tabular-nums">
+              {change}
+            </span>
+          )}
         </label>
         <div className={`${CELL} bg-bf-water text-bf-water-ink`}>
           <span className="flex w-full items-center justify-between">
-            <span className="font-bfm text-[10px] uppercase tracking-wide opacity-75">Water</span>
+            <span className="font-bfm text-[11px] uppercase tracking-wide opacity-75">Water</span>
             {streak.n >= 2 && (
-              <span aria-label={`Water: ${streak.n} ${streak.unit}s in a row`} className="font-bfm text-[10px] font-bold">
-                🔥{streak.n}
+              <span aria-label={`Water: ${streak.n} ${streak.unit}s in a row`} className="inline-flex items-center gap-0.5 font-bfm text-[11px] font-bold">
+                <Icon name="flame" className="text-orange-500" />
+                {streak.n}
                 {streak.unit === "week" ? "w" : ""}
               </span>
             )}
           </span>
-          <button onClick={() => setWaterOpen((o) => !o)} aria-expanded={waterOpen} aria-label="Water details" className="text-left text-sm font-semibold tabular-nums">
-            <b data-testid="water-total">{litres(water)}</b>
-            <span className="text-[10px] opacity-75"> / {litres(goal)}</span>
-          </button>
-          <button onClick={() => onChange(addWater(date, WATER_STEP, onDay ? minuteNow() : undefined))} aria-label="More water" className="rounded-md bg-bf-water-ink px-1.5 py-0.5 text-[10px] font-extrabold text-bf-water active:scale-95">
-            + Glass
-          </button>
+          <span className="flex w-full items-end justify-between gap-1">
+            <span className="flex min-w-0 flex-col items-start gap-0.5">
+              <button onClick={() => setWaterOpen((o) => !o)} aria-expanded={waterOpen} aria-label="Water details" className="text-left text-sm font-semibold tabular-nums">
+                <b data-testid="water-total">{litres(water)}</b>
+                <span className="text-[11px] opacity-75"> / {litres(goal)}</span>
+              </button>
+              <button onClick={() => onChange(addWater(date, WATER_STEP, onDay ? minuteNow() : undefined))} aria-label="More water" className="rounded-lg bg-bf-water-ink px-1.5 py-0.5 text-[11px] font-extrabold text-bf-water active:scale-95">
+                + Glass
+              </button>
+            </span>
+            <Glass share={goal ? Math.min(1, water / goal) : 0} />
+          </span>
         </div>
       </div>
       {waterOpen && (

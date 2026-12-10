@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { binTodo, carryOverFromYesterday, carryOverdueTo, moveTodoToDate, postponeCount, SLIPPING_AFTER, type OverdueTodo } from "@/lib/todos";
 import { hideLeftover, leftFromEarlier, leftoverHidden } from "@/lib/plannerToday";
+import { Icon } from "./Icon";
 import { formatShortDate, useLaptop } from "./planner";
 import type { Day } from "./useDay";
 
-const SMALL = "rounded-[9px] bg-bf-s2 px-2.5 py-1.5 text-xs font-bold";
-const PRIMARY = "rounded-[9px] bg-gold px-2.5 py-1.5 text-xs font-bold text-bf-ontag";
+const SMALL = "rounded-lg bg-bf-s2 px-2.5 py-1.5 text-xs font-bold";
+const PRIMARY = "rounded-lg bg-gold px-2.5 py-1.5 text-xs font-bold text-bf-ontag";
 
 // "Left from earlier": the unfinished tasks from before, in one place. On today it holds the overdue ones, on
 // any other day the day before's. A dashed strip with Add all and a ⌄ that opens the list; each task can be
@@ -53,11 +54,11 @@ export function Leftover({ day }: { day: Day }) {
   };
 
   return (
-    <section aria-label="Left from earlier" className="rounded-[14px] border border-dashed border-bf-line">
+    <section aria-label="Left from earlier" className="rounded-2xl border border-dashed border-bf-line">
       <div className="flex items-center gap-1.5 px-3 py-2">
         <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${title}, ${open ? "close" : "open"} the list`} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px] font-bold">
           <span className="min-w-0 flex-1 truncate">{title}</span>
-          <span aria-hidden>{open ? "⌃" : "⌄"}</span>
+          <Icon name={open ? "chevronUp" : "chevronDown"} className="text-bf-muted" />
         </button>
         <button onClick={addAll} className={SMALL}>
           Add all
@@ -72,7 +73,7 @@ export function Leftover({ day }: { day: Day }) {
             title="Hide for the rest of today on this device"
             className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-bf-muted"
           >
-            ✕
+            <Icon name="x" />
           </button>
         )}
       </div>
@@ -84,11 +85,11 @@ export function Leftover({ day }: { day: Day }) {
               <li key={o.todo.id} className="flex items-center gap-2 border-t border-bf-s2 py-2">
                 <div className="min-w-0 flex-1 break-words text-sm font-semibold">
                   {o.todo.text}
-                  <small className="block text-[11.5px] font-normal text-bf-muted">
+                  <small className="block text-xs font-normal text-bf-muted">
                     {formatShortDate(o.date)}
                     {moved > 0 && ` · moved ${moved}×`}
                   </small>
-                  {moved >= SLIPPING_AFTER && <small className="block text-[11.5px] font-semibold text-bf-ink">Drop it or break it down?</small>}
+                  {moved >= SLIPPING_AFTER && <small className="block text-xs font-semibold text-bf-ink">Drop it or break it down?</small>}
                   {picking === o.todo.id && (
                     <input type="date" autoFocus aria-label={`Pick a day for “${o.todo.text}”`} min="2000-01-01" onChange={(e) => pick(o, e.target.value)} onBlur={() => setPicking(null)} className="mt-1 rounded-lg bg-bf-s2 px-2 py-1 text-xs font-bold text-bf-ink" />
                   )}

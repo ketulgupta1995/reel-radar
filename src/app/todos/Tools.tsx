@@ -10,9 +10,9 @@ import { SYNC_EVENT } from "@/lib/sync";
 import { DURATIONS, clampStart, fmtDuration, fmtTime, fromInputTime, toInputTime } from "./planner";
 import { focusClock } from "./CurrentCard";
 
-const CHIP = "rounded-[10px] bg-bf-s1 px-2.5 py-1.5 text-xs font-bold";
+const CHIP = "rounded-lg bg-bf-s1 px-2.5 py-1.5 text-xs font-bold";
 const FIELD = "rounded-lg bg-bf-s2 px-2 py-1 text-xs font-bold text-bf-ink focus:outline-none focus:ring-2 focus:ring-bf-ink";
-const PRIMARY = "rounded-[10px] bg-bf-ink px-3 py-1.5 text-xs font-bold text-bf-bg disabled:opacity-40";
+const PRIMARY = "rounded-lg bg-bf-ink px-3 py-1.5 text-xs font-bold text-bf-bg disabled:opacity-40";
 
 // Reminders before each block: kept on this device, pushed by the server when the app is closed (once
 // push is set up), and shown here while the page is open. The server's and these share a tag, so a block
@@ -93,7 +93,7 @@ function AutoPlan({ todos, date, onApplied, onMessage, onClose }: { todos: Todo[
     onClose();
   };
   return (
-    <section aria-label="Proposed schedule" className="rounded-[14px] bg-bf-s1 p-3 text-sm">
+    <section aria-label="Proposed schedule" className="rounded-2xl bg-bf-s1 p-3 text-sm">
       <p className="text-xs text-bf-muted">
         {placed.length ? "Proposed" : "No free time"} between {fmtTime(plan.window.from)} and {fmtTime(plan.window.to)}
         {plan.window.usual ? " (your usual times)" : ""}, most important first. Change anything, then apply.
@@ -172,7 +172,7 @@ export function Templates({ date, onApplied, onMessage }: { date: string; onAppl
     onMessage(added ? `Added ${added} ${added === 1 ? "task" : "tasks"} from “${t.name}”` : `Everything in “${t.name}” is already on this day`);
   };
   return (
-    <section aria-label="Day templates" className="rounded-[14px] bg-bf-s1 p-3 text-sm">
+    <section aria-label="Day templates" className="rounded-2xl bg-bf-s1 p-3 text-sm">
       {templates.length === 0 ? (
         <p className="text-xs text-bf-muted">Save a day&apos;s tasks and times as a layout, then add them to any other day. Repeating tasks stay out, since they arrive on their own.</p>
       ) : (
@@ -268,7 +268,7 @@ export function Filters({ todos, filter, onChange }: { todos: Todo[]; filter: Fi
   if (filter.tag !== "all" && !tags.includes(filter.tag)) tags.push(filter.tag);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <div role="group" aria-label="Show" className="flex rounded-[10px] bg-bf-s1 p-0.5 text-xs font-bold">
+      <div role="group" aria-label="Show" className="flex rounded-lg bg-bf-s1 p-0.5 text-xs font-bold">
         {(["all", "active", "done"] as const).map((s) => (
           <button key={s} aria-pressed={filter.show === s} onClick={() => onChange({ ...filter, show: s })} className={`rounded-lg px-2.5 py-1 capitalize ${filter.show === s ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
             {s}
@@ -298,7 +298,7 @@ export function Filters({ todos, filter, onChange }: { todos: Todo[]; filter: Fi
 
 export function NoMatches({ query, onSearch }: { query: string; onSearch: (q: string) => void }) {
   return (
-    <p className="rounded-[14px] bg-bf-s1 p-5 text-center text-sm text-bf-muted">
+    <p className="rounded-2xl bg-bf-s1 p-5 text-center text-sm text-bf-muted">
       No tasks match this filter.
       {query.trim() && (
         <>

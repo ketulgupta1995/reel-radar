@@ -5,10 +5,11 @@ import { moveTodoToDate, toggleTodo, type OverdueTodo, type Todo } from "@/lib/t
 import { forToday } from "@/lib/plannerEvents";
 import { useEvents, type Goal } from "@/lib/plannerSettings";
 import { dueLabel } from "./Deadlines";
+import { Icon } from "./Icon";
 import { formatShortDate } from "./planner";
 import type { Day } from "./useDay";
 
-const CHIP = "max-w-full truncate rounded-full px-2.5 py-1 text-xs font-bold";
+const CHIP = "inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold [&>span]:truncate";
 
 // The heads-up row: late and due-soon deadlines and goals with no next step (on today only), and countdown
 // events (on any day), each a chip you can tap. A deadline opens a small popover with Done, Today (when it's
@@ -47,40 +48,46 @@ export function HeadsUp({ day, onAddStep, onOpenTask, onOpenEvents }: { day: Day
           const late = d.todo.due! < today;
           return (
             <button key={d.todo.id} onClick={() => setPop((p) => (p === d.todo.id ? null : d.todo.id))} aria-expanded={pop === d.todo.id} aria-label={`Deadline: ${label(d)}`} className={`${CHIP} ${late ? "bg-bf-late text-white" : "bg-bf-s1"}`}>
-              🏁 {label(d)}
+              <Icon name="due" />
+              <span>{label(d)}</span>
             </button>
           );
         })}
         {attention.stuck.map((g) => (
           <button key={g.id} onClick={() => onAddStep(g)} aria-label={`Goal with no next step: ${g.name}`} className={`${CHIP} bg-bf-s1`}>
-            ◎ {g.name} · no next step
+            <Icon name="target" />
+            <span>{g.name} · no next step</span>
           </button>
         ))}
         {happening.map((u) => (
           <button key={u.event.id} onClick={onOpenEvents} aria-label={`Event: ${u.event.name}, today`} className={`${CHIP} bg-gold text-bf-ontag`}>
-            {u.event.emoji ?? "📅"} {u.event.name} today
+            {u.event.emoji ? <span>{u.event.emoji}</span> : <Icon name="calendar" />}
+            <span>{u.event.name} today</span>
           </button>
         ))}
         {soon.map((u) => (
           <button key={u.event.id} onClick={onOpenEvents} aria-label={`Event: ${u.event.name}, ${formatShortDate(u.date)}`} className={`${CHIP} bg-bf-s1`}>
-            {u.event.emoji ?? "📅"} {u.event.name} {u.days === 1 ? "tomorrow" : `in ${u.days} days`}
+            {u.event.emoji ? <span>{u.event.emoji}</span> : <Icon name="calendar" />}
+            <span>
+              {u.event.name} {u.days === 1 ? "tomorrow" : `in ${u.days} days`}
+            </span>
           </button>
         ))}
       </div>
       {open && (
-        <div role="group" aria-label={`${open.todo.text}: deadline`} className="flex flex-wrap items-center gap-1.5 rounded-[12px] bg-bf-s1 px-3 py-2">
+        <div role="group" aria-label={`${open.todo.text}: deadline`} className="flex flex-wrap items-center gap-1.5 rounded-xl bg-bf-s1 px-3 py-2">
           <span className="min-w-0 flex-1 basis-32 text-sm font-semibold">
             {open.todo.text}
-            <small className="block text-[11.5px] font-normal text-bf-muted">
+            <small className="block text-xs font-normal text-bf-muted">
               {dueLabel(open.todo.due!, today)}
               {open.date !== date && ` · planned ${formatShortDate(open.date)}`}
             </small>
           </span>
-          <button onClick={() => done(open)} className="rounded-[9px] bg-gold px-2.5 py-1.5 text-xs font-bold text-bf-ontag">
+          <button onClick={() => done(open)} className="rounded-lg bg-gold px-2.5 py-1.5 text-xs font-bold text-bf-ontag">
             Done
           </button>
           {open.date !== date && (
-            <button onClick={() => toToday(open)} className="rounded-[9px] bg-bf-s2 px-2.5 py-1.5 text-xs font-bold">
+            <button onClick={() => toToday(open)} className="rounded-lg bg-bf-s2 px-2.5 py-1.5 text-xs font-bold">
               Today
             </button>
           )}
@@ -89,7 +96,7 @@ export function HeadsUp({ day, onAddStep, onOpenTask, onOpenEvents }: { day: Day
               setPop(null);
               onOpenTask(open.todo, open.date);
             }}
-            className="rounded-[9px] bg-bf-s2 px-2.5 py-1.5 text-xs font-bold"
+            className="rounded-lg bg-bf-s2 px-2.5 py-1.5 text-xs font-bold"
           >
             Open
           </button>

@@ -10,7 +10,7 @@ import { Search } from "./Search";
 import { Settings } from "./Settings";
 import { Stats } from "./Stats";
 import { useFocusAlert, useReminders } from "./Tools";
-import { useTheme } from "./theme";
+import { useDaypart, useTheme } from "./theme";
 import { Today } from "./Today";
 import { useDay } from "./useDay";
 import { WeekStrip } from "./WeekStrip";
@@ -46,6 +46,7 @@ export default function PlannerPage() {
   // Settings opens over the tab too, with its own history entry (#settings) so a phone's Back closes it.
   const [settings, setSettings] = useState(false);
   const [theme, setTheme] = useTheme();
+  useDaypart();
   // Reminders and the focus alert run whichever tab is open.
   const reminders = useReminders(day.date === day.today ? day.todos : [], day.now, day.flash);
   useFocusAlert(day.focus);
@@ -142,10 +143,10 @@ export default function PlannerPage() {
               if (settings) closeSettings();
               setSearch((s) => (s === null ? "" : null));
             }}
-            aria-label="Search the planner" aria-pressed={search !== null} className={`ml-auto grid h-9 w-9 place-items-center rounded-[10px] lg:ml-0 ${search !== null ? "bg-white text-ink" : "bg-white/10"}`}>
+            aria-label="Search the planner" aria-pressed={search !== null} className={`ml-auto grid h-9 w-9 place-items-center rounded-lg lg:ml-0 ${search !== null ? "bg-white text-ink" : "bg-white/10"}`}>
             ⌕
           </button>
-          <button onClick={settings ? closeSettings : openSettings} aria-label="Settings" aria-pressed={settings} className={`flex h-9 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-xs font-extrabold uppercase ${settings ? "bg-white text-ink" : "bg-white/10"}`}>
+          <button onClick={settings ? closeSettings : openSettings} aria-label="Settings" aria-pressed={settings} className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold uppercase ${settings ? "bg-white text-ink" : "bg-white/10"}`}>
             <span aria-hidden className="text-base leading-none">
               ⚙
             </span>
@@ -156,7 +157,7 @@ export default function PlannerPage() {
             disabled={syncStatus === "syncing"}
             aria-label={syncStatus === "syncing" ? "Syncing" : syncStatus === "error" ? "Sync failed, try again" : syncStatus === "synced" ? "Synced" : "Sync now"}
             title="Sync with your other devices now"
-            className="grid h-9 w-9 place-items-center rounded-[10px] bg-white/10"
+            className="grid h-9 w-9 place-items-center rounded-lg bg-white/10"
           >
             <span className={`h-2 w-2 rounded-full ${syncStatus === "error" ? "bg-red-400" : syncStatus === "syncing" ? "animate-pulse bg-gold" : "bg-emerald-400"}`} />
           </button>
@@ -168,14 +169,14 @@ export default function PlannerPage() {
               <h1 className="text-[22px] font-black uppercase leading-tight [font-stretch:125%]">{label.title}</h1>
             </div>
             {date !== today && (
-              <button onClick={() => setDate(getTodayDate())} aria-label="Go to today" className="rounded-[10px] bg-white/10 px-3 py-2 text-xs font-extrabold uppercase">
+              <button onClick={() => setDate(getTodayDate())} aria-label="Go to today" className="rounded-lg bg-white/10 px-3 py-2 text-xs font-extrabold uppercase">
                 Today
               </button>
             )}
-            <button onClick={() => setDate((d) => d && shiftDate(d, -1))} aria-label="Previous day" className="grid h-9 w-9 place-items-center rounded-[10px] bg-white/10">
+            <button onClick={() => setDate((d) => d && shiftDate(d, -1))} aria-label="Previous day" className="grid h-9 w-9 place-items-center rounded-lg bg-white/10">
               ‹
             </button>
-            <button onClick={() => setDate((d) => d && shiftDate(d, 1))} aria-label="Next day" className="grid h-9 w-9 place-items-center rounded-[10px] bg-white/10">
+            <button onClick={() => setDate((d) => d && shiftDate(d, 1))} aria-label="Next day" className="grid h-9 w-9 place-items-center rounded-lg bg-white/10">
               ›
             </button>
           </div>

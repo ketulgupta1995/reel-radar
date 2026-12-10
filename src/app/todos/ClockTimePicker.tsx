@@ -107,12 +107,12 @@ export function ClockTimePicker({
           open ? "border-bf-ink bg-bf-s1" : "border-transparent bg-bf-s1"
         }`}
       >
-        <span className={`${compact ? "text-[10px]" : "text-xs"} uppercase tracking-wide font-bfm text-bf-muted`}>{title ?? label}</span>
+        <span className={`${compact ? "text-[11px]" : "text-xs"} uppercase tracking-wide font-bfm text-bf-muted`}>{title ?? label}</span>
         <span className={`text-sm font-semibold tabular-nums ${value || main ? "text-bf-ink" : "text-bf-muted"}`}>
           {main ?? (value ? formatClock(value) : "Set time")}
         </span>
-        {sub && <span className="font-bfm text-[10px] text-bf-muted">{sub}</span>}
-        {bedtime && value && afterMidnight(value) && <span className="font-bfm text-[10.5px] text-bf-muted">after midnight</span>}
+        {sub && <span className="font-bfm text-[11px] text-bf-muted">{sub}</span>}
+        {bedtime && value && afterMidnight(value) && <span className="font-bfm text-[11px] text-bf-muted">after midnight</span>}
       </button>
 
       {open && (

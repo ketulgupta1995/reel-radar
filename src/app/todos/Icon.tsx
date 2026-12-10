@@ -1,0 +1,68 @@
+// The planner's icons: inline SVGs drawn in the text colour at the text's size, so they look the same on every device
+// (emoji and text symbols don't). Decorative only: the button or label around one carries the words.
+const PATHS = {
+  check: <path d="M20 6 9 17l-5-5" />,
+  x: <path d="M18 6 6 18M6 6l12 12" />,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  chevronUp: <path d="m18 15-6-6-6 6" />,
+  play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none" />,
+  circle: <circle cx="12" cy="12" r="8" />,
+  more: (
+    <g fill="currentColor" stroke="none">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </g>
+  ),
+  grip: (
+    <g fill="currentColor" stroke="none">
+      {[6, 12, 18].map((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.6" />))}
+    </g>
+  ),
+  flame: <path d="M12 2.5c.6 3.2-1.5 4.8-3 6.4-1.5 1.7-2.5 3.5-2.5 5.7A5.5 5.5 0 0 0 12 20a5.5 5.5 0 0 0 5.5-5.4c0-2.4-1.2-4.2-2.6-5.6-.2 1.4-.9 2.4-2 2.9.4-3.4-.2-6.6-.9-9.4z" fill="currentColor" stroke="none" />,
+  // A deadline: an hourglass.
+  due: <path d="M6 3h12M6 21h12M7 3v4a5 5 0 0 0 10 0V3M7 21v-4a5 5 0 0 1 10 0v4" />,
+  // A priority: a flag on a pole.
+  flag: <path d="M5 21V4M5 4h11l-2.5 4L16 12H5" />,
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" />
+    </>
+  ),
+  checklist: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <path d="m8 12 3 3 5-6" />
+    </>
+  ),
+  clip: <path d="m20.5 11.5-8.4 8.4a5 5 0 0 1-7.1-7.1l8.9-8.9a3.3 3.3 0 0 1 4.7 4.7l-8.9 8.9a1.7 1.7 0 0 1-2.4-2.4l8.3-8.3" />,
+  sparkle: <path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9z" fill="currentColor" stroke="none" />,
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, className = "" }: { name: IconName; className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      data-icon={name}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`inline-block h-[1em] w-[1em] shrink-0 align-[-0.125em] ${className}`}
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}

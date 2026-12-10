@@ -4,15 +4,16 @@ import { useMemo, useState } from "react";
 import { getTodayDate, loadAllDayLogs, setLogCount, setLogTick, type DayLog } from "@/lib/todos";
 import { dayStatus, habitProgress, habitStreak, type Streak } from "@/lib/plannerHabits";
 import { useLogItems, type LogItemDef } from "@/lib/plannerSettings";
+import { Icon } from "./Icon";
 import { fmtTime } from "./planner";
 
 const minuteNow = () => {
   const d = new Date();
   return d.getHours() * 60 + d.getMinutes();
 };
-// A run this long or longer shows as "🔥n" on the tile ("🔥nw" for weeks).
+// A run this long or longer shows as a flame and n on the tile (n then "w" for weeks).
 const STREAK_FROM = 2;
-const TILE = "flex min-h-[58px] shrink-0 basis-[31%] flex-col items-start justify-between gap-1 rounded-[10px] px-2 py-1.5 text-left text-[11.5px] font-extrabold leading-tight transition [&_small]:max-w-full [&_small]:truncate xl:basis-auto xl:min-h-[48px] xl:w-auto";
+const TILE = "flex min-h-[58px] shrink-0 basis-[31%] flex-col items-start justify-between gap-1 rounded-lg px-2 py-1.5 text-left text-xs font-extrabold leading-tight transition [&_small]:max-w-full [&_small]:truncate xl:basis-auto xl:min-h-[48px] xl:w-auto";
 // 4800 -> "4.8k", 8000 -> "8k"
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
 
@@ -57,7 +58,7 @@ export function Habits({ date, log, onChange }: { date: string; log: DayLog; onC
           <Top icon={tick ? "✓" : "○"} item={i} streak={streak} />
           <span className="w-full">
             {i.label}
-            <small className={`block font-bfm text-[9.5px] font-medium ${tick ? "opacity-70" : "text-bf-muted"}`}>{progress ? `${tick ? `${when} · ` : ""}${progress.value}/${progress.of} this week` : when}</small>
+            <small className={`block font-bfm text-[11px] font-medium ${tick ? "opacity-70" : "text-bf-muted"}`}>{progress ? `${tick ? `${when} · ` : ""}${progress.value}/${progress.of} this week` : when}</small>
             {progress && <Bar value={progress.value} of={progress.of} />}
           </span>
         </button>
@@ -98,7 +99,7 @@ export function Habits({ date, log, onChange }: { date: string; log: DayLog; onC
         <Top icon={over ? "!" : status === "done" && n ? "✓" : "#"} item={i} streak={streak} />
         <span className="w-full">
           {i.label}
-          <small className={`block font-bfm text-[9.5px] font-medium ${n ? "opacity-70" : "text-bf-muted"}`}>
+          <small className={`block font-bfm text-[11px] font-medium ${n ? "opacity-70" : "text-bf-muted"}`}>
             {progress?.of ? `${short(n ?? 0)}/${short(progress.of)}${i.target?.kind === "atMost" ? " max" : ""}` : n ? n.toLocaleString("en-IN") : (i.unit ?? "tap to add")}
           </small>
           {progress?.of ? <Bar value={progress.value} of={progress.of} over={over} /> : null}
@@ -113,8 +114,11 @@ export function Habits({ date, log, onChange }: { date: string; log: DayLog; onC
         {todo.map(tile)}
         {done.length > 0 && (
           <button onClick={() => setFoldOpen((o) => !o)} aria-expanded={foldOpen} className={`${TILE} justify-center bg-bf-ink text-bf-bg`}>
-            <span>✓ {done.length} done</span>
-            <small className="font-bfm text-[9.5px] font-medium opacity-70">{foldOpen ? "tap to fold" : "tap to open"}</small>
+            <span className="inline-flex items-center gap-1">
+              <Icon name="check" />
+              {done.length} done
+            </span>
+            <small className="font-bfm text-[11px] font-medium opacity-70">{foldOpen ? "tap to fold" : "tap to open"}</small>
           </button>
         )}
         {foldOpen && done.map(tile)}
@@ -135,10 +139,13 @@ function Bar({ value, of, over }: { value: number; of: number; over?: boolean })
 function Top({ icon, item, streak }: { icon: string; item: LogItemDef; streak: Streak }) {
   return (
     <span className="flex w-full items-center justify-between text-[11px]">
-      <span aria-hidden>{icon}</span>
+      <span aria-hidden className="inline-flex">
+        {icon === "✓" ? <Icon name="check" /> : icon === "○" ? <Icon name="circle" /> : icon}
+      </span>
       {streak.n >= STREAK_FROM && (
-        <span aria-label={`${item.label}: ${streak.n} ${streak.unit}s in a row`} className="font-bfm text-[10px] font-bold">
-          🔥{streak.n}
+        <span aria-label={`${item.label}: ${streak.n} ${streak.unit}s in a row`} className="inline-flex items-center gap-0.5 font-bfm text-[11px] font-bold">
+          <Icon name="flame" className="text-orange-500" />
+          {streak.n}
           {streak.unit === "week" ? "w" : ""}
         </span>
       )}

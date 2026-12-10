@@ -39,7 +39,7 @@ function QuickAdd({ start, style, onDone }: { start: number; style: React.CSSPro
     onDone(value);
   };
   return (
-    <div className="absolute z-30 rounded-[10px] bg-bf-s1 p-1 shadow-xl ring-2 ring-bf-ink" style={style} onClick={(e) => e.stopPropagation()}>
+    <div className="absolute z-30 rounded-lg bg-bf-s1 p-1 shadow-xl ring-2 ring-bf-ink" style={style} onClick={(e) => e.stopPropagation()}>
       <input
         autoFocus
         value={text}
@@ -103,13 +103,13 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
     {allDay.length > 0 && (
       <ul aria-label="All-day events" className="mb-1.5 flex flex-wrap gap-1">
         {allDay.map((e, i) => (
-          <li key={i} className="rounded-full bg-bf-s2 px-2 py-0.5 font-bfm text-[10.5px] font-semibold text-bf-muted">
+          <li key={i} className="rounded-full bg-bf-s2 px-2 py-0.5 font-bfm text-[11px] font-semibold text-bf-muted">
             {e.title}
           </li>
         ))}
       </ul>
     )}
-    <section aria-label="Timeline" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-[14px] bg-bf-s1 lg:h-[calc(100vh-10rem)]">
+    <section aria-label="Timeline" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-2xl bg-bf-s1 lg:h-[calc(100vh-10rem)]">
       <div
         ref={gridRef}
         data-testid="timeline-grid"
@@ -134,19 +134,19 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
       >
         {Array.from({ length: 24 - from / 60 }, (_, i) => from / 60 + i).map((h) => (
           <div key={h} data-slot="1" className="absolute inset-x-0 border-t border-bf-s2" style={{ top: px(h * 60), height: hourPx }}>
-            <span className="pointer-events-none absolute -left-12 -top-2 w-10 text-right font-bfm text-[10.5px] text-bf-muted">{h === 0 ? "" : fmtTime(h * 60).replace(" ", "")}</span>
+            <span className="pointer-events-none absolute -left-12 -top-2 w-10 text-right font-bfm text-[11px] text-bf-muted">{h === 0 ? "" : fmtTime(h * 60).replace(" ", "")}</span>
           </div>
         ))}
         {over !== null && (
           <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-gold" style={{ top: px(over) }}>
-            <span className="absolute -top-2.5 right-0 rounded bg-gold px-1.5 font-bfm text-[10px] font-bold text-bf-ontag">{fmtTime(over)}</span>
+            <span className="absolute -top-2.5 right-0 rounded bg-gold px-1.5 font-bfm text-[11px] font-bold text-bf-ontag">{fmtTime(over)}</span>
           </div>
         )}
         {now !== null && now >= from && <div aria-label={`Now, ${fmtTime(now)}`} className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-bf-ink" style={{ top: px(now) }} />}
 
         {marks.length > 0 && (
           <div className={`pointer-events-none absolute inset-y-0 right-0 border-l border-bf-s2 ${LANE}`}>
-            <div className="sticky top-0 bg-bf-s1 px-1 py-0.5 text-center font-bfm text-[9px] uppercase tracking-[.08em] text-bf-muted">Done</div>
+            <div className="sticky top-0 bg-bf-s1 px-1 py-0.5 text-center font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">Done</div>
           </div>
         )}
         {marks.map((m) => (
@@ -168,15 +168,15 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
           </button>
         ))}
         {shownMark && (
-          <div role="status" data-testid="mark-popover" className="absolute right-[50px] z-40 w-44 -translate-y-1/2 rounded-[10px] bg-bf-ink px-2.5 py-1.5 text-[11.5px] font-semibold text-bf-bg shadow-xl" style={{ top: px(shownMark.y) }}>
+          <div role="status" data-testid="mark-popover" className="absolute right-[50px] z-40 w-44 -translate-y-1/2 rounded-lg bg-bf-ink px-2.5 py-1.5 text-xs font-semibold text-bf-bg shadow-xl" style={{ top: px(shownMark.y) }}>
             {shownMark.count > 1 ? (
               <>
-                <div className="font-bfm text-[10.5px] opacity-75">{shownMark.text}</div>
+                <div className="font-bfm text-[11px] opacity-75">{shownMark.text}</div>
                 <ul className="mt-0.5">
                   {shownMark.items.map((it, i) => (
                     <li key={i} className="flex justify-between gap-2">
                       <span className="min-w-0 truncate">{it.text}</span>
-                      <span className="shrink-0 font-bfm text-[10.5px] opacity-75">{it.time}</span>
+                      <span className="shrink-0 font-bfm text-[11px] opacity-75">{it.time}</span>
                     </li>
                   ))}
                 </ul>
@@ -194,7 +194,7 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
               key={i}
               data-testid="calendar-event"
               title={`${e.title}, ${fmtTime(Math.round(e.start))} to ${fmtTime(Math.round(e.end))}`}
-              className="pointer-events-none absolute left-0 z-[1] w-[30%] overflow-hidden rounded-md border border-dashed border-bf-muted/60 bg-bf-muted/15 px-1.5 py-0.5 font-bfm text-[10px] leading-tight text-bf-muted"
+              className="pointer-events-none absolute left-0 z-[1] w-[30%] overflow-hidden rounded-lg border border-dashed border-bf-muted/60 bg-bf-muted/15 px-1.5 py-0.5 font-bfm text-[11px] leading-tight text-bf-muted"
               style={{ top, height: Math.max(px(e.end) - top, 14) }}
             >
               <span className="block truncate font-semibold">{e.title}</span>
@@ -220,7 +220,7 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
                   e.stopPropagation();
                   if (!resize.active.current) actions.onOpen(t);
                 }}
-                className={`group absolute inset-x-0 z-10 mr-1 cursor-grab overflow-hidden rounded-[9px] px-2 py-1 text-[12.5px] font-extrabold text-bf-ontag ${t.completed ? "opacity-40" : ""} ${resizing ? "ring-2 ring-bf-ink" : ""}`}
+                className={`group absolute inset-x-0 z-10 mr-1 cursor-grab overflow-hidden rounded-lg px-2 py-1 text-[13px] font-extrabold text-bf-ontag ${t.completed ? "opacity-40" : ""} ${resizing ? "ring-2 ring-bf-ink" : ""}`}
                 style={{ top: px(t.start! + shift) + 1, height: Math.max((duration / 60) * hourPx - 2, 22), background: tagColor(t.tag ?? "") }}
               >
                 <div className="flex items-start gap-1.5">
@@ -236,11 +236,11 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
                   </button>
                   <span className={`min-w-0 flex-1 truncate ${t.completed ? "line-through" : ""}`}>{t.text}</span>
                   {t.completed && t.doneAt && (
-                    <span className="shrink-0 font-bfm text-[10px] font-medium opacity-80">✓ {hhmm(new Date(t.doneAt).getHours() * 60 + new Date(t.doneAt).getMinutes())}</span>
+                    <span className="shrink-0 font-bfm text-[11px] font-medium opacity-80">✓ {hhmm(new Date(t.doneAt).getHours() * 60 + new Date(t.doneAt).getMinutes())}</span>
                   )}
                 </div>
                 {(resizing || duration >= 45) && (
-                  <div className="truncate font-bfm text-[10.5px] font-medium opacity-75">
+                  <div className="truncate font-bfm text-[11px] font-medium opacity-75">
                     {fmtTime(t.start!)} – {fmtTime(t.start! + duration)}
                     {resizing ? ` · ${fmtDuration(duration)}` : t.spent ? ` · ⏱ ${fmtDuration(t.spent)}` : ""}
                   </div>

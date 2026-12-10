@@ -7,7 +7,9 @@ import { canAutoSchedule } from "@/lib/autoSchedule";
 import type { Goal } from "@/lib/plannerSettings";
 import { clampStart, fmtDuration, getRelativeDateLabel, useMedia } from "./planner";
 import { AddBox, type Destination } from "./AddBox";
-import { CurrentCard } from "./CurrentCard";
+import { CurrentCard, Segments } from "./CurrentCard";
+import { Icon } from "./Icon";
+import { motionOK } from "./motion";
 import { CheckIn } from "./CheckIn";
 import { HeadsUp } from "./HeadsUp";
 import { Habits } from "./Habits";
@@ -36,9 +38,31 @@ function Progress({ todos }: { todos: Todo[] }) {
           </span>
         )}
       </div>
-      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-bf-s2" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.done}>
-        <div className="h-full rounded-full bg-bf-ink transition-[width]" style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
-      </div>
+      <Segments todos={todos} className="mt-1.5 text-bf-ink" />
+    </div>
+  );
+}
+
+// The burst when the day's last task is ticked: pieces in the tag palette's warm colours fly out from the middle and
+// fade. It takes no taps and goes after 1.6 s.
+const BURST_COLOURS = ["#f6c453", "#ff7a59", "#5ec27a", "#5aa9ff", "#c084fc", "#ff5fa2"];
+const PIECES = Array.from({ length: 28 }, (_, i) => {
+  const angle = (i / 28) * Math.PI * 2 + (i % 3) * 0.2;
+  const reach = 120 + ((i * 37) % 90);
+  return { x: Math.round(Math.cos(angle) * reach), y: Math.round(Math.sin(angle) * reach * 0.8 + 60), r: (i * 47) % 360, c: BURST_COLOURS[i % BURST_COLOURS.length], d: (i % 4) * 30 };
+});
+function Celebration() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const id = setTimeout(() => setOn(false), 1600);
+    return () => clearTimeout(id);
+  }, []);
+  if (!on) return null;
+  return (
+    <div aria-hidden data-testid="celebration" className="bf-burst pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+      {PIECES.map((p, i) => (
+        <i key={i} style={{ background: p.c, animationDelay: `${p.d}ms`, ["--bx" as string]: `${p.x}px`, ["--by" as string]: `${p.y}px`, ["--br" as string]: `${p.r + 360}deg` }} />
+      ))}
     </div>
   );
 }
@@ -70,6 +94,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
   const checkInRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLElement>(null);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  // Bumped when the last open task of today is ticked; each bump plays the burst once.
+  const [burst, setBurst] = useState(0);
 
   // N or / jumps to the add box; on today, F focuses on the current task, Space finishes it, L jumps to the check-in.
   useEffect(() => {
@@ -89,7 +115,12 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
   if (!date || !today) return null;
   const isToday = date === today;
 
+  // Ticking the last open task on today sets off the burst.
+  const celebrate = (t: Todo) => {
+    if (isToday && !t.completed && todos.every((x) => x.id === t.id || x.completed) && motionOK()) setBurst((n) => n + 1);
+  };
   const tick = (t: Todo) => {
+    celebrate(t);
     toggleTodo(t.id, date);
     refresh();
   };
@@ -104,6 +135,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
     stopFocus();
     setFocus(null);
     setFocusScreen(false);
+    const focused = focus.date === date ? todos.find((t) => t.id === focus.todoId) : undefined;
+    if (markDone && focused) celebrate(focused);
     if (markDone && loadTodos(focus.date).some((t) => t.id === focus.todoId && !t.completed)) toggleTodo(focus.todoId, focus.date);
     refresh();
     flash(minutes > 0 ? `Recorded ${fmtDuration(minutes)} on “${focus.text}”` : "Under a minute, so nothing was recorded");
@@ -122,6 +155,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
     inputRef.current?.focus();
   };
   const swipeDone = (t: Todo) => {
+    celebrate(t);
     toggleTodo(t.id, date);
     refresh();
     flash(`Done: ${t.text}`, () => {
@@ -245,11 +279,14 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
           </div>
           {todos.some(canAutoSchedule) && (
             <button onClick={() => setPanel((p) => (p === "plan" ? null : "plan"))} aria-expanded={panel === "plan"} title="Place unscheduled tasks in your free time. You can change the plan before it's saved." className="rounded-xl bg-bf-s1 px-3 py-2 text-xs font-extrabold max-lg:hidden">
-              ✨ Auto-plan
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="sparkle" className="text-amber-500" />
+                Auto-plan
+              </span>
             </button>
           )}
           <button onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-label="Day tools" title="Auto-schedule, templates and reminders" className={`grid w-11 shrink-0 place-items-center rounded-xl text-lg font-black max-lg:py-0 lg:ml-auto lg:h-9 ${toolsOpen ? "bg-bf-ink text-bf-bg" : "bg-bf-s1"}`}>
-            ⋯
+            <Icon name="more" />
           </button>
         </div>
         {/* Hidden outright (not just its chips) while nothing shows, so it adds no gap between the sections. */}
@@ -257,9 +294,9 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
           <DayTools todos={todos} date={date} reminders={reminders} panel={panel} onPanel={setPanel} chips={toolsOpen} onApplied={refresh} onMessage={flash} />
         </div>
         {todos.length > 0 && todos.every((t) => t.completed) && (
-          <div className="order-10 flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-gold px-3.5 py-2.5 text-sm font-bold text-bf-ontag">
+          <div className="order-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-gold px-3.5 py-2.5 text-sm font-bold text-bf-ontag">
             <span>All done for {getRelativeDateLabel(date)}. Take a breath, or get a head start.</span>
-            <button onClick={() => day.setDate(shiftDate(date, 1))} className="rounded-[10px] bg-bf-ontag px-3 py-1.5 text-xs text-white">
+            <button onClick={() => day.setDate(shiftDate(date, 1))} className="rounded-lg bg-bf-ontag px-3 py-1.5 text-xs text-white">
               Plan {getRelativeDateLabel(shiftDate(date, 1)).toLowerCase()} →
             </button>
           </div>
@@ -299,6 +336,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents }: { day: Day; re
         </div>
         {opened && <TaskDetails todo={opened} date={openedDate} onClose={() => setOpenTask(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
       </aside>
+      {burst > 0 && <Celebration key={burst} />}
       {focus && focusScreen && <FocusScreen session={focus} onClose={() => setFocusScreen(false)} onStop={endFocus} onChanged={refresh} />}
     </div>
   );

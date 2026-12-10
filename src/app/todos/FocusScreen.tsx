@@ -44,7 +44,7 @@ export function FocusScreen({ session, onClose, onStop, onChanged }: { session: 
                   onChanged();
                 }}
                 aria-pressed={s.done}
-                className="flex w-full items-center gap-2.5 rounded-[10px] bg-black/10 px-3 py-2.5 text-left font-bold"
+                className="flex w-full items-center gap-2.5 rounded-lg bg-black/10 px-3 py-2.5 text-left font-bold"
               >
                 <span aria-hidden>{s.done ? "☑" : "☐"}</span>
                 <span className={s.done ? "line-through opacity-60" : ""}>{s.text}</span>
@@ -54,10 +54,10 @@ export function FocusScreen({ session, onClose, onStop, onChanged }: { session: 
         </ul>
       )}
       <div className="mt-auto flex w-full max-w-xl gap-2 pt-4">
-        <button onClick={() => onStop(true)} className="flex-1 rounded-[14px] bg-bf-ontag py-3.5 text-[15px] font-extrabold text-white">
+        <button onClick={() => onStop(true)} className="flex-1 rounded-2xl bg-bf-ontag py-3.5 text-[15px] font-extrabold text-white">
           Finish
         </button>
-        <button onClick={() => onStop(false)} className="flex-1 rounded-[14px] bg-black/15 py-3.5 text-[15px] font-extrabold">
+        <button onClick={() => onStop(false)} className="flex-1 rounded-2xl bg-black/15 py-3.5 text-[15px] font-extrabold">
           Stop
         </button>
       </div>

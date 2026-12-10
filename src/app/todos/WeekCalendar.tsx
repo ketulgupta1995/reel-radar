@@ -73,7 +73,7 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
   };
 
   return (
-    <section aria-label="Week calendar" className="rounded-[14px] bg-bf-s1 p-2.5">
+    <section aria-label="Week calendar" className="rounded-2xl bg-bf-s1 p-2.5">
       <div className="flex items-center gap-1.5">
         <button onClick={() => step(-1)} aria-label={mode === "week" ? "Previous week" : "Previous month"} className="grid h-7 w-7 place-items-center rounded-lg bg-bf-s2 text-sm">
           ‹
@@ -83,7 +83,7 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
           ›
         </button>
       </div>
-      <div role="group" aria-label="Week or month" className="mt-2 flex gap-1 rounded-[10px] bg-bf-s2 p-0.5 text-xs font-bold">
+      <div role="group" aria-label="Week or month" className="mt-2 flex gap-1 rounded-lg bg-bf-s2 p-0.5 text-xs font-bold">
         {(["week", "month"] as const).map((m) => (
           <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`flex-1 rounded-lg py-1 capitalize ${mode === m ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
             {m}
@@ -102,15 +102,15 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
                   aria-label={notes.length ? `${label(d)}, ${notes.join(", ")}` : label(d)}
                   title={hover(label(d), list, notes)}
                   aria-current={d === date ? "date" : undefined}
-                  className={`flex w-full flex-col items-center gap-1 rounded-[8px] py-1 ${d === date ? "bg-bf-s2 ring-2 ring-bf-ink" : "hover:bg-bf-s2"}`}
+                  className={`flex w-full flex-col items-center gap-1 rounded-lg py-1 ${d === date ? "bg-bf-s2 ring-2 ring-bf-ink" : "hover:bg-bf-s2"}`}
                 >
-                  <span className="font-bfm text-[9px] font-bold uppercase leading-none text-bf-muted">{DAY_NAMES[weekday(d)]}</span>
+                  <span className="font-bfm text-[11px] font-bold uppercase leading-none text-bf-muted">{DAY_NAMES[weekday(d)]}</span>
                   <span className="text-[13px] font-black leading-none text-bf-ink">
                     {Number(d.slice(8))}
                     {d === today && <span className="ml-0.5 inline-block h-1 w-1 rounded-full bg-gold align-top" />}
                   </span>
                   <LoadBar tags={tagCounts(list)} total={list.length} track="bg-bf-s2" className="h-1 w-full" />
-                  <span className="font-bfm text-[10px] font-bold leading-none tabular-nums">{list.length || "·"}</span>
+                  <span className="font-bfm text-[11px] font-bold leading-none tabular-nums">{list.length || "·"}</span>
                   {notes.length > 0 && <span aria-hidden className="h-1 w-1 rounded-full bg-bf-muted" />}
                 </button>
               </li>
@@ -119,7 +119,7 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
         </ul>
       ) : (
         <div className="mt-2">
-          <div className="grid grid-cols-7 gap-1 text-center font-bfm text-[10px] font-bold text-bf-muted">
+          <div className="grid grid-cols-7 gap-1 text-center font-bfm text-[11px] font-bold text-bf-muted">
             {[1, 2, 3, 4, 5, 6, 0].map((w) => (
               <span key={w}>{DAY_LETTERS[w]}</span>
             ))}

@@ -206,7 +206,7 @@ describe("attachments on a task", () => {
       ["file", "application/pdf", "ticket.pdf"],
     ]);
     expect(details().getByText("Attachments · 3/6")).toBeTruthy();
-    expect(tasks().getByLabelText("3 attachments").textContent).toBe("📎 3");
+    expect(tasks().getByLabelText("3 attachments").textContent).toBe("3");
 
     const pdf = details().getByLabelText("Open ticket.pdf");
     expect(pdf.getAttribute("href")).toBe(`/api/media/${media()[2].id}`);
@@ -318,7 +318,7 @@ describe("full-screen focus", () => {
     Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
     saveTodos([todo("Report", { start: 570, duration: 90, tag: "work", subtasks: [{ id: "s1", text: "Pull numbers", done: false }] })], T);
     open();
-    fireEvent.click(within(await screen.findByRole("region", { name: "Under way" })).getByText("▶ Focus"));
+    fireEvent.click(within(await screen.findByRole("region", { name: "Under way" })).getByText("Focus"));
     const screenFocus = within(screen.getByRole("dialog", { name: "Focus" }));
     expect(screenFocus.getByTestId("focus-big-clock").textContent).toBe("1:30:00");
     expect(request).toHaveBeenCalledWith("screen");

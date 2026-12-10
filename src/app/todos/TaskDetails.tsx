@@ -44,8 +44,8 @@ import { DURATIONS, fmtDuration, formatShortDate, getRelativeDateLabel, toInputT
 const NEW_LIST = "new";
 const LABEL = "font-bfm text-[11px] uppercase tracking-[.06em] text-bf-muted";
 const FIELD = "min-w-0 rounded-lg bg-bf-s2 px-2 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
-const BTN = "rounded-[10px] bg-bf-s2 px-3 py-2 text-[13px] font-bold";
-const PRIMARY = "rounded-[10px] bg-bf-ink px-3 py-2 text-[13px] font-bold text-bf-bg";
+const BTN = "rounded-lg bg-bf-s2 px-3 py-2 text-[13px] font-bold";
+const PRIMARY = "rounded-lg bg-bf-ink px-3 py-2 text-[13px] font-bold text-bf-bg";
 const PRIORITIES: { id: Priority | undefined; label: string }[] = [
   { id: undefined, label: "None" },
   { id: "high", label: "High" },
@@ -224,7 +224,7 @@ export function TaskDetails({
     <div role="dialog" aria-label="Task details" className="fixed inset-0 z-50 flex lg:absolute lg:z-30">
       {/* A bottom sheet on a phone. On a laptop it fills the right pane (the timeline's place, which this is rendered in), with no dimming. */}
       <button aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-black/45 lg:hidden" />
-      <div className="relative mt-auto max-h-[88vh] w-full overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink lg:mt-0 lg:h-full lg:max-h-none lg:rounded-[14px] lg:bg-bf-s1 lg:pt-5">
+      <div className="relative mt-auto max-h-[88vh] w-full overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink lg:mt-0 lg:h-full lg:max-h-none lg:rounded-2xl lg:bg-bf-s1 lg:pt-5">
         <div className="flex items-start gap-2">
           <span aria-hidden className="mt-2 h-3 w-3 shrink-0 rounded-full" style={{ background: tagColor(todo.tag ?? "") }} />
           <input
@@ -237,7 +237,7 @@ export function TaskDetails({
             aria-label="Title"
             className="min-w-0 flex-1 bg-transparent text-2xl font-black leading-tight [font-stretch:110%] focus:outline-none"
           />
-          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-bf-s2">
+          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-bf-s2">
             ✕
           </button>
         </div>
@@ -252,7 +252,7 @@ export function TaskDetails({
         />
 
         {!todo.completed && postponeCount(todo) >= SLIPPING_AFTER && (
-          <div className="mt-3 rounded-[12px] bg-gold px-3 py-2.5 text-sm font-semibold text-bf-ontag">
+          <div className="mt-3 rounded-xl bg-gold px-3 py-2.5 text-sm font-semibold text-bf-ontag">
             Postponed {postponeCount(todo)} times. Drop it, or break it down into a smaller first step below.
             <button onClick={remove} className="ml-2 underline">
               Drop it
