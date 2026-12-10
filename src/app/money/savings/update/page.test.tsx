@@ -226,7 +226,7 @@ describe("SavingsUpdatePage", () => {
 
     fireEvent.click(screen.getByText("+ Add holding"));
     type("Name", "SBI FD");
-    type("Bank (optional)", "SBI");
+    type("Bank or app (optional)", "SBI");
     fireEvent.click(screen.getByRole("switch", { name: "This is an FD" }));
     fireEvent.click(screen.getByText("Save holding"));
     expect(screen.getByRole("alert").textContent).toContain("deposit");

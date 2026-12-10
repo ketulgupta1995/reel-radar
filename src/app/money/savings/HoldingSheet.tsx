@@ -137,8 +137,8 @@ export function HoldingSheet({
             ))}
           </select>
         </Labelled>
-        <Labelled label="Bank (optional)">
-          <input value={bank} maxLength={MAX_NAME} onChange={(e) => setBank(e.target.value)} className={`${FIELD} w-full`} placeholder="Groups FDs for the tax estimate" />
+        <Labelled label="Bank or app (optional)">
+          <input value={bank} maxLength={MAX_NAME} onChange={(e) => setBank(e.target.value)} className={`${FIELD} w-full`} placeholder="e.g. SBI, Zerodha" />
         </Labelled>
         <Switch
           label="This is an FD"

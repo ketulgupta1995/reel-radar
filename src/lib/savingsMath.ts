@@ -622,40 +622,12 @@ export const leftOverWith = (input: { income?: number; recurring: Recurring[]; e
 
 // ---------------- Overview and growth screens (§9) ----------------
 
-/** A rupee amount in lakh, for chart labels: 1569460 -> "15.69 L". */
-export const lakh = (n: number) => `${(n / 100000).toFixed(2)} L`;
-
 /** "Jul" or "Jul 2026". */
 export const monthLabel = (month: string, withYear = false) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", ...(withYear && { year: "numeric" }), timeZone: "UTC" });
 
-/** How many months the line chart shows: 6, or 12 once there are twelve with data. */
-export const chartMonths = (available: number) => (available >= 12 ? 12 : 6);
-
-export type SeriesPoint = { month: string; total: number; down: boolean };
-
-/** The chart's months (the last `months`, by default `chartMonths`; Infinity for all), each flagged `down` when it fell below the month before. */
-export function totalSeries(totals: { month: string; total: number }[], months = chartMonths(totals.length)): SeriesPoint[] {
-  const from = Math.max(0, totals.length - months);
-  return totals.slice(from).map((t, i) => ({ ...t, down: from + i > 0 && t.total < totals[from + i - 1].total }));
-}
-
 /** The latest month against the one before it; null with a single month. */
 export const latestChange = (totals: { total: number }[]) => (totals.length < 2 ? null : change(totals.at(-2)!.total, totals.at(-1)!.total));
-
-/** The chart read out for a screen reader: "Total savings from Jul to Dec 2026: 13.82 lakh rising to 15.69 lakh, with a dip in Sep". */
-export function trendLabel(series: SeriesPoint[]): string {
-  if (series.length === 0) return "No savings recorded";
-  const first = series[0];
-  const last = series.at(-1)!;
-  if (series.length === 1) return `Total savings in ${monthLabel(last.month, true)}: ${lakh(last.total).replace(" L", " lakh")}`;
-  const l = (n: number) => lakh(n).replace(" L", " lakh");
-  const verb = last.total > first.total ? "rising to" : last.total < first.total ? "falling to" : "back at";
-  const dips = series.filter((p) => p.down);
-  const dip = dips.length === 0 ? "" : `, with ${dips.length === 1 ? "a dip" : "dips"} in ${dips.map((p) => monthLabel(p.month)).join(" and ")}`;
-  const range = first.month.slice(0, 4) === last.month.slice(0, 4) ? `${monthLabel(first.month)} to ${monthLabel(last.month, true)}` : `${monthLabel(first.month, true)} to ${monthLabel(last.month, true)}`;
-  return `Total savings from ${range}: ${l(first.total)} ${verb} ${l(last.total)}${dip}`;
-}
 
 export type GrowthCell = { month: string; value: number; change: { amount: number; pct: number | null } | null };
 export type GrowthRow = { id: string; name: string; color: string; cells: GrowthCell[] };
@@ -689,16 +661,6 @@ export function growthTable(holdings: Holding[], snapshots: Snapshot[], categori
     })
     .filter(hasValue);
   return { months, total: row("total", "Total", "#fff", (m) => holdings.reduce((n, h) => n + holdingValue(h, m, snapshots), 0)), groups };
-}
-
-export type MixSlice = { id: string; name: string; color: string; value: number; pct: number };
-
-/** Each category's share of the total in column `index` of the table; zero categories left out. */
-export function categoryMix(table: GrowthTable, index: number): MixSlice[] {
-  const total = table.total.cells[index]?.value ?? 0;
-  return table.groups
-    .map((g) => ({ id: g.id, name: g.name, color: g.color, value: g.cells[index].value, pct: total > 0 ? (g.cells[index].value / total) * 100 : 0 }))
-    .filter((s) => s.value > 0);
 }
 
 /** The latest month's change in rupees by category, biggest rise first, with the total; null with a single month. */

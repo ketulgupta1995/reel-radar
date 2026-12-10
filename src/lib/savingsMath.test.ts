@@ -4,19 +4,14 @@ import type { Txn } from "@/lib/money";
 import {
   addMonths,
   afterTax,
-  categoryMix,
   categoryOf,
   categoryTotals,
   change,
   changeByAmount,
-  chartMonths,
   growthTable,
-  lakh,
   latestChange,
   monthLabel,
   overviewTiles,
-  totalSeries,
-  trendLabel,
   combinedFdRate,
   dueDay,
   dueIn12,
@@ -666,43 +661,16 @@ describe("overview and growth", () => {
   ];
   const today = "2026-12-09";
 
-  it("formats lakh and month labels", () => {
-    expect(lakh(1569460)).toBe("15.69 L");
+  it("formats month labels", () => {
     expect(monthLabel("2026-07")).toBe("Jul");
     expect(monthLabel("2026-07", true)).toBe("Jul 2026");
   });
 
-  it("charts the last 6 months, or 12 once there are 12", () => {
-    expect(chartMonths(5)).toBe(6);
-    expect(chartMonths(11)).toBe(6);
-    expect(chartMonths(12)).toBe(12);
-    const totals = Array.from({ length: 14 }, (_, i) => ({ month: shiftMonth("2025-11", i), total: i }));
-    expect(totalSeries(totals)).toHaveLength(12);
-    expect(totalSeries(totals.slice(0, 3))).toHaveLength(3);
-    expect(totalSeries([])).toEqual([]);
-    expect(totalSeries(totals, Infinity)).toHaveLength(totals.length);
-    expect(totalSeries(totals, 3).map((p) => p.month)).toEqual(totals.slice(-3).map((t) => t.month));
-  });
-
-  it("marks a month that went down and reads the trend out", () => {
+  it("totals each month and compares the latest with the one before", () => {
     const totals = monthTotals(holdings, snapshots, today);
     expect(totals.map((t) => t.total)).toEqual([350000, 350000, 380000, 330000]);
-    const series = totalSeries(totals);
-    expect(series.map((p) => p.down)).toEqual([false, false, false, true]);
-    expect(trendLabel(series)).toBe("Total savings from Sep to Dec 2026: 3.50 lakh falling to 3.30 lakh, with a dip in Dec");
     expect(latestChange(totals)?.amount).toBe(-50000);
     expect(latestChange(totals.slice(0, 1))).toBeNull();
-  });
-
-  it("reads out short, rising, flat, multi-dip and multi-year series", () => {
-    const p = (month: string, total: number, down = false) => ({ month, total, down });
-    expect(trendLabel([])).toBe("No savings recorded");
-    expect(trendLabel([p("2026-12", 1569460)])).toBe("Total savings in Dec 2026: 15.69 lakh");
-    expect(trendLabel([p("2026-11", 100000), p("2026-12", 200000)])).toBe("Total savings from Nov to Dec 2026: 1.00 lakh rising to 2.00 lakh");
-    expect(trendLabel([p("2026-11", 100000), p("2026-12", 100000)])).toContain("back at");
-    expect(trendLabel([p("2026-10", 5), p("2026-11", 4, true), p("2026-12", 3, true)])).toContain("with dips in Nov and Dec");
-    expect(trendLabel([p("2026-11", 5, true), p("2026-12", 9)])).toContain("with a dip in Nov");
-    expect(trendLabel([p("2026-12", 100000), p("2027-01", 200000)])).toContain("from Dec 2026 to Jan 2027");
   });
 
   it("builds the growth table with changes, leaving out categories that are empty", () => {
@@ -734,14 +702,8 @@ describe("overview and growth", () => {
     expect(growthTable([], [], BUILT_IN_CATEGORIES, today).months).toEqual([]);
   });
 
-  it("works out the mix and the change by rupees", () => {
+  it("works out the change by rupees", () => {
     const t = growthTable(holdings, snapshots, BUILT_IN_CATEGORIES, today, 2);
-    const mix = categoryMix(t, 1);
-    expect(mix.map((s) => [s.name, Math.round(s.pct)])).toEqual([
-      ["Bank", 39],
-      ["Shares", 61],
-    ]);
-    expect(categoryMix(growthTable([], [], BUILT_IN_CATEGORIES, today), 0)).toEqual([]);
     const by = changeByAmount(t)!;
     expect(by.rows.map((r) => [r.name, r.amount])).toEqual([
       ["Bank", 10000],

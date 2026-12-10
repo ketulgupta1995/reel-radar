@@ -11,6 +11,7 @@ import { ME, importTxns, setValue, type Txn } from "@/lib/money";
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/savings" }));
 
 import SavingsPage from "./page";
+import { AreaTip, ChangeTip, short } from "./Analytics";
 
 describe("SavingsPage", () => {
   it("starts empty and leads to the first holding", () => {
@@ -107,67 +108,120 @@ describe("SavingsPage", () => {
       expect(fd[1].textContent).toContain("0.2% below inflation (5%)");
     });
 
-    it("draws the line chart with a readable summary, a rose point on the down month and a tip", () => {
+    // Charts render once their box is measured; jsdom has no ResizeObserver, so report a width.
+    const measure = (width = 600) =>
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private cb: (e: { contentRect: { width: number } }[]) => void) {}
+          observe() {
+            this.cb([{ contentRect: { width } }]);
+          }
+          disconnect() {}
+        }
+      );
+
+    it("sums up the range in tiles and draws the stacked total", () => {
+      measure();
       seedMonths();
       show();
-      const chart = screen.getByRole("img", { name: new RegExp(`^Total savings from ${mon(m(3))}.*3.00 lakh rising to 3.50 lakh, with a dip in ${mon(m(1))}$`) });
-      const figure = chart.closest("figure")!;
-      expect(figure.querySelectorAll('circle[data-down="true"]')).toHaveLength(1);
-      expect(within(figure).getByTestId("month-tip").textContent).toContain("₹3,50,000");
-      fireEvent.mouseEnter(figure.querySelectorAll("svg rect")[1]);
-      expect(within(figure).getByTestId("month-tip").textContent).toContain("₹3,30,000");
-      fireEvent.click(figure.querySelectorAll("svg rect")[2]);
-      expect(within(figure).getByTestId("month-tip").textContent).toContain("₹3,20,000");
-      fireEvent.mouseLeave(chart);
-      expect(within(figure).getByTestId("month-tip").textContent).toContain("₹3,50,000");
-      expect(within(figure).getByText(new RegExp(`${mon(m(1))} \\d{4}: ₹3,20,000, down on the month before`))).toBeTruthy();
+      expect(screen.getByTestId("kpi-growth").textContent).toBe(`Growth since ${mon(m(3))} ${m(3).slice(0, 4)}+₹50,000▲ 16.7%`);
+      expect(screen.getByTestId("kpi-average").textContent).toBe("Average month+₹16,6671 of 3 months fell");
+      expect(screen.getByTestId("kpi-return").textContent).toBe("Return after tax—Add a rate to a holding");
+      expect(screen.getByTestId("kpi-now").textContent).toBe("Available now₹1,20,00034% of the total, in bank accounts");
+      // Four months: nothing to cut, so no range switch.
+      expect(screen.queryByRole("group", { name: "Range" })).toBeNull();
+      const chart = screen.getByLabelText("Savings over time");
+      expect(within(chart).getByRole("img").getAttribute("aria-label")).toBe(`Total savings by category, ${mon(m(3))} ${m(3).slice(0, 4)} to ${mon(now)} ${now.slice(0, 4)}: ₹3,00,000 to ₹3,50,000`);
+      expect(within(within(chart).getByRole("list", { name: "Legend" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Shares", "Bank"]);
+      expect(chart.querySelectorAll(".recharts-area")).toHaveLength(2);
+      const changes = screen.getByLabelText("Change each month");
+      expect(changes.textContent).toContain("Average +₹16,667 a month · 1 of 3 fell");
+      expect(changes.querySelectorAll(".recharts-bar-rectangle")).toHaveLength(3);
+      fireEvent.click(screen.getByRole("button", { name: "Bank" }));
+      expect(within(chart).getByRole("heading").textContent).toBe("Total by bank");
+      expect(screen.getByRole("button", { name: "Bank" }).getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("switches the chart between recent months and every month", () => {
+    it("splits by bank, ranks what moved, buckets by how quickly it can be used and lists every holding", () => {
+      seedMonths();
+      show();
+      expect(screen.getByTestId("bank-Zerodha").textContent).toBe("Zerodha · 66%₹2,30,000 ▲ ₹10,000");
+      expect(screen.getByTestId("bank-HDFC savings").textContent).toBe("HDFC savings · 34%₹1,20,000 ▲ ₹20,000");
+      const moved = screen.getByLabelText("What moved");
+      expect(moved.textContent).toContain(`What moved in ${mon(now)}`);
+      expect(within(moved).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Bank+₹20,000", "Shares+₹10,000"]);
+      expect(screen.getByTestId("bucket-now").textContent).toBe("Available now₹1,20,000 34%");
+      expect(screen.getByTestId("bucket-days").textContent).toBe("Sell in a few days₹2,30,000 66%");
+      expect(screen.getByText(/^None\. Auto-renewing FDs/)).toBeTruthy();
+      const rows = within(screen.getByLabelText("Every holding")).getAllByRole("row").slice(1).map((r) => r.querySelector("th")!.textContent);
+      expect(rows).toEqual(["Zerodha", "HDFC savings"]);
+      const bank = within(screen.getByLabelText("Every holding")).getByRole("link", { name: "HDFC savings" });
+      expect(bank.closest("tr")!.textContent).toBe("HDFC savingsHDFC savings₹1,20,00034.3%▲ 20.0%new—");
+      expect(within(screen.getByLabelText("Every holding")).getByRole("link", { name: "Month by month →" }).getAttribute("href")).toBe("/money/savings/table");
+    });
+
+    it("switches the range once there are more months than it shows", () => {
+      measure();
+      const h = saveHolding({ name: "HDFC savings", categoryId: "bank", bank: "HDFC" });
+      for (let i = 29; i >= 0; i--) saveSnapshots(m(i), { [h.id]: 100000 + (29 - i) * 1000 + (i === 3 ? -5000 : 0) });
+      show();
+      const range = screen.getByRole("group", { name: "Range" });
+      expect(within(range).getAllByRole("button").map((b) => b.textContent)).toEqual(["6M", "1Y", "All"]);
+      expect(screen.getByTestId("kpi-growth").textContent).toContain(`Growth since ${mon(m(12))} ${m(12).slice(0, 4)}`);
+      expect(screen.getByLabelText("Change each month").querySelectorAll(".recharts-bar-rectangle")).toHaveLength(12);
+      fireEvent.click(within(range).getByText("All"));
+      expect(screen.getByTestId("kpi-growth").textContent).toContain(`Growth since ${mon(m(29))} ${m(29).slice(0, 4)}+₹29,000`);
+      expect(screen.getByTestId("kpi-average").textContent).toContain("1 of 29 months fell");
+      fireEvent.click(within(range).getByText("6M"));
+      expect(screen.getByTestId("kpi-growth").textContent).toContain(`Growth since ${mon(m(6))}`);
+    });
+
+    it("offers 6M and All when there are seven to twelve months", () => {
       const h = saveHolding({ name: "HDFC savings", categoryId: "bank" });
-      for (let i = 29; i >= 0; i--) saveSnapshots(m(i), { [h.id]: 100000 + (29 - i) * 1000 });
+      for (let i = 8; i >= 0; i--) saveSnapshots(m(i), { [h.id]: 1000 * (10 - i) });
       show();
-      const figure = () => screen.getByRole("img", { name: /^Total savings/ }).closest("figure")!;
-      expect(figure().querySelectorAll("svg circle")).toHaveLength(12);
-      fireEvent.click(screen.getByRole("button", { name: "All 30 months" }));
-      expect(figure().querySelectorAll("svg circle")).toHaveLength(30);
-      expect(figure().querySelectorAll("svg text").length).toBeLessThan(20); // about eight month labels plus the axis
-      expect(within(figure()).getByText(`${mon(now)} '${now.slice(2, 4)}`)).toBeTruthy();
-      expect(screen.getByLabelText("Total by month").textContent).toMatch(new RegExp(`since ${mon(m(29))} \\d{4}`));
-      fireEvent.click(screen.getByRole("button", { name: "Last 12 months" }));
-      expect(figure().querySelectorAll("svg circle")).toHaveLength(12);
+      const range = screen.getByRole("group", { name: "Range" });
+      expect(within(range).getAllByRole("button").map((b) => b.textContent)).toEqual(["6M", "All"]);
+      expect(within(range).getByText("All").getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("has no all-months switch while every month already fits", () => {
-      seedMonths();
+    it("flags deposits above the insurance cover, shows the blended return and FD maturities", () => {
+      const sav = saveHolding({ name: "Savings", categoryId: "bank", bank: "SBI", rate: 3 });
+      const fd = saveHolding({
+        name: "SBI FD",
+        categoryId: "fd",
+        bank: "SBI",
+        fd: { deposit: 300000, start: `${shiftMonth(now, -6)}-10`, termMonths: 12, compounding: "quarterly", payout: "cumulative", autoRenew: false, rates: [{ from: `${shiftMonth(now, -6)}-10`, rate: 7, confirmed: true }] },
+      });
+      saveSnapshots(m(1), { [sav.id]: 400000, [fd.id]: 300000 });
+      setTaxSlab(30);
       show();
-      expect(screen.queryByRole("button", { name: /^All \d+ months$/ })).toBeNull();
+      expect(screen.getByTestId("bank-SBI").textContent).toContain("₹2,00,000 of deposits here is above the ₹5 L insurance cover");
+      // Savings 4 L at 3% and the FD 3 L at 7%, both less 31.2% tax.
+      expect(screen.getByTestId("kpi-return").textContent).toMatch(/^Return after tax3\.2%1\.8% below 5% inflation · on 100% with a rate$/);
+      const ladder = screen.getByRole("list", { name: "FD maturities by month" });
+      const maturing = shiftMonth(now, 6);
+      expect(ladder.textContent).toContain(`${mon(maturing)} ${maturing.slice(0, 4)}: ₹3`);
+      expect(ladder.textContent).toContain("SBI FD");
     });
 
-    it("shows the mix, the category rows and the growth table by category", () => {
-      seedMonths();
-      show();
-      const card = screen.getByLabelText("By category");
-      expect(within(card).getByLabelText(`Category mix, ${mon(now)}`).textContent).toContain("Bank 34%");
-      expect(within(card).getByRole("img", { name: `${mon(m(2))}: Bank 33%, Shares 67%` })).toBeTruthy();
-      const rows = within(card).getAllByRole("listitem").map((li) => li.textContent);
-      expect(rows).toContain("Bank₹1,20,000▲ 20.0%");
-      expect(rows).toContain("Shares₹2,30,000▲ 4.5%");
-      const table = within(card).getByRole("table");
-      expect(table.querySelector('[data-row="bank"]')?.textContent).toBe("Bank₹1,00,000—₹1,10,000▲ 10.0%₹1,00,000▼ 9.1%₹1,20,000▲ 20.0%");
-      expect(table.querySelector('[data-row="total"]')?.textContent).toContain("₹3,50,000");
-      expect(table.querySelector('[data-row="total"]')?.textContent).toContain("▼ 3.0%");
-      expect(within(card).getAllByRole("link").map((l) => l.getAttribute("href"))).toContain("/money/savings/table");
-    });
-
-    it("labels the axis with distinct ticks on a narrow range", () => {
-      const h = saveHolding({ name: "Cash", categoryId: "bank" });
-      saveSnapshots(m(1), { [h.id]: 1500000 });
-      saveSnapshots(now, { [h.id]: 1502000 });
-      show();
-      const labels = Array.from(document.querySelectorAll("figure svg g text")).map((t) => t.textContent).filter((t) => t?.endsWith(" L"));
-      expect(labels.length).toBeGreaterThan(2);
-      expect(new Set(labels).size).toBe(labels.length);
+    it("draws hover boxes for the stacked chart and the monthly changes", () => {
+      const groups = [
+        { id: "a", name: "Bank", color: "#338ced", values: [] },
+        { id: "b", name: "Shares", color: "#e76624", values: [] },
+      ];
+      const { container, rerender } = render(<AreaTip active label="2026-11" payload={[{ dataKey: "a", value: 1000 }, { dataKey: "b", value: 0 }]} groups={groups} />);
+      expect(container.textContent).toBe("Nov 2026Bank₹1,000Total₹1,000");
+      rerender(<AreaTip active={false} groups={groups} />);
+      expect(container.textContent).toBe("");
+      rerender(<ChangeTip active label="2026-11" payload={[{ value: -2500 }]} />);
+      expect(container.textContent).toBe("Nov 2026−₹2,500");
+      rerender(<ChangeTip active label="2026-11" payload={[{}]} />);
+      expect(container.textContent).toBe("Nov 2026+₹0");
+      rerender(<ChangeTip active />);
+      expect(container.textContent).toBe("");
+      expect([short(15694600), short(1569460), short(156946), short(15694), short(-500)]).toEqual(["₹1.57 Cr", "₹15.7 L", "₹1.57 L", "₹16k", "−₹500"]);
     });
 
     it("shows the Big expenses card: the next three, FD lines, the total and a link to all", () => {

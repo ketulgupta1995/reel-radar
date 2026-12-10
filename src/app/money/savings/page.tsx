@@ -4,15 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from "next/link";
 import { loadMonth, loadSettings, monthKey, monthOf, summarize, valueOf, type MoneySettings, type Txn } from "@/lib/money";
 import { inflation, loadSavings, setTaxSlab, syncSavings, taxSlab, taxSlabSet, useSavingsSync, type SavingsDoc } from "@/lib/savings";
-import { change, chartMonths, fdEvents, growthTable, latestChange, monthLabel, monthTotals, overviewTiles, rateBars, renewalPrompts, monthlyPlan, saveEachMonthTotal, shiftMonth, taxRate, totalSeries, upcomingExpenses } from "@/lib/savingsMath";
+import { fdEvents, latestChange, monthTotals, overviewTiles, rateBars, renewalPrompts, monthlyPlan, saveEachMonthTotal, shiftMonth, taxRate, upcomingExpenses } from "@/lib/savingsMath";
 import { getTodayDate } from "@/lib/todos";
 import { CARD, MoneyShell, formatMonth, inr } from "../shared";
 import { BigExpensesCard } from "./ExpenseParts";
-import { GrowthTable } from "./GrowthTable";
+import { Analytics } from "./Analytics";
 import { HoldingSheet } from "./HoldingSheet";
 import { RenewalCheck } from "./RenewalCheck";
 import { EveryMonthCard, PlanCard } from "./Recurring";
-import { ChangeLine, HERO_BG, Label, MixBar, MixBars, Pct, RatesCard, SLOT, TotalChart } from "./parts";
+import { ChangeLine, HERO_BG, Label, RatesCard, SLOT } from "./parts";
 
 const DASH = <span className="text-white/45">—</span>;
 
@@ -22,7 +22,6 @@ export default function SavingsPage() {
   const [settings, setSettings] = useState<MoneySettings | null>(null);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [adding, setAdding] = useState(false);
-  const [allMonths, setAllMonths] = useState(false); // the total chart shows every month, not only the recent ones
   const [pulled, setPulled] = useState(false); // the settings pull has finished (or failed), so the slab is trustworthy
   const todayRef = useRef(""); // the day the page opened on: the label and the transactions read use the same one
   const reload = useCallback(() => {
@@ -44,9 +43,8 @@ export default function SavingsPage() {
   useSavingsSync(reload, today ? [monthKey(monthOf(today))] : []);
 
   const totals = useMemo(() => (doc && today ? monthTotals(doc.holdings, doc.snapshots, today) : []), [doc, today]);
-  const table = useMemo(() => (doc && today ? growthTable(doc.holdings, doc.snapshots, doc.categories, today, 6) : null), [doc, today]);
 
-  if (!doc || !today || !table || !settings) return <MoneyShell active="savings" />;
+  if (!doc || !today || !settings) return <MoneyShell active="savings" />;
   const month = monthOf(today);
   const income = valueOf(settings, "income");
   const count = doc.holdings.filter((h) => !h.archivedMonth).length;
@@ -83,8 +81,6 @@ export default function SavingsPage() {
 
   const latest = totals.at(-1)!;
   const diff = latestChange(totals);
-  const recent = chartMonths(totals.length);
-  const series = totalSeries(totals, allMonths ? Infinity : recent);
   const tiles = overviewTiles({
     holdings: doc.holdings,
     snapshots: doc.snapshots,
@@ -109,9 +105,6 @@ export default function SavingsPage() {
       {Math.abs(tiles.fd.gap).toFixed(1)}% {tiles.fd.gap < 0 ? "below" : "above"} inflation ({inflation()}%)
     </span>
   );
-  const firstSeries = series[0];
-  const since = series.length > 1 ? change(firstSeries.total, latest.total) : null;
-  const lastGrowth = table.groups;
 
   return (
     <MoneyShell active="savings">
@@ -188,78 +181,11 @@ export default function SavingsPage() {
         </BigTile>
       </section>
 
-      {/*
-        The balanced grid (spec §9): 3 columns from 900 px, wide cards take 2; under 900 px two columns
-        with every card on its own row. Cards in a row stretch to the same height. `order-*` puts the
-        phone's cards in the Main mockup's order.
-      */}
+      <Analytics holdings={doc.holdings} snapshots={doc.snapshots} categories={doc.categories} today={today} rateOfTax={taxRate(taxSlab())} inflation={inflation()} />
+
+      {/* This month's plan: 3 columns from 900 px, two below it (each card on its own row). Cards in a row stretch to the same height. */}
       <div className="grid grid-cols-2 items-stretch gap-5 min-[900px]:grid-cols-3">
-        <section aria-label="Total by month" className={`${SLOT} order-1 col-span-2 min-[900px]:order-none`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Label>Total by month</Label>
-              {totals.length > recent && (
-                <button onClick={() => setAllMonths(!allMonths)} aria-pressed={allMonths} className="-my-3 inline-flex min-h-11 items-center px-1 text-xs text-gold">
-                  {allMonths ? `Last ${recent} months` : `All ${totals.length} months`}
-                </button>
-              )}
-            </div>
-            <span className="text-xs tabular-nums text-white/60">
-              {since && since.amount !== 0 ? (
-                <span className={since.amount > 0 ? "text-emerald-300" : "text-rose-300"}>
-                  {since.amount > 0 ? "▲" : "▼"} {inr(Math.abs(since.amount))}
-                  {since.pct !== null && ` (${Math.abs(since.pct).toFixed(1)}%)`} since {monthLabel(firstSeries.month, allMonths)}
-                </span>
-              ) : null}{" "}
-              <Link href="/money/savings/table" className="text-sm text-gold min-[900px]:hidden -my-3 inline-block py-3">
-                Growth table →
-              </Link>
-            </span>
-          </div>
-          <TotalChart series={series} />
-        </section>
-
-        <PlanCard plan={plan} saved={summarize(txns, month, settings).saved} month={month} className="order-3 col-span-2 min-[900px]:order-none min-[900px]:col-span-1" />
-
-        <section aria-label="By category" className={`${SLOT} order-2 col-span-2 min-[900px]:order-none`}>
-          {/* Phone: stacked bars for the last four months, then a row per category. */}
-          <div className="min-[900px]:hidden">
-            <Label>By category</Label>
-            <div className="mt-3">
-              <MixBars table={table} />
-            </div>
-            <ul className="mt-4 space-y-3 text-sm">
-              {lastGrowth.map((g) => {
-                const cell = g.cells.at(-1)!;
-                return (
-                  <li key={g.id} className="flex items-center gap-2.5">
-                    <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />
-                    <span className="flex-1">{g.name}</span>
-                    <span className="tabular-nums">{inr(cell.value)}</span>
-                    <span className="w-16 text-right text-xs tabular-nums">
-                      <Pct change={cell.change} />
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          {/* Laptop: the growth table by category and one mix bar. */}
-          <div className="hidden flex-1 flex-col gap-3 min-[900px]:flex">
-            <div className="flex items-center justify-between">
-              <Label>Growth by category</Label>
-              <Link href="/money/savings/table" className="inline-flex min-h-11 items-center text-sm text-gold">
-                Show each holding →
-              </Link>
-            </div>
-            <GrowthTable table={table} />
-            <div className="mt-auto">
-              <p className="mb-2 text-[11px] uppercase tracking-[.12em] text-white/55">Mix, {monthLabel(table.months.at(-1)!)}</p>
-              <MixBar table={table} />
-            </div>
-          </div>
-        </section>
-
+        <PlanCard plan={plan} saved={summarize(txns, month, settings).saved} month={month} className="col-span-2 min-[900px]:col-span-1" />
         <EveryMonthCard
           items={doc.recurring}
           month={month}
@@ -268,19 +194,19 @@ export default function SavingsPage() {
           holdings={doc.holdings}
           plan={{ income, expenses: doc.expenses }}
           onChanged={reload}
-          className="order-4 col-span-2 min-[900px]:order-none min-[900px]:col-span-1"
-        />
-        <BigExpensesCard
-          rows={upcomingExpenses(doc.expenses, month)}
-          events={fdEvents(doc.holdings, month, today)}
-          saveEach={saveEachMonthTotal(doc.expenses, month)}
-          className="order-5 col-span-2 min-[900px]:order-none"
+          className="col-span-2 min-[900px]:col-span-1"
         />
         <RatesCard
           bars={rateBars(doc.holdings, today, taxRate(taxSlab()))}
           inflation={inflation()}
           slab={taxSlab()}
-          className="order-6 col-span-2 hidden min-[900px]:order-none min-[900px]:col-span-1 min-[900px]:flex"
+          className="col-span-2 hidden min-[900px]:col-span-1 min-[900px]:flex"
+        />
+        <BigExpensesCard
+          rows={upcomingExpenses(doc.expenses, month)}
+          events={fdEvents(doc.holdings, month, today)}
+          saveEach={saveEachMonthTotal(doc.expenses, month)}
+          className="col-span-2 min-[900px]:col-span-3"
         />
       </div>
       {sheet}
