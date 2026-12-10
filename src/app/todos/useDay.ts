@@ -54,6 +54,8 @@ export function useDay() {
   const [focus, setFocus] = useState<FocusSession | null>(null);
   const [message, setMessage] = useState<{ text: string; undo?: () => void } | null>(null);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
+  // The day whose sync with the server has finished (or failed); calendar events become tasks only after it.
+  const [syncedDate, setSyncedDate] = useState<string | null>(null);
   const pastSynced = useRef(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useTags(); // redraw when a tag changes: rows read tagLabel()
@@ -106,6 +108,7 @@ export function useDay() {
     syncPlanner(dates).then(() => {
       if (cancelled) return;
       refresh(date);
+      setSyncedDate(date);
       // Overdue and due tasks can be in a month this device doesn't have yet. Once per visit.
       if (pastSynced.current) return;
       pastSynced.current = true;
@@ -144,7 +147,7 @@ export function useDay() {
     setTimeout(() => setSyncStatus("idle"), 2000);
   };
 
-  return { date, setDate, today, todos, log, setLog, attention, reviewDue, now, focus, setFocus, message, setMessage, flash, removed, refresh, sync, syncStatus };
+  return { date, setDate, today, todos, log, setLog, attention, reviewDue, now, focus, setFocus, message, setMessage, flash, removed, refresh, sync, syncStatus, synced: syncedDate !== null && syncedDate === date };
 }
 
 export type Day = ReturnType<typeof useDay>;

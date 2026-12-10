@@ -204,7 +204,7 @@ describe("/api/calendar with Google connected", () => {
   it("shows the ticked calendars' events on the day", async () => {
     const { day: route } = await connected();
     const body = await (await route.GET(req(`/api/calendar${day}`))).json();
-    expect(body).toEqual({ configured: true, events: [{ title: "Review", allDay: false, start: Date.parse("2026-12-10T09:30:00Z"), end: Date.parse("2026-12-10T10:30:00Z") }] });
+    expect(body).toEqual({ configured: true, events: [{ title: "Review", allDay: false, start: Date.parse("2026-12-10T09:30:00Z"), end: Date.parse("2026-12-10T10:30:00Z"), id: `r|${Date.parse("2026-12-10T09:30:00Z")}` }] });
     expect(sentTo("/events")).toHaveLength(2);
   });
 

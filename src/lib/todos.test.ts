@@ -66,7 +66,9 @@ import {
   toggleTodo,
   updateTodo,
   updateTodoText,
+  importCalendarEvents,
 } from "./todos";
+import type { CalEvent } from "./calendarIcs";
 import { flush } from "./sync";
 import { loadTemplates } from "./plannerSettings";
 import { jsonResponse } from "@/test/fixtures";
@@ -1239,5 +1241,58 @@ describe("attachments", () => {
     const media = Object.fromEntries(loadBin().map((i) => [i.todo.id, i.todo.media]));
     expect(media).toEqual({ a: [photo], bb: undefined, c: undefined });
     removeMediaFromBin(new Set(["nothing"])); // nothing to change
+  });
+});
+
+describe("calendar events as tasks", () => {
+  const at = (date: string, h: number, m = 0) => new Date(`${date}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`).getTime();
+  const ev = (id: string | undefined, h: number, mins: number, title = "Standup"): CalEvent => ({ title, allDay: false, start: at(D2, h), end: at(D2, h) + mins * 60000, ...(id ? { id } : {}) });
+
+  it("makes each timed event a task in its slot, once, and leaves all-day and id-less events alone", () => {
+    const events: CalEvent[] = [ev("a|1", 9, 30), { title: "Holiday", allDay: true }, ev(undefined, 11, 60, "No id")];
+    const added = importCalendarEvents(D2, events, D1)!;
+    expect(added).toEqual([{ id: "cal:a|1", text: "Standup", completed: false, createdAt: new Date(at(D2, 9)).toISOString(), start: 9 * 60, duration: 30, calendarId: "a|1" }]);
+    expect(loadDayLog(D2).calImported).toEqual(["a|1"]);
+    expect(importCalendarEvents(D2, events, D1)).toBeNull();
+    expect(loadTodos(D2)).toHaveLength(1);
+  });
+
+  it("doesn't make a deleted or moved task again", () => {
+    importCalendarEvents(D2, [ev("a|1", 9, 30), ev("b|1", 14, 60)], D1);
+    deleteTodo("cal:a|1", D2);
+    moveTodoToDate("cal:b|1", D2, D3);
+    expect(importCalendarEvents(D2, [ev("a|1", 9, 30), ev("b|1", 14, 60)], D1)).toBeNull();
+    expect(loadTodos(D2)).toEqual([]);
+    expect(loadTodos(D3).map((t) => t.calendarId)).toEqual(["b|1"]);
+  });
+
+  it("adds a new event later in the day next to the ones already made", () => {
+    importCalendarEvents(D2, [ev("a|1", 9, 30)], D1);
+    const added = importCalendarEvents(D2, [ev("a|1", 9, 30), ev("c|1", 16, 45, "Review")], D1)!;
+    expect(added.map((t) => t.text)).toEqual(["Standup", "Review"]);
+    expect(loadDayLog(D2).calImported).toEqual(["a|1", "c|1"]);
+  });
+
+  it("only works on today and later days", () => {
+    expect(importCalendarEvents(D2, [ev("a|1", 9, 30)], D3)).toBeNull();
+    expect(loadTodos(D2)).toEqual([]);
+    expect(loadDayLog(D2).calImported).toBeUndefined();
+  });
+
+  it("keeps an event running past midnight inside the day, at least 5 minutes long", () => {
+    const late: CalEvent = { title: "Flight", allDay: false, start: at(D2, 23, 58), end: at(D2, 23, 58) + 3 * 3600000, id: "f|1" };
+    const early: CalEvent = { title: "Overnight", allDay: false, start: at(D1, 22), end: at(D2, 1), id: "o|1" };
+    const added = importCalendarEvents(D2, [late, early], D2)!;
+    expect(added.map((t) => [t.text, t.start, t.duration])).toEqual([
+      ["Flight", 24 * 60 - 5, 5],
+      ["Overnight", 0, 60],
+    ]);
+  });
+
+  it("doesn't add a task another device already made from the same event", () => {
+    saveTodos([todo("cal:a|1", { calendarId: "a|1", start: 540, duration: 30 })], D2);
+    expect(importCalendarEvents(D2, [ev("a|1", 9, 30)], D1)).toBeNull();
+    expect(loadTodos(D2)).toHaveLength(1);
+    expect(loadDayLog(D2).calImported).toEqual(["a|1"]);
   });
 });

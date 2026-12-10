@@ -12,6 +12,7 @@ import { T, Y, todo, at, open, tasks, flashed, FakeNotification, resetNotificati
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));
 
 import PlannerPage from "./page";
+import { clearCalendarCache } from "./CalendarLink";
 
 let fetchMock: ReturnType<typeof routeFetch>;
 beforeEach(() => {
@@ -1049,5 +1050,44 @@ describe("push reminders", () => {
     fireEvent.change(await screen.findByLabelText("Reminders"), { target: { value: "" } });
     await waitFor(() => expect(requests(fetch, "/api/push").some((r) => r.init?.method === "DELETE")).toBe(true));
     expect(unsubscribe).toHaveBeenCalled();
+  });
+});
+
+describe("Google Calendar events as tasks", () => {
+  const event = (id: string, title: string, day: string, h: number, mins: number) => {
+    const start = new Date(`${day}T${String(h).padStart(2, "0")}:00:00`).getTime();
+    return { title, allDay: false, start, end: start + mins * 60000, id };
+  };
+  const serve = (events: object[]) => {
+    clearCalendarCache();
+    fetchMock = routeFetch({ "/api/calendar": (url: URL) => (url.searchParams.get("date") ? { configured: true, events: events.filter((e) => (e as { id: string }).id.endsWith(url.searchParams.get("date")!)) } : { configured: true }) });
+  };
+
+  it("makes today's timed events tasks once the day has synced, and shows them as tasks instead of grey blocks", async () => {
+    serve([event(`a|${T}`, "Design review", T, 14, 45), { title: "Holiday", allDay: true, id: `h|${T}` }]);
+    open();
+    await waitFor(() => expect(tasks().getByText("Design review")).toBeTruthy());
+    expect(loadTodos(T).find((t) => t.calendarId === `a|${T}`)).toMatchObject({ start: 14 * 60, duration: 45 });
+    expect(screen.queryAllByTestId("calendar-event")).toHaveLength(0);
+    expect(screen.getByLabelText("All-day events").textContent).toContain("Holiday");
+    // Nothing was sent to the calendar: only reads of the day.
+    expect(requests(fetchMock, "/api/calendar").every((r) => !r.init?.method || r.init.method === "GET")).toBe(true);
+  });
+
+  it("doesn't bring a deleted one back, and shows it as a grey block again", async () => {
+    saveTodos([], T);
+    updateDayLog(T, { calImported: [`a|${T}`] });
+    serve([event(`a|${T}`, "Design review", T, 14, 45)]);
+    open();
+    await waitFor(() => expect(screen.getAllByTestId("calendar-event")).toHaveLength(1));
+    expect(loadTodos(T)).toEqual([]);
+  });
+
+  it("leaves a past day's events as grey blocks", async () => {
+    serve([event(`p|${Y}`, "Old meeting", Y, 10, 30)]);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Previous day" }));
+    await waitFor(() => expect(screen.getAllByTestId("calendar-event")).toHaveLength(1));
+    expect(loadTodos(Y)).toEqual([]);
   });
 });

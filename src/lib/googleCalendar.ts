@@ -126,7 +126,7 @@ export function toCalEvents(items: GEvent[], date: string, tz: string): { key: s
     if (!Number.isFinite(start)) continue;
     const end = Number.isFinite(finish) ? finish : start + 3600_000;
     if (end <= from || start >= to) continue;
-    out.push({ key: `${e.iCalUID}|${start}`, at: start, event: { title, allDay: false, start, end } });
+    out.push({ key: `${e.iCalUID}|${start}`, at: start, event: { title, allDay: false, start, end, ...(e.iCalUID ? { id: `${e.iCalUID}|${start}` } : {}) } });
   }
   return out;
 }

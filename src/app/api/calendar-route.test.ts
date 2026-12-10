@@ -79,7 +79,7 @@ describe("/api/calendar", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store"); // the page keeps its own copy, cleared on Save and Disconnect
     expect(await res.json()).toEqual({
       configured: true,
-      events: [{ title: "Standup", allDay: false, start: Date.parse("2026-12-10T03:30:00Z"), end: Date.parse("2026-12-10T04:00:00Z") }],
+      events: [{ title: "Standup", allDay: false, start: Date.parse("2026-12-10T03:30:00Z"), end: Date.parse("2026-12-10T04:00:00Z"), id: `a|${Date.parse("2026-12-10T03:30:00Z")}` }],
     });
     await GET(req("GET", undefined, day("2026-12-11")));
     expect(fetchMock).toHaveBeenCalledTimes(1);

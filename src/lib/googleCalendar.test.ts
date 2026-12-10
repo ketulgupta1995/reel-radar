@@ -116,9 +116,9 @@ describe("googleCalendar", () => {
       TZ,
     ).map((f) => f.event);
     expect(day).toEqual([
-      { title: "Standup", allDay: false, start: Date.parse("2026-12-10T04:30:00Z"), end: Date.parse("2026-12-10T04:45:00Z") },
+      { title: "Standup", allDay: false, start: Date.parse("2026-12-10T04:30:00Z"), end: Date.parse("2026-12-10T04:45:00Z"), id: `a|${Date.parse("2026-12-10T04:30:00Z")}` },
       { title: "Trip", allDay: true },
-      { title: "Busy", allDay: false, start: Date.parse("2026-12-10T09:30:00Z"), end: Date.parse("2026-12-10T10:30:00Z") },
+      { title: "Busy", allDay: false, start: Date.parse("2026-12-10T09:30:00Z"), end: Date.parse("2026-12-10T10:30:00Z"), id: `d|${Date.parse("2026-12-10T09:30:00Z")}` },
     ]);
   });
 

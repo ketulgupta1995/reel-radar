@@ -9,7 +9,7 @@ const IST = "Asia/Kolkata";
 describe("parseIcs and eventsOn", () => {
   it("reads a UTC event and shows it on the viewer's day", () => {
     const raws = parseIcs(feed("UID:a\nSUMMARY:Standup\nDTSTART:20261210T033000Z\nDTEND:20261210T040000Z"));
-    expect(eventsOn(raws, "2026-12-10", IST)).toEqual([{ title: "Standup", allDay: false, start: at("2026-12-10T03:30:00Z"), end: at("2026-12-10T04:00:00Z") }]);
+    expect(eventsOn(raws, "2026-12-10", IST)).toEqual([{ title: "Standup", allDay: false, start: at("2026-12-10T03:30:00Z"), end: at("2026-12-10T04:00:00Z"), id: `a|${at("2026-12-10T03:30:00Z")}` }]);
     expect(eventsOn(raws, "2026-12-11", IST)).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe("parseIcs and eventsOn", () => {
       ),
     );
     const day = eventsOn(raws, "2026-12-10", IST);
-    expect(day).toEqual([{ title: "Sync (moved)", allDay: false, start: at("2026-12-10T05:30:00Z"), end: at("2026-12-10T06:00:00Z") }]);
+    expect(day).toEqual([{ title: "Sync (moved)", allDay: false, start: at("2026-12-10T05:30:00Z"), end: at("2026-12-10T06:00:00Z"), id: `a|${at("2026-12-10T05:30:00Z")}` }]);
   });
 
   it("ignores a line without a value and a missing start", () => {

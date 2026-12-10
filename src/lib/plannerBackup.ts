@@ -14,6 +14,7 @@ import {
   syncAllPlanner,
   cleanCounts,
   cleanTicks,
+  cleanImported,
   updateDayLog,
   type DailyTask,
   type DayLog,
@@ -102,6 +103,7 @@ function cleanDayLog(raw: unknown): DayLog {
   }
   if (l.ticks !== undefined) log.ticks = cleanTicks(l.ticks);
   if (l.counts !== undefined) log.counts = cleanCounts(l.counts);
+  if (l.calImported !== undefined) log.calImported = cleanImported(l.calImported);
   return log;
 }
 

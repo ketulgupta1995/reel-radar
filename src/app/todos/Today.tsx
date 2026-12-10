@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, sortTodos, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
+import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, sortTodos, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
 import { dayProgress, todayCard } from "@/lib/plannerToday";
 import { canAutoSchedule } from "@/lib/autoSchedule";
 import type { Goal } from "@/lib/plannerSettings";
@@ -80,7 +80,7 @@ function currentTask(todos: Todo[], now: number, focusId?: string): Todo | null 
 // The day shown, top to bottom: what's on now (with the day's progress), what was left from earlier, the heads-up,
 // the check-in, the habits, the add box, the tasks (or the timeline) and the wrap-up.
 export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; checkInSlot?: HTMLElement | null }) {
-  const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed } = day;
+  const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed, synced } = day;
   const [toolsOpen, setToolsOpen] = useState(false);
   // The week calendar only exists from xl (read after the first render), so a phone never loads its days.
   const xl = useMedia("(min-width: 1280px)");
@@ -115,6 +115,15 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot }: {
   }, [date]);
 
   const external = useCalendarEvents(date); // a hook, so it sits above the early return
+  // Timed calendar events on today and later days become tasks once the day has synced (Google Calendar is only read).
+  useEffect(() => {
+    if (!date || !today || !synced || !external.length) return;
+    if (importCalendarEvents(date, external, today)) refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, today, synced, external]);
+  // An event that is a task on this day shows as the task, not also as a grey block.
+  const madeTasks = new Set(todos.map((t) => t.calendarId).filter(Boolean));
+  const shownEvents = external.filter((e) => e.allDay || !e.id || !madeTasks.has(e.id));
   if (!date || !today) return null;
   const isToday = date === today;
 
@@ -335,7 +344,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot }: {
           and the details are a bottom sheet. */}
       <aside className="max-lg:contents lg:relative lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-[8.5rem] xl:col-start-3">
         <div className={`order-9 ${view === "timeline" ? "" : "max-lg:hidden"}`}>
-          <Timeline todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} external={external} />
+          <Timeline todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} />
         </div>
         {opened && <TaskDetails todo={opened} date={openedDate} onClose={() => setOpenTask(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
       </aside>

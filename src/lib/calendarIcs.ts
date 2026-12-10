@@ -3,7 +3,8 @@
 // such as 2TU or -1FR) and YEARLY with INTERVAL, COUNT and UNTIL. EXDATE and moved single occurrences (RECURRENCE-ID) are skipped in their series, and
 // cancelled events are left out. Any other repeat rule is read as one event. Times without a zone are UTC.
 
-export type CalEvent = { title: string; allDay: true } | { title: string; allDay: false; start: number; end: number };
+// `id` names one occurrence of a timed event (the event's UID and its start), so the planner can tell it was made a task.
+export type CalEvent = { title: string; allDay: true } | { title: string; allDay: false; start: number; end: number; id?: string };
 
 const DAY = 86400000;
 const HOUR = 3600000;
@@ -258,7 +259,7 @@ export function eventsOn(raws: Raw[], date: string, tz: string): CalEvent[] {
       const start = instantOf(s, e.start.secs, e.start.tz);
       const end = start + e.len;
       if (e.exdates.has(start) || end <= from || start >= to) continue;
-      found.push({ at: start, event: { title: e.title, allDay: false, start, end } });
+      found.push({ at: start, event: { title: e.title, allDay: false, start, end, ...(e.uid ? { id: `${e.uid}|${start}` } : {}) } });
     }
   }
   return found.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1)).map((f) => f.event);

@@ -6,6 +6,7 @@ import { SYNC_EVENT, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/
 import { DEFAULT_DURATION, missingDailyTasks, repeatsOn, weekOf, weekday, type RepeatRule } from "@/lib/reminders";
 import { SETTINGS_DOC, loadTemplates, saveTemplate, type TemplateItem } from "@/lib/plannerSettings";
 import { copyMedia, deleteMedia, type MediaRef } from "@/lib/media";
+import type { CalEvent } from "@/lib/calendarIcs";
 
 export { DEFAULT_DURATION, dueReminders, repeatsOn, weekday, type RepeatRule } from "@/lib/reminders";
 
@@ -35,6 +36,7 @@ export type Todo = {
   due?: string; // YYYY-MM-DD the task must be done by; one-off tasks only, and moving the task keeps it
   goalId?: string; // the goal this task works towards; see lib/plannerSettings.ts
   media?: MediaRef[]; // photos, voice notes and files on this day's copy only; never on a repeating task's template
+  calendarId?: string; // the Google Calendar event this task was made from (CalEvent.id); see importCalendarEvents
 };
 
 // A task that repeats every day. Each day gets its own Todo copy, so completion is per day.
@@ -91,8 +93,9 @@ type LogDoc = { items: LogItem[] };
 // A day's log: when you woke and slept (HH:MM), the water you drank (millilitres, and when each drink was
 // logged as minutes after midnight), a short review, and the log items (plannerSettings): `ticks` holds
 // the ticked ones, with when they were ticked (minutes after midnight) if that was on the day itself,
-// and `counts` the numbers (steps walked).
-export type DayLog = { wake?: string; sleep?: string; water?: number; drinks?: { at: number; ml: number }[]; weight?: number; well?: string; bad?: string; improve?: string; reviewedAt?: number; ticks?: Record<string, { at?: number }>; counts?: Record<string, number> }; // reviewedAt: on a week's Sunday, when its weekly review was finished
+// and `counts` the numbers (steps walked). `calImported`: the calendar events already made tasks on this day, so a
+// task deleted or moved away isn't made again.
+export type DayLog = { wake?: string; sleep?: string; water?: number; drinks?: { at: number; ml: number }[]; weight?: number; well?: string; bad?: string; improve?: string; reviewedAt?: number; ticks?: Record<string, { at?: number }>; counts?: Record<string, number>; calImported?: string[] }; // reviewedAt: on a week's Sunday, when its weekly review was finished
 
 const DAILY_DOC = "planner-daily";
 const LOG_DOC = "planner-log";
@@ -424,6 +427,38 @@ export function carryOverFromYesterday(date: string, ids?: string[]): Todo[] {
   return carryOverdueTo(date, moving.map((todo) => ({ date: yesterday, todo })));
 }
 
+// ---------------- Google Calendar events as tasks ----------------
+
+// Make each timed calendar event on `date` a task in its time slot, once. The calendar itself is only read.
+// Only today and later days: past days keep their grey blocks. An event already made a task on this day
+// (listed in the day log's `calImported`) is never made again, so deleting or moving the task sticks.
+// The task's id comes from the event, so two devices importing the same day agree on one task.
+// Returns the day's todos when something was added, else null.
+export function importCalendarEvents(date: string, events: CalEvent[], today: string): Todo[] | null {
+  if (typeof window === "undefined" || date < today) return null;
+  const done = new Set(loadDayLog(date).calImported ?? []);
+  const day0 = new Date(`${date}T00:00:00`).getTime();
+  const minute = (ms: number) => Math.max(0, Math.min(24 * 60, Math.round((ms - day0) / 60000)));
+  const todos = loadTodos(date);
+  const have = new Set(readMonth(monthOf(date)).items.map((i) => i.todo.id));
+  const fresh: Todo[] = [];
+  const ids: string[] = [];
+  for (const e of events) {
+    if (e.allDay || !e.id || done.has(e.id)) continue;
+    ids.push(e.id);
+    const id = `cal:${e.id}`;
+    if (have.has(id)) continue;
+    const start = Math.min(minute(e.start), 24 * 60 - 5);
+    const duration = Math.max(5, minute(e.end) - start);
+    fresh.push({ id, text: e.title, completed: false, createdAt: new Date(e.start).toISOString(), start, duration, calendarId: e.id });
+  }
+  if (ids.length) updateDayLog(date, { calImported: [...Array.from(done), ...ids] });
+  if (!fresh.length) return null;
+  const updated = [...todos, ...fresh];
+  saveTodos(updated, date);
+  return updated;
+}
+
 // ---------------- Day log (wake, sleep, weight, water, review) ----------------
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -455,6 +490,8 @@ export function updateDayLog(date: string, change: { [K in keyof DayLog]?: DayLo
   if (log.counts) log.counts = cleanCounts(log.counts);
   if (log.ticks && !Object.keys(log.ticks).length) delete log.ticks;
   if (log.counts && !Object.keys(log.counts).length) delete log.counts;
+  if (log.calImported) log.calImported = cleanImported(log.calImported);
+  if (log.calImported && !log.calImported.length) delete log.calImported;
   (Object.keys(log) as (keyof DayLog)[]).forEach((k) => log[k] === undefined && delete log[k]);
   if (sameJson(old, log)) return old;
   const rest = doc.items.filter((i) => i.date !== date);
@@ -465,6 +502,11 @@ export function updateDayLog(date: string, change: { [K in keyof DayLog]?: DayLo
 
 const isMinute = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < 24 * 60;
 const MAX_COUNT = 10_000_000;
+
+// Calendar event ids from anywhere (a backup included): strings only, once each.
+export function cleanImported(raw: unknown): string[] {
+  return Array.isArray(raw) ? Array.from(new Set(raw.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 1024))) : [];
+}
 
 // Ticks and counts from anywhere (a backup included) keep only well-formed entries.
 export function cleanTicks(raw: unknown): Record<string, { at?: number }> {
