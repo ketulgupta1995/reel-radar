@@ -110,10 +110,10 @@ describe("save and reset", () => {
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
 
-  it("drops fields that are fetched fresh anyway, and keeps the full cast", () => {
+  it("drops fields that are fetched fresh anyway, and keeps the full cast and keywords", () => {
     const cast = Array.from({ length: 8 }, (_, i) => ({ id: i, name: `Actor ${i}` }));
     save(state({ watched: [mk(1, { cast, keywords: ["heist"], trailerYoutubeId: "yt", why: "because" })] }));
-    expect(stored().watched[0]).toEqual(mk(1, { cast }));
+    expect(stored().watched[0]).toEqual(mk(1, { cast, keywords: ["heist"] }));
   });
 
   it("still saves locally when the server is unreachable", async () => {
@@ -232,7 +232,7 @@ describe("importData", () => {
     const onSuccess = vi.fn();
     importData(file(JSON.stringify(old)), onSuccess);
     await vi.waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    expect(stored().watched).toEqual([mk(1)]);
+    expect(stored().watched).toEqual([mk(1, { keywords: ["x"] })]);
     vi.advanceTimersByTime(5000);
     expect(posts().map((p) => p.key).sort()).toEqual(["history", "library"]);
   });

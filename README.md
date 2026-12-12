@@ -2,7 +2,7 @@
 
 Five personal apps for one user, behind a single login and installable on your phone or laptop as **My Apps**:
 
-- **Reel Radar**: a movie & TV tracker covering Indian and global cinema. Log what you've watched (down to the season), keep a watchlist, and get recommendations and analytics based on your own taste.
+- **Reel Radar**: a movie & TV tracker covering Indian and global cinema. Get three picks for tonight from what you loved, find new and popular titles, keep a watchlist, log what you've watched with a 👎/👍/❤️ reaction (down to the season for series), and see your taste in numbers.
 - **Daily Planner**: time-blocked days, repeating tasks and streaks, deadlines, goals, lists, a day log, search across everything, a weekly review, stats, and reminders that work with the app closed.
 - **Money**: spending, limits and what you owe family, with Google Pay and Paytm statement import.
 - **Books**: find free ebooks (Standard Ebooks, Project Gutenberg) or upload an EPUB or PDF, and have it read aloud, or play a LibriVox recording.
@@ -63,82 +63,24 @@ After 10 failed logins within an hour, login is locked for everyone (even with t
 
 ### Reel Radar
 
-| Page | What you can do |
-|---|---|
-| `/reel-radar` | Landing page with a live spotlight of trending Indian and global titles |
-| `/discover` | Endless feed you can filter by format (both / movies / series) and region (All / Indian / Global). Each card has **Mark seen**, **+ Watchlist**, **Not interested**, and **Trailer & details** buttons. |
-| `/recommendations` | Unlocks after **10 logged titles**. Results come in four groups (Indian Movies, Global Movies, Indian Series, Global Series), plus themed shelves (Hidden Gems, Mind-Bending, Modern Classics) when each has at least 3 titles. Tune them by discovery style (balanced / popular / deep cuts), era (pre-2005, 2005-2019, 2020s) and mood (dark, adrenaline, feel-good, mind-bending), narrow them by format and region; each pick says why it was recommended. |
-| `/similar` | Titles similar to one you choose, with an optional year range |
-| `/analysis` | Taste analytics: total titles, hours watched, average rating, Indian vs global split, genres, decades, top directors and actors, blind spots, and your viewer "persona". Filter by movies/series and Indian/global. |
-| `/watched` | Everything you've watched, with season-by-season progress for series |
-| `/watchlist` | Your saved titles, with sorting and filters |
-| `/dismissed` | Everything you marked **Not interested**. Restore one title, or all of them. |
-| `/search` | Search across movies, series, and people |
-| `/person/[id]` | An actor's or director's filmography, with quick watch and watchlist buttons |
-
-**Season tracking.** Series are tracked per season (S1, S2, …). The more seasons you finish, the more weight a series carries in your taste profile.
-
-**Backup.** Export your history and watchlist to a `.json` file, or import one to restore or merge, from the controls on Reel Radar's pages. **Reset All** clears your Reel Radar data on every device, after a confirmation.
-
-### Daily Planner (`/todos`)
-
-One page with four tabs (Today, Calendar, Plans, Stats), the tab bar along the bottom on a phone and in the header on a laptop. A gear in the header (labelled **Settings** on a laptop) opens **Settings** over any tab; its Appearance screen picks **System**, **Light** or **Dark** (System follows the device, the default; the choice is saved on this device only and affects only the planner).
-
-- **Today**: a card for what's on now (the block under way with a countdown, free time before the next block, a wrap-up, or all done) with the day's progress inside it as one segment per task (in tag colours on a plain card; a thin segmented line on other days), and the block under way filling its card from the left as its time passes; **Left from earlier** (unfinished tasks from before: on today the overdue ones, on another day the day before's; Add all, Today/Add, Pick day, Drop with Undo, "moved 3×" and "Drop it or break it down?", ✕ to hide it for the rest of today); a **heads-up** row of chips (late and due-soon deadlines with Done / Today / Open, goals with no next step, and countdown events such as "✈️ Goa in 12 days"); the **check-in** (woke up, slept with the hours and bedtime, weight with the change since the last weight logged (▲0.3 / ▼0.5), water as a glass that fills toward the goal with + Glass and, by tapping the litres, − Glass, + Bottle and the drink times); **habits** as tiles (a flame streak from 2 days, or weeks for a weekly habit; progress against the target such as "4.8k/8k", "2/3 this week" or red once over an at-most limit; the ones that met today's target fold into one "n done" tile that opens them); an add box that understands shorthand (time, length, tag, priority, date, deadline, repeat) and can send to the day, a goal or a list, with a **mic** button where the browser can transcribe speech ("call bank tomorrow 4 p.m. 15 minutes" becomes `call bank tomorrow 4 pm 15m`; Chrome sends the audio to Google to transcribe); **Share** from another app (a reel, a link, some text) once the app is installed on an Android phone, and the planner asks **Where should this go?** (the day shown, Tomorrow, Pick a day, a goal or a list), then puts it in the add box with that place chosen, ready to edit and Add; a List / Timeline switch with ⋯ for auto-schedule, day templates and the reminders lead; the tasks in time order with the done ones folded into one line (ticking one draws its check and strikes the text before it slides into Done, and the day's last tick sets off a small burst of colour; both are skipped when the device asks for reduced motion); and the **wrap-up** (what went well, badly, to improve). The page ground takes a faint tint by time of day: warm in the morning, neutral at midday, cooler in the evening and at night, in light and dark alike. On the bedtime clock, 12 to 5 means after midnight and is drawn at the end of that day's schedule. A week strip under the header jumps between nearby days, each with a thin bar in tag colours for how loaded it is. On a laptop Today has two panes (the day, and the timeline with task details opening over it) and from a wide screen three: a left pane with a week calendar (a row per day with load, counts, deadlines and events; ‹ › by week, a Month grid), habits as full-width rows and Left from earlier open by default; the week strip then gives way to the calendar. On any laptop the check-in moves up into the header, in a row beside the date.
-- **Tasks**: tap one for its details (note, checklist, **attachments**: photos, voice notes, PDFs and .txt/.md/.csv files, up to 6, with a 📎 count on the row; time and length, priority, tag, repeat, deadline, goal, add a copy to a list, move or copy, focus, delete). Focus fills the screen in the task's colour and keeps it on. On a phone, swipe right to finish or left to move to tomorrow, with Undo. Drag to reorder; filter by state, words or tag.
-- **Schedule**: a timeline on phone and laptop (tap a slot to add, drag to move, drag the bottom edge to resize; a narrow Done lane down the right edge holds wake, sleep, water and what you ticked without a block, quick ticks merge into one mark, and a finished block shows its tick time). On a laptop it fills the right pane, starts at your wake time and scrolls to now. Auto-schedule, day templates and reminders sit behind ⋯ on a phone; on a laptop **Auto-plan** sits beside the add box and templates and reminders behind ⋯.
-- **Repeats**: daily, on chosen weekdays, every N days, on a day of the month, or N times a week, with streaks.
-- **Calendar**: a Week view with its summary line ("31 tasks · 22h planned · 9 done") and a Month heatmap of finished tasks with each day's day-log score. On a phone the week is a card a day: past days summed up ("6 of 6 done"), today outlined, and today and later days listing their blocks, the deadlines due that day ("⚑ Deadline · Tax filing") and "+ n unscheduled". On a laptop it is seven columns with a **To do** strip under each day (its tasks with no time, ⚑ on deadlines, scrolling inside a fixed height); drag blocks between days or between the strip and the grid, Ctrl/Alt to copy.
-- **Plans**: on a phone a switch for **All** (everything stacked), Goals, Lists and Events; on a laptop three columns (Goals | Lists | the review banner and Coming up). **Events** (countdowns with a name, date, optional emoji and "every year", which rolls on to next year once the day passes; 29 Feb falls on the 28th in other years; past one-off events fold under Past), **Goals** (tiles with progress, this week's count, focus time and the next step with → Today; red outline when there is none; a ⋯ menu to Mark done, Edit goal, **Archive goal** or Delete goal…; achieved goals fold under Achieved and archived ones under Archived with Unarchive; an archived goal keeps its tasks and progress but leaves the heads-up, the review and every goal picker; Arrange goals puts them in order), **Lists** (wishlists, gift ideas, books to read: items with a note, link, price, photos and voice notes; `Headphones ₹2,999 amazon.in/x` fills in the price and link; drag items into order; Arrange lists; archive a list to put it away under Archived, items kept, or delete it, from its tile or the open list's ⋯ menu, which also has Edit list for the name and icon), and the guided **Weekly review** (look back, decide on each unfinished task, plan ahead): on Sundays a gold "Weekly review is ready" banner opens it, otherwise a small link.
-- **Stats** (a tab): four sections, each opening with a row of summary tiles, under the 7 / 30 / 90 days / All time switch: **Habits** (tiles for hit rate against the period before, perfect days, the longest current run and the weakest habit; a row per day log item with its target, current and best streak, rate over the period and the last 30 days; tap one for its 12-month heatmap and, for a number, its trend; on a laptop the chosen habit's heatmap sits above the table), **Body** (tiles for average sleep and water, days the water goal was met and weight; sleep, water and weight trends), **Tasks** (completion, weekday, tags, planned vs. done hours, **unscheduled tasks done** per day against the ones left open, with the average and the best day, patterns, time by tag with a suggested block length, most postponed) and **App** (tiles for reads, writes and the busiest day; database reads and writes per day, fetched only when opened, and an **Attachments** card: space used by photos, voice notes and files, every file largest first with where it's attached, delete several at once, delete leftover files, delete attachments on tasks finished over 30, 90 or 180 days ago; deleting there is permanent).
-- **Settings** (the header gear; on a phone a full screen with ‹ back, and the phone's Back gesture closes it; on a laptop a left-hand menu, and Esc closes it): **Appearance**; **Your day**: Habits & day log (items with **habit targets**: chosen weekdays or N times a week for a tick, at least or at most N a day for a number, and the water goal; a day only counts toward the streak when it meets the target), Tags, Day templates, Reminders, **Google Calendar** (either **Sign in with Google**: save your own OAuth client ID and secret, Connect Google, then tick the calendars to show, including ones shared with that account such as a work calendar (see [Google Calendar sign-in](#google-calendar-sign-in)); or paste one calendar's secret iCal address; both can be on at once. The day's events show on the timeline as grey, read-only blocks, all-day ones as chips above it; events you declined, cancelled ones and working-location markers are left out, and a calendar shared as free/busy only shows "Busy". Nothing is written back to Google; the keys, token and address are stored encrypted and never shown again); **Your data**: Sync (with its status), Backup (export and import) and a 7-day **Bin** for deleted tasks with Restore. Log out is at the bottom of the menu on a phone.
-- **Search** (⌕ in the header) covers every day's tasks, repeats, day notes, goals and lists.
-- **Keys**: N or /, ← →, T, and on today F (focus), Space (finish), L (jump to the check-in); W and M on the calendar.
-- `/todos?date=YYYY-MM-DD` opens a day and `/todos?list=&item=` a list item. Old addresses (`/todos/stats`, `/todos/lists`, `/todos/review`, `/todos/goals`, `/todos/search`, `/planner-next`) redirect to `/todos`.
-
-**Backup.** Export pulls from the server first, so the file covers all your devices. Photos, voice notes and files stay on the server (the file keeps references). Importing adds to what's there and never deletes.
-
-### Money
+Four tabs (a bottom bar on a phone, a left rail on a laptop), always in the dark Planner look:
 
 | Page | What you can do |
 |---|---|
-| `/money` | **Spending** tab. A hero card with the month's spending (vs last month, the monthly limit, about how much a day is left), a bar per day, income, savings against your goal, and what you owe family, and a "Savings ₹X →" link to the Savings tab once a month is recorded; spending by category with per-category limits; a card per family member with what you owe them (what they've spent since you last paid them), a **Paid ✓** button and their transactions. Transactions are grouped by day, searchable and filterable; tap one to change its category, type, owner or note. **+** adds one, **💵** logs cash in two taps. **Sort your spending** asks about imported payees with no confirmed category, one payee at a time, and learns the answer for later imports. |
-| `/money/savings` | **Savings** tab, the overview. Total savings for the latest month with ▲/▼ ₹ and % on last month; tiles for Due in 12 months, Free savings, Can save each month and FDs before → after tax (a tile shows "—" until big expenses, a tax slab, income and recurring items exist); then an **Analysis** section: Range (6M / 1Y / All, offered when there are more months) and Group by (Category / Bank / Holding) switches; tiles for growth over the range, the average month (and how many fell), the value-weighted return after tax against inflation, and money available now; a stacked area chart of the total by the chosen group (hover or tap for each part and the total); the split by bank or app, with a warning where savings accounts and FDs at one bank go over the ₹5 L deposit insurance cover; gain and loss bars for each month with the average; what moved this month; how quickly money can be used (now, in a few days, locked) with FD maturities over the next 12 months; and every holding with its bank, value, share, 1- and 12-month change, after-tax rate and a 12-month trend line. Charts are drawn with Recharts. Below that, this month's plan cards in a balanced grid from 900 px (cards in a row are the same height), two columns below it. Empty until you add a holding and record a month. The after-tax rates vs inflation card (a bar for every holding with a rate, a dashed inflation line, tax-free labelled) fills the laptop grid. A banner asks "SBI FD renewed on 14 Dec 2026. Still 7%?" (Yes, or a new rate) after an auto-renewal, and asks once to confirm the 30% tax-slab default. The Big expenses card lists the next three (with yearly tags, months left and ₹/mo) and FD maturity and renewal lines, with the Save-each-month total and a link to all expenses. The **Month plan** card works out income − recurring expenses = can save, then SIPs / PPF, the set-aside for big expenses and what is left over (red with "₹X short each month" when negative; "Add your monthly income" with no income), with what you really saved so far this month on a meter. **Every month** lists rent, EMIs, bills and SIPs in two groups with "N of M paid": an item ticks itself when this month's transactions hold a matching payment (payee contains the item's name or its match text, amount 0.5 to 1.5 times the estimate; the real amount shows next to the estimate), or by hand with **Paid ✓** and Undo. Add, edit and delete from the card or from the expenses page's **Every month** form. |
-| `/money/savings/expenses` | **Coming up**: Due in 12 months, Save each month (every unpaid item, even beyond 12 months) and the Free savings sum (saved − due − tax on this year's interest). Unpaid big expenses with months left and ₹/mo, **Paid ✓** (a yearly one comes back 12 months on; paying never adds a spending transaction), edit and delete, FD maturities as green incoming money and auto-renewals as grey lines, an add form with a live "Save ₹X/month for N months", and past expenses, newest first. |
-| `/money/savings/holding/[id]` | One holding (archived ones too). An FD shows its value now, rate → after-tax rate, the gap to inflation (▲/▼ % and ₹ a year), interest a year, the tax on it and what you keep, amounts at term end before and after tax, a TDS note (likely, or none expected under ₹50,000 a year at that bank), the rate history with the renewal check, its details, and the rates card. A matured FD with auto-renew off offers **Renew** (a new FD from the end value) or **Archive**. Any holding can be edited, archived or unarchived, deleted (after a confirm), and lists its month-by-month values with the change. |
-| `/money/savings/table` | The growth table: Total, then each category (tap one to open its holdings) against months, value plus ▲/▼ % per cell, scrolling sideways on a phone; pick 6, 12 or all months; and a "vs last month, by ₹" list. |
-| `/money/savings/history` | **Fill past months**: a grid of months (newest first, 12 at a time, "Show 12 earlier months" for more) against holdings, for typing in old values. A blank cell carries the month before (shown in grey); clearing a cell removes its value; each row shows its month's total as you type. **Save** writes every change at once. Linked from the overview and the growth table. |
-| `/money/savings/update` | Record a month (`?month=YYYY-MM`, never a future one). Values come from last month; an FD with no value yet starts at its calculated value, tagged "calculated". One card per category on a phone, a table with the last three months beside the input column on a laptop. Numbers can be typed Indian-style ("3,21,560"). **Save** writes every row at once. Add, edit, archive or delete a holding (an FD has deposit, rate, start date, term, compounding, payout and auto-renew), and add, rename, reorder or remove categories (not one that still has holdings). |
-| `/money/import` | Import a **Google Pay or Paytm statement PDF**, yours or a family member's. It's read in the browser (no upload, up to 20 MB), checked against the statement's printed total, and shown for review before import. Rows are keyed by UPI transaction id, so importing the same statement twice, or the same payment from both sides, keeps one copy. |
-| `/money/settings` | Your statement names, family members, income, savings goal, **Tax slab** (0 to 30%, plus 4% cess) and **Inflation** for the Savings tab, and limits. **Backup & export**: a JSON backup (version 2: transactions, settings and all savings data; version 1 files still restore), a CSV of every transaction (transactions only), or restore (adds, never deletes; savings records merge with the newer edit winning, and malformed records are skipped). **Delete all money data** empties every month and the savings data on all devices, after a second click. |
+| `/reel-radar` | **Tonight**: three picks with a match % and the reason ("Because you loved Zodiac"), from your ❤️ and 👍 titles. Filter by format, Indian / global, mood (Edge-of-seat, Laugh out loud, Feel-good, Dark & gritty, Mind-bending, Tearjerker, Epic, Family night, Comfort rewatch: your loved titles again) and length (Under 2 h, Long film, Episodes). **Shuffle** shows the next three. Watchlist titles that fit are mixed in. |
+| `/reel-radar/find` | **Find**: search titles and people, or browse Popular / New releases / Top rated by format, region and genre. Titles you've watched or dismissed are hidden. |
+| `/reel-radar/library` | **Library**: Watchlist (sorted by best match, recently added or shortest), Watched (with your reaction and date) and Not interested (restore one or all). The ⋯ menu has Export backup, Import backup, Rate your history and Reset all. `?tab=watched` or `?tab=dismissed` opens that list. |
+| `/reel-radar/stats` | **Stats** for a year or all time: your persona, titles, hours (approximate for series) and % loved, loved vs didn't-like by genre, the Indian / global split, and the directors and actors you love most. Titles without a watch date count only in All time. |
+| `/reel-radar/rate` | **Rate your history**: a poster grid of everything watched; each tap cycles no reaction → ❤️ → 👍 → 👎. Filter by unrated, decade, genre and region. |
+| `/reel-radar/person/[id]` | An actor's or director's titles, marked with what you've seen and how you rated it |
 
-On first use, the family from `MONEY_FAMILY` and your names from `MONEY_MY_NAMES` are filled in once (nothing is added while they're unset).
+Tap any poster to open the **title sheet** (a side panel on a laptop): trailer, overview, cast, director links, + Watchlist, Not interested, **Watched** (then "How was it?" and the date), season ticks for series, and More like this. Logging happens only there.
 
-### Books
+The old pages redirect: `/discover`, `/search`, `/similar` → Find; `/watchlist`, `/watched`, `/dismissed` → Library; `/analysis` → Stats; `/recommendations` → Tonight; `/person/[id]` → `/reel-radar/person/[id]`.
 
-| Page | What you can do |
-|---|---|
-| `/books` | **Search** Standard Ebooks and Project Gutenberg at once (a book on both shows once, with its Standard Ebooks edition; if one site is down you get the other's results with a note). **Add** downloads the EPUB to this device. Or **upload an EPUB or PDF** (DRM-free, up to 50 MB). A PDF needs a text layer: it's split into chapters from its outline (or 10-page groups), with running headers, footers and page numbers removed; a PDF that looks like it has two columns gets a warning. Files stay in this browser (IndexedDB); the library and your place in each book sync across devices, and a book added elsewhere can be downloaded or re-added here to pick up where you left off. **Remove** takes a book out on every device. |
-| `/books/[id]` | **Player.** The browser reads the chapter aloud one sentence at a time, highlighting the current one. Tap a sentence or use Back / Next to jump; it carries on into the next chapter. Pick a voice and a speed (0.75× to 2×). The screen stays on while playing, and playback pauses in the background. **Recordings:** *Find a recording* lists LibriVox volunteer recordings of the book; pick one and it plays section by section straight from archive.org. Needs a browser with speech synthesis (Chrome). |
+**Details stored once.** The first time the app opens after an update, titles saved without their runtime and episode count are filled in from TMDB, 40 at a time (`POST /api/titles`), and never asked for again.
 
-### Piano (`/piano`)
-
-Plug a MIDI keyboard (built for a Casio CT-X700) into your phone or laptop with a USB cable and open Piano in Chrome. It connects by itself (a dot in the header turns green), reconnects when replugged, and offers a device picker only when there's more than one. Without Web MIDI (Safari, iPhone) the on-screen keyboard still works through a built-in synth.
-
-- **Today's practice** (`/piano`): three steps the app picks (a 2-minute warm-up on yesterday's slow notes, a 3-minute weak spot from the last 7 days, and 5 minutes on the song in progress), each with Swap, run in turn by one Start button, with Resume if you leave. It ends on a results screen with a card per step and a **note-speed keyboard** colouring each note fast, ok or slow. About once a week the song step brings back a **mastered song** you haven't played for 10+ days, so it doesn't fade. Below: today's minutes, the streak, **milestones** ("First song mastered", "All naturals under 1 s", "30-day streak" and five more; once earned they stay), and the **Library** of every area with its level and weak spot.
-- **The stage**: every practice screen is full screen, with a slim top bar, the target or falling notes in the middle, and the keyboard docked at the bottom showing just the range needed. Settings (hands, mode, speed, ladder) are in a sheet. It keeps the screen on.
-- **Drills**: **notes** (`/piano/notes`: play the named note in any octave; slow or missed notes come up more often), **chords** (`/piano/chords`: majors, minors and dominant 7ths in any inversion), **five-finger positions** (`/piano/fingers`), **rhythm** (`/piano/rhythm`: play a one-bar pattern after a count-in, scored early / on time / late), and **ear training** (`/piano/ear`: the app plays, you play it back: a note of the C position after a reference C, then three-note phrases, then "major or minor?" answered by playing the chord; Hear again replays it, and the keys light only after a miss). Groups unlock as accuracy and speed improve. The five-finger drill ends with an **evenness of touch** score from how hard each key was struck (velocity), with a bar per finger, when played on the keyboard.
-- **Songs** (`/piano/songs`): 26 built-in public-domain tunes (from Hot Cross Buns and Mary Had a Little Lamb to Für Elise), 17 of them in the first two levels. Six are **melody + chords** songs written as a chord chart (Old MacDonald, London Bridge, Camptown Races, Oh! Susanna, Aura Lee, Auld Lang Syne): the left hand holds each chord (C, F, G, Am…) until the next change, and the player shows the chord sounding and the next one. All play as falling notes with letter and finger on each. **Wait mode** waits for the right keys; **Play-along** scores every note in real time and tells you where you rush or drag while the app plays the other hand. A **tempo ladder** (from about 60% of the tempo, +5 BPM after a 90% run) and a **hands ladder** (right, left, both, both at tempo) track progress. **Loop bars** (in the settings sheet, or **Practise bar N** under a run that rushed or dragged there) repeats a few bars until Stop with a small ladder of its own (+5 BPM in play-along, +10% speed in wait mode), without moving the song's ladders. **Hear your run** plays your last run back through the keyboard with the keys lit (only the last run is kept, on the device). Eight two-hand **coordination exercises** use the same player.
-- **Import songs**: from a **MIDI file** (`.mid`, format 0 or 1, up to 256 KB; hands split by track or pitch, fingering suggested) or a **NoobNotes link** (a noobnotes.net song page; right hand only, with made-up timing, so the left-hand ladder steps are skipped). Imported songs sync between devices and can be deleted on all of them.
-- **Scales** (`/piano/scales`): C, G, F, D and A major and A minor, with standard fingering and "thumb under" / "finger over" marks, each unlocking the next. Play-along adds a timing evenness score, and every run on the keyboard an evenness-of-touch score with a bar per finger.
-- **Metronome** (`/piano/metronome`): 40-200 BPM, 2-4 beats a bar, count-in, clicks on the keyboard's own drums (or a beep). **Tap along** measures how early or late you play and sets the **latency offset** every timing score uses.
-- **Free play** (`/piano/play`) and the **practice log** (`/piano/log`): today's minutes, the streak (days with 10+ minutes), the last 14 days, weekly accuracy and reaction-time trends per drill, and manual entries for practice away from the app.
-
-Practice records, unlocks and song progress sync between devices and keep working offline. Latency, tempo and today's session state stay on each device.
-
-**All five apps sync automatically across devices.**
-
----
+**Backup.** Export your history and watchlist to a `.json` file, or import one to restore or merge, from Library's ⋯ menu. **Reset all** clears your Reel Radar data on every device, after a confirmation.
 
 ## How it works
 
@@ -154,7 +96,7 @@ Data is synced as separate docs, so a change only moves the doc it touches:
 | Doc | Contents |
 |---|---|
 | `library` | `watched`, `watchlist`, `dismissed`: what you chose |
-| `history` | `displayed` (titles Discover has shown) and `shown` (titles Recommendations has shown) |
+| `history` | `displayed` and `shown`: titles the old Discover and Recommendations pages showed. Kept for older copies; the current app doesn't add to them |
 | `planner-YYYY-MM` | One month of todos |
 | `planner-daily` | Repeating tasks |
 | `planner-log` | Per-day wake and sleep time, weight, water, day log ticks and counts, review notes, and when a weekly review was finished |
@@ -186,8 +128,7 @@ Two more Turso tables sit beside `docs`, neither of them synced: `usage` (databa
 ### Keeping Vercel usage low
 
 - TMDB responses stay in Next's data cache for 6 hours (lists) or 7 days (details). TMDB-backed GET routes send `Cache-Control: private` for the same times, so the browser answers repeat requests itself. A list can therefore be up to 12 hours old, and a title or person up to 14 days.
-- **↻ Get latest from TMDB** (on Discover, Recommendations, Search, Similar and person pages) gets past both caches. It expires the server's lists plus that page's person or title, then reloads the page's data.
-- Recommendations keep each filter combination's results while the page is open. Requests send only the fields ranking needs, not whole titles.
+- **Tonight** asks `/api/tonight` once per filter change or used-up Shuffle. The route makes at most about 60 TMDB calls (recommendations for up to 10 seed titles, a few discover lists, details for the top 45), nearly all from the data cache after the first time. The taste profile is built in the browser and sent with the request, so no watched title is fetched again.
 - Posters load at a size that fits their slot: `w154` for list rows, `w342` for small thumbnails, and a `srcset` on title cards.
 - Book search, Standard Ebooks downloads, LibriVox audio and Piano all run in the browser. Only Gutenberg EPUBs, the LibriVox and NoobNotes lookups go through small server routes (their sites don't allow cross-origin requests).
 - The proxy skips static files and `/api/push/send`, and every route that calls TMDB, an outside site or the database sets `maxDuration`.
@@ -206,24 +147,22 @@ Two more Turso tables sit beside `docs`, neither of them synced: `usage` (databa
 
 ### Indian vs Global
 
-A title counts as **Indian** if its origin country is `IN` or its original language is one of `hi, te, ta, ml, kn, bn, mr, pa, gu`. This rule is defined once in [`src/lib/region.ts`](src/lib/region.ts), and the discover feed, recommendations, analytics, and title cards all use it.
+A title counts as **Indian** if its origin country is `IN` or its original language is one of `hi, te, ta, ml, kn, bn, mr, pa, gu`. This rule is defined once in [`src/lib/region.ts`](src/lib/region.ts), and Tonight, Find, Library, Stats and the title sheet all use it.
 
-### Recommendation scoring
+### How picks are scored
 
-Your watched titles are combined into a weighted profile of genres, creators, cast, and keywords. Finished seasons add extra weight. Each candidate is then scored:
+Your watched titles become a taste profile, each weighted by your reaction: ❤️ 3, 👍 1.5, no reaction 1, 👎 −2.5. The profile holds genres (split across a title's genres), directors and creators, the top five cast (half weight), keywords (half weight) and original language. 👎 titles pull similar ones down. Each candidate is scored:
 
 ```
-score = ( 4.0·genre + 2.6·director/creator + 1.8·cast + 2.0·keywords
-        + quality·rating + popularityBonus + 0.4·formatFit − dislike )
-        × regionFactor × seenPenalty
+score = 2·genre + 1.5·people + keywords + 0.8·language + 1.5·seeds/3 + 0.8·quality
+match = clamp(round(45 + 11·score), 5, 99)
 ```
 
-- **quality / popularityBonus**: set by the discovery style. *Deep cuts* raises the weight on rating and penalises blockbusters.
-- **dislike**: overlap with titles you marked **Not interested** (by genre, people, and keywords).
-- **regionFactor**: if at least 20% of what you watch is Indian, Indian titles score 1.4 and global titles 0.85. Otherwise every title scores 0.5, except Indian titles rated 7.5 or higher, which score 0.95.
-- **seenPenalty**: titles you've already been shown are multiplied by 0.45.
+- **people** is capped at ±1.5 and **keywords** at ±1. **seeds** is how many of the sampled seed titles recommended it (at most 3).
+- **quality** is (TMDB rating − 6.3) / 2, clamped to −1…0.5, and only counts with at least 20 votes.
+- **seeds** are sampled each Shuffle from your titles: 6 loved, 3 liked and 2 of the 30 most recent unrated, from a seeded random order, kept to the chosen format and region when at least 3 fit.
 
-Watched, watchlisted, and dismissed titles are never recommended, and the era and mood filters remove candidates before scoring. The top-scoring candidates are then sorted into the four groups and the themed shelves, with a step that keeps the genres varied. The ranking is deterministic, so the same inputs always give the same results. The implementation is in [`src/lib/recommend.ts`](src/lib/recommend.ts).
+Watched, watchlisted (mixed in separately with a boost), dismissed and already shown titles are never picked, and the mood, length, format and region filters remove candidates before scoring. The reason line names the seed titles, else a person you rate highly, else your top matching genre. The implementation is in [`src/lib/taste.ts`](src/lib/taste.ts) and [`src/app/api/tonight/route.ts`](src/app/api/tonight/route.ts).
 
 ---
 
@@ -235,9 +174,8 @@ src/
 ├── app/
 │   ├── layout.tsx, globals.css   # Root layout + Tailwind base
 │   ├── page.tsx                  # Home: app launcher (cards from lib/apps.ts)
-│   ├── reel-radar/               # Reel Radar landing page
-│   ├── discover/  recommendations/  similar/  analysis/
-│   ├── watched/   watchlist/        dismissed/  search/   person/[id]/
+│   ├── reel-radar/               # Reel Radar: Tonight (page.tsx), find/, library/, stats/, rate/, person/[id]/,
+│   │                             #   the shell (tabs, title sheet), movies.tsx (state provider)
 │   ├── todos/                    # Daily Planner: one page, four tabs (Today, Calendar, Plans, Stats), a Settings panel behind the header gear, and their parts
 │   ├── money/                    # Money: spending, savings/ (+ update/, holding/[id]/), import/, settings/
 │   ├── books/                    # Books: library, search and upload; [id]/ the player and LibriVox recordings
@@ -245,13 +183,13 @@ src/
 │   │                             #   songs/ (list, player, MIDI and NoobNotes import), scales/, metronome/, play/, log/
 │   ├── login/
 │   └── api/
-│       ├── discover/        GET   TMDB discover feed (region filters)
-│       ├── recommendations/ POST  Score & categorise candidates for the posted history
+│       ├── discover/        GET   TMDB discover feed (region filters, sort popular / new / top)
+│       ├── tonight/         POST  Score candidates for Tonight against the posted taste profile
+│       ├── titles/          POST  Details for up to 40 saved titles (runtime, episodes)
 │       ├── similar/         GET   ?type=&id=&minYear=&maxYear=&limit=
-│       ├── search/          GET   ?query=
+│       ├── search/          GET   ?query=  (&people=1 adds people)
 │       ├── title/           GET   Title details, credits, trailer
 │       ├── person/[id]/     GET   Person credits
-│       ├── tmdb/refresh/    POST  Expire the server's cached TMDB lists, plus one person or title
 │       ├── sync/            GET ?keys=doc:etag,…  /  POST { key, data, baseEtag }
 │       ├── media/           GET (every file's id, type, size) / DELETE {ids}  Attachments card in Stats
 │       ├── media/[id]/      GET / PUT (raw file, ≤1.5 MB) / DELETE  Photos, voice notes and files for lists and tasks
@@ -264,11 +202,7 @@ src/
 │       ├── money/family/    GET   Starter family from MONEY_MY_NAMES and MONEY_FAMILY
 │       └── auth/login, auth/logout   POST
 ├── components/
-│   ├── TitleCard.tsx, TitleDetailsModal.tsx   # Poster card; trailer, synopsis, cast & crew
-│   ├── StorageControls.tsx       # Reel Radar export / import
 │   ├── AppSwitcher.tsx           # Header brand: Home link + switch-app menu
-│   ├── ReelNavLinks.tsx          # The shared Reel Radar page links, with counts
-│   ├── TmdbRefreshButton.tsx     # "Get latest from TMDB"
 │   ├── PianoKeyboard.tsx         # SVG piano keyboard (held/target keys, finger numbers, tints)
 │   └── LogoutButton.tsx
 ├── lib/
@@ -277,7 +211,7 @@ src/
 │   ├── sync.ts, syncDocs.ts      # Client sync engine (etags, batching, three-way merge); doc shapes and merges
 │   ├── docStore.ts               # Server: docs as Turso rows, or data/ locally; money encryption; usage counts
 │   ├── http.ts                   # cachedJson(): browser-cacheable API responses
-│   ├── tmdb.ts, recommend.ts, analysis.ts, region.ts, storage.ts   # Reel Radar
+│   ├── tmdb.ts, taste.ts, library.ts, movieStats.ts, genres.ts, region.ts, storage.ts   # Reel Radar
 │   ├── todos.ts, lists.ts, media.ts, planner*.ts, autoSchedule.ts, quickAdd.ts, usageStats.ts   # Daily Planner
 │   ├── reminders.ts, push.ts, pushReminders.ts, webPush.ts   # Reminders (shared rules, browser, server, VAPID)
 │   ├── money.ts, savings.ts, savingsMath.ts, savingsAnalytics.ts, moneyFamily.ts, gpayStatement.ts, paytmStatement.ts   # Money
@@ -295,7 +229,7 @@ scripts/upload-storage.ts         # Upload data/storage.json to Turso as the lib
 scripts/migrate-blob-to-turso.ts  # One-off: copy the old Vercel Blob docs into Turso
 ```
 
-Imports use the `@/` alias for `src/`. Each app has its own look: Reel Radar uses the Tailwind tokens `ink` `#07070c` (background), `panel` `#11111a` and `gold` `#f6c453` (accent); the planner uses `bf-*` tokens (light and dark); Piano uses `pn-*` tokens (claret felt, ivory, ebony, brass).
+Imports use the `@/` alias for `src/`. Each app has its own look: Reel Radar uses the planner's `bf-*` tokens, always dark, with `gold` `#f6c453` as the accent; the planner uses `bf-*` tokens (light and dark); Piano uses `pn-*` tokens (claret felt, ivory, ebony, brass).
 
 `CLAUDE.md` has the detailed file-by-file layout, invariants and testing rules.
 
@@ -303,11 +237,11 @@ Imports use the `@/` alias for `src/`. Each app has its own look: Reel Radar use
 
 ## Testing
 
-`npm test` runs about 1,890 tests in 135 files, entirely offline. Coverage is about 99% of lines, 98% of statements and functions, and 94% of branches (`npm run coverage`; it fails below 97% of lines or statements, 95% of functions or 90% of branches). TMDB and `fetch` are mocked, sync runs against an in-memory libSQL database, and the storage tests write to a temporary directory, never to `data/`.
+`npm test` runs about 2,200 tests in 150 files, entirely offline. Coverage is about 99% of lines, 98% of statements and functions, and 94% of branches (`npm run coverage`; it fails below 97% of lines or statements, 95% of functions or 90% of branches). TMDB and `fetch` are mocked, sync runs against an in-memory libSQL database, and the storage tests write to a temporary directory, never to `data/`.
 
 | Area | What's covered |
 |---|---|
-| `lib/recommend`, `lib/analysis`, `lib/region`, `lib/tmdb` | Scoring, filters, categories, explanations, every analytics metric, personas; TMDB normalisation, retry and errors |
+| `lib/taste`, `lib/library`, `lib/movieStats`, `lib/region`, `lib/tmdb` | Taste profile, scoring, reasons, moods and filters, seed sampling; logging, reactions and details catch-up; every stats figure and personas; TMDB normalisation, retry and errors |
 | `lib/sync`, `lib/syncDocs`, `lib/docStore` | Three-way merge, batching, refocus sync, conflict retry, mid-push edits, encryption at rest |
 | Planner (`lib/todos`, `lib/lists`, `lib/planner*`, `lib/autoSchedule`, `lib/quickAdd`, `lib/usageStats`) | Daily tasks, repeats, streaks, carry-over, deadlines, goals, day log, lists, search, stats, backup, proposed plans, add-box shorthand, spoken and shared text into it |
 | `lib/money`, `lib/savings`, `lib/moneyFamily`, `lib/gpayStatement`, `lib/paytmStatement` | Spending and balances, categories, backup and restore, starter family, statement parsing against generated fake PDFs |
@@ -380,10 +314,6 @@ If a work calendar is shared as "free/busy" only, its events show as "Busy" with
 | TMDB requests time out (common on WSL) | Requests already retry once. Check your network or DNS. |
 | Piano says the keyboard isn't supported | Web MIDI needs Chrome or Edge (not Safari or iPhone). Allow MIDI access when asked, and check the USB cable. |
 | Books won't read aloud | The browser needs speech synthesis (Chrome works; some in-app browsers have none). |
-
-### Reset the "already shown" lists
-
-Use **Clear Displayed & Shown** on the Discover page. It clears `shown` and `displayed` on every device.
 
 ### Move old Blob data to Turso
 

@@ -1,5 +1,6 @@
 import { MediaType, Title } from "@/types/title";
 import { isIndianTitle } from "@/lib/region";
+import { GENRE_NAMES } from "@/lib/genres";
 
 const base = "https://api.themoviedb.org/3";
 const image = "https://image.tmdb.org/t/p";
@@ -88,7 +89,7 @@ export const normalize = (x: any, type: MediaType): Title => {
     overview: x.overview?.trim() || "No synopsis is available.",
     genres: x.genre_ids || x.genres?.map((g: any) => g.id) || [],
     genreNames: (x.genre_ids || x.genres?.map((g: any) => g.id) || [])
-      .map((id: number) => genres[type][id])
+      .map((id: number) => GENRE_NAMES[id])
       .filter(Boolean),
     rating: Number(x.vote_average) || 0,
     popularity: Number(x.popularity) || 0,
@@ -106,6 +107,7 @@ export type DiscoverOptions = {
   minVotes?: number;
   maxVotes?: number;
   minRating?: number;
+  maxDate?: string; // YYYY-MM-DD: released or first aired on or before it
 };
 
 export async function discover(
@@ -133,6 +135,7 @@ export async function discover(
   }
 
   p[type === "movie" ? "primary_release_date.gte" : "first_air_date.gte"] = "1990-01-01";
+  if (options.maxDate) p[type === "movie" ? "primary_release_date.lte" : "first_air_date.lte"] = options.maxDate;
   if (genre) p.with_genres = genre;
   if (options.originCountry) p.with_origin_country = options.originCountry;
   if (options.originalLanguage) p.with_original_language = options.originalLanguage;
@@ -152,6 +155,18 @@ export async function search(query: string): Promise<Title[]> {
   return (d.results || [])
     .filter((x: any) => x.media_type === "movie" || x.media_type === "tv")
     .map((x: any) => normalize(x, x.media_type as MediaType));
+}
+
+export type PersonHit = { id: number; name: string; department: string; profilePath: string | null };
+
+export async function searchPeople(query: string): Promise<PersonHit[]> {
+  const d = await get(`/search/person`, { query, page: 1, include_adult: false });
+  return (d.results || []).slice(0, 6).map((x: any) => ({
+    id: x.id,
+    name: x.name,
+    department: x.known_for_department || "",
+    profilePath: x.profile_path ?? null,
+  }));
 }
 
 export async function personCredits(personId: number): Promise<{ name: string; titles: Title[] }> {
@@ -471,6 +486,9 @@ export async function detail(type: MediaType, id: number): Promise<Title> {
     (v: any) => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser")
   );
   if (trailer) t.trailerYoutubeId = trailer.key;
+  // A series' runtime is one episode's.
+  t.runtime = Number(type === "movie" ? x.runtime : x.episode_run_time?.[0] ?? x.last_episode_to_air?.runtime) || 0;
+  if (type === "tv") t.episodes = Number(x.number_of_episodes) || undefined;
   return t;
 }
 

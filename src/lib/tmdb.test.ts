@@ -11,6 +11,7 @@ import {
   poster,
   posterSrcSet,
   search,
+  searchPeople,
 } from "./tmdb";
 
 type Handler = (url: URL) => unknown;
@@ -202,6 +203,32 @@ describe("search", () => {
   });
 });
 
+describe("searchPeople", () => {
+  it("returns up to six people with their department and photo", async () => {
+    mockTmdb({
+      "/search/person": {
+        results: Array.from({ length: 8 }, (_, i) => ({ id: i, name: `P${i}`, known_for_department: i ? "Acting" : undefined, profile_path: i ? `/p${i}.jpg` : undefined })),
+      },
+    });
+    const out = await searchPeople("p");
+    expect(out).toHaveLength(6);
+    expect(out[0]).toEqual({ id: 0, name: "P0", department: "", profilePath: null });
+    expect(out[1]).toEqual({ id: 1, name: "P1", department: "Acting", profilePath: "/p1.jpg" });
+  });
+});
+
+describe("discover dates", () => {
+  it("can stop at a release date", async () => {
+    let params = new URLSearchParams();
+    mockTmdb({ "/discover/movie": (u: URL) => ((params = u.searchParams), { results: [] }) });
+    await discover("movie", 1, undefined, { maxDate: "2026-12-12" });
+    expect(params.get("primary_release_date.lte")).toBe("2026-12-12");
+    mockTmdb({ "/discover/tv": (u: URL) => ((params = u.searchParams), { results: [] }) });
+    await discover("tv", 1, undefined, { maxDate: "2026-12-12" });
+    expect(params.get("first_air_date.lte")).toBe("2026-12-12");
+  });
+});
+
 describe("personCredits", () => {
   it("returns the name and deduplicated credits sorted by popularity", async () => {
     mockTmdb({
@@ -254,6 +281,7 @@ describe("detail", () => {
           ],
         },
         keywords: { keywords: [{ name: "heist" }] },
+        runtime: 131,
         videos: {
           results: [
             { site: "Vimeo", type: "Trailer", key: "nope" },
@@ -269,6 +297,8 @@ describe("detail", () => {
     expect(t.creators).toEqual([{ id: 50, name: "Dir" }]);
     expect(t.keywords).toEqual(["heist"]);
     expect(t.trailerYoutubeId).toBe("yt123");
+    expect(t.runtime).toBe(131);
+    expect(t.episodes).toBeUndefined();
   });
 
   it("uses created_by and keyword results for series", async () => {
@@ -279,6 +309,17 @@ describe("detail", () => {
     expect(t.creators).toEqual([{ id: 9, name: "Creator" }]);
     expect(t.keywords).toEqual(["family"]);
     expect(t.trailerYoutubeId).toBeUndefined();
+    expect(t.runtime).toBe(0);
+    expect(t.episodes).toBeUndefined();
+  });
+
+  it("reads a series' episode length and count", async () => {
+    mockTmdb({ "/tv/3": { id: 3, name: "S", episode_run_time: [], last_episode_to_air: { runtime: 48 }, number_of_episodes: 16 } });
+    const t = await detail("tv", 3);
+    expect(t.runtime).toBe(48);
+    expect(t.episodes).toBe(16);
+    mockTmdb({ "/tv/4": { id: 4, name: "S", episode_run_time: [42] } });
+    expect((await detail("tv", 4)).runtime).toBe(42);
   });
 });
 

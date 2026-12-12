@@ -1,284 +1,179 @@
-import Link from "next/link";
-import { discover, poster } from "@/lib/tmdb";
-import { Title } from "@/types/title";
-import { AppSwitcher } from "@/components/AppSwitcher";
+"use client";
 
-export default async function ReelRadarHome() {
-  // Fetch a few featured preview titles for hero visual showcase
-  let previewTitles: Title[] = [];
-  try {
-    const movies: Title[] = await discover("movie", 1);
-    const indianMovies: Title[] = await discover("movie", 1, undefined, { originCountry: "IN", minVotes: 5 });
-    previewTitles = [
-      ...movies.filter((m: Title) => m.posterPath).slice(0, 3),
-      ...indianMovies.filter((m: Title) => m.posterPath).slice(0, 3),
-    ].slice(0, 4);
-  } catch {
-    previewTitles = [];
-  }
+import { useEffect, useMemo, useRef, useState } from "react";
+import { genreName } from "@/lib/genres";
+import { statusOf } from "@/lib/library";
+import { Filters, MOODS, MoodId, NO_FILTERS, buildProfile, passes, pickSeeds, reasonFor, scoreTitle, shuffled } from "@/lib/taste";
+import { Title, keyOf } from "@/types/title";
+import { Icon } from "./Icon";
+import { Poster } from "./Poster";
+import { Segment, chipClass } from "./ui";
+import { runtimeLabel, useMovies } from "./movies";
+
+// Tonight: three picks at a time, from TMDB (seeded by what the owner loved) and the watchlist.
+
+const PER_PAGE = 3;
+const WATCHLIST_BOOST = 5; // match points: a title the owner chose to save gets a nudge
+
+type Pick = Title & { onList?: boolean };
+
+const FORMATS: [Filters["format"], string][] = [["both", "Both"], ["movie", "Movies"], ["tv", "Series"]];
+const REGIONS: [Filters["region"], string][] = [["all", "All"], ["in", "Indian"], ["global", "Global"]];
+const TIMES: [Filters["time"], string][] = [["any", "Any length"], ["short", "Under 2 h"], ["long", "Long film"], ["episodes", "Episodes"]];
+
+const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const dayLabel = (d: string) => {
+  const date = new Date(d + "T00:00:00");
+  return `${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+};
+
+export default function Tonight() {
+  const { state, ready, today, open } = useMovies();
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [round, setRound] = useState(1);
+  const [page, setPage] = useState(0);
+  const [server, setServer] = useState<Pick[] | null>(null);
+  const [error, setError] = useState(false);
+  const seen = useRef(new Set<string>());
+
+  const profile = useMemo(() => buildProfile(state.watched), [state.watched]);
+  const set = (change: Partial<Filters>) => {
+    setFilters((f) => ({ ...f, ...change }));
+    setRound(1);
+    setPage(0);
+    seen.current = new Set();
+  };
+
+  // TMDB picks: refetched when the filters change or Shuffle runs past the end of a list.
+  useEffect(() => {
+    if (!ready || filters.mood === "comfort") return;
+    let live = true;
+    setServer(null);
+    setError(false);
+    const s = state;
+    const exclude = [...s.watched.map(keyOf), ...s.watchlist.map(keyOf), ...s.dismissed, ...seen.current];
+    fetch("/api/tonight", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seeds: pickSeeds(s.watched, round, filters), profile, filters, exclude }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => live && setServer(d.picks ?? []))
+      .catch(() => live && (setError(true), setServer([])));
+    return () => {
+      live = false;
+    };
+    // The library changes as titles are logged; that shouldn't refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, filters, round]);
+
+  const picks: Pick[] = useMemo(() => {
+    if (filters.mood === "comfort") {
+      const loved = state.watched.filter((t) => t.reaction === "love" && passes(t, { ...filters, mood: "any" }));
+      return shuffled(loved, round).map((t) => ({ ...t, why: "You loved it", match: undefined }));
+    }
+    const fromList: Pick[] = state.watchlist
+      .filter((t) => passes(t, filters))
+      .map((t) => {
+        const sc = scoreTitle(t, profile);
+        return { ...t, match: sc.match, why: reasonFor(sc, [], genreName), onList: true };
+      });
+    const all = [...(server ?? []), ...fromList].filter((t) => !seen.current.has(keyOf(t)));
+    const rank = (t: Pick) => (t.match ?? 0) + (t.onList ? WATCHLIST_BOOST : 0);
+    return all
+      .sort((a, b) => rank(b) - rank(a))
+      .filter((t) => {
+        const st = statusOf(state, keyOf(t));
+        return st !== "watched" && st !== "dismissed";
+      });
+  }, [filters, round, server, state, profile]);
+
+  const shown = picks.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+  const loading = filters.mood !== "comfort" && (!ready || server === null);
+
+  const shuffle = () => {
+    shown.forEach((t) => seen.current.add(keyOf(t)));
+    if ((page + 1) * PER_PAGE < picks.length) setPage(page + 1);
+    else {
+      setPage(0);
+      setRound((r) => r + 1);
+    }
+  };
 
   return (
-    <main className="min-h-screen overflow-hidden bg-[radial-gradient(ellipse_at_top,#261e38_0%,#090910_55%,#050508_100%)] text-white">
-      {/* Top Navbar */}
-      <header className="border-b border-white/5 bg-black/20 backdrop-blur-md sticky top-0 z-40">
-        <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <AppSwitcher current="reel-radar" />
+    <main className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pt-3 lg:px-8 lg:pt-7">
+      <div className="flex flex-col gap-1">
+        <span className="font-bfm text-[11px] font-bold tracking-[0.08em] text-bf-muted">{today ? dayLabel(today) : " "}</span>
+        <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Tonight</h1>
+      </div>
 
-          <div className="flex items-center gap-2 sm:gap-6 text-sm">
-            <Link
-              href="/discover"
-              className="font-medium text-white/80 transition hover:text-gold"
-            >
-              Discover
-            </Link>
-            <Link
-              href="/search"
-              className="flex items-center gap-1.5 font-medium text-white/80 transition hover:text-gold"
-            >
-              <svg
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1116.65 6.65a7.5 7.5 0 010 10.6z"
-                />
-              </svg>
-              Search
-            </Link>
-            <Link
-              href="/watchlist"
-              className="hidden sm:inline-block font-medium text-white/80 transition hover:text-gold"
-            >
-              Watchlist
-            </Link>
-            <Link
-              href="/watched"
-              className="hidden sm:inline-block font-medium text-white/80 transition hover:text-gold"
-            >
-              Viewed History
-            </Link>
-            <Link
-              href="/analysis"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-3.5 py-1 text-xs text-white/85 hover:border-gold/40 hover:text-white transition"
-            >
-              Taste Analysis
-            </Link>
-            <Link
-              href="/discover"
-              className="rounded-full bg-gold px-4 py-1.5 text-xs font-bold text-black transition hover:bg-gold/90"
-            >
-              Open App
-            </Link>
-          </div>
-        </nav>
-      </header>
+      <div className="flex flex-wrap gap-2">
+        <Segment label="Format" options={FORMATS} value={filters.format} onPick={(format) => set({ format })} />
+        <Segment label="Region" options={REGIONS} value={filters.region} onPick={(region) => set({ region })} />
+      </div>
+      <div role="group" aria-label="Mood" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
+        {MOODS.map((m) => (
+          <button key={m.id} onClick={() => set({ mood: m.id as MoodId })} aria-pressed={filters.mood === m.id} className={chipClass(filters.mood === m.id)}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <div role="group" aria-label="Time I have" className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0">
+        <Icon name="clock" size={15} className="text-bf-muted" />
+        {TIMES.map(([v, l]) => (
+          <button
+            key={v}
+            onClick={() => set({ time: v })}
+            aria-pressed={filters.time === v}
+            className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-bold ${filters.time === v ? "border-gold bg-bf-s2 text-bf-ink" : "border-bf-line text-bf-ink/75"}`}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
 
-      {/* Hero Section */}
-      <section className="relative mx-auto grid max-w-7xl items-center gap-12 px-6 py-20 lg:py-28 md:grid-cols-[1.15fr_0.85fr]">
-        <div className="z-10">
-          <div className="inline-flex items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-gold mb-6 backdrop-blur-sm">
-            <span className="h-2 w-2 rounded-full bg-gold animate-pulse" />
-            Zero algorithms, 100% your taste
-          </div>
-
-          <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl leading-[1.08]">
-            Your personal <br />
-            <span className="bg-gradient-to-r from-gold via-amber-200 to-yellow-500 bg-clip-text text-transparent">
-              screening room.
-            </span>
-          </h1>
-
-          <p className="mt-6 max-w-xl text-base sm:text-lg leading-relaxed text-white/70">
-            Track what you’ve seen across Hollywood and Indian cinema. Reel Radar learns the exact contours of your taste and serves tailored recommendations with zero clutter.
-          </p>
-
-          <div className="mt-9 flex flex-wrap items-center gap-4">
-            <Link
-              href="/discover"
-              className="rounded-full bg-gold px-8 py-4 font-bold text-black shadow-lg shadow-gold/20 transition hover:brightness-110 hover:scale-105 active:scale-95"
-            >
-              Start Discovering
-            </Link>
-            <Link
-              href="/search"
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-7 py-4 font-bold text-white transition hover:border-gold hover:text-gold hover:bg-white/10"
-            >
-              <svg
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1116.65 6.65a7.5 7.5 0 010 10.6z"
-                />
-              </svg>
-              Search Any Title
-            </Link>
-          </div>
-
-          <div className="mt-10 flex items-center gap-6 text-xs text-white/50 border-t border-white/10 pt-6">
-            <div className="flex items-center gap-2">
-              <span className="text-gold font-bold">✓</span> No account required
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-gold font-bold">✓</span> Dual Indian & Global support
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-gold font-bold">✓</span> Local & Cloud Sync
-            </div>
-          </div>
-        </div>
-
-        {/* Hero Visual Mockup Grid */}
-        <div className="relative">
-          <div className="absolute -inset-4 bg-gradient-to-tr from-purple-600/20 via-gold/10 to-transparent blur-3xl opacity-60 rounded-3xl" />
-          
-          <div className="relative grid grid-cols-2 gap-4 rotate-2 sm:rotate-3 transition hover:rotate-0 duration-500">
-            {previewTitles.length >= 4 ? (
-              previewTitles.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-panel shadow-2xl transition hover:-translate-y-1 hover:border-gold/50 ${
-                    idx % 2 === 1 ? "mt-6" : ""
-                  }`}
-                >
-                  <div className="aspect-[2/3] w-full relative">
-                    <img
-                      src={poster(item.posterPath)!}
-                      alt={item.title}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-                    <div className="absolute bottom-3 left-3 right-3">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-gold">
-                        ★ {item.rating.toFixed(1)}
-                      </span>
-                      <h4 className="font-semibold text-xs text-white line-clamp-1">
-                        {item.title}
-                      </h4>
-                    </div>
-                  </div>
-                </div>
-              ))
-            ) : (
-              [1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className={`poster aspect-[2/3] rounded-2xl border border-white/10 shadow-xl ${
-                    i % 2 === 0 ? "mt-6" : ""
-                  }`}
-                />
-              ))
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Feature Highlights Section */}
-      <section className="border-t border-white/10 bg-black/40 py-20 px-6">
-        <div className="mx-auto max-w-7xl">
-          <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-xs uppercase font-bold tracking-[.25em] text-gold">
-              Core Capabilities
-            </h2>
-            <p className="mt-2 text-3xl font-bold sm:text-4xl text-white">
-              Built for discerning viewers
-            </p>
-            <p className="mt-3 text-sm text-white/60">
-              Everything you need to catalogue your cinematic journey, discover hidden gems, and track series seasons.
-            </p>
-          </div>
-
-          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-white/10 bg-panel/60 p-6 backdrop-blur transition hover:border-gold/40 hover:-translate-y-1">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gold/10 text-gold border border-gold/20 text-xl font-bold mb-4">
-                🎯
-              </div>
-              <h3 className="font-bold text-lg text-white">Infinite Discovery</h3>
-              <p className="mt-2 text-sm text-white/65 leading-relaxed">
-                Browse dynamic feeds filtered by Indian Cinema or Hollywood & Global. Mark titles seen, add to watchlist, or dismiss with a single click.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-panel/60 p-6 backdrop-blur transition hover:border-gold/40 hover:-translate-y-1">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gold/10 text-gold border border-gold/20 text-xl font-bold mb-4">
-                🧠
-              </div>
-              <h3 className="font-bold text-lg text-white">Tailored Taste Engine</h3>
-              <p className="mt-2 text-sm text-white/65 leading-relaxed">
-                Reach 10 titles to unlock categorized recommendations with explainability badges showing why each title was suggested for you.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-panel/60 p-6 backdrop-blur transition hover:border-gold/40 hover:-translate-y-1">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gold/10 text-gold border border-gold/20 text-xl font-bold mb-4">
-                📺
-              </div>
-              <h3 className="font-bold text-lg text-white">Season-Level Tracking</h3>
-              <p className="mt-2 text-sm text-white/65 leading-relaxed">
-                Track TV series at the season level. Finishing multiple seasons gives series higher weighting in your personal recommendation algorithm.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-panel/60 p-6 backdrop-blur transition hover:border-gold/40 hover:-translate-y-1">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gold/10 text-gold border border-gold/20 text-xl font-bold mb-4">
-                📊
-              </div>
-              <h3 className="font-bold text-lg text-white">Taste Analytics</h3>
-              <p className="mt-2 text-sm text-white/65 leading-relaxed">
-                Inspect your cinematic DNA with interactive charts, top directors and actors, genre distributions, and runtime milestones.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Quick Navigation Cards */}
-      <section className="py-20 px-6 max-w-7xl mx-auto">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-6 rounded-3xl border border-white/15 bg-gradient-to-r from-panel via-[#191929] to-panel p-8 sm:p-12">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-widest text-gold">Ready to explore?</span>
-            <h3 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-              Begin calibrating your radar today
-            </h3>
-            <p className="text-sm text-white/65 mt-2 max-w-xl">
-              Hop directly into the discovery feed, check your watchlist, or run an analysis on your existing history.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3 shrink-0">
-            <Link
-              href="/discover"
-              className="rounded-full bg-gold px-6 py-3 text-sm font-bold text-black transition hover:bg-gold/90"
-            >
-              Open Discovery Feed
-            </Link>
-            <Link
-              href="/analysis"
-              className="rounded-full border border-white/20 px-6 py-3 text-sm font-semibold text-white transition hover:border-gold hover:text-gold"
-            >
-              View Analytics
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-white/10 py-8 px-6 text-center text-xs text-white/40">
-        <p>Reel Radar &copy; 2026. Powered by TMDB metadata.</p>
-        <p className="mt-1">
-          This product uses the TMDB API but is not endorsed or certified by TMDB.
+      {loading ? (
+        <p className="py-10 text-center text-sm text-bf-muted">Finding picks…</p>
+      ) : shown.length === 0 ? (
+        <p className="py-10 text-center text-sm text-bf-muted">
+          {error ? "Couldn't reach TMDB. Try again in a moment." : filters.mood === "comfort" ? "Love a few titles first, and they'll show up here." : "No picks match these filters."}
         </p>
-      </footer>
+      ) : (
+        <ul className="flex flex-col gap-2.5 lg:grid lg:grid-cols-3 lg:gap-5">
+          {shown.map((t) => (
+            <li key={keyOf(t)}>
+              <button onClick={() => open(t)} className="flex w-full gap-3 rounded-2xl bg-bf-s1 p-2.5 text-left lg:flex-col lg:bg-transparent lg:p-0">
+                <Poster t={t} sizes="(min-width: 1024px) 260px, 84px" className="aspect-[2/3] w-[84px] shrink-0 rounded-xl lg:w-full" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    {t.match !== undefined && <span className="font-bfm text-[11px] font-bold text-gold">{t.match}% MATCH</span>}
+                    {t.onList && <span className="rounded-md bg-bf-water-ink px-1.5 py-0.5 text-[11px] font-extrabold text-bf-ontag">WATCHLIST</span>}
+                  </div>
+                  <span className="text-lg font-extrabold leading-tight lg:text-xl">{t.title}</span>
+                  <span className="font-bfm text-[11px] text-bf-muted">
+                    {[t.mediaType === "tv" ? "Series" : null, t.year, runtimeLabel(t), t.genreNames?.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}
+                  </span>
+                  {t.why && (
+                    <span className="mt-0.5 flex items-start gap-1.5 text-[13px] leading-snug text-bf-ink/85">
+                      <Icon name="love" size={14} filled className="mt-0.5 text-gold" />
+                      {t.why}
+                    </span>
+                  )}
+                </div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <button
+        onClick={shuffle}
+        disabled={loading}
+        className="mt-1 flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-gold text-base font-black text-bf-ontag disabled:opacity-50 lg:self-start lg:px-6"
+      >
+        <Icon name="shuffle" size={18} /> Shuffle 3 more
+      </button>
     </main>
   );
 }

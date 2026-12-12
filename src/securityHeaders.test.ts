@@ -18,8 +18,28 @@ describe("security headers", () => {
 
 describe("planner redirects", () => {
   it("send the old planner pages to /todos, for now only (not cached as permanent)", async () => {
-    const rules: { source: string; destination: string; permanent: boolean }[] = await nextConfig.redirects();
+    const all: { source: string; destination: string; permanent: boolean }[] = await nextConfig.redirects();
+    const rules = all.filter((r) => !r.destination.startsWith("/reel-radar"));
     expect(rules.map((r) => r.source).sort()).toEqual(["/planner-next", "/todos/goals", "/todos/lists", "/todos/review", "/todos/search", "/todos/stats"]);
     expect(rules.every((r) => r.destination === "/todos" && !r.permanent)).toBe(true);
+  });
+});
+
+describe("movie redirects", () => {
+  it("send the old movie pages to the new tabs, for now only", async () => {
+    const rules: { source: string; destination: string; permanent: boolean }[] = await nextConfig.redirects();
+    const to = Object.fromEntries(rules.filter((r) => r.destination.startsWith("/reel-radar")).map((r) => [r.source, r.destination]));
+    expect(to).toEqual({
+      "/discover": "/reel-radar/find",
+      "/search": "/reel-radar/find",
+      "/similar": "/reel-radar/find",
+      "/watchlist": "/reel-radar/library",
+      "/watched": "/reel-radar/library?tab=watched",
+      "/dismissed": "/reel-radar/library?tab=dismissed",
+      "/analysis": "/reel-radar/stats",
+      "/recommendations": "/reel-radar",
+      "/person/:id": "/reel-radar/person/:id",
+    });
+    expect(rules.some((r) => r.permanent)).toBe(false);
   });
 });

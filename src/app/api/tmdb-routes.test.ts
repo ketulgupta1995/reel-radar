@@ -4,6 +4,7 @@ import { mk } from "@/test/fixtures";
 vi.mock("@/lib/tmdb", () => ({
   discover: vi.fn(),
   search: vi.fn(),
+  searchPeople: vi.fn(),
   detail: vi.fn(),
   personCredits: vi.fn(),
   getSimilar: vi.fn(),
@@ -39,8 +40,25 @@ describe("GET /api/discover", () => {
       "tv:100",
     ]);
     expect(body.genres.movie).toEqual([{ id: 28, name: "Action" }]);
-    expect(m.discover).toHaveBeenCalledWith("movie", 2, 28);
+    expect(m.discover).toHaveBeenCalledWith("movie", 2, 28, { minVotes: undefined });
     expect(m.discover).toHaveBeenCalledWith("tv", 2, 28, { originCountry: "IN", minVotes: 2 });
+  });
+
+  it("sorts by newest released or top rated for Find's feeds", async () => {
+    await discoverRoute(get("/api/discover?type=movie&region=in&sort=new"));
+    expect(m.discover).toHaveBeenCalledWith("movie", 1, undefined, {
+      sortBy: "primary_release_date.desc",
+      maxDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      originCountry: "IN",
+      minVotes: 5,
+    });
+    await discoverRoute(get("/api/discover?type=tv&region=global&sort=new"));
+    expect(m.discover).toHaveBeenCalledWith("tv", 1, undefined, expect.objectContaining({ sortBy: "first_air_date.desc" }));
+    await discoverRoute(get("/api/discover?type=tv&sort=top"));
+    expect(m.discover).toHaveBeenCalledWith("tv", 1, undefined, { sortBy: "vote_average.desc", minVotes: 300 });
+    expect(m.discover).toHaveBeenCalledWith("tv", 1, undefined, { sortBy: "vote_average.desc", originCountry: "IN", minVotes: 20 });
+    await discoverRoute(get("/api/discover?type=movie&region=in&sort=top"));
+    expect(m.discover).toHaveBeenCalledWith("movie", 1, undefined, { sortBy: "vote_average.desc", originCountry: "IN", minVotes: 50 });
   });
 
   it("returns only Indian titles for region=in", async () => {
@@ -65,7 +83,7 @@ describe("GET /api/discover", () => {
 
 describe("GET /api/search", () => {
   it("returns no results for an empty query without calling TMDB", async () => {
-    expect(await (await searchRoute(get("/api/search"))).json()).toEqual({ results: [] });
+    expect(await (await searchRoute(get("/api/search"))).json()).toEqual({ results: [], people: [] });
     expect(m.search).not.toHaveBeenCalled();
   });
 
@@ -74,6 +92,17 @@ describe("GET /api/search", () => {
     const body = await (await searchRoute(get("/api/search?query=heat"))).json();
     expect(m.search).toHaveBeenCalledWith("heat");
     expect(body.results).toHaveLength(1);
+    expect(body.people).toEqual([]);
+    expect(m.searchPeople).not.toHaveBeenCalled();
+  });
+
+  it("adds people when asked, and still answers if that part fails", async () => {
+    m.search.mockResolvedValue([mk(1)]);
+    m.searchPeople.mockResolvedValue([{ id: 5, name: "Bong", department: "Directing", profilePath: null }]);
+    const body = await (await searchRoute(get("/api/search?query=bong&people=1"))).json();
+    expect(body.people).toEqual([{ id: 5, name: "Bong", department: "Directing", profilePath: null }]);
+    m.searchPeople.mockRejectedValue(new Error("x"));
+    expect((await (await searchRoute(get("/api/search?query=bong&people=1"))).json()).people).toEqual([]);
   });
 
   it("returns 500 on failure", async () => {

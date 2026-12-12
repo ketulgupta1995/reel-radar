@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import {
   HistoryDoc,
   LibraryDoc,
@@ -11,7 +10,7 @@ import {
   same,
   toStored,
 } from "@/lib/syncDocs";
-import { SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
+import { flush, markDirty, registerDocs, syncKeys } from "@/lib/sync";
 
 export type { State };
 export { empty };
@@ -98,25 +97,6 @@ export const clearDiscoveryHistory = (): State => {
 export async function syncWithServer(): Promise<State> {
   await syncKeys(DOCS);
   return load();
-}
-
-// For pages showing Reel Radar data: sync on mount, and take in changes made on another device
-// when this tab comes back into view.
-export function useStorageSync(onState: (s: State) => void): void {
-  useEffect(() => {
-    const stop = watchKeys(DOCS);
-    const onSync = (e: Event) => {
-      if ((e as CustomEvent<{ keys: string[] }>).detail.keys.some((k) => DOCS.includes(k))) onState(load());
-    };
-    window.addEventListener(SYNC_EVENT, onSync);
-    syncWithServer().then(onState);
-    return () => {
-      stop();
-      window.removeEventListener(SYNC_EVENT, onSync);
-    };
-    // onState is a state setter; run once per mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 }
 
 export const exportData = () => {

@@ -34,11 +34,12 @@ export const historyOf = (s: Partial<State>): HistoryDoc => ({
   shown: s.shown || [],
 });
 
-// Fields worth keeping on a saved title. Keywords and the trailer are only read from fresh
-// /api/title or detail() responses, and `why` belongs to one recommendations run.
+// Fields worth keeping on a saved title. The trailer is only read from fresh /api/title or
+// detail() responses, and `why`, `match` and `similarityScore` belong to one picks run.
+// Keywords stay (at most 12): moods and the taste profile read them.
 export function toStored(t: Title): Title {
-  const { keywords: _k, trailerYoutubeId: _t, why: _w, ...rest } = t;
-  return rest;
+  const { trailerYoutubeId: _t, why: _w, match: _m, similarityScore: _s, ...rest } = t;
+  return rest.keywords && rest.keywords.length > 12 ? { ...rest, keywords: rest.keywords.slice(0, 12) } : rest;
 }
 
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

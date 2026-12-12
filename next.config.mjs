@@ -16,11 +16,23 @@ export const plannerRedirects = [
   { source: '/planner-next', destination: '/todos', permanent: false },
 ];
 
+// The movie app's old pages became four tabs under /reel-radar (Dec 2026). The query is kept,
+// so /search?q=… searches and /person/1 opens that person.
+const RR = '/reel-radar';
+export const movieRedirects = [
+  ...['discover', 'search', 'similar'].map((page) => ({ source: `/${page}`, destination: `${RR}/find`, permanent: false })),
+  { source: '/watchlist', destination: `${RR}/library`, permanent: false },
+  ...['watched', 'dismissed'].map((tab) => ({ source: `/${tab}`, destination: `${RR}/library?tab=${tab}`, permanent: false })),
+  { source: '/analysis', destination: `${RR}/stats`, permanent: false },
+  { source: '/recommendations', destination: RR, permanent: false },
+  { source: '/person/:id', destination: `${RR}/person/:id`, permanent: false },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: { remotePatterns: [{ protocol: 'https', hostname: 'image.tmdb.org' }] },
   async redirects() {
-    return plannerRedirects;
+    return [...plannerRedirects, ...movieRedirects];
   },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

@@ -56,11 +56,13 @@ describe("library and history", () => {
     });
   });
 
-  it("toStored drops only keywords, the trailer and why", () => {
+  it("toStored drops the trailer and one run's fields, and keeps at most 12 keywords", () => {
     const cast = [{ id: 1, name: "A" }];
     const creators = [{ id: 2, name: "B" }];
-    expect(toStored(mk(1, { cast, creators, keywords: ["k"], trailerYoutubeId: "t", why: "w" }))).toEqual(
-      mk(1, { cast, creators })
-    );
+    const keywords = Array.from({ length: 15 }, (_, i) => `k${i}`);
+    expect(
+      toStored(mk(1, { cast, creators, keywords, trailerYoutubeId: "t", why: "w", match: 80, similarityScore: 3, reaction: "love" }))
+    ).toEqual(mk(1, { cast, creators, keywords: keywords.slice(0, 12), reaction: "love" }));
+    expect(toStored(mk(2, { keywords: ["a"] }))).toEqual(mk(2, { keywords: ["a"] }));
   });
 });

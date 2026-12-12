@@ -156,13 +156,13 @@ describe("/api/sync with local files", () => {
     });
     const route = await load();
     const { docs } = await (await route.GET(getReq("library,history"))).json();
-    expect(docs.library.data).toEqual({ watched: [mk(1)], watchlist: [mk(2)], dismissed: ["movie:3"] });
+    expect(docs.library.data).toEqual({ watched: [mk(1, { keywords: ["heist"] })], watchlist: [mk(2)], dismissed: ["movie:3"] });
     expect(docs.history.data).toEqual({ displayed: ["movie:4"], shown: ["tv:5"] });
     expect(await readTmp("history.json")).toEqual(docs.history.data);
     // Later reads use the new docs; storage.json is left as it was.
     await writeTmp("storage.json", { watched: [mk(9)] });
     const again = await (await route.GET(getReq("library"))).json();
-    expect(again.docs.library.data.watched).toEqual([mk(1)]);
+    expect(again.docs.library.data.watched).toEqual([mk(1, { keywords: ["heist"] })]);
   });
 });
 
