@@ -215,7 +215,7 @@ export default function Library() {
           {tab === "dismissed" && missing.length ? "Loading…" : tab === "watchlist" ? "Nothing on your watchlist here." : tab === "watched" ? "Nothing watched here yet." : "Nothing here."}
         </p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4 lg:grid-cols-6 lg:gap-x-4 lg:gap-y-5">
           {rows.map((t) => {
             const tag = tab === "watched" ? TAGS[t.reaction ?? "none"] : null;
             const meta =
@@ -225,19 +225,20 @@ export default function Library() {
                 ? [t.mediaType === "tv" ? `Series${t.watchedSeasons?.length ? ` · S${t.watchedSeasons.join(", S")}` : ""}` : t.year, shortDate(t.watchedAt)]
                 : [t.year, t.mediaType === "tv" ? "Series" : "Movie"];
             return (
-              <li key={keyOf(t)} className="flex items-center gap-3 border-b border-bf-line/40 py-2">
-                <button onClick={() => open(t)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <Poster t={t} sizes="52px" className="aspect-[2/3] w-[52px] shrink-0 rounded-lg" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="truncate text-[15px] font-extrabold">{t.title}</span>
-                    <span className="font-bfm text-[11px] text-bf-muted">{meta.filter(Boolean).join(" · ")}</span>
-                    {tab === "watchlist" && t.why && <span className="hidden text-[13px] text-bf-ink/75 lg:block">{t.why}</span>}
+              <li key={keyOf(t)} className="flex flex-col gap-1">
+                <button onClick={() => open(t)} className="flex w-full flex-col gap-1 text-left">
+                  <span className="relative block">
+                    <Poster t={t} sizes="(min-width: 1024px) 180px, 33vw" className={`aspect-[2/3] w-full rounded-xl ${tab === "dismissed" ? "opacity-60" : ""}`} />
+                    {tab === "watchlist" && t.match != null && (
+                      <span className="absolute right-1.5 top-1.5 rounded-lg bg-bf-bg/85 px-1.5 py-0.5 font-bfm text-[11px] font-bold text-gold">{t.match}%</span>
+                    )}
+                    {tag && <span className={`absolute right-1.5 top-1.5 rounded-lg bg-bf-bg/85 px-1.5 py-0.5 font-bfm text-[11px] font-bold ${tag[1]}`}>{tag[0]}</span>}
                   </span>
+                  <span className="truncate text-xs font-bold lg:text-sm">{t.title}</span>
+                  <span className="line-clamp-2 font-bfm text-[11px] text-bf-muted">{meta.filter(Boolean).join(" · ")}</span>
                 </button>
-                {tab === "watchlist" && <span className="shrink-0 rounded-lg bg-gold/15 px-2 py-1 font-bfm text-[11px] font-bold text-gold">{t.match}%</span>}
-                {tag && <span className={`shrink-0 rounded-lg bg-bf-s2 px-2 py-1 font-bfm text-[11px] font-bold ${tag[1]}`}>{tag[0]}</span>}
                 {tab === "dismissed" && (
-                  <button onClick={() => change((s) => restore(s, keyOf(t)))} className="min-h-[36px] shrink-0 rounded-lg bg-bf-s2 px-2.5 font-bfm text-[11px] font-bold">
+                  <button onClick={() => change((s) => restore(s, keyOf(t)))} className="min-h-[36px] rounded-lg bg-bf-s2 px-2.5 font-bfm text-[11px] font-bold">
                     RESTORE
                   </button>
                 )}
