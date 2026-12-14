@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import { fromShare } from "@/lib/quickAdd";
 import { getTodayDate, shiftDate, weekday } from "@/lib/todos";
 import { DAY_NAMES, shiftMonth } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
+import { Icon, type IconName } from "./Icon";
 import { Plans, type PlansView } from "./Plans";
 import { Search } from "./Search";
 import { Settings } from "./Settings";
@@ -17,12 +18,13 @@ import { useDay } from "./useDay";
 import { WeekStrip } from "./WeekStrip";
 
 type Tab = "today" | "calendar" | "plans" | "stats";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "today", label: "Today" },
-  { id: "calendar", label: "Calendar" },
-  { id: "plans", label: "Plans" },
-  { id: "stats", label: "Stats" },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "today", label: "Today", icon: "sun" },
+  { id: "calendar", label: "Calendar", icon: "calendar" },
+  { id: "plans", label: "Plans", icon: "checklist" },
+  { id: "stats", label: "Stats", icon: "chart" },
 ];
+const PLANS_VIEWS: readonly PlansView[] = ["all", "goals", "lists", "events", "review"];
 
 // "Sun · Today" over "8 Nov"; a day further off shows its year when it isn't this one.
 const dayLabel = (date: string, today: string) => {
@@ -32,16 +34,45 @@ const dayLabel = (date: string, today: string) => {
   return { kicker: `${DAY_NAMES[weekday(date)]}${near ? ` · ${near}` : ""}`, title };
 };
 
-const SETTINGS_HASH = "#settings";
+// Each screen has its own address, so a phone's Back goes to the screen before and a reload stays on the tab:
+// Today is the bare path, then #calendar (#calendar/month), #plans (#plans/goals, …/lists, …/events, …/review), #stats,
+// and #search and #settings over whichever tab is showing.
+type Overlay = "search" | "settings";
+type Screen = { overlay?: Overlay; tab?: Tab; cal?: CalendarView; plans?: PlansView };
+const hashOf = (tab: Tab, cal: CalendarView, plans: PlansView) =>
+  tab === "today" ? "" : tab === "calendar" ? (cal === "month" ? "#calendar/month" : "#calendar") : tab === "plans" ? (plans === "all" ? "#plans" : `#plans/${plans}`) : "#stats";
+function screenOf(hash: string): Screen {
+  const [a, b] = hash.replace(/^#/, "").split("/");
+  if (a === "settings" || a === "search") return { overlay: a };
+  if (a === "calendar") return { tab: "calendar", cal: b === "month" ? "month" : "week" };
+  if (a === "plans") return { tab: "plans", plans: PLANS_VIEWS.find((v) => v === b) ?? "all" };
+  if (a === "stats") return { tab: "stats" };
+  return { tab: "today" };
+}
+const BACK_LABEL: Partial<Record<Tab, string>> = { calendar: "Calendar", plans: "Plans", stats: "Stats" };
+// What a history entry of ours carries, beside Next's own fields: where the page was scrolled when it was left, and the
+// tab a day was opened from (for the "‹ Calendar" link).
+type EntryState = { y?: number; from?: Tab } | null;
+const entry = (): EntryState => (typeof window.history.state === "object" ? window.history.state : null);
+
+// The page's scroll position, read and set on the document (which every browser scrolls).
+const scrollTop = () => document.documentElement.scrollTop;
+const scrollTo = (y: number) => {
+  document.documentElement.scrollTop = y;
+};
 
 // The Daily Planner (Bold focus): four tabs, a bar along the bottom on a phone and in the header on a laptop.
-// Settings opens from the gear in the header, over whichever tab is showing.
+// Search and Settings open from the header, over whichever tab is showing.
 export default function PlannerPage() {
   const day = useDay();
   const [tab, setTab] = useState<Tab>("today");
   const [calView, setCalView] = useState<CalendarView>("week");
+  // The Calendar keeps its own week or month, so paging it doesn't move the day Today shows; null = the day shown.
+  const [calDate, setCalDate] = useState<string | null>(null);
   const [plansView, setPlansView] = useState<PlansView>("all");
   const [linked, setLinked] = useState<{ list?: string; item?: string; archived?: boolean }>({});
+  // The tab a day was opened from, for the link back to it on Today; null when Today was reached any other way.
+  const [from, setFrom] = useState<Tab | null>(null);
   // Text another app shared to the planner (the manifest's share_target), put in Today's add box.
   const [shared, setShared] = useState<string>();
   // Search opens over whichever tab is showing; null when it's closed.
@@ -51,92 +82,187 @@ export default function PlannerPage() {
   const [theme, setTheme] = useTheme();
   // On a laptop Today puts its check-in into the date row here (a portal), so it sits beside the date.
   const [checkInSlot, setCheckInSlot] = useState<HTMLDivElement | null>(null);
+  // Where to scroll once the screen just moved to has rendered: the top for a new screen, the saved place after Back.
+  const scrollAfter = useRef<number | null>(null);
+  const [moved, setMoved] = useState(0);
   useDaypart();
   // Reminders and the focus alert run whichever tab is open.
   const reminders = useReminders(day.date === day.today ? day.todos : [], day.now, day.flash);
   useFocusAlert(day.focus);
+  const { date, setDate, today, reviewDue, message, setMessage, sync, syncStatus } = day;
+
+  const show = (s: Screen) => {
+    setSettings(s.overlay === "settings");
+    setSearch((q) => (s.overlay === "search" ? (q ?? "") : null));
+    if (s.tab) setTab(s.tab);
+    if (s.cal) setCalView(s.cal);
+    if (s.plans) setPlansView(s.plans);
+  };
+  const scrollSoon = (y: number) => {
+    scrollAfter.current = y;
+    setMoved((n) => n + 1);
+  };
+  useEffect(() => {
+    if (scrollAfter.current === null) return;
+    scrollTo(scrollAfter.current);
+    scrollAfter.current = null;
+  }, [moved, tab, plansView, calView, search, settings]);
+
+  const overlayOpen = settings || search !== null;
+  const here = hashOf(tab, calView, plansView);
+  // Goes to a screen. A new history entry, so Back comes back here, unless `replace` or an overlay is open (the overlay's
+  // entry becomes the new screen). Going from an overlay to the tab under it just closes the overlay.
+  const go = (hash: string, opts: { replace?: boolean; from?: Tab; keepScroll?: boolean } = {}) => {
+    if (overlayOpen && hash === here && !opts.from) return closeOverlay();
+    const url = window.location.pathname + window.location.search + hash;
+    const state = opts.from ? { from: opts.from } : null;
+    if (opts.replace || overlayOpen) window.history.replaceState(state, "", url);
+    else if (window.location.hash !== hash || opts.from) {
+      window.history.replaceState({ ...entry(), y: scrollTop() }, "", window.location.href);
+      window.history.pushState(state, "", url);
+    }
+    setFrom(opts.from ?? null);
+    show(screenOf(hash));
+    if (!opts.keepScroll) scrollSoon(0);
+  };
+  // Closes Search or Settings: Back, when they have their own entry, which also brings back the tab's scroll.
+  const closeOverlay = () => {
+    show({}); // at once; Back's popstate then shows the same screen and its scroll
+    const h = window.location.hash;
+    if (h === "#settings" || h === "#search") window.history.back();
+  };
+  const openDay = (d: string, source?: Tab) => {
+    setDate(d);
+    go("", { from: source });
+  };
+  const openCalendar = (view: CalendarView, anchor: string | null) => {
+    setCalDate(anchor);
+    go(hashOf("calendar", view, plansView));
+  };
 
   // Search and Goals link straight to a day (?date=) or a list item (?list=&item=), and the phone's Share menu
-  // opens ?shared_title=&shared_text=&shared_url=. The parameters are cleared, so a later reload opens on today.
+  // opens ?shared_title=&shared_text=&shared_url=. The parameters are cleared, so a later reload opens on the tab in the
+  // address (Today without one). A reload with #search or #settings opens Today.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const list = q.get("list") ?? undefined;
     const item = q.get("item") ?? undefined;
+    let hash = window.location.hash;
+    if (screenOf(hash).overlay) hash = "";
     if (list || item) {
       setLinked({ list, item });
-      setPlansView("lists");
-      setTab("plans");
+      hash = "#plans/lists";
     }
     const share = fromShare(q.get("shared_title"), q.get("shared_text"), q.get("shared_url"));
     if (share) setShared(share);
-    if ([...q.keys()].length) window.history.replaceState(null, "", window.location.pathname);
-    // A reload opens Today, not Settings.
-    if (window.location.hash === SETTINGS_HASH) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    const onPop = () => setSettings(window.location.hash === SETTINGS_HASH);
+    if ([...q.keys()].length || hash !== window.location.hash) window.history.replaceState(null, "", window.location.pathname + hash);
+    show(screenOf(hash));
+    setFrom(entry()?.from ?? null);
+    const onPop = () => {
+      show(screenOf(window.location.hash));
+      setFrom(entry()?.from ?? null);
+      scrollSoon(entry()?.y ?? 0);
+    };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    // The page puts the scroll back itself after Back, once the screen has rendered.
+    const restoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.history.scrollRestoration = restoration;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const openSettings = () => {
-    setSearch(null);
-    setSettings(true);
-    if (window.location.hash !== SETTINGS_HASH) window.history.pushState(null, "", SETTINGS_HASH);
-  };
-  const closeSettings = () => {
-    setSettings(false);
-    // Going back drops the entry we pushed, which also clears the hash.
-    if (window.location.hash === SETTINGS_HASH) window.history.back();
-  };
-  const tabRef = useRef({ tab, calView, search, settings });
-  tabRef.current = { tab, calView, search, settings };
-  const { date, setDate, today, reviewDue, message, setMessage, sync, syncStatus } = day;
 
-  // ← → change the day (or the week or month in Calendar), T goes back to today, W and M open the
+  // The keys' handler is set up once, so it reads this render's state and actions through a ref.
+  const latest = useRef({ tab, calView, search, settings, date, go, closeOverlay, openCalendar });
+  latest.current = { tab, calView, search, settings, date, go, closeOverlay, openCalendar };
+
+  // ← → change the day (or the week or month in Calendar), T goes back to today (or this week), W and M open the
   // week and month and, pressed again, go back to the day.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable], [role=dialog]"))) return;
-      const { tab, calView, search, settings } = tabRef.current;
+      const { tab, calView, search, settings, date, go, closeOverlay, openCalendar } = latest.current;
       if (settings) {
-        if (e.key === "Escape") closeSettings();
+        if (e.key === "Escape") closeOverlay();
         return;
       }
       if (search !== null) return;
-      const step = (n: number) => setDate((d) => d && (tab !== "calendar" ? shiftDate(d, n) : calView === "week" ? shiftDate(d, 7 * n) : shiftMonth(d, n)));
+      const step = (n: number) => {
+        if (tab !== "calendar") return setDate((d) => d && shiftDate(d, n));
+        setCalDate((d) => {
+          const from = d ?? date;
+          return from && (calView === "week" ? shiftDate(from, 7 * n) : shiftMonth(from, n));
+        });
+      };
       const open = (v: CalendarView) => {
-        if (tab === "calendar" && calView === v) return setTab("today");
-        setCalView(v);
-        setTab("calendar");
+        if (tab === "calendar" && calView === v) return go("");
+        if (tab === "calendar") return go(v === "month" ? "#calendar/month" : "#calendar", { replace: true, keepScroll: true });
+        openCalendar(v, date);
       };
       if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
-      else if (e.key === "t") setDate(getTodayDate());
-      else if (e.key === "w") open("week");
+      else if (e.key === "t") {
+        if (tab === "calendar") setCalDate(getTodayDate());
+        else setDate(getTodayDate());
+      } else if (e.key === "w") open("week");
       else if (e.key === "m") open("month");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [setDate]);
 
+  // On a phone, a sideways swipe across the date or the days strip goes to the next or previous day. A mouse drag doesn't.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swipeProps = {
+    onPointerDown: (e: ReactPointerEvent) => {
+      swipe.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY };
+    },
+    onPointerUp: (e: ReactPointerEvent) => {
+      const s = swipe.current;
+      swipe.current = null;
+      if (!s) return;
+      const dx = e.clientX - s.x;
+      if (Math.abs(dx) >= 60 && Math.abs(dx) > 2 * Math.abs(e.clientY - s.y)) setDate((d) => d && shiftDate(d, dx < 0 ? 1 : -1));
+    },
+    onPointerCancel: () => {
+      swipe.current = null;
+    },
+    style: { touchAction: "pan-y" as const },
+  };
+
+  // Tapping the tab that's open takes it back to its start: today, this week, all of Plans, the top of Stats.
+  const again = (t: Tab) => {
+    if (t === "today") setDate(getTodayDate());
+    if (t === "calendar") setCalDate(getTodayDate());
+    if (t === "plans" && plansView !== "all") go("#plans", { replace: true });
+    scrollSoon(0);
+  };
+
   const label = date && today ? dayLabel(date, today) : null;
-  const tabButton = (t: (typeof TABS)[number], place: "bar" | "header") => (
-    <button
-      key={t.id}
-      onClick={() => {
-        setSearch(null);
-        if (settings) closeSettings();
-        // Tapping the open tab again goes back to its start.
-        if (tab === t.id && t.id === "plans") setPlansView("all");
-        setTab(t.id);
-      }}
-      aria-current={tab === t.id && search === null && !settings ? "page" : undefined}
-      className={`relative rounded-xl px-3 py-2 text-xs font-extrabold uppercase [font-stretch:110%] ${
-        tab === t.id && search === null && !settings ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-white/15 text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
-      }`}
-    >
-      {t.label}
-      {t.id === "plans" && reviewDue && <span aria-label="Weekly review is ready" className="absolute right-2 top-1 h-[7px] w-[7px] rounded-full bg-gold" />}
-    </button>
-  );
+  const backTo = from && BACK_LABEL[from];
+  const tabButton = (t: (typeof TABS)[number], place: "bar" | "header") => {
+    const current = tab === t.id && !overlayOpen;
+    return (
+      <button
+        key={t.id}
+        onClick={() => {
+          if (current) return again(t.id);
+          if (t.id === "calendar" && !(tab === "calendar" && overlayOpen)) setCalDate(date);
+          go(hashOf(t.id, calView, plansView));
+        }}
+        aria-current={current ? "page" : undefined}
+        className={`relative rounded-xl font-extrabold uppercase [font-stretch:110%] ${place === "bar" ? "flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px]" : "px-3 py-2 text-xs"} ${
+          current ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-white/15 text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
+        }`}
+      >
+        {place === "bar" && <Icon name={t.icon} className="text-lg" />}
+        <span>{t.label}</span>
+        {t.id === "plans" && reviewDue && <span aria-label="Weekly review is ready" className="absolute right-2 top-1 h-[7px] w-[7px] rounded-full bg-gold" />}
+      </button>
+    );
+  };
 
   return (
     <main>
@@ -146,14 +272,12 @@ export default function PlannerPage() {
           <nav aria-label="Planner" className="ml-auto hidden gap-1 lg:flex">
             {TABS.map((t) => tabButton(t, "header"))}
           </nav>
-          <button onClick={() => {
-              if (settings) closeSettings();
-              setSearch((s) => (s === null ? "" : null));
-            }}
+          <button
+            onClick={() => (search !== null ? closeOverlay() : go("#search"))}
             aria-label="Search the planner" aria-pressed={search !== null} className={`ml-auto grid h-9 w-9 place-items-center rounded-lg lg:ml-0 ${search !== null ? "bg-white text-ink" : "bg-white/10"}`}>
             ⌕
           </button>
-          <button onClick={settings ? closeSettings : openSettings} aria-label="Settings" aria-pressed={settings} className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold uppercase ${settings ? "bg-white text-ink" : "bg-white/10"}`}>
+          <button onClick={() => (settings ? closeOverlay() : go("#settings"))} aria-label="Settings" aria-pressed={settings} className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold uppercase ${settings ? "bg-white text-ink" : "bg-white/10"}`}>
             <span aria-hidden className="text-base leading-none">
               ⚙
             </span>
@@ -169,10 +293,17 @@ export default function PlannerPage() {
             <span className={`h-2 w-2 rounded-full ${syncStatus === "error" ? "bg-red-400" : syncStatus === "syncing" ? "animate-pulse bg-gold" : "bg-emerald-400"}`} />
           </button>
         </div>
-        {tab === "today" && search === null && !settings && label && (
+        {tab === "today" && !overlayOpen && label && (
           <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 pb-3 lg:px-6">
-            <div className="min-w-0 flex-1">
-              <div className="font-bfm text-[11px] uppercase text-white/60">{label.kicker}</div>
+            <div data-testid="day-swipe" className="min-w-0 flex-1 select-none" {...swipeProps}>
+              <div className="font-bfm text-[11px] uppercase text-white/60">
+                {backTo && (
+                  <button onClick={() => window.history.back()} className="mr-2 font-bold text-gold">
+                    ‹ {backTo}
+                  </button>
+                )}
+                {label.kicker}
+              </div>
               <h1 className="text-[22px] font-black uppercase leading-tight [font-stretch:125%]">{label.title}</h1>
             </div>
             {/* Dark tokens inside the always-dark header; empty (and hidden) on a phone. */}
@@ -192,36 +323,28 @@ export default function PlannerPage() {
         )}
       </header>
       {/* Scrolls away with the page, so the sticky header stays short on a phone. From xl the left pane has a week calendar instead. */}
-      {tab === "today" && search === null && !settings && date && today && (
+      {tab === "today" && !overlayOpen && date && today && (
         <div className="bg-ink pb-3 text-white xl:hidden">
-          <div className="mx-auto max-w-6xl px-3 lg:px-6">
+          <div className="mx-auto max-w-6xl px-3 lg:px-6" {...swipeProps}>
             <WeekStrip date={date} today={today} todos={day.todos} onPick={setDate} />
           </div>
         </div>
       )}
 
       {settings ? (
-        <Settings day={day} reminders={reminders} onClose={closeSettings} theme={theme} onTheme={setTheme} />
+        <Settings day={day} reminders={reminders} onClose={closeOverlay} theme={theme} onTheme={setTheme} />
       ) : search !== null ? (
         <Search
           initialQuery={search}
-          onClose={() => setSearch(null)}
-          onOpenDay={(d) => {
-            setSearch(null);
-            setDate(d);
-            setTab("today");
-          }}
+          onClose={closeOverlay}
+          onOpenDay={(d) => openDay(d)}
           onOpenGoals={(archived) => {
-            setSearch(null);
             setLinked({ archived });
-            setPlansView("goals");
-            setTab("plans");
+            go("#plans/goals");
           }}
           onOpenItem={(list, item) => {
-            setSearch(null);
             setLinked({ list, item });
-            setPlansView("lists");
-            setTab("plans");
+            go("#plans/lists");
           }}
         />
       ) : tab === "today" ? (
@@ -230,42 +353,33 @@ export default function PlannerPage() {
           checkInSlot={checkInSlot}
           shared={shared}
           reminders={reminders}
-          onSearch={setSearch}
-          onOpenEvents={() => {
-            setPlansView("events");
-            setTab("plans");
+          onSearch={(q) => {
+            go("#search");
+            setSearch(q);
           }}
+          onOpenEvents={() => go("#plans/events")}
         />
       ) : tab === "calendar" && date ? (
         <Calendar
-          anchor={date}
+          anchor={calDate ?? date}
           view={calView}
           now={day.now}
-          onView={setCalView}
-          onAnchor={setDate}
-          onOpenDay={(d) => {
-            setDate(d);
-            setTab("today");
-          }}
+          onView={(v) => go(hashOf("calendar", v, plansView), { replace: true, keepScroll: true })}
+          onAnchor={setCalDate}
+          onOpenDay={(d) => openDay(d, "calendar")}
           flash={day.flash}
         />
       ) : tab === "plans" ? (
         <Plans
           view={plansView}
           onView={(v) => {
-            setPlansView(v);
             setLinked({}); // a linked list item opens once
             day.refresh(); // a finished review clears the dot on the tab
+            // The review is a screen of its own (Back leaves it); the sections are a switch on one screen.
+            go(hashOf("plans", calView, v), v === "review" ? {} : { replace: true, keepScroll: plansView !== "review" });
           }}
-          onOpenDay={(d) => {
-            setDate(d);
-            setTab("today");
-          }}
-          onOpenWeek={() => {
-            setDate(getTodayDate());
-            setCalView("week");
-            setTab("calendar");
-          }}
+          onOpenDay={(d) => openDay(d, "plans")}
+          onOpenWeek={() => openCalendar("week", getTodayDate())}
           onMessage={day.flash}
           initialList={linked.list}
           initialItem={linked.item}
@@ -274,16 +388,7 @@ export default function PlannerPage() {
       ) : (
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:max-w-[1600px] lg:px-6 lg:pb-12">
           <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Stats</h2>
-          <Stats
-            onOpenReview={() => {
-              setPlansView("review");
-              setTab("plans");
-            }}
-            onOpenToday={() => {
-              setDate(day.today ?? getTodayDate());
-              setTab("today");
-            }}
-          />
+          <Stats onOpenReview={() => go("#plans/review")} onOpenToday={() => openDay(day.today ?? getTodayDate(), "stats")} />
         </div>
       )}
 

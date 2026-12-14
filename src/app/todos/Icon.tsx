@@ -45,6 +45,15 @@ const PATHS = {
       <path d="M3.5 10h17M8 3v4M16 3v4" />
     </>
   ),
+  // The tab bar's Today: a sun.
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </>
+  ),
+  // The tab bar's Stats: three bars.
+  chart: <path d="M5 20V12M12 20V5M19 20v-9M3 20.5h18" />,
   mic: (
     <>
       <rect x="9" y="3" width="6" height="11" rx="3" />

@@ -630,14 +630,15 @@ describe("settings", () => {
     open();
     await screen.findByText("8 Nov");
     const menu = () => screen.queryByRole("navigation", { name: "Settings screens" });
-    for (const tab of ["Calendar", "Plans", "Stats", "Today"]) {
+    for (const [tab, hash] of [["Calendar", "#calendar"], ["Plans", "#plans"], ["Stats", "#stats"], ["Today", ""]]) {
       fireEvent.click(bar().getByText(tab));
+      expect(window.location.hash).toBe(hash);
       fireEvent.click(screen.getByLabelText("Settings"));
       expect(menu()).toBeTruthy();
       expect(window.location.hash).toBe("#settings");
       expect(screen.getByLabelText("Settings").getAttribute("aria-pressed")).toBe("true");
       fireEvent.click(screen.getByLabelText("Settings"));
-      await waitFor(() => expect(window.location.hash).toBe(""));
+      await waitFor(() => expect(window.location.hash).toBe(hash));
       expect(menu()).toBeNull();
     }
     // The phone's Back gesture.
@@ -1174,5 +1175,135 @@ describe("Google Calendar events as tasks", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Previous day" }));
     await waitFor(() => expect(screen.getAllByTestId("calendar-event")).toHaveLength(1));
     expect(loadTodos(Y)).toEqual([]);
+  });
+});
+
+describe("moving around", () => {
+  const bar = () => within(screen.getByRole("navigation", { name: "Planner tabs" }));
+  const tab = (name: string) => fireEvent.click(bar().getByText(name));
+  const ready = async () => {
+    open();
+    await screen.findByText("8 Nov");
+  };
+  const back = async (hash: string) => {
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.hash).toBe(hash));
+  };
+
+  it("gives each tab and Plans section its own address, so Back goes to the screen before", async () => {
+    await ready();
+    tab("Calendar");
+    expect(window.location.hash).toBe("#calendar");
+    fireEvent.click(screen.getByText(/^month$/i));
+    expect(window.location.hash).toBe("#calendar/month"); // in place: a switch, not a screen
+    tab("Plans");
+    fireEvent.click(within(screen.getByRole("group", { name: "Plans view" })).getByText(/^goals$/i));
+    expect(window.location.hash).toBe("#plans/goals");
+    fireEvent.click(screen.getByLabelText("Search the planner"));
+    expect(window.location.hash).toBe("#search");
+    await back("#plans/goals");
+    expect(screen.queryByLabelText("Search the whole planner")).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Plans view" })).getByText(/^goals$/i).getAttribute("aria-pressed")).toBe("true");
+    await back("#calendar/month");
+    expect(screen.getByText(/^month$/i).getAttribute("aria-pressed")).toBe("true");
+    await back("");
+    expect(screen.getByLabelText("Add a task")).toBeTruthy();
+  });
+
+  it("opens a day from Calendar with a link back to it, and keeps the Calendar's own week", async () => {
+    await ready();
+    tab("Calendar");
+    fireEvent.click(screen.getByLabelText("Next week"));
+    expect(await screen.findByText("Nov 9 – Nov 15")).toBeTruthy();
+    fireEvent.click(document.querySelector<HTMLElement>("[data-day='2026-11-11'] [aria-label^='Open ']")!);
+    expect(await screen.findByText("11 Nov")).toBeTruthy();
+    expect(window.location.hash).toBe("");
+    fireEvent.click(screen.getByText("‹ Calendar"));
+    await waitFor(() => expect(window.location.hash).toBe("#calendar"));
+    expect(await screen.findByText("Nov 9 – Nov 15")).toBeTruthy();
+    // Paging the calendar doesn't move the day Today shows.
+    fireEvent.click(screen.getByLabelText("Next week"));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(await screen.findByText("Nov 23 – Nov 29")).toBeTruthy();
+    tab("Today");
+    expect(await screen.findByText("11 Nov")).toBeTruthy();
+    expect(screen.queryByText("‹ Calendar")).toBeNull(); // reached by the tab, not from a day in Calendar
+    // From another tab, Calendar opens on the day Today shows.
+    tab("Calendar");
+    expect(await screen.findByText("Nov 9 – Nov 15")).toBeTruthy();
+  });
+
+  it("opens on the tab in the address after a reload", async () => {
+    window.history.replaceState(null, "", "/todos#plans/goals");
+    open();
+    expect(await screen.findByRole("group", { name: "Plans view" })).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Plans view" })).getByText(/^goals$/i).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+    window.history.replaceState(null, "", "/todos#calendar/month");
+    open();
+    expect((await screen.findByText(/^month$/i)).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+    window.history.replaceState(null, "", "/todos#stats");
+    open();
+    expect(await screen.findByRole("group", { name: "Section" })).toBeTruthy();
+    cleanup();
+    window.history.replaceState(null, "", "/todos#search");
+    open();
+    expect(await screen.findByLabelText("Add a task")).toBeTruthy();
+    expect(window.location.hash).toBe("");
+  });
+
+  it("takes a tab back to its start when it's tapped again", async () => {
+    await ready();
+    fireEvent.click(screen.getByLabelText("Next day"));
+    fireEvent.click(screen.getByLabelText("Next day"));
+    expect(await screen.findByText("10 Nov")).toBeTruthy();
+    tab("Today");
+    expect(await screen.findByText("8 Nov")).toBeTruthy();
+    tab("Calendar");
+    fireEvent.click(screen.getByLabelText("Next week"));
+    expect(await screen.findByText("Nov 9 – Nov 15")).toBeTruthy();
+    tab("Calendar");
+    expect(await screen.findByText("Nov 2 – Nov 8")).toBeTruthy();
+    expect(window.location.hash).toBe("#calendar");
+  });
+
+  it("moves a day with a sideways swipe across the date, but not with a mouse drag or a scroll", async () => {
+    await ready();
+    const swipe = (dx: number, dy = 0, pointerType?: string) => {
+      const el = screen.getByTestId("day-swipe");
+      const ev = (type: string, x: number, y: number) => Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), pointerType ? { pointerType } : {});
+      act(() => {
+        el.dispatchEvent(ev("pointerdown", 200, 100));
+        el.dispatchEvent(ev("pointerup", 200 + dx, 100 + dy));
+      });
+    };
+    swipe(-90);
+    expect(await screen.findByText("9 Nov")).toBeTruthy();
+    swipe(90);
+    swipe(90);
+    expect(await screen.findByText("7 Nov")).toBeTruthy();
+    swipe(-90, 0, "mouse");
+    swipe(-40);
+    swipe(-90, 80);
+    expect(screen.getByText("7 Nov")).toBeTruthy();
+  });
+
+  it("starts a new screen at the top and puts the scroll back after Back", async () => {
+    await ready();
+    const page = document.documentElement;
+    page.scrollTop = 600;
+    tab("Stats");
+    await waitFor(() => expect(page.scrollTop).toBe(0));
+    page.scrollTop = 200;
+    await back("");
+    await waitFor(() => expect(page.scrollTop).toBe(600));
+  });
+
+  it("shows an icon and a label for each tab on the phone's bar", async () => {
+    await ready();
+    for (const [name, icon] of [["Today", "sun"], ["Calendar", "calendar"], ["Plans", "checklist"], ["Stats", "chart"]]) {
+      expect(bar().getByRole("button", { name: new RegExp(`^${name}`) }).querySelector(`[data-icon="${icon}"]`)).toBeTruthy();
+    }
   });
 });

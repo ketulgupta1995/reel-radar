@@ -74,7 +74,7 @@ describe("header and days", () => {
     expect(bar.queryByText("More")).toBeNull();
     fireEvent.click(bar.getByText("Today"));
     expect(screen.getByLabelText("Add a task")).toBeTruthy();
-    expect(bar.getByText("Today").getAttribute("aria-current")).toBe("page");
+    expect(bar.getByText("Today").closest("button")!.getAttribute("aria-current")).toBe("page");
   });
 
   it("shows the year for a day in another one", async () => {
@@ -116,8 +116,10 @@ describe("countdown events", () => {
     expect(screen.getByLabelText("Event: Goa, Nov 20").querySelector('[data-icon="calendar"]')).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Go to today"));
     fireEvent.click(await screen.findByLabelText("Event: Goa, Nov 20"));
+    expect(window.location.hash).toBe("#plans/events");
     cleanup();
     localStorage.clear();
+    window.history.replaceState(null, "", "/");
     open();
     await screen.findByLabelText("Add a task");
     expect(screen.queryByRole("region", { name: "Heads-up" })).toBeNull();
