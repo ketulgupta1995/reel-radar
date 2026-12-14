@@ -52,13 +52,13 @@ export function MoneyShell({ active, children, wide = true }: { active: (typeof 
       <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/60 backdrop-blur-xl">
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <AppSwitcher current="money" />
-          <div className="flex gap-1 rounded-full border border-white/10 bg-white/[.04] p-1 text-sm">
+          <div className="flex w-full gap-1 rounded-full border border-white/10 bg-white/[.04] p-1 text-sm sm:w-auto">
             {TABS.map((t) => (
               <Link
                 key={t.id}
                 href={t.href}
                 aria-current={t.id === active ? "page" : undefined}
-                className={`rounded-full px-3.5 py-1.5 transition ${t.id === active ? "bg-gold text-ink font-semibold" : "text-white/70 hover:text-white"}`}
+                className={`flex-1 rounded-full px-1 py-1.5 text-center transition sm:flex-none sm:px-3.5 ${t.id === active ? "bg-gold text-ink font-semibold" : "text-white/70 hover:text-white"}`}
               >
                 {t.label}
               </Link>
