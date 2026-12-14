@@ -39,7 +39,7 @@ import { FILE_ACCEPT, MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, fileMime, isPhot
 import { ClockTimePicker } from "./ClockTimePicker";
 import { MediaStrip, VoiceButton } from "./media";
 import { RepeatPicker } from "./RepeatPicker";
-import { DURATIONS, fmtDuration, formatShortDate, getRelativeDateLabel, toInputTime, fromInputTime } from "./planner";
+import { LengthSelect, fmtDuration, formatShortDate, getRelativeDateLabel, toInputTime, fromInputTime } from "./planner";
 
 const NEW_LIST = "new";
 const LABEL = "font-bfm text-[11px] uppercase tracking-[.06em] text-bf-muted";
@@ -303,19 +303,13 @@ export function TaskDetails({
             />
             <label className="flex flex-col gap-0.5 rounded-xl bg-bf-s1 px-3 py-2">
               <span className="font-bfm text-xs uppercase tracking-wide text-bf-muted">Length</span>
-              <select
+              <LengthSelect
                 value={duration}
                 disabled={todo.start === undefined}
-                onChange={(e) => change(() => scheduleTodo(todo.id, { start: todo.start!, duration: Number(e.target.value) }, date))}
-                aria-label="Length"
+                onChange={(mins) => change(() => scheduleTodo(todo.id, { start: todo.start!, duration: mins }, date))}
+                label="Length"
                 className="bg-transparent text-sm font-semibold focus:outline-none disabled:text-bf-muted"
-              >
-                {[...new Set([...DURATIONS, duration])].sort((a, b) => a - b).map((d) => (
-                  <option key={d} value={d}>
-                    {fmtDuration(d)}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           </div>
           {hint && (

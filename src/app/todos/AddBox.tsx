@@ -7,7 +7,7 @@ import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList }
 import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
 import { Icon } from "./Icon";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
-import { DAY_NAMES, DURATIONS, fmtDuration, fmtTime, formatShortDate, fromInputTime, getRelativeDateLabel } from "./planner";
+import { DAY_NAMES, LengthSelect, fmtDuration, fmtTime, formatShortDate, fromInputTime, getRelativeDateLabel } from "./planner";
 
 // Where a new entry goes: the day shown, or another day picked for something shared (`date`), on its own or as a
 // step towards a goal, or a list.
@@ -290,13 +290,7 @@ function MoreOptions({ date, opts, onChange, tags }: { date: string; opts: Optio
           ))}
         </select>
         <input type="time" value={opts.time} onChange={(e) => set({ time: e.target.value })} aria-label="Start time" className={OPT} />
-        <select value={opts.duration} onChange={(e) => set({ duration: Number(e.target.value) })} aria-label="Length" className={OPT}>
-          {DURATIONS.map((d) => (
-            <option key={d} value={d}>
-              {fmtDuration(d)}
-            </option>
-          ))}
-        </select>
+        <LengthSelect value={opts.duration} onChange={(duration) => set({ duration })} label="Length" className={OPT} />
         <label className="flex items-center gap-1 font-bfm text-[11px] text-bf-muted">
           due
           <input type="date" value={opts.due} disabled={!!opts.repeat} onChange={(e) => set({ due: e.target.value })} aria-label="Deadline" className={`${OPT} disabled:opacity-40`} />

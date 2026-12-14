@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_DURATION, getTodayDate, shiftDate, type Todo } from "@/lib/todos";
 import { fmtTime } from "@/lib/reminders";
+import { parseDuration } from "@/lib/quickAdd";
 
 export { fmtTime };
 
@@ -35,6 +36,75 @@ export function getRelativeDateLabel(dateStr: string): string {
 }
 
 export const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240];
+// A typed length: "50" or "50m" is minutes, "1h", "1.5h", "1h 20m", "1h20" work too. Up to a day.
+export function parseLength(text: string): number | null {
+  const t = text.trim().toLowerCase().replace(/\s+/g, "");
+  if (/^\d+$/.test(t)) {
+    const mins = Number(t);
+    return mins > 0 && mins <= 24 * 60 ? mins : null;
+  }
+  return parseDuration(t);
+}
+
+const CUSTOM = "custom";
+
+// The length picker: the usual lengths, the current one if it's not among them, and "Custom…",
+// which swaps in a box to type any length (Enter or leaving the box keeps it, Escape cancels).
+export function LengthSelect({
+  value,
+  onChange,
+  label,
+  className,
+  disabled,
+}: {
+  value: number;
+  onChange: (mins: number) => void;
+  label: string;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const done = (keep: boolean) => {
+    const mins = keep && text !== null ? parseLength(text) : null;
+    setText(null);
+    if (mins !== null && mins !== value) onChange(mins);
+  };
+  if (text !== null)
+    return (
+      <input
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => done(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            done(true);
+          } else if (e.key === "Escape") done(false);
+        }}
+        placeholder="e.g. 50m, 1h 20m"
+        aria-label={label}
+        aria-invalid={text.trim() !== "" && parseLength(text) === null}
+        className={`${className ?? ""} w-24 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-500`}
+      />
+    );
+  return (
+    <select
+      value={value}
+      disabled={disabled}
+      onChange={(e) => (e.target.value === CUSTOM ? setText(fmtDuration(value)) : onChange(Number(e.target.value)))}
+      aria-label={label}
+      className={className}
+    >
+      {[...new Set([...DURATIONS, value])].sort((a, b) => a - b).map((d) => (
+        <option key={d} value={d}>
+          {fmtDuration(d)}
+        </option>
+      ))}
+      <option value={CUSTOM}>Custom…</option>
+    </select>
+  );
+}
 export const toInputTime = (mins: number): string =>
   `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
 export const fromInputTime = (v: string): number | null => {

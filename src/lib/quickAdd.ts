@@ -159,7 +159,7 @@ function parseTime(word: string, afterAt: boolean): number | null {
 }
 
 // 30m, 45min, 1h, 1.5h, 2hrs, 1h30, 1h30m
-function parseDuration(word: string): number | null {
+export function parseDuration(word: string): number | null {
   const m = /^(?:(\d+(?:\.\d+)?)(?:h|hr|hrs|hour|hours))?(?:(\d+)(?:m|min|mins)?)?$/.exec(word);
   if (!m || (!m[1] && !m[2])) return null;
   if (!m[1] && !/[a-z]$/.test(word)) return null; // "45" alone isn't a length

@@ -7,7 +7,7 @@ import { REMINDER_LEADS, reminderBody, reminderKey } from "@/lib/reminders";
 import { applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadTodos, saveDayAsTemplate, scheduleTodo, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
 import { deleteTemplate, loadTemplates, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
 import { SYNC_EVENT } from "@/lib/sync";
-import { DURATIONS, clampStart, fmtDuration, fmtTime, fromInputTime, toInputTime } from "./planner";
+import { LengthSelect, clampStart, fmtDuration, fmtTime, fromInputTime, toInputTime } from "./planner";
 import { focusClock } from "./CurrentCard";
 
 const CHIP = "rounded-lg bg-bf-s1 px-2.5 py-1.5 text-xs font-bold";
@@ -114,13 +114,7 @@ function AutoPlan({ todos, date, onApplied, onMessage, onClose }: { todos: Todo[
                 aria-label={`Start time for “${b.text}”`}
                 className={FIELD}
               />
-              <select value={b.duration} onChange={(e) => update(b.id, { duration: Number(e.target.value), start: clampStart(b.start, Number(e.target.value)) })} aria-label={`Length of “${b.text}”`} className={FIELD}>
-                {[...new Set([...DURATIONS, b.duration])].sort((x, y) => x - y).map((d) => (
-                  <option key={d} value={d}>
-                    {fmtDuration(d)}
-                  </option>
-                ))}
-              </select>
+              <LengthSelect value={b.duration} onChange={(mins) => update(b.id, { duration: mins, start: clampStart(b.start, mins) })} label={`Length of “${b.text}”`} className={FIELD} />
               <button onClick={() => setPlan({ ...plan, plan: { ...plan.plan, placed: placed.filter((x) => x.id !== b.id) } })} aria-label={`Leave “${b.text}” out`} className="px-1 text-bf-muted">
                 ✕
               </button>
