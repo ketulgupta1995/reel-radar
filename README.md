@@ -298,8 +298,9 @@ Settings › Google Calendar can read any calendar your Google account sees, inc
 2. **OAuth consent screen**: External, add the scope `.../auth/calendar.readonly`, add your Gmail as a test user, then **Publish app** (In production). In Testing, Google ends the sign-in every 7 days. You can skip verification: when connecting, Google warns the app isn't verified; choose Advanced, then Continue.
 3. **Credentials → Create OAuth client ID**, type Web application, with the redirect address Settings shows (`https://<your-app>/api/calendar/google/callback`, and `http://localhost:3000/api/calendar/google/callback` for local use).
 4. Paste the client ID and secret into Settings › Google Calendar, **Save keys**, **Connect Google**, and tick the calendars to show.
+5. Optionally pick a tag beside each ticked calendar (say, Work for the work calendar). Timed events from it then become planner tasks with that tag. Tasks already made keep their tag; to see a change at once, use **Sync now**.
 
-If a work calendar is shared as "free/busy" only, its events show as "Busy" without titles; that's the sharing setting, not the app. Usage: opening a day reads one doc and makes one Google request per ticked calendar (plus a token refresh about once an hour); the page keeps each day for 10 minutes.
+If a work calendar is shared as "free/busy" only, its events show as "Busy" without titles; that's the sharing setting, not the app. Usage: opening a day reads one doc and makes one Google request per ticked calendar (plus a token refresh about once an hour); the page keeps each day for an hour.
 
 ---
 

@@ -14,6 +14,7 @@ export async function readGoogleDoc(): Promise<GoogleDoc | null> {
     clientSecret: data.clientSecret,
     ...(typeof data.refreshToken === "string" ? { refreshToken: data.refreshToken } : {}),
     ...(Array.isArray(data.calendars) ? { calendars: data.calendars.filter((c): c is string => typeof c === "string") } : {}),
+    ...(data.tags && typeof data.tags === "object" ? { tags: Object.fromEntries(Object.entries(data.tags).filter(([, t]) => typeof t === "string" && t)) } : {}),
   };
 }
 

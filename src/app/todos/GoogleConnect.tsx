@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CALLBACK_PATH } from "@/lib/googleCalendar";
+import { tagLabel, useTags } from "@/lib/plannerSettings";
 import { CalendarSync, clearCalendarCache } from "./CalendarLink";
 
 // Settings › Google Calendar, the sign-in: paste the OAuth client's ID and secret (kept encrypted on the server),
 // then Connect Google. Once connected, tick the calendars to show; shared ones (a work calendar shared with this
-// account) are listed too. Nothing is written back to Google.
+// account) are listed too, and give each ticked one a tag that its events' tasks get. Nothing is written back to Google.
 
 const PANEL = "rounded-[16px] bg-bf-s1 p-3.5";
 const FIELD = "min-w-0 flex-1 rounded-lg bg-bf-s2 px-2.5 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
@@ -14,7 +15,7 @@ const PRIMARY = "shrink-0 rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-blac
 const SECONDARY = "shrink-0 rounded-[10px] bg-bf-s2 px-3 py-2 text-xs font-black uppercase disabled:opacity-40";
 const NOTE = "mt-2.5 font-bfm text-[11px] text-bf-muted";
 
-type Status = { keys: boolean; clientId?: string; connected: boolean; calendars?: { id: string; name: string; on: boolean }[]; error?: string };
+type Status = { keys: boolean; clientId?: string; connected: boolean; calendars?: { id: string; name: string; on: boolean; tag?: string }[]; error?: string };
 
 export function GoogleConnect() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -23,6 +24,7 @@ export function GoogleConnect() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [redirect, setRedirect] = useState(CALLBACK_PATH);
+  const tags = useTags();
 
   const load = useCallback(() => {
     fetch("/api/calendar/google")
@@ -72,6 +74,15 @@ export function GoogleConnect() {
     const calendars = status.calendars.map((c) => (c.id === id ? { ...c, on: !c.on } : c));
     setStatus({ ...status, calendars });
     if (await send("PATCH", "/api/calendar/google", { calendars: calendars.filter((c) => c.on).map((c) => c.id) })) clearCalendarCache();
+    else setStatus(status);
+  };
+
+  // The tag new tasks from this calendar get; tasks already made keep theirs.
+  const setTag = async (id: string, tag: string) => {
+    if (!status?.calendars) return;
+    const calendars = status.calendars.map((c) => (c.id === id ? { ...c, tag: tag || undefined } : c));
+    setStatus({ ...status, calendars });
+    if (await send("PATCH", "/api/calendar/google", { tags: { [id]: tag || null } })) clearCalendarCache();
     else setStatus(status);
   };
 
@@ -127,14 +138,25 @@ export function GoogleConnect() {
             </div>
           ) : (
             <fieldset>
-              <legend className="font-bfm text-[11px] text-bf-muted">Calendars on the timeline</legend>
+              <legend className="font-bfm text-[11px] text-bf-muted">Calendars on the timeline, and the tag their tasks get</legend>
               <ul className="mt-1 flex flex-col gap-1">
                 {(status.calendars ?? []).map((c) => (
-                  <li key={c.id}>
-                    <label className="flex items-center gap-2 font-bfm text-[12px] font-semibold">
+                  <li key={c.id} className="flex items-center gap-2">
+                    <label className="flex min-w-0 flex-1 items-center gap-2 font-bfm text-[12px] font-semibold">
                       <input type="checkbox" checked={c.on} disabled={busy} onChange={() => toggle(c.id)} />
-                      {c.name}
+                      <span className="truncate">{c.name}</span>
                     </label>
+                    {c.on && (
+                      <select aria-label={`Tag for ${c.name}`} value={c.tag ?? ""} disabled={busy} onChange={(e) => setTag(c.id, e.target.value)} className="shrink-0 rounded-lg bg-bf-s2 px-2 py-1 font-bfm text-[11px] font-bold text-bf-ink focus:outline-none focus:ring-2 focus:ring-bf-ink">
+                        <option value="">No tag</option>
+                        {tags.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.label}
+                          </option>
+                        ))}
+                        {c.tag && !tags.some((t) => t.id === c.tag) && <option value={c.tag}>{tagLabel(c.tag)}</option>}
+                      </select>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -450,7 +450,7 @@ export function importCalendarEvents(date: string, events: CalEvent[], today: st
     if (have.has(id)) continue;
     const start = Math.min(minute(e.start), 24 * 60 - 5);
     const duration = Math.max(5, minute(e.end) - start);
-    fresh.push({ id, text: e.title, completed: false, createdAt: new Date(e.start).toISOString(), start, duration, calendarId: e.id });
+    fresh.push({ id, text: e.title, completed: false, createdAt: new Date(e.start).toISOString(), start, duration, calendarId: e.id, ...(e.tag ? { tag: e.tag } : {}) });
   }
   if (ids.length) updateDayLog(date, { calImported: [...Array.from(done), ...ids] });
   if (!fresh.length) return null;

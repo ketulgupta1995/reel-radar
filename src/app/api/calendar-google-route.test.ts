@@ -153,6 +153,27 @@ describe("/api/calendar/google", () => {
     expect((await store.readGoogleDoc())?.calendars).toEqual(["work@example.com", "holidays"]);
   });
 
+  it("sets and clears the tag each calendar's tasks get, keeping the ticks", async () => {
+    const { settings, store } = await connected();
+    const patch = (body: unknown) => settings.PATCH(req("/api/calendar/google", { method: "PATCH", body }));
+    expect((await patch({})).status).toBe(400);
+    expect((await patch({ tags: ["work"] })).status).toBe(400);
+    expect((await patch({ tags: { "work@example.com": 3 } })).status).toBe(400);
+    expect((await patch({ tags: { "work@example.com": "x".repeat(65) } })).status).toBe(400);
+    expect((await patch({ tags: { "": "work" } })).status).toBe(400);
+    expect((await patch({ tags: { "work@example.com": "work", "me@example.com": "home" } })).status).toBe(200);
+    expect(await store.readGoogleDoc()).toMatchObject({ calendars: ["me@example.com", "work@example.com"], tags: { "work@example.com": "work", "me@example.com": "home" } });
+    const listed = await (await settings.GET()).json();
+    expect(listed.calendars).toEqual([
+      { id: "me@example.com", name: "me@example.com", on: true, tag: "home" },
+      { id: "holidays", name: "Holidays", on: false },
+      { id: "work@example.com", name: "Work", on: true, tag: "work" },
+    ]);
+    expect((await patch({ tags: { "me@example.com": null, "work@example.com": null } })).status).toBe(200);
+    expect((await store.readGoogleDoc())?.tags).toBeUndefined();
+    expect((await patch({ tags: Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`c${i}`, "work"])) })).status).toBe(400);
+  });
+
   it("won't tick calendars before connecting", async () => {
     const { settings } = await load();
     expect((await settings.PATCH(req("/api/calendar/google", { method: "PATCH", body: { calendars: [] } }))).status).toBe(409);
@@ -206,6 +227,13 @@ describe("/api/calendar with Google connected", () => {
     const body = await (await route.GET(req(`/api/calendar${day}`))).json();
     expect(body).toEqual({ configured: true, events: [{ title: "Review", allDay: false, start: Date.parse("2026-12-10T09:30:00Z"), end: Date.parse("2026-12-10T10:30:00Z"), id: `r|${Date.parse("2026-12-10T09:30:00Z")}` }] });
     expect(sentTo("/events")).toHaveLength(2);
+  });
+
+  it("gives the events of a tagged calendar its tag", async () => {
+    const { day: route, settings } = await connected();
+    await settings.PATCH(req("/api/calendar/google", { method: "PATCH", body: { tags: { "me@example.com": "work" } } }));
+    const body = await (await route.GET(req(`/api/calendar${day}`))).json();
+    expect(body.events).toEqual([expect.objectContaining({ title: "Review", tag: "work" })]);
   });
 
   it("puts all-day events first across both sources, and keeps one source when the other fails", async () => {

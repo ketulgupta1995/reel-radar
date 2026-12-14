@@ -4,7 +4,8 @@
 // cancelled events are left out. Any other repeat rule is read as one event. Times without a zone are UTC.
 
 // `id` names one occurrence of a timed event (the event's UID and its start), so the planner can tell it was made a task.
-export type CalEvent = { title: string; allDay: true } | { title: string; allDay: false; start: number; end: number; id?: string };
+// `tag` is the planner tag chosen for the Google calendar it came from (Settings › Google Calendar); its task gets that tag.
+export type CalEvent = { title: string; allDay: true } | { title: string; allDay: false; start: number; end: number; id?: string; tag?: string };
 
 const DAY = 86400000;
 const HOUR = 3600000;

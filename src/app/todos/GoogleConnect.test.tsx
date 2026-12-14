@@ -99,6 +99,31 @@ describe("GoogleConnect", () => {
     expect((screen.getByRole("checkbox", { name: "Work" }) as HTMLInputElement).checked).toBe(false);
   });
 
+  it("tags a ticked calendar's tasks, and clears it", async () => {
+    status = { ...CONNECTED, calendars: [{ id: "me@example.com", name: "me@example.com", on: true, tag: "gone-tag" }, { id: "work@example.com", name: "Work", on: false }] };
+    render(<GoogleConnect />);
+    const pick = (await screen.findByRole("combobox", { name: "Tag for me@example.com" })) as HTMLSelectElement;
+    expect(screen.queryByRole("combobox", { name: "Tag for Work" })).toBeNull();
+    expect(pick.value).toBe("gone-tag");
+    expect(screen.getByRole("option", { name: "Other" })).toBeTruthy();
+    fireEvent.change(pick, { target: { value: "work" } });
+    await waitFor(() => expect(sent("PATCH")).toHaveLength(1));
+    expect(bodyOf(sent("PATCH")[0])).toEqual({ tags: { "me@example.com": "work" } });
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Tag for me@example.com" }) as HTMLSelectElement).value).toBe("work"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Tag for me@example.com" }), { target: { value: "" } });
+    await waitFor(() => expect(sent("PATCH")).toHaveLength(2));
+    expect(bodyOf(sent("PATCH")[1])).toEqual({ tags: { "me@example.com": null } });
+  });
+
+  it("puts the tag back when it can't be saved", async () => {
+    status = CONNECTED;
+    fetchMock.mockImplementation(async (_input: string, init?: RequestInit) => (init?.method === "PATCH" ? jsonResponse({ error: "Couldn't save the calendars" }, { status: 500 }) : jsonResponse(status)));
+    render(<GoogleConnect />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Tag for me@example.com" }), { target: { value: "home" } });
+    expect(await screen.findByText("Couldn't save the calendars")).toBeTruthy();
+    expect((screen.getByRole("combobox", { name: "Tag for me@example.com" }) as HTMLSelectElement).value).toBe("");
+  });
+
   it("offers to connect again when Google ended the connection", async () => {
     status = { keys: true, clientId: CLIENT, connected: true, error: "Google ended the connection. Connect again." };
     render(<GoogleConnect />);
@@ -125,7 +150,7 @@ describe("GoogleConnect", () => {
   it("shows a connected account with no calendars listed yet", async () => {
     status = { keys: true, clientId: CLIENT, connected: true };
     render(<GoogleConnect />);
-    expect(await screen.findByText("Calendars on the timeline")).toBeTruthy();
+    expect(await screen.findByText("Calendars on the timeline, and the tag their tasks get")).toBeTruthy();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 });

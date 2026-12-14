@@ -136,4 +136,20 @@ describe("googleCalendar", () => {
     expect(await googleEventsOn({ ...DOC, calendars: [] }, "2026-12-10", TZ)).toEqual([]);
     expect(await googleEventsOn({ ...DOC, calendars: undefined }, "2026-12-10", TZ)).toEqual([]);
   });
+
+  it("tags timed events with their calendar's tag, the first ticked calendar winning", async () => {
+    const shared = { summary: "Planning", iCalUID: "p", start: { dateTime: "2026-12-10T09:00:00+05:30" }, end: { dateTime: "2026-12-10T10:00:00+05:30" } };
+    google({
+      token: { access_token: "a", expires_in: 3600 },
+      "me%40example.com/events": { items: [shared, { summary: "Gym", iCalUID: "g", start: { dateTime: "2026-12-10T07:00:00+05:30" }, end: { dateTime: "2026-12-10T08:00:00+05:30" } }] },
+      "work%40example.com/events": { items: [shared, { summary: "Offsite", iCalUID: "o", start: { date: "2026-12-10" }, end: { date: "2026-12-11" } }, { summary: "1:1", iCalUID: "w", start: { dateTime: "2026-12-10T11:00:00+05:30" }, end: { dateTime: "2026-12-10T11:30:00+05:30" } }] },
+    });
+    const events = await googleEventsOn({ ...DOC, calendars: ["work@example.com", "me@example.com"], tags: { "work@example.com": "work" } }, "2026-12-10", TZ);
+    expect(events.map((e) => [e.title, e.allDay ? "all-day" : e.tag])).toEqual([
+      ["Offsite", "all-day"],
+      ["Gym", undefined],
+      ["Planning", "work"],
+      ["1:1", "work"],
+    ]);
+  });
 });

@@ -1257,6 +1257,11 @@ describe("calendar events as tasks", () => {
     expect(loadTodos(D2)).toHaveLength(1);
   });
 
+  it("gives a task its calendar's tag", () => {
+    const added = importCalendarEvents(D2, [{ ...ev("a|1", 9, 30), tag: "work" } as CalEvent, ev("b|1", 11, 30)], D1)!;
+    expect(added.map((t) => t.tag)).toEqual(["work", undefined]);
+  });
+
   it("doesn't make a deleted or moved task again", () => {
     importCalendarEvents(D2, [ev("a|1", 9, 30), ev("b|1", 14, 60)], D1);
     deleteTodo("cal:a|1", D2);

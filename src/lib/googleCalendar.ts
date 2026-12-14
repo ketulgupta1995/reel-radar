@@ -9,7 +9,8 @@ export const GOOGLE_DOC = "google-calendar";
 export const CALLBACK_PATH = "/api/calendar/google/callback";
 export const STATE_COOKIE = "google_oauth_state";
 
-export type GoogleDoc = { clientId: string; clientSecret: string; refreshToken?: string; calendars?: string[] };
+// tags: the planner tag id for each calendar whose events should become tasks with that tag.
+export type GoogleDoc = { clientId: string; clientSecret: string; refreshToken?: string; calendars?: string[]; tags?: Record<string, string> };
 export type GoogleCalendar = { id: string; name: string; selected: boolean; primary: boolean };
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
@@ -140,6 +141,10 @@ export async function googleEventsOn(doc: GoogleDoc, date: string, tz: string): 
   const query = { timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250", timeZone: tz };
   const lists = await Promise.all(ids.map((id) => api<{ items?: GEvent[] }>(doc, `/calendars/${encodeURIComponent(id)}/events`, query)));
   const seen = new Set<string>();
-  const found = lists.flatMap((l) => toCalEvents(l.items ?? [], date, tz)).filter((f) => (f.key.startsWith("undefined|") ? true : seen.has(f.key) ? false : (seen.add(f.key), true)));
+  // An event on two calendars keeps the first one's tag (calendars in the order they were ticked).
+  const tagged = (f: { key: string; at: number; event: CalEvent }, tag: string | undefined) => (tag && !f.event.allDay ? { ...f, event: { ...f.event, tag } } : f);
+  const found = lists
+    .flatMap((l, i) => toCalEvents(l.items ?? [], date, tz).map((f) => tagged(f, doc.tags?.[ids[i]])))
+    .filter((f) => (f.key.startsWith("undefined|") ? true : seen.has(f.key) ? false : (seen.add(f.key), true)));
   return found.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? -1 : 1)).map((f) => f.event);
 }
