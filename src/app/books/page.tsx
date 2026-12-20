@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook } from "@/lib/books";
 import { syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { downloadFound, foundFromEntry, searchCatalogue, sourceName } from "@/lib/catalogue";
@@ -126,7 +125,7 @@ export default function BooksPage() {
               e.target.value = "";
             }}
           />
-          {/* A plain link, so the page loads fresh with its own headers (multi-core mode for the voices). */}
+          {/* Plain links (here and to each book), so those pages load fresh with their own headers: multi-core mode for the voice. */}
           <a href="/books/voice-test" className="rounded-lg bg-bf-s2 px-3 py-2 text-sm font-extrabold">
             Try natural voices
           </a>
@@ -214,13 +213,13 @@ export default function BooksPage() {
                 <li key={b.id} className="rounded-2xl bg-bf-s1 px-4 py-3">
                   <div className="flex items-center justify-between gap-3">
                     {onDevice ? (
-                      <Link href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
+                      <a href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
                         <span className="block font-semibold">
                           {b.title}
                           {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
                         </span>
                         <span className="block text-sm text-bf-ink/60">{b.author}</span>
-                      </Link>
+                      </a>
                     ) : (
                       <div className="min-w-0 flex-1">
                         <span className="block font-semibold">

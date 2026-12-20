@@ -9,9 +9,9 @@ export const securityHeaders = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' },
 ];
 
-// The voice test runs speech models in the browser. Cross-origin isolation lets them use every core
+// The voice test and the book pages run a speech model in the browser. Cross-origin isolation lets them use every core
 // (SharedArrayBuffer); `credentialless` still loads the CDN and Hugging Face files, which send CORS.
-// Only this page gets it, so nothing else that embeds or opens other sites is affected.
+// Only Books' pages get it (the library links to them with plain links, so they load fresh with it).
 export const voiceTestHeaders = [
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   { key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' },
@@ -45,7 +45,7 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
-      { source: '/books/voice-test', headers: voiceTestHeaders },
+      { source: '/books/:id', headers: voiceTestHeaders },
     ];
   },
 };

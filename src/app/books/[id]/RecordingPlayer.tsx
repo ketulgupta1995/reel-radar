@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { commitPosition } from "@/lib/booksDoc";
 import { Section, formatDuration, loadSections } from "@/lib/librivox";
 import { useWakeLock } from "@/lib/useWakeLock";
-import { RATES } from "@/lib/voices";
+import { RATES } from "@/lib/player";
 
 // Plays a LibriVox recording one section at a time, straight from archive.org. Sections don't line up with
 // the book's chapters, and the recording has no sentence timings, so only the section is tracked.

@@ -3,6 +3,9 @@
 // was cancelled, so every "speak this sentence" request has a run id and an end from an earlier run is
 // ignored.
 
+// Speeds offered for reading aloud and for recordings.
+export const RATES = [0.75, 1, 1.25, 1.5, 2];
+
 export type PlayerStatus = "stopped" | "playing" | "paused" | "finished";
 export type PlayerState = {
   status: PlayerStatus;
@@ -50,8 +53,8 @@ export function playerReducer(state: PlayerState, action: PlayerAction): PlayerS
   }
 }
 
-// Android's speech engine fails on very long text; a sentence of 1,000 characters finished in the
-// test and one of 4,500 failed at once.
+// Long sentences are read in pieces: a piece's clip has to be made before it plays, so shorter ones
+// start sooner. (The limit dates from the phone's speech engine, which failed on 4,500 characters.)
 export const SPEAK_LIMIT = 1000;
 
 // A sentence as pieces short enough to speak, cut after a comma, semicolon or colon where possible.

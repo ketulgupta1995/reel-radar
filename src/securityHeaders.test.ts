@@ -17,10 +17,10 @@ describe("security headers", () => {
 });
 
 describe("voice test isolation", () => {
-  it("isolates only the voice test page, so its speech models can use every core", async () => {
+  it("isolates only Books' pages (the voice test and each book), so the speech model can use every core", async () => {
     const rules: { source: string; headers: { key: string; value: string }[] }[] = await nextConfig.headers();
     const isolated = rules.filter((r) => r.headers.some((h) => h.key.startsWith("Cross-Origin-")));
-    expect(isolated.map((r) => r.source)).toEqual(["/books/voice-test"]);
+    expect(isolated.map((r) => r.source)).toEqual(["/books/:id"]);
     expect(Object.fromEntries(isolated[0].headers.map((h) => [h.key, h.value]))).toEqual({
       "Cross-Origin-Opener-Policy": "same-origin",
       "Cross-Origin-Embedder-Policy": "credentialless",

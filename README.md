@@ -5,7 +5,7 @@ Five personal apps for one user, behind a single login and installable on your p
 - **Reel Radar**: a movie & TV tracker covering Indian and global cinema. Get three picks for tonight from what you loved, find new and popular titles, keep a watchlist, log what you've watched with a 👎/👍/❤️ reaction (down to the season for series), and see your taste in numbers.
 - **Daily Planner**: time-blocked days, repeating tasks and streaks, deadlines, goals, lists, a day log, search across everything, a weekly review, stats, and reminders that work with the app closed.
 - **Money**: spending, limits and what you owe family, with Google Pay and Paytm statement import.
-- **Books**: find free ebooks (Standard Ebooks, Project Gutenberg) or upload an EPUB or PDF, and have it read aloud, or play a LibriVox recording. `/books/voice-test` ("Try natural voices") tries Phonon, a voice that runs on the phone itself, and times whether it keeps up; it can also use Phonon model files you downloaded yourself.
+- **Books**: find free ebooks (Standard Ebooks, Project Gutenberg) or upload an EPUB or PDF, and have it read aloud by Phonon, a natural voice that runs on the phone (Phonon 31M, or Phonon model files you downloaded), or play a LibriVox recording. `/books/voice-test` ("Try natural voices") tries Phonon, a voice that runs on the phone itself, and times whether it keeps up; it can also use Phonon model files you downloaded yourself.
 - **Piano**: practice with a USB MIDI keyboard: daily sessions, note, chord, rhythm and ear-training drills, songs with falling notes (melody + chords too), bar loops, record and replay, scales with an evenness-of-touch score, milestones, a metronome and a practice log.
 
 Built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS** and **Recharts** (Savings charts), with live metadata from **TMDB**. Your data is kept in the browser and synced across devices through **Turso** (or to local JSON files during development).
@@ -315,7 +315,7 @@ If a work calendar is shared as "free/busy" only, its events show as "Busy" with
 | `TMDB_API_KEY is not configured` / empty feeds | Add the key to `.env.local` and restart. |
 | TMDB requests time out (common on WSL) | Requests already retry once. Check your network or DNS. |
 | Piano says the keyboard isn't supported | Web MIDI needs Chrome or Edge (not Safari or iPhone). Allow MIDI access when asked, and check the USB cable. |
-| Books won't read aloud | The browser needs speech synthesis (Chrome works; some in-app browsers have none). |
+| Books won't read aloud | The voice runs as WebAssembly in the browser (Chrome works; some in-app browsers can't). The first Play downloads the voice (about 65 MB), so it needs a connection once. |
 
 ### Move old Blob data to Turso
 

@@ -17,43 +17,68 @@ import BookPage from "./page";
 configure({ asyncUtilTimeout: 5000 });
 vi.setConfig({ testTimeout: 20_000 });
 
-// A speech engine that speaks nothing, so each test decides when a sentence has been read out.
-class FakeUtterance {
-  lang = "";
-  voice: unknown = null;
-  rate = 1;
-  onend: (() => void) | null = null;
-  onerror: ((e: { error: string }) => void) | null = null;
-  constructor(public text: string) {}
+// A fake Phonon: `made` lists the text it was asked to turn into audio (including sentences made ahead),
+// and a test can make it fail or hold the model's download. Each clip is a Blob whose text is known.
+const voice = vi.hoisted(() => ({
+  made: [] as { text: string; voice: string; own: unknown }[],
+  fail: null as null | ((text: string) => boolean),
+  download: null as null | ((onProgress: (p: { loaded: number; total: number }) => void) => Promise<void>),
+  files: null as null | object,
+}));
+vi.mock("@/lib/neuralVoices", () => ({
+  loadModelFiles: async () => voice.files,
+  loadPhonon: async (_device: string, voiceId: string, onProgress: (p: { loaded: number; total: number }) => void, own: unknown) => {
+    await voice.download?.(onProgress);
+    return {
+      info: "processor, 3 threads",
+      make: async (text: string) => {
+        voice.made.push({ text, voice: voiceId, own });
+        if (voice.fail?.(text)) throw new Error("model crashed");
+        return Object.assign(new Blob([text]), { said: text });
+      },
+    };
+  },
+}));
+
+// One <audio> element plays every clip; a test ends a clip by hand with finishSpeaking().
+class FakeAudio {
+  static last: FakeAudio;
+  src = "";
+  playbackRate = 1;
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  played: { text: string; rate: number }[] = [];
+  pause = vi.fn();
+  play = vi.fn(async () => void this.played.push({ text: this.src.replace("blob:", ""), rate: this.playbackRate }));
+  constructor() {
+    FakeAudio.last = this;
+  }
 }
-const VOICES = [
-  { name: "English India", lang: "en_IN", voiceURI: "in", localService: true },
-  { name: "English US", lang: "en_US", voiceURI: "us", localService: true },
-  { name: "Deutsch", lang: "de_DE", voiceURI: "de", localService: true },
-];
-const synth = {
-  spoken: [] as FakeUtterance[],
-  speak: vi.fn(),
-  cancel: vi.fn(),
-  getVoices: vi.fn(() => VOICES),
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-};
-const said = () => synth.spoken.map((u) => u.text);
-const finishSpeaking = () => act(() => synth.spoken[synth.spoken.length - 1].onend?.());
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const said = () => FakeAudio.last?.played.map((p) => p.text) ?? [];
+const made = () => voice.made.map((m) => m.text);
+const finishSpeaking = () =>
+  act(async () => {
+    FakeAudio.last.onended?.();
+    await tick();
+  });
+const press = (name: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await tick();
+  });
 const sentence = (text: string) => screen.getByRole("button", { name: text });
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
   routeFetch();
-  synth.spoken = [];
-  synth.speak.mockReset().mockImplementation((u: FakeUtterance) => synth.spoken.push(u));
-  synth.cancel.mockReset();
-  synth.getVoices.mockReset().mockReturnValue(VOICES);
-  synth.addEventListener.mockReset();
-  vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
-  vi.stubGlobal("speechSynthesis", synth);
-  Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
+  voice.made = [];
+  voice.fail = null;
+  voice.download = null;
+  voice.files = null;
+  vi.stubGlobal("Audio", FakeAudio);
+  URL.createObjectURL = (b: Blob) => `blob:${(b as Blob & { said?: string }).said ?? ""}`;
+  URL.revokeObjectURL = () => {};
 });
 
 async function openUploaded(options?: Parameters<typeof epubFile>[0]) {
@@ -85,9 +110,9 @@ describe("Book page", () => {
     expect(screen.getByLabelText("Chapter text").textContent).toContain("Page 1 says hello.");
     expect(within(screen.getByLabelText("Chapter")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Pages 1–10", "Pages 11–12"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
     expect(said()).toEqual(["Page 1 says hello."]);
-    finishSpeaking();
+    await finishSpeaking();
     expect(said()).toEqual(["Page 1 says hello.", "Page 2 says hello."]);
     fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "1" } });
     expect(screen.getByLabelText("Chapter text").textContent).toContain("Page 11 says hello.");
@@ -119,7 +144,7 @@ describe("Book page", () => {
     await waitFor(() => expect(sentence("Alpha walked in.")).toBeTruthy());
     const text = screen.getByLabelText("Chapter text").textContent ?? "";
     expect(text).not.toMatch(/STATION CLOCK|Page \d/);
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
     expect(said()).toEqual(["Alpha walked in."]);
   });
 
@@ -150,8 +175,8 @@ describe("Book page", () => {
     render(<BookPage />);
     await screen.findByRole("heading", { name: "Run on" });
     await waitFor(() => expect(document.querySelector('[aria-current="true"]')).not.toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    for (let i = 0; i < 10 && said().join(" ").length < long.length; i++) finishSpeaking();
+    await press("Play");
+    for (let i = 0; i < 10 && said().join(" ").length < long.length; i++) await finishSpeaking();
     expect(said().length).toBeGreaterThanOrEqual(4);
     expect(said().every((piece) => piece.length <= 1000)).toBe(true);
     expect(said().join(" ")).toBe(long);
@@ -188,44 +213,59 @@ describe("Book page", () => {
 });
 
 describe("Player", () => {
-  it("reads one sentence at a time, highlighting the one being read", async () => {
+  it("reads one sentence at a time with the Phonon voice, highlighting the one being read", async () => {
     await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
     expect(said()).toEqual(["Chapter One"]);
     expect(sentence("Chapter One").getAttribute("aria-current")).toBe("true");
 
-    finishSpeaking();
+    await finishSpeaking();
     expect(said()).toEqual(["Chapter One", "Mr. Rao kept the clock fast."]);
     expect(sentence("Mr. Rao kept the clock fast.").getAttribute("aria-current")).toBe("true");
     expect(sentence("Chapter One").getAttribute("aria-current")).toBeNull();
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   });
 
-  it("pauses at once, and playing again repeats that sentence", async () => {
+  it("makes the next sentences while one is read, each once", async () => {
     await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    finishSpeaking();
-    const cancelled = synth.cancel.mock.calls.length;
-    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    expect(synth.cancel.mock.calls.length).toBeGreaterThan(cancelled);
+    await press("Play");
+    // The chapter's three sentences are all made at once (up to three ahead of the one playing).
+    expect(made()).toEqual(["Chapter One", "Mr. Rao kept the clock fast.", "Nobody argued."]);
+    await finishSpeaking();
+    await finishSpeaking();
+    expect(made()).toHaveLength(3);
+  });
+
+  it("pauses at once, and playing again repeats that sentence from the clip already made", async () => {
+    await openUploaded();
+    await press("Play");
+    await finishSpeaking();
+    const paused = FakeAudio.last.pause.mock.calls.length;
+    await press("Pause");
+    expect(FakeAudio.last.pause.mock.calls.length).toBeGreaterThan(paused);
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
 
     const before = said().length;
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
     expect(said().slice(before)).toEqual(["Mr. Rao kept the clock fast."]);
+    expect(made().filter((t) => t === "Mr. Rao kept the clock fast.")).toHaveLength(1);
   });
 
   it("ignores the end of a sentence that was cancelled by a jump", async () => {
     await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    const cancelled = synth.spoken[0];
-    fireEvent.click(sentence("Nobody argued."));
+    await press("Play");
+    const stale = FakeAudio.last.onended!;
+    await act(async () => {
+      fireEvent.click(sentence("Nobody argued."));
+      await tick();
+    });
     expect(said()).toEqual(["Chapter One", "Nobody argued."]);
-    act(() => cancelled.onend?.());
+    await act(async () => stale());
     expect(said()).toEqual(["Chapter One", "Nobody argued."]);
+    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
   });
 
-  it("jumps with a tap, and with Back and Next, without speaking while paused", async () => {
+  it("jumps with a tap, and with Back and Next, without reading while paused", async () => {
     await openUploaded();
     fireEvent.click(sentence("Nobody argued."));
     expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
@@ -238,13 +278,13 @@ describe("Player", () => {
 
   it("carries on into the next chapter, then stops at the end of the book", async () => {
     await openUploaded({ chapters: [["One", ["First."]], ["Two", ["Second."]]] });
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    finishSpeaking(); // "One"
-    finishSpeaking(); // "First."
+    await press("Play");
+    await finishSpeaking(); // "One"
+    await finishSpeaking(); // "First."
     await waitFor(() => expect(said()).toContain("Two"));
     expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("1");
-    finishSpeaking();
-    finishSpeaking(); // "Second."
+    await finishSpeaking();
+    await finishSpeaking(); // "Second."
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
     expect(said().at(-1)).toBe("Second.");
   });
@@ -271,115 +311,158 @@ describe("Player", () => {
     await waitFor(() => expect(sentence("Chapter One").getAttribute("aria-current")).toBe("true"));
   });
 
-  it("speaks a very long sentence in smaller pieces, in order", async () => {
+  it("reads a very long sentence in smaller pieces, in order", async () => {
     const long = Array.from({ length: 80 }, (_, i) => `clause ${i} runs on for a while`).join(", ") + ".";
     await openUploaded({ chapters: [["", [long]]] });
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
     expect(said()).toHaveLength(1);
     expect(said()[0].length).toBeLessThanOrEqual(1000);
-    finishSpeaking();
+    await finishSpeaking();
     expect(said()).toHaveLength(2);
-    finishSpeaking();
+    await finishSpeaking();
     expect(said().join(" ")).toContain("clause 79");
   });
 
-  it("tries a failed sentence again, and stops with a message after repeated failures", async () => {
+  it("shows the voice being downloaded the first time", async () => {
+    let done!: () => void;
+    const downloaded = new Promise<void>((r) => (done = r)); // every clip waits for the one download
+    voice.download = (onProgress) => {
+      onProgress({ loaded: 21e6, total: 65e6 });
+      return downloaded;
+    };
     await openUploaded();
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      expect(said()).toHaveLength(attempt);
-      act(() => synth.spoken.at(-1)!.onerror?.({ error: "synthesis-failed" }));
-      act(() => vi.advanceTimersByTime(600));
-    }
-    expect(said()).toEqual(["Chapter One", "Chapter One", "Chapter One"]);
-    expect(screen.getByRole("alert").textContent).toMatch(/speech engine stopped/);
+    await press("Play");
+    expect(screen.getByText("Downloading the voice: 21 of 65 MB")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Downloading the voice" })).toBeTruthy();
+    voice.download = null;
+    await act(async () => {
+      done();
+      await tick();
+    });
+    expect(said()).toEqual(["Chapter One"]);
+    expect(screen.queryByText(/Downloading the voice/)).toBeNull();
+  });
+
+  it("says it is getting the voice ready until the first clip is made", async () => {
+    let done!: () => void;
+    const downloaded = new Promise<void>((r) => (done = r));
+    voice.download = () => downloaded;
+    await openUploaded();
+    await press("Play");
+    expect(screen.getByText("Getting the voice ready…")).toBeTruthy();
+    await press("Pause");
+    expect(screen.queryByText("Getting the voice ready…")).toBeNull();
+    voice.download = null;
+    await act(async () => {
+      done();
+      await tick();
+    });
+    expect(said()).toEqual([]); // paused meanwhile, so nothing plays
+  });
+
+  it("tries a failed sentence again, and stops with a message after repeated failures", async () => {
+    voice.fail = (text) => text === "Chapter One";
+    await openUploaded();
+    await press("Play");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The voice stopped (model crashed). Press Play to try again."));
+    expect(made().filter((t) => t === "Chapter One")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    voice.fail = null;
+    await press("Play");
     expect(screen.queryByRole("alert")).toBeNull();
-    act(() => synth.spoken.at(-1)!.onerror?.({ error: "interrupted" }));
-    act(() => vi.advanceTimersByTime(600));
-    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
-    expect(said()).toHaveLength(4);
+    await waitFor(() => expect(said()).toEqual(["Chapter One"]));
   });
 
-  it("forgets earlier failures once a sentence is read", async () => {
+  it("forgets earlier failures once a sentence is read, and retries a clip that won't play", async () => {
+    let failures = 2;
+    voice.fail = () => failures-- > 0;
     await openUploaded();
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    for (let i = 0; i < 2; i++) {
-      act(() => synth.spoken.at(-1)!.onerror?.({ error: "synthesis-failed" }));
-      act(() => vi.advanceTimersByTime(600));
-    }
-    finishSpeaking();
-    for (let i = 0; i < 2; i++) {
-      act(() => synth.spoken.at(-1)!.onerror?.({ error: "synthesis-failed" }));
-      act(() => vi.advanceTimersByTime(600));
+    await press("Play");
+    await waitFor(() => expect(said()).toEqual(["Chapter One"]), { timeout: 3000 });
+    await finishSpeaking();
+    const plays = () => said().filter((t) => t === "Mr. Rao kept the clock fast.").length;
+    for (const n of [2, 3]) {
+      await act(async () => FakeAudio.last.onerror?.());
+      await waitFor(() => expect(plays()).toBe(n), { timeout: 3000 });
     }
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await act(async () => FakeAudio.last.onerror?.());
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/couldn't be played/), { timeout: 3000 });
   });
 
-  it("treats a sentence that never finishes as a failure", async () => {
+  it("keeps reading when the app goes to the background", async () => {
     await openUploaded();
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    act(() => vi.advanceTimersByTime(8000));
-    act(() => vi.advanceTimersByTime(600));
-    expect(said()).toEqual(["Chapter One", "Chapter One"]);
-  });
-
-  it("pauses when the app goes to the background", async () => {
-    await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
     const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
-    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toMatch(/background/);
-
-    state.mockReturnValue("visible");
-    act(() => void document.dispatchEvent(new Event("visibilitychange")));
-    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy(); // it doesn't start by itself
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
     state.mockRestore();
   });
 
-  it("offers a short English voice list and a speed, uses them, and remembers them", async () => {
+  it("offers the Phonon voices and speeds, uses them at once or from the next sentence, and remembers them", async () => {
     const { unmount } = await openUploaded();
-    const voice = screen.getByLabelText("Voice") as HTMLSelectElement;
-    expect([...voice.options].map((o) => o.textContent)).toEqual(["Phone default", "English US", "English India"]);
+    const voices = screen.getByLabelText("Voice") as HTMLSelectElement;
+    expect([...voices.options].map((o) => o.textContent)).toEqual([
+      "Default (US, female)",
+      "Everly (US, female, soft)",
+      "Hadley (US, female, kind)",
+      "Trevor (US, male)",
+      "Maeve (UK, female)",
+      "Imogen (UK, female)",
+      "Hugh (UK, male)",
+    ]);
+    expect(voices.value).toBe("vjFyp2BcCyTlUmYb");
 
-    fireEvent.change(voice, { target: { value: "in" } });
+    fireEvent.change(voices, { target: { value: "6PWnV0Nq4wu7RVBT" } });
     fireEvent.click(screen.getByRole("button", { name: "1.5×" }));
     expect(screen.getByRole("button", { name: "1.5×" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    expect(synth.spoken[0]).toMatchObject({ rate: 1.5, lang: "en-IN", voice: VOICES[0] });
+    await press("Play");
+    expect(voice.made[0]).toMatchObject({ text: "Chapter One", voice: "6PWnV0Nq4wu7RVBT", own: null });
+    expect(FakeAudio.last.played[0].rate).toBe(1.5);
 
-    finishSpeaking(); // a speed change applies from the next sentence
-    fireEvent.click(screen.getByRole("button", { name: "0.75×" }));
-    expect(synth.spoken.at(-1)!.rate).toBe(1.5);
-    finishSpeaking();
-    expect(synth.spoken.at(-1)!.rate).toBe(0.75);
+    fireEvent.click(screen.getByRole("button", { name: "0.75×" })); // the speed changes at once
+    expect(FakeAudio.last.playbackRate).toBe(0.75);
+    fireEvent.change(screen.getByLabelText("Voice"), { target: { value: "YyKcxPG7iIgS3jsK" } }); // the voice from the next sentence
+    await finishSpeaking();
+    expect(voice.made.find((m) => m.voice === "YyKcxPG7iIgS3jsK")?.text).toBe("Mr. Rao kept the clock fast.");
     unmount();
 
     render(<BookPage />);
     await screen.findByRole("heading", { name: "The Station Clock" });
-    expect((screen.getByLabelText("Voice") as HTMLSelectElement).value).toBe("in");
+    expect((screen.getByLabelText("Voice") as HTMLSelectElement).value).toBe("YyKcxPG7iIgS3jsK");
     expect(screen.getByRole("button", { name: "0.75×" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.change(screen.getByLabelText("Voice"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    expect(synth.spoken.at(-1)).toMatchObject({ lang: "en-US", voice: null });
   });
 
-  it("picks up voices that the phone loads late", async () => {
-    synth.getVoices.mockReturnValue([]);
+  it("uses the model files picked on this phone when chosen, and points to the voice test to add them", async () => {
+    const { unmount } = await openUploaded();
+    const own = screen.getByRole("option", { name: "Your model files (add them in Voice test)" }) as HTMLOptionElement;
+    expect(own.disabled).toBe(true);
+    expect(screen.getByRole("link", { name: "Add your model files or compare voices" }).getAttribute("href")).toBe("/books/voice-test");
+    unmount();
+
+    voice.files = { weights: new Blob(["w"]) };
+    render(<BookPage />);
+    await screen.findByRole("heading", { name: "The Station Clock" });
+    await waitFor(() => expect((screen.getByRole("option", { name: "Your model files" }) as HTMLOptionElement).disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "own" } });
+    await waitFor(() => expect(document.querySelector('[aria-current="true"]')).not.toBeNull());
+    await press("Play");
+    expect(voice.made[0].own).toBe(voice.files);
+    expect(loadVoicePrefs().model).toBe("own");
+
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "31m" } });
+    expect(loadVoicePrefs().model).toBe("31m");
+  });
+
+  it("falls back to Phonon 31M when the picked files are gone", async () => {
+    localStorage.setItem("books-voice-v1", JSON.stringify({ model: "own", voice: "", rate: 1 }));
     await openUploaded();
-    expect((screen.getByLabelText("Voice") as HTMLSelectElement).options).toHaveLength(1);
-    synth.getVoices.mockReturnValue(VOICES);
-    const [event, reload] = synth.addEventListener.mock.calls[0];
-    expect(event).toBe("voiceschanged");
-    act(() => reload());
-    expect((screen.getByLabelText("Voice") as HTMLSelectElement).options).toHaveLength(3);
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("31m");
+    await press("Play");
+    expect(voice.made[0]).toMatchObject({ voice: "", own: null });
   });
 
   it("scrolls the current sentence into view, even where scrollIntoView returns a Promise", async () => {
@@ -388,8 +471,8 @@ describe("Player", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       await openUploaded();
-      fireEvent.click(screen.getByRole("button", { name: "Play" }));
-      finishSpeaking();
+      await press("Play");
+      await finishSpeaking();
       expect(scroll).toHaveBeenCalled();
       expect(errors.mock.calls.flat().join(" ")).not.toMatch(/useEffect must not return/);
     } finally {
@@ -399,13 +482,12 @@ describe("Player", () => {
     }
   });
 
-  it("tells you to open Chrome when the browser can't speak", async () => {
-    // @ts-expect-error simulate a browser with no speech engine
-    delete window.speechSynthesis;
+  it("tells you to open Chrome when the browser can't run the voice", async () => {
+    vi.stubGlobal("WebAssembly", undefined);
     await openUploaded();
     expect((await screen.findByRole("alert")).textContent).toMatch(/Open Books in Chrome/);
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    expect(synth.speak).not.toHaveBeenCalled();
+    await press("Play");
+    expect(made()).toEqual([]);
   });
 });
 
@@ -437,7 +519,7 @@ describe("Keeping the screen on", () => {
     await openUploaded();
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
     await waitFor(() => expect(navigator.wakeLock.request).toHaveBeenCalled());
-    expect(said()).toEqual(["Chapter One"]);
+    await waitFor(() => expect(said()).toEqual(["Chapter One"]));
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   });
 
@@ -460,10 +542,10 @@ describe("Keeping your place across devices", () => {
 
   it("queues the place for syncing when you pause, not after every sentence", async () => {
     await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
     settle();
-    finishSpeaking();
-    finishSpeaking();
+    await finishSpeaking();
+    await finishSpeaking();
     await waitFor(() => expect(loadPosition(nav.params.id)).toMatchObject({ sentence: 2 }));
     expect(dirty()).toBe(false);
 
@@ -634,10 +716,10 @@ describe("LibriVox recordings", () => {
     expect(audio().playbackRate).toBe(1.5);
   });
 
-  it("switches between the recording and the phone reading it, keeping the chapter", async () => {
+  it("switches between the recording and reading aloud, keeping the chapter", async () => {
     await chooseRecording();
     fireEvent.change(screen.getByLabelText("Section"), { target: { value: "2" } }); // three sections, two chapters
-    fireEvent.click(screen.getByRole("button", { name: "Read aloud by the phone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read aloud" }));
     expect(screen.getByLabelText("Chapter text")).toBeTruthy();
     await waitFor(() => expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("1"));
 
@@ -646,14 +728,15 @@ describe("LibriVox recordings", () => {
     expect(section()).toBe("1");
   });
 
-  it("stops the phone's voice when you switch to the recording", async () => {
+  it("stops reading aloud when you switch to the recording", async () => {
     await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await press("Play");
+    const paused = FakeAudio.last.pause.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Find a recording" }));
     fireEvent.click(await screen.findByRole("button", { name: /Choose Pride and Prejudice/ }));
     await screen.findByLabelText("Section");
-    expect(synth.cancel).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Read aloud by the phone" }));
+    expect(FakeAudio.last.pause.mock.calls.length).toBeGreaterThan(paused);
+    fireEvent.click(screen.getByRole("button", { name: "Read aloud" }));
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy(); // paused, not playing
   });
 
@@ -670,9 +753,9 @@ describe("LibriVox recordings", () => {
     expect(screen.getByLabelText("Chapter text")).toBeTruthy();
   });
 
-  it("opens read aloud when you last used the phone's voice", async () => {
+  it("opens read aloud when you last listened that way", async () => {
     const { id, unmount } = await chooseRecording();
-    fireEvent.click(screen.getByRole("button", { name: "Read aloud by the phone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read aloud" }));
     unmount();
     render(<BookPage />);
     await screen.findByRole("heading", { name: "The Station Clock" });

@@ -1,112 +1,156 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { loadVoicePrefs, saveVoicePrefs } from "./books";
+import { loadVoicePrefs, saveVoicePrefs, VoicePrefs } from "./books";
+import { loadModelFiles, loadPhonon, Progress } from "./neuralVoices";
 import { chunkSentence, initialPlayer, playerReducer } from "./player";
-import { englishVoices, langTag } from "./voices";
+import { ModelFiles, PHONON_VOICES } from "./voiceTest";
 
-// A sentence that fails is spoken again twice; after that playback stops with a message.
+// A sentence whose audio can't be made or played is tried again twice; after that playback stops.
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 500;
-const MIN_STALL_MS = 8000;
-const MS_PER_CHAR = 200;
+// Sentences made ahead of the one playing, so the next one is ready when this one ends.
+const AHEAD = 3;
 
-// Reads a chapter aloud one sentence at a time with the browser's speech engine. Pausing cancels the
-// speech, so playing again repeats the current sentence (Android's own pause is unreliable).
+// Reads a chapter aloud one sentence at a time with Phonon, a voice model that runs on this device
+// (lib/neuralVoices.ts). Each piece of a sentence (chunkSentence) becomes a WAV clip, played by one
+// <audio> element, which keeps going with the screen locked and changes speed without changing pitch.
+// Clips for the next sentences are made while one plays. Pausing stops the clip, and playing again
+// starts that sentence over (its clip is kept, so at once).
 export function usePlayer(sentences: string[]) {
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [prefs, setPrefs] = useState({ voiceURI: null as string | null, rate: 1 });
+  const [prefs, setPrefs] = useState<VoicePrefs>({ model: "31m", voice: PHONON_VOICES[1].id, rate: 1 });
+  const [own, setOwn] = useState<ModelFiles<Blob> | null>(null); // model files picked on this phone
+  const [loading, setLoading] = useState<Progress | null>(null); // while the model downloads
+  const [waiting, setWaiting] = useState(false); // playing, but this sentence's clip isn't made yet
   const stateRef = useRef(state);
   const sentencesRef = useRef(sentences);
   const prefsRef = useRef(prefs);
-  const voicesRef = useRef(voices);
+  const ownRef = useRef(own);
   const failures = useRef(0);
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null); // held so the browser can't drop its events
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const urlRef = useRef("");
+  const clips = useRef(new Map<string, Promise<Blob>>());
   stateRef.current = state;
   sentencesRef.current = sentences;
   prefsRef.current = prefs;
-  voicesRef.current = voices;
+  ownRef.current = own;
+
+  // The picked files are used only while they exist; otherwise the 31M model.
+  const model = prefs.model === "own" && own ? "own" : "31m";
+  const modelRef = useRef(model);
+  modelRef.current = model;
 
   useEffect(() => {
-    setSupported("speechSynthesis" in window);
+    const ok = typeof WebAssembly === "object" && typeof Audio === "function";
+    setSupported(ok);
     setPrefs(loadVoicePrefs());
-    if (!("speechSynthesis" in window)) return;
-    const synth = window.speechSynthesis;
-    const load = () => setVoices(synth.getVoices());
-    load();
-    synth.addEventListener?.("voiceschanged", load);
+    void loadModelFiles().then(setOwn);
+    if (!ok) return;
+    const audio = new Audio();
+    audioRef.current = audio;
     return () => {
-      synth.removeEventListener?.("voiceschanged", load);
-      synth.cancel();
+      audio.pause();
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     };
   }, []);
 
-  // Leaving the page (or locking the phone) stops speech, and the engine tends to fail in the background.
+  // A speed change applies to the sentence being read.
   useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === "hidden" && stateRef.current.status === "playing") {
-        setError("Paused because the app went to the background. Press Play to carry on.");
-        dispatch({ type: "PAUSE" });
+    if (audioRef.current) audioRef.current.playbackRate = prefs.rate;
+  }, [prefs.rate]);
+
+  // The clip for piece `part` of sentence `index` of the loaded chapter, made once and shared.
+  const clip = useCallback((index: number, part: number): Promise<Blob> => {
+    const { voice } = prefsRef.current;
+    const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${voice}`;
+    let made = clips.current.get(key);
+    if (!made) {
+      const text = chunkSentence(sentencesRef.current[index] ?? "")[part] ?? "";
+      const files = modelRef.current === "own" ? ownRef.current : null;
+      made = loadPhonon("cpu", voice, setLoading, files).then((speaker) => {
+        setLoading(null);
+        return speaker.make(text);
+      });
+      made.catch(() => clips.current.delete(key)); // a failed clip is made afresh next time
+      clips.current.set(key, made);
+    }
+    return made;
+  }, []);
+
+  // Starts making the rest of this sentence and the next few, and forgets clips from other chapters,
+  // voices or sentences already behind.
+  const prefetch = useCallback(
+    (index: number) => {
+      const { key } = stateRef.current;
+      for (const k of [...clips.current.keys()]) {
+        const [chapter, i] = k.split("|");
+        if (chapter !== key || Number(i) < index) clips.current.delete(k);
       }
-    };
-    document.addEventListener("visibilitychange", onHide);
-    return () => document.removeEventListener("visibilitychange", onHide);
-  }, []);
+      const last = Math.min(sentencesRef.current.length - 1, index + AHEAD);
+      for (let i = index; i <= last; i++) {
+        chunkSentence(sentencesRef.current[i] ?? "").forEach((_, part) => void clip(i, part).catch(() => {}));
+      }
+    },
+    [clip]
+  );
 
   useEffect(() => {
-    if (!("speechSynthesis" in window)) return;
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    if (state.status !== "playing") return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.pause();
+    if (state.status !== "playing") return setWaiting(false);
 
-    const { runId } = state;
-    const chunks = chunkSentence(sentencesRef.current[state.index]);
+    const { runId, index } = state;
+    const parts = chunkSentence(sentencesRef.current[index]).length;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const current = () => stateRef.current.runId === runId;
-    let next = 0;
-    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const current = () => !stopped && stateRef.current.runId === runId;
+    let part = 0;
 
-    const fail = () => {
-      clearTimeout(watchdog);
+    const fail = (err: unknown) => {
       if (!current()) return;
       if (++failures.current > MAX_RETRIES) {
         failures.current = 0;
-        setError("The phone's speech engine stopped. Press Play to try again.");
+        const why = err instanceof Error && err.message ? ` (${err.message})` : "";
+        setError(`The voice stopped${why}. Press Play to try again.`);
+        setLoading(null);
+        setWaiting(false);
         dispatch({ type: "PAUSE" });
       } else {
         timers.push(setTimeout(() => dispatch({ type: "RETRY", runId }), RETRY_DELAY_MS));
       }
     };
 
-    const speak = () => {
-      const { voiceURI, rate } = prefsRef.current;
-      const voice = voiceURI ? voicesRef.current.find((v) => v.voiceURI === voiceURI) : undefined;
-      const u = new SpeechSynthesisUtterance(chunks[next]);
-      u.lang = voice ? langTag(voice.lang) : "en-US";
-      if (voice) u.voice = voice;
-      u.rate = rate;
-      u.onend = () => {
-        clearTimeout(watchdog);
+    const playPart = async () => {
+      try {
+        setWaiting(true);
+        const blob = await clip(index, part);
         if (!current()) return;
-        if (++next < chunks.length) return speak();
-        failures.current = 0;
-        dispatch({ type: "ENDED", runId });
-      };
-      u.onerror = (e) => {
-        if (e.error !== "canceled" && e.error !== "interrupted") fail();
-      };
-      // A piece that takes far longer than it should is treated like a failure.
-      watchdog = setTimeout(fail, Math.max(MIN_STALL_MS, (chunks[next].length * MS_PER_CHAR) / rate));
-      utteranceRef.current = u;
-      synth.speak(u);
+        setWaiting(false);
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        urlRef.current = URL.createObjectURL(blob);
+        audio.src = urlRef.current;
+        audio.playbackRate = prefsRef.current.rate;
+        audio.onended = () => {
+          if (!current()) return;
+          if (++part < parts) return void playPart();
+          failures.current = 0;
+          dispatch({ type: "ENDED", runId });
+        };
+        audio.onerror = () => fail(new Error("the clip couldn't be played"));
+        await audio.play();
+      } catch (err) {
+        fail(err);
+      }
     };
     setError("");
-    speak();
+    prefetch(index);
+    void playPart();
     return () => {
-      clearTimeout(watchdog);
+      stopped = true;
       timers.forEach(clearTimeout);
     };
   }, [state.status, state.runId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,12 +165,11 @@ export function usePlayer(sentences: string[]) {
     (key: string, index: number, play: boolean) => dispatch({ type: "LOAD", key, count: sentencesRef.current.length, index, play }),
     []
   );
-  const choose = useCallback((change: Partial<typeof prefs>) => {
+  const choose = useCallback((change: Partial<VoicePrefs>) => {
     const next = { ...prefsRef.current, ...change };
     setPrefs(next);
     saveVoicePrefs(next);
   }, []);
 
-  const options = englishVoices(voices, typeof navigator === "undefined" ? undefined : navigator.language, prefs.voiceURI);
-  return { state, supported, error, voices: options, prefs, choose, play, pause, jump, load };
+  return { state, supported, error, loading, waiting: waiting && state.status === "playing", prefs, model, hasOwn: !!own, voices: PHONON_VOICES, choose, play, pause, jump, load };
 }

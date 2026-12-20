@@ -9,7 +9,7 @@ import { Recording, formatDuration, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
 import { usePlayer } from "@/lib/usePlayer";
 import { useWakeLock } from "@/lib/useWakeLock";
-import { RATES, voiceLabel } from "@/lib/voices";
+import { RATES } from "@/lib/player";
 import { BackLink } from "@/components/AppFrame";
 
 const MODE_KEY = "books-mode-v1";
@@ -40,7 +40,7 @@ export default function BookPage() {
   const start = useRef({ index: 0, play: false });
   const currentRef = useRef<HTMLButtonElement>(null);
   const savedChapter = useRef<number | null>(null);
-  // Which way the book is listened to on this device: read aloud by the phone, or a LibriVox recording.
+  // Which way the book is listened to on this device: read aloud by the Phonon voice, or a LibriVox recording.
   const [recording, setChosen] = useState<RecordingChoice | null>(null);
   const [mode, setMode] = useState<"speech" | "recording">("speech");
   const [finder, setFinder] = useState<{ state: "loading" | "ready"; found: Recording[]; error: string } | null>(null);
@@ -201,7 +201,7 @@ export default function BookPage() {
                           mode === m ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
                         }`}
                       >
-                        {m === "speech" ? "Read aloud by the phone" : "The recording"}
+                        {m === "speech" ? "Read aloud" : "The recording"}
                       </button>
                     ))}
                     <button onClick={find} className="rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/70 hover:border-bf-ink/25">
@@ -251,7 +251,7 @@ export default function BookPage() {
               <>
                 {!player.supported && (
                   <p role="alert" className="rounded-xl border border-gold/40 px-3 py-2 text-sm">
-                    This browser can&apos;t read aloud. Open Books in Chrome.
+                    This browser can&apos;t run the reading voice. Open Books in Chrome.
                   </p>
                 )}
                 {player.error && (
@@ -259,21 +259,48 @@ export default function BookPage() {
                     {player.error}
                   </p>
                 )}
-                <div className="grid gap-3 sm:grid-cols-2">
+                {player.waiting && (
+                  <div className="space-y-1" aria-live="polite">
+                    <p className="text-sm text-bf-ink/70">
+                      {player.loading?.total
+                        ? `Downloading the voice: ${Math.round(player.loading.loaded / 1e6)} of ${Math.round(player.loading.total / 1e6)} MB`
+                        : "Getting the voice ready…"}
+                    </p>
+                    {player.loading && player.loading.total > 0 && (
+                      <progress aria-label="Downloading the voice" className="h-2 w-full accent-gold" value={player.loading.loaded} max={player.loading.total} />
+                    )}
+                  </div>
+                )}
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="voice-model" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
+                      Model
+                    </label>
+                    <select
+                      id="voice-model"
+                      value={player.model}
+                      onChange={(e) => player.choose({ model: e.target.value === "own" ? "own" : "31m" })}
+                      className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
+                    >
+                      <option value="31m">Phonon 31M</option>
+                      <option value="own" disabled={!player.hasOwn}>
+                        {player.hasOwn ? "Your model files" : "Your model files (add them in Voice test)"}
+                      </option>
+                    </select>
+                  </div>
                   <div>
                     <label htmlFor="voice" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
                       Voice
                     </label>
                     <select
                       id="voice"
-                      value={player.prefs.voiceURI ?? ""}
-                      onChange={(e) => player.choose({ voiceURI: e.target.value || null })}
+                      value={player.prefs.voice}
+                      onChange={(e) => player.choose({ voice: e.target.value })}
                       className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
                     >
-                      <option value="">Phone default</option>
                       {player.voices.map((v) => (
-                        <option key={v.voiceURI} value={v.voiceURI}>
-                          {voiceLabel(v)}
+                        <option key={v.id} value={v.id}>
+                          {v.label}
                         </option>
                       ))}
                     </select>
@@ -296,6 +323,10 @@ export default function BookPage() {
                     </div>
                   </div>
                 </div>
+                {/* A plain link, so the voice test loads fresh with its own headers. */}
+                <a href="/books/voice-test" className="inline-block text-xs text-bf-ink/60 underline">
+                  Add your model files or compare voices
+                </a>
                 <label htmlFor="chapter" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
                   Chapter
                 </label>

@@ -4,6 +4,7 @@
 // and your places are the synced doc in lib/booksDoc.ts). A book's id is the start of its file's SHA-256, so the same file is the
 // same book (uploading it twice adds it once, and later syncs can match it across devices).
 import { BookEntry, BookSource, addEntry, loadLibrary, removeEntry, removedIds } from "./booksDoc";
+import { PHONON_VOICES } from "./voiceTest";
 import { EpubError, ParsedBook, parseEpub } from "./epub";
 import { PdfError, PdfOptions, isPdf, parsePdf } from "./pdf";
 
@@ -112,15 +113,23 @@ export async function purgeRemoved(): Promise<void> {
 
 export const errorText = (err: unknown) => (err instanceof EpubError || err instanceof PdfError || err instanceof Error ? err.message : "That file couldn't be added.");
 
-// The voice and speed you chose, kept on this device.
-export type VoicePrefs = { voiceURI: string | null; rate: number };
+// The voice and speed you chose, kept on this device. `model` is Phonon 31M ("31m") or the model files
+// picked on this phone ("own"). Older copies held a phone voice (`voiceURI`), which is ignored now.
+export type VoiceModel = "31m" | "own";
+export type VoicePrefs = { model: VoiceModel; voice: string; rate: number };
+export const DEFAULT_VOICE = PHONON_VOICES[1].id; // Everly
+const defaultPrefs = (): VoicePrefs => ({ model: "31m", voice: DEFAULT_VOICE, rate: 1 });
 
 export function loadVoicePrefs(): VoicePrefs {
   try {
     const p = JSON.parse(localStorage.getItem("books-voice-v1") || "{}");
-    return { voiceURI: typeof p?.voiceURI === "string" ? p.voiceURI : null, rate: typeof p?.rate === "number" ? p.rate : 1 };
+    return {
+      model: p?.model === "own" ? "own" : "31m",
+      voice: PHONON_VOICES.some((v) => v.id === p?.voice) ? p.voice : DEFAULT_VOICE,
+      rate: typeof p?.rate === "number" ? p.rate : 1,
+    };
   } catch {
-    return { voiceURI: null, rate: 1 };
+    return defaultPrefs();
   }
 }
 
