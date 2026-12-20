@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { RecordingPlayer } from "./RecordingPlayer";
 import { BookFileError, loadPosition, openBook, savePosition } from "@/lib/books";
-import { RecordingChoice, commitPosition, loadRecording, pushPosition, setRecording, syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { RecordingChoice, commitPosition, loadRecording, pushPosition, setBookSizes, setFinished, setRecording, syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { Recording, formatDuration, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
 import { usePlayer } from "@/lib/usePlayer";
@@ -62,6 +62,7 @@ export default function BookPage() {
         setChapter(at?.chapter ?? 0);
         setBook(b);
         setLoadState(b ? "ready" : "missing");
+        if (b) setBookSizes(id, b.chapters.map((c) => c.sentences.length));
         const chosen = loadRecording(id);
         setChosen(chosen);
         setMode(chosen && savedMode(id) === "recording" ? "recording" : "speech");
@@ -121,13 +122,18 @@ export default function BookPage() {
     }
   });
 
-  // At the end of a chapter, carry on into the next one.
+  // At the end of a chapter, carry on into the next one; at the end of the last, the book is finished.
   useEffect(() => {
-    if (book && state.status === "finished" && state.key === String(chapter) && chapter + 1 < book.chapters.length) {
+    if (!book || state.status !== "finished" || state.key !== String(chapter)) return;
+    if (chapter + 1 < book.chapters.length) {
       start.current = { index: 0, play: true };
       setChapter(chapter + 1);
-    }
-  }, [book, chapter, state.status, state.key]);
+    } else setFinished(id, true);
+  }, [id, book, chapter, state.status, state.key]);
+  // Listening again to a finished book puts it back among the books being read.
+  useEffect(() => {
+    if (state.status === "playing") setFinished(id, false);
+  }, [id, state.status]);
 
   // Braces matter: some browsers return a Promise from scrollIntoView, and an effect must return nothing or a function.
   useEffect(() => {

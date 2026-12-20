@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books";
-import { loadRecording, setRecording } from "@/lib/booksDoc";
+import { loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
 import { requests, routeFetch } from "@/test/pages";
@@ -329,6 +329,33 @@ describe("Player", () => {
     await finishSpeaking(); // "Second."
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
     expect(said().at(-1)).toBe("Second.");
+  });
+
+  it("marks the book finished at the end of the last chapter, and reading again unmarks it", async () => {
+    const { id } = await openUploaded({ chapters: [["One", ["First."]], ["Two", ["Second."]]] });
+    expect(loadShelf().reading[0].entry.sizes).toEqual([2, 2]); // known from opening the book
+    await press("Play");
+    await finishSpeaking(); // "One"
+    await finishSpeaking(); // "First."
+    await waitFor(() => expect(said()).toContain("Two"));
+    expect(loadShelf().finished).toEqual([]);
+    await finishSpeaking();
+    await finishSpeaking(); // "Second."
+    await waitFor(() => expect(loadShelf().finished.map((b) => b.entry.id)).toEqual([id]));
+
+    await press("Play");
+    await waitFor(() => expect(loadShelf().finished).toEqual([]));
+  });
+
+  it("notes the chapter sizes of a book added before sizes were kept", async () => {
+    const { entry } = await addUpload(await epubFile());
+    const doc = JSON.parse(localStorage.getItem("reel-radar-books")!);
+    delete doc.items[0].entry.sizes;
+    localStorage.setItem("reel-radar-books", JSON.stringify(doc));
+    nav.params.id = entry.id;
+    render(<BookPage />);
+    await screen.findByRole("heading", { name: "The Station Clock" });
+    await waitFor(() => expect(loadShelf().reading[0].entry.sizes).toEqual([3, 3]));
   });
 
   it("saves the position after every sentence and resumes from it", async () => {

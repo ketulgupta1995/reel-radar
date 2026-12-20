@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setFileParts, setRecording, syncBooks } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf } from "./booksDoc";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
 const META = `reel-radar-sync:${BOOKS_DOC}`;
@@ -57,6 +57,39 @@ describe("library and positions", () => {
     setFileParts("a", 4);
     setFileParts("missing", 2);
     expect(dirty()).toBe(false);
+  });
+
+  it("notes chapter sizes and finishing, and sorts the shelf into books being read and finished ones", () => {
+    vi.useFakeTimers({ now: 1000 });
+    addEntry(entry("a"));
+    addEntry(entry("b"));
+    addEntry(entry("c"));
+    vi.setSystemTime(2000);
+    savePosition("a", 1, 3);
+    localStorage.removeItem(META);
+    setBookSizes("a", [5, 9]);
+    expect(loadLibrary().find((b) => b.id === "a")?.sizes).toEqual([5, 9]);
+    expect(dirty()).toBe(true);
+    localStorage.removeItem(META);
+    setBookSizes("a", [5, 9]); // the same: nothing to sync
+    setBookSizes("missing", [1]);
+    setFinished("missing", true);
+    setFinished("b", false); // not finished already
+    expect(dirty()).toBe(false);
+
+    vi.setSystemTime(3000);
+    setFinished("c", true);
+    vi.setSystemTime(4000);
+    setFinished("b", true);
+    const shelf = loadShelf();
+    expect(shelf.reading.map((s) => [s.entry.id, s.position])).toEqual([["a", { chapter: 1, sentence: 3 }]]);
+    expect(shelf.finished.map((s) => [s.entry.id, s.finishedAt])).toEqual([["b", 4000], ["c", 3000]]);
+    setFinished("b", false);
+    expect(loadShelf().reading.map((s) => s.entry.id)).toContain("b");
+    removeEntry("a");
+    setBookSizes("a", [1]);
+    setFinished("a", true);
+    expect(loadShelf().reading.map((s) => s.entry.id)).not.toContain("a");
   });
 
   it("removes a book from the library but remembers that it was removed", () => {
@@ -165,6 +198,17 @@ describe("books saved before syncing existed", () => {
 
 describe("mergeBooks", () => {
   const doc = (...items: ReturnType<typeof item>[]) => ({ items });
+
+  it("keeps chapter sizes from either copy and the later finish or restart", () => {
+    const sized = { entry: entry("a", { sizes: [3, 4] }), updatedAt: 10, finished: { done: true, at: 15 } };
+    const moved = item("a", 30, { position: { chapter: 1, sentence: 1 } });
+    for (const merged of [mergeBooks(doc(sized), doc(moved)), mergeBooks(doc(moved), doc(sized))]) {
+      expect(merged.items[0]).toMatchObject({ entry: { sizes: [3, 4] }, finished: { done: true, at: 15 }, position: { chapter: 1, sentence: 1 } });
+    }
+    const restarted = item("a", 5, { finished: { done: false, at: 40 } });
+    expect(mergeBooks(doc(sized), doc(restarted)).items[0].finished).toEqual({ done: false, at: 40 });
+    expect(mergeBooks(doc(restarted), doc(sized)).items[0].finished).toEqual({ done: false, at: 40 });
+  });
 
   it("keeps a file known as stored online whichever copy of the book wins", () => {
     const stored = { entry: entry("a", { fileParts: 3 }), updatedAt: 10 };

@@ -21,6 +21,7 @@ export type BookEntry = {
   addedAt: number;
   format?: "pdf"; // absent for an EPUB, so entries made before PDFs were supported are still right
   fileParts?: number; // the file is stored online in this many pieces; absent until it has been uploaded
+  sizes?: number[]; // sentences in each chapter, for the library's progress; absent until a device has read the file
 };
 export type Position = { chapter: number; sentence: number; updatedAt: number };
 
@@ -33,6 +34,9 @@ type Item = {
   position?: { chapter: number; sentence: number };
   recording?: RecordingChoice | null;
   recordingAt?: number;
+  // Whether the book was read to the end, and when that last changed (decided apart from `updatedAt`, so
+  // finishing on one device and an older place saved on another keep the finish).
+  finished?: { done: boolean; at: number };
   updatedAt: number;
 };
 export type BooksDoc = { items: Item[] };
@@ -93,10 +97,16 @@ const withRecording = (item: Item, from: Item): Item => {
   return from.recordingAt === undefined ? rest : { ...rest, recording: from.recording, recordingAt: from.recordingAt };
 };
 
-// Once a file is online it stays known as online, whichever copy of the entry wins.
+// What one device learned about the file (stored online, chapter sizes) is kept whichever copy of the
+// entry wins, and the later finished/unfinished change wins.
 const withParts = (item: Item, other: Item): Item => {
   const parts = Math.max(item.entry.fileParts ?? 0, other.entry.fileParts ?? 0);
-  return parts && parts !== item.entry.fileParts ? { ...item, entry: { ...item.entry, fileParts: parts } } : item;
+  const sizes = item.entry.sizes ?? other.entry.sizes;
+  const entry = parts && parts !== item.entry.fileParts ? { ...item.entry, fileParts: parts } : item.entry;
+  const withSizes = sizes && !entry.sizes ? { ...entry, sizes } : entry;
+  const finished = (other.finished?.at ?? 0) > (item.finished?.at ?? 0) ? other.finished : item.finished;
+  const out = withSizes === item.entry ? item : { ...item, entry: withSizes };
+  return finished === item.finished ? out : { ...out, finished };
 };
 
 const both = (local: Item, server: Item): Item => {
@@ -134,6 +144,37 @@ export function setFileParts(id: string, parts: number): void {
   if (!item || item.entry.fileParts === parts) return;
   writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, entry: { ...i.entry, fileParts: parts } } : i)) });
   markDirty(BOOKS_DOC);
+}
+
+/** Note how many sentences each chapter has (from reading the file), unless already known. */
+export function setBookSizes(id: string, sizes: number[]): void {
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id);
+  if (!item || item.removed || (item.entry.sizes && item.entry.sizes.join() === sizes.join())) return;
+  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, entry: { ...i.entry, sizes } } : i)) });
+  markDirty(BOOKS_DOC);
+}
+
+/** Mark a book read to the end, or not, when that changes. */
+export function setFinished(id: string, done: boolean): void {
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id);
+  if (!item || item.removed || (item.finished?.done ?? false) === done) return;
+  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, finished: { done, at: Date.now() } } : i)) });
+  markDirty(BOOKS_DOC);
+}
+
+export type ShelfBook = { entry: BookEntry; position?: { chapter: number; sentence: number }; finishedAt?: number; updatedAt: number };
+
+/** The library with each book's place and finish: books being read, most recent first, then finished ones, last finished first. */
+export function loadShelf(): { reading: ShelfBook[]; finished: ShelfBook[] } {
+  const books = readDoc()
+    .items.filter((i) => !i.removed)
+    .map((i) => ({ entry: i.entry, position: i.position, finishedAt: i.finished?.done ? i.finished.at : undefined, updatedAt: i.updatedAt }));
+  return {
+    reading: books.filter((b) => b.finishedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt),
+    finished: books.filter((b) => b.finishedAt !== undefined).sort((a, b) => b.finishedAt! - a.finishedAt!),
+  };
 }
 
 export function removeEntry(id: string): void {

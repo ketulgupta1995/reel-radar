@@ -10,7 +10,7 @@ import { jsonResponse } from "@/test/fixtures";
 import { routeFetch } from "@/test/pages";
 import { bytesResponse, resultsPage, textResponse } from "@/test/standardEbooks";
 import { addUpload, loadLibrary, loadPosition, savePosition } from "@/lib/books";
-import { addEntry, removeEntry } from "@/lib/booksDoc";
+import { addEntry, removeEntry, setFinished } from "@/lib/booksDoc";
 
 // parsePdf is the real one unless a test holds it part way, to look at the page while a PDF is being read.
 const reading = vi.hoisted(() => ({ hold: null as null | ((opts: { onProgress?: (d: number, t: number) => void; signal?: AbortSignal }) => Promise<void>) }));
@@ -218,7 +218,27 @@ describe("Books page", () => {
     await addUpload(await epubFile({ title: "Second Book", chapters: [["One", ["Different text."]]] }));
     render(<BooksPage />);
     const list = await screen.findByLabelText("Your library");
-    expect(within(list).getAllByRole("link").map((l) => l.textContent)).toEqual(["Second BookA. Writer", "First BookA. Writer"]);
+    expect(within(list).getAllByRole("link").map((l) => l.textContent)).toEqual(["Second BookA. WriterNot started", "First BookA. WriterNot started"]);
+  });
+
+  it("shows how far through each book you are, the last one read first, and finished books apart", async () => {
+    const first = await addUpload(await epubFile({ title: "First Book" }));
+    await new Promise((r) => setTimeout(r, 5));
+    const second = await addUpload(await epubFile({ title: "Second Book", chapters: [["One", ["Different text."]], ["Two", ["More text.", "Even more."]]] }));
+    await new Promise((r) => setTimeout(r, 5));
+    savePosition(first.entry.id, 1, 1); // the first book was read most recently
+    const done = await addUpload(await epubFile({ title: "Done Book", chapters: [["One", ["The end."]]] }));
+    setFinished(done.entry.id, true);
+    render(<BooksPage />);
+
+    const reading = await screen.findByRole("region", { name: "Reading" });
+    expect(within(reading).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      `First BookA. WriterChapter 2 of 2 · ${Math.floor((first.entry.sizes![0] + 1) / (first.entry.sizes![0] + first.entry.sizes![1]) * 100)}%`,
+      "Second BookA. WriterNot started",
+    ]);
+    const finished = screen.getByRole("region", { name: "Finished" });
+    expect(within(finished).getByRole("link").textContent).toMatch(/^Done BookA. WriterFinished \S/);
+    expect(second.entry.sizes).toEqual([2, 3]);
   });
 });
 

@@ -82,7 +82,8 @@ export async function addBook(bytes: ArrayBuffer, source: BookSource, sourceId?:
   }
 
   await files("readwrite", (s) => s.put(bytes, id));
-  const entry: BookEntry = { id, title: parsed.title, author: parsed.author, source, hash, addedAt: Date.now(), ...(sourceId && { sourceId }), ...(pdf && { format: "pdf" as const }) };
+  const sizes = parsed.chapters.map((c) => c.sentences.length);
+  const entry: BookEntry = { id, title: parsed.title, author: parsed.author, source, hash, addedAt: Date.now(), sizes, ...(sourceId && { sourceId }), ...(pdf && { format: "pdf" as const }) };
   addEntry(entry);
   return { entry, existing: false };
 }

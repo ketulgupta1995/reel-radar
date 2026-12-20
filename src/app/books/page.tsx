@@ -2,7 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
-import { syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { bookProgress, progressLabel } from "@/lib/bookProgress";
 import { downloadFound, foundFromEntry, searchCatalogue, sourceName } from "@/lib/catalogue";
 import type { Found } from "@/lib/sources";
 
@@ -15,6 +16,7 @@ const added = (r: AddResult, expectedId?: string) => {
 
 export default function BooksPage() {
   const [books, setBooks] = useState<BookEntry[]>([]);
+  const [shelf, setShelf] = useState<{ reading: ShelfBook[]; finished: ShelfBook[] }>({ reading: [], finished: [] });
   const [here, setHere] = useState<Set<string> | null>(null); // books whose file is on this device
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,6 +33,7 @@ export default function BooksPage() {
 
   const refresh = useCallback(() => {
     setBooks(loadLibrary());
+    setShelf(loadShelf());
     localIds().then(setHere, () => setHere(new Set()));
   }, []);
 
@@ -226,90 +229,112 @@ export default function BooksPage() {
             </ul>
           </section>
         ) : (
-          <ul className="space-y-2" aria-label="Your library">
-            {books.map((b) => {
-              const onDevice = here?.has(b.id) ?? true;
-              const online = !onDevice && !!b.fileParts; // opens here by downloading the stored copy
-              const source = foundFromEntry(b);
-              return (
-                <li key={b.id} className="rounded-2xl bg-bf-s1 px-4 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    {onDevice || online ? (
-                      <a href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
-                        <span className="block font-semibold">
-                          {b.title}
-                          {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
-                        </span>
-                        <span className="block text-sm text-bf-ink/60">{b.author}</span>
-                        {online && <span className="block text-xs text-bf-ink/45">Stored online: downloads when you open it.</span>}
-                      </a>
-                    ) : (
-                      <div className="min-w-0 flex-1">
-                        <span className="block font-semibold">
-                          {b.title}
-                          {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
-                        </span>
-                        <span className="block text-sm text-bf-ink/60">{b.author}</span>
-                        <span className="block text-xs text-bf-ink/45">The file isn&apos;t on this device.</span>
-                      </div>
-                    )}
-                    {!onDevice &&
-                      !online &&
-                      (source ? (
-                        <button
-                          onClick={() => add(source)}
-                          disabled={!!adding}
-                          aria-label={`Download ${b.title}`}
-                          className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
-                        >
-                          {adding === source.sourceId ? "Downloading…" : "Download"}
-                        </button>
-                      ) : (
-                        <>
-                          <label
-                            htmlFor={`file-${b.id}`}
-                            className="shrink-0 cursor-pointer rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300"
-                          >
-                            Add the file on this device
-                          </label>
-                          <input
-                            id={`file-${b.id}`}
-                            type="file"
-                            accept=".epub,.pdf,application/epub+zip,application/pdf"
-                            aria-label={`Add the file for ${b.title}`}
-                            className="sr-only"
-                            onChange={(e) => {
-                              void upload(e.target.files?.[0], b.id);
-                              e.target.value = "";
-                            }}
-                          />
-                        </>
-                      ))}
-                    {removing !== b.id && (
-                      <button
-                        onClick={() => setRemoving(b.id)}
-                        aria-label={`Remove ${b.title}`}
-                        className="shrink-0 rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/65 transition hover:border-bf-ink/30 hover:text-bf-ink"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                  {removing === b.id && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                      <span className="text-bf-ink/75">Remove it from every device?</span>
-                      <button onClick={() => remove(b.id)} className="rounded-full bg-red-400/90 px-3 py-1 font-semibold text-bf-ontag">
-                        Yes, remove
-                      </button>
-                      <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-bf-ink/80">
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {(
+              [
+                ["Reading", shelf.reading],
+                ["Finished", shelf.finished],
+              ] as const
+            )
+              .filter(([, list]) => list.length)
+              .map(([name, list]) => (
+                <section key={name} className="space-y-2" aria-label={name}>
+                  <h2 className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">{name}</h2>
+                  <ul className="space-y-2" aria-label={name === "Reading" ? "Your library" : "Finished books"}>
+                    {list.map(({ entry: b, position, finishedAt }) => {
+                      const status =
+                        finishedAt !== undefined
+                          ? `Finished ${new Date(finishedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
+                          : position
+                          ? progressLabel(bookProgress(b.sizes, position))
+                          : "Not started";
+                      const onDevice = here?.has(b.id) ?? true;
+                      const online = !onDevice && !!b.fileParts; // opens here by downloading the stored copy
+                      const source = foundFromEntry(b);
+                      return (
+                        <li key={b.id} className="rounded-2xl bg-bf-s1 px-4 py-3">
+                          <div className="flex items-center justify-between gap-3">
+                            {onDevice || online ? (
+                              <a href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
+                                <span className="block font-semibold">
+                                  {b.title}
+                                  {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
+                                </span>
+                                <span className="block text-sm text-bf-ink/60">{b.author}</span>
+                                <span className="block text-xs text-bf-ink/55">{status}</span>
+                                {online && <span className="block text-xs text-bf-ink/45">Stored online: downloads when you open it.</span>}
+                              </a>
+                            ) : (
+                              <div className="min-w-0 flex-1">
+                                <span className="block font-semibold">
+                                  {b.title}
+                                  {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
+                                </span>
+                                <span className="block text-sm text-bf-ink/60">{b.author}</span>
+                                <span className="block text-xs text-bf-ink/55">{status}</span>
+                                <span className="block text-xs text-bf-ink/45">The file isn&apos;t on this device.</span>
+                              </div>
+                            )}
+                            {!onDevice &&
+                              !online &&
+                              (source ? (
+                                <button
+                                  onClick={() => add(source)}
+                                  disabled={!!adding}
+                                  aria-label={`Download ${b.title}`}
+                                  className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
+                                >
+                                  {adding === source.sourceId ? "Downloading…" : "Download"}
+                                </button>
+                              ) : (
+                                <>
+                                  <label
+                                    htmlFor={`file-${b.id}`}
+                                    className="shrink-0 cursor-pointer rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300"
+                                  >
+                                    Add the file on this device
+                                  </label>
+                                  <input
+                                    id={`file-${b.id}`}
+                                    type="file"
+                                    accept=".epub,.pdf,application/epub+zip,application/pdf"
+                                    aria-label={`Add the file for ${b.title}`}
+                                    className="sr-only"
+                                    onChange={(e) => {
+                                      void upload(e.target.files?.[0], b.id);
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                </>
+                              ))}
+                            {removing !== b.id && (
+                              <button
+                                onClick={() => setRemoving(b.id)}
+                                aria-label={`Remove ${b.title}`}
+                                className="shrink-0 rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/65 transition hover:border-bf-ink/30 hover:text-bf-ink"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          {removing === b.id && (
+                            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                              <span className="text-bf-ink/75">Remove it from every device?</span>
+                              <button onClick={() => remove(b.id)} className="rounded-full bg-red-400/90 px-3 py-1 font-semibold text-bf-ontag">
+                                Yes, remove
+                              </button>
+                              <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-bf-ink/80">
+                                Cancel
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+          </>
         )}
       </div>
     </main>
