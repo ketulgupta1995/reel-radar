@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books";
-import { dayKey, loadListening, loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
+import { dayKey, loadListening, loadMarks, loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
 import { loadDayLog } from "@/lib/todos";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
@@ -683,27 +683,19 @@ describe("Reading view", () => {
     });
   };
 
-  it("switches to a calmer page without the voice settings, and remembers the view", async () => {
-    const { unmount } = await openUploaded();
+  it("reads and listens on one page: the voice, recording and display settings sit together above the text", async () => {
+    await openUploaded();
+    expect(screen.queryByRole("button", { name: "Read" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Listen" })).toBeNull();
     expect(screen.getByLabelText("Voice")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Read" }));
-    expect(screen.getByRole("button", { name: "Read" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByLabelText("Voice")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Recording" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Reading settings" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Reading settings", hidden: true })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Recording", hidden: true })).toBeTruthy();
     expect(screen.getByLabelText("Chapter text").className).toContain("text-lg leading-relaxed font-serif");
-    unmount();
-
-    render(<BookPage />);
-    await screen.findByRole("heading", { name: "The Station Clock" });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Read" }).getAttribute("aria-pressed")).toBe("true"));
-    fireEvent.click(screen.getByRole("button", { name: "Listen" }));
-    expect(screen.getByLabelText("Voice")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
   });
 
   it("changes text size, spacing and font, and remembers them", async () => {
     await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Read" }));
     const smaller = screen.getByRole("button", { name: "Smaller text" }) as HTMLButtonElement;
     const larger = screen.getByRole("button", { name: "Larger text" }) as HTMLButtonElement;
     fireEvent.click(smaller);
@@ -714,7 +706,10 @@ describe("Reading view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sans" }));
     expect(screen.getByLabelText("Chapter text").className).toContain("text-2xl leading-loose font-bfd");
     expect(screen.getByRole("button", { name: "Airy" }).getAttribute("aria-pressed")).toBe("true");
-    expect(JSON.parse(localStorage.getItem("books-reading-v1")!)).toEqual({ size: 3, spacing: "airy", font: "sans" });
+    fireEvent.click(screen.getByRole("button", { name: "Narrow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sepia" }));
+    expect(screen.getByLabelText("Chapter text").parentElement!.className).toContain("bg-rd-sepia text-rd-sepia-ink max-w-[30rem]");
+    expect(JSON.parse(localStorage.getItem("books-reading-v1")!)).toEqual({ size: 3, spacing: "airy", font: "sans", width: "narrow", theme: "sepia" });
     fireEvent.click(screen.getByRole("button", { name: "Compact" }));
     fireEvent.click(screen.getByRole("button", { name: "Serif" }));
     expect(screen.getByLabelText("Chapter text").className).toContain("leading-normal font-serif");
@@ -722,7 +717,6 @@ describe("Reading view", () => {
 
   it("makes the sentence you stop scrolling at your place, so Play starts there", async () => {
     const { id } = await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Read" }));
     band([2]);
     await scrollStops();
     expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
@@ -750,7 +744,6 @@ describe("Reading view", () => {
     const scrollTo = vi.fn();
     vi.stubGlobal("scrollTo", scrollTo);
     const { id } = await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Read" }));
     fireEvent.click(screen.getByRole("button", { name: "Next chapter: Chapter Two" }));
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
     await waitFor(() => expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("1"));
@@ -762,9 +755,111 @@ describe("Reading view", () => {
   it("does without an IntersectionObserver", async () => {
     vi.stubGlobal("IntersectionObserver", undefined);
     await openUploaded();
-    fireEvent.click(screen.getByRole("button", { name: "Read" }));
     await scrollStops();
     expect(sentence("Chapter One").getAttribute("aria-current")).toBe("true");
+  });
+});
+
+describe("Highlights, notes, bookmarks and the dictionary", () => {
+  it("highlights a sentence with a note and bookmarks another, lists them, and keeps them for every device", async () => {
+    const { id } = await openUploaded();
+    fireEvent.click(sentence("Mr. Rao kept the clock fast."));
+    const actions = screen.getByRole("region", { name: "Sentence actions" });
+    fireEvent.click(within(actions).getByRole("button", { name: "Highlight" }));
+    expect(sentence("Mr. Rao kept the clock fast.").className).toContain("bg-gold/30");
+    fireEvent.click(within(actions).getByRole("button", { name: "Add note" }));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Why fast?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    fireEvent.click(sentence("Nobody argued."));
+    fireEvent.click(within(screen.getByRole("region", { name: "Sentence actions" })).getByRole("button", { name: "Bookmark" }));
+    expect(screen.getByRole("button", { name: "Remove bookmark" })).toBeTruthy();
+
+    const list = screen.getByRole("region", { name: "Notes and bookmarks", hidden: true });
+    expect(list.textContent).toContain("Why fast?");
+    expect(within(list).getAllByRole("button", { name: /^Go to/, hidden: true })).toHaveLength(2);
+    expect(JSON.parse(localStorage.getItem("reel-radar-sync:books")!).dirty).toBe(true);
+    expect(loadMarks(id).map((m) => [m.kind, m.sentence, m.note])).toEqual([
+      ["highlight", 1, "Why fast?"],
+      ["bookmark", 2, undefined],
+    ]);
+
+    fireEvent.click(within(list).getByRole("button", { name: "Go to: Mr. Rao kept the clock fast.", hidden: true }));
+    expect(sentence("Mr. Rao kept the clock fast.").getAttribute("aria-current")).toBe("true");
+    fireEvent.click(within(list).getByRole("button", { name: "Remove bookmark: Nobody argued.", hidden: true }));
+    expect(loadMarks(id).map((m) => m.kind)).toEqual(["highlight"]);
+    fireEvent.click(screen.getByRole("button", { name: "Close sentence actions" }));
+    expect(screen.queryByRole("region", { name: "Sentence actions" })).toBeNull();
+  });
+
+  it("goes to a mark in another chapter, and exports the notes as Markdown", async () => {
+    const { id } = await openUploaded();
+    fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "1" } });
+    fireEvent.click(await screen.findByRole("button", { name: "She closed her book." }));
+    fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
+    fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "0" } });
+    await waitFor(() => expect(sentence("Mr. Rao kept the clock fast.")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Go to: She closed her book.", hidden: true }));
+    await waitFor(() => expect(sentence("She closed her book.").getAttribute("aria-current")).toBe("true"));
+
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await press("Copy");
+    expect(writeText.mock.calls[0][0]).toContain("## Chapter Two\n\n> She closed her book.");
+    expect(screen.getByText("Copied.")).toBeTruthy();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Save as a file", hidden: true }));
+    expect(click).toHaveBeenCalled();
+    expect(screen.getByText("Saved.")).toBeTruthy();
+    click.mockRestore();
+    expect(loadMarks(id)).toHaveLength(1);
+  });
+
+  it("looks up a word of the sentence", async () => {
+    const api = routeFetch({
+      "/api/v2/entries/en/clock": [{ word: "clock", phonetic: "/klɒk/", meanings: [{ partOfSpeech: "noun", definitions: [{ definition: "A device for telling the time." }] }] }],
+      "/api/v2/entries/en/rao": () => new Response("[]", { status: 404 }),
+    });
+    await openUploaded();
+    fireEvent.click(sentence("Mr. Rao kept the clock fast."));
+    fireEvent.click(screen.getByRole("button", { name: "Define" }));
+    const words = screen.getByRole("group", { name: "Words" });
+    expect(within(words).getAllByRole("button").map((b) => b.textContent)).toEqual(["Mr", "Rao", "kept", "the", "clock", "fast"]);
+    fireEvent.click(within(words).getByRole("button", { name: "clock" }));
+    expect(await screen.findByText("A device for telling the time.")).toBeTruthy();
+    expect(api.mock.calls.some(([u]) => String(u) === "https://api.dictionaryapi.dev/api/v2/entries/en/clock")).toBe(true);
+    fireEvent.click(within(words).getByRole("button", { name: "Rao" }));
+    expect(await screen.findByText("No meaning found for “Rao”.")).toBeTruthy();
+  });
+});
+
+describe("Sleep timer", () => {
+  it("pauses when the minutes are up", async () => {
+    await openUploaded();
+    await press("Play");
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] });
+    try {
+      fireEvent.change(screen.getByLabelText("Sleep timer"), { target: { value: "15" } });
+      expect((screen.getByLabelText("Sleep timer") as HTMLSelectElement).value).toBe("15");
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(screen.getByRole("option", { name: "14 min left" })).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(14 * 60_000));
+      expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+      expect((screen.getByLabelText("Sleep timer") as HTMLSelectElement).value).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops at the end of the chapter instead of going on", async () => {
+    await openUploaded();
+    fireEvent.change(screen.getByLabelText("Sleep timer"), { target: { value: "chapter" } });
+    const last = document.querySelectorAll("[data-i]").length - 1; // the last sentence of chapter one
+    fireEvent.click(document.querySelector(`[data-i="${last}"]`)!);
+    await press("Play");
+    await finishSpeaking();
+    await waitFor(() => expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("1"));
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+    expect((screen.getByLabelText("Sleep timer") as HTMLSelectElement).value).toBe("");
   });
 });
 

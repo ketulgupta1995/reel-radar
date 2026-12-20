@@ -13,6 +13,8 @@ export default {
         gold: "#f6c453",
         // pn-*: the piano keyboard drawings (ivory and ebony keys, the crimson key-rail felt); Piano's pages use the bf-* look.
         pn: { ivory: "#f3ead8", ebony: "#140c0f", brass: "#d4a64a", crimson: "#9a2133" },
+        // rd-*: the book page's paper colours (Books' display settings).
+        rd: { sepia: "#f4ecd8", "sepia-ink": "#5b4636", paper: "#faf8f3", "paper-ink": "#1d1b17", night: "#000000", "night-ink": "#a39e94" },
         bf: { bg: bf("bg"), s1: bf("s1"), s2: bf("s2"), ink: bf("ink"), muted: bf("muted"), line: bf("line"), late: bf("late"), water: bf("water"), "water-ink": bf("water-ink"), ontag: "#0b0b0d" },
       },
       fontFamily: { bfd: ["var(--font-bf-display)", "system-ui", "sans-serif"], bfm: ["var(--font-bf-mono)", "ui-monospace", "monospace"] },

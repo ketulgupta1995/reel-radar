@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks } from "./booksDoc";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
 const META = `reel-radar-sync:${BOOKS_DOC}`;
@@ -379,5 +379,43 @@ describe("two devices", () => {
       expect(loadLibrary()).toEqual([]);
       expect(removedIds()).toEqual(["a"]);
     });
+  });
+});
+
+describe("highlights, notes and bookmarks", () => {
+  const mark = (kind: "highlight" | "bookmark", sentence: number, at: number, extra: object = {}) => ({ id: markId(kind, 0, sentence), kind, chapter: 0, sentence, text: `S${sentence}`, at, ...extra });
+
+  it("saves, changes and removes marks, in reading order, and queues them for syncing", () => {
+    addEntry(entry("m"));
+    localStorage.setItem(META, JSON.stringify({ dirty: false }));
+    saveMark("m", { kind: "highlight", chapter: 1, sentence: 2, text: "Later.", note: "  " });
+    saveMark("m", { kind: "bookmark", chapter: 0, sentence: 5, text: "Earlier." });
+    saveMark("m", { kind: "bookmark", chapter: 1, sentence: 2, text: "Later." });
+    expect(dirty()).toBe(true);
+    expect(loadMarks("m").map((m) => [m.kind, m.chapter, m.sentence, m.note])).toEqual([
+      ["bookmark", 0, 5, undefined],
+      ["bookmark", 1, 2, undefined],
+      ["highlight", 1, 2, undefined],
+    ]);
+    saveMark("m", { kind: "highlight", chapter: 1, sentence: 2, text: "Later.", note: " Good. " });
+    expect(loadMarks("m").find((m) => m.kind === "highlight")?.note).toBe("Good.");
+    removeMark("m", "bookmark", 0, 5);
+    expect(loadMarks("m")).toHaveLength(2);
+    expect(loadMarks("missing")).toEqual([]);
+    saveMark("missing", { kind: "bookmark", chapter: 0, sentence: 0, text: "x" });
+    expect(loadMarks("missing")).toEqual([]);
+  });
+
+  it("merges mark by mark, the later change winning, and a removal staying removed", () => {
+    expect(mergeMarks([mark("highlight", 1, 10), mark("bookmark", 2, 10)], [mark("highlight", 1, 20, { note: "n" }), mark("bookmark", 3, 5)])).toEqual([
+      mark("highlight", 1, 20, { note: "n" }),
+      mark("bookmark", 2, 10),
+      mark("bookmark", 3, 5),
+    ]);
+    const gone = { ...mark("highlight", 1, 30), text: "", deleted: true as const };
+    const merged = mergeBooks({ items: [item("a", 50, { marks: [gone] })] }, { items: [item("a", 60, { marks: [mark("highlight", 1, 20), mark("bookmark", 4, 25)] })] });
+    expect(merged.items[0].marks).toEqual([gone, mark("bookmark", 4, 25)]);
+    // Neither copy has marks: none are added.
+    expect(mergeBooks({ items: [item("a", 1, { position: { chapter: 0, sentence: 1 } })] }, { items: [item("a", 2)] }).items[0]).not.toHaveProperty("marks");
   });
 });

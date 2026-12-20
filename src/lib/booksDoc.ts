@@ -26,6 +26,12 @@ export type BookEntry = {
 export type Position = { chapter: number; sentence: number; updatedAt: number };
 
 export type RecordingChoice = { id: string; title: string }; // the LibriVox recording chosen for a book
+// A highlight (with an optional note) or a bookmark on one sentence. The id is made from the kind and the
+// place, so marking the same sentence on two devices is one mark. Removing one keeps a marker
+// (`deleted`, no text), so an older copy from another device can't bring it back; the later `at` wins.
+export type MarkKind = "highlight" | "bookmark";
+export type Mark = { id: string; kind: MarkKind; chapter: number; sentence: number; text: string; note?: string; at: number; deleted?: true };
+export const markId = (kind: MarkKind, chapter: number, sentence: number) => `${kind}:${chapter}:${sentence}`;
 // `recordingAt` is when the recording was chosen (or cleared, when `recording` is null). It is kept apart
 // from `updatedAt`, so choosing a recording on one device and moving your place on another keeps both.
 type Item = {
@@ -37,6 +43,7 @@ type Item = {
   // Whether the book was read to the end, and when that last changed (decided apart from `updatedAt`, so
   // finishing on one device and an older place saved on another keep the finish).
   finished?: { done: boolean; at: number };
+  marks?: Mark[]; // merged mark by mark, apart from `updatedAt`
   updatedAt: number;
 };
 // Seconds listened per local day ("YYYY-MM-DD"), per device: each device only adds to its own count,
@@ -113,10 +120,26 @@ const withParts = (item: Item, other: Item): Item => {
   return finished === item.finished ? out : { ...out, finished };
 };
 
+/** Both copies' marks, the later change of each one winning. */
+export function mergeMarks(a: Mark[] = [], b: Mark[] = []): Mark[] {
+  const out = new Map<string, Mark>();
+  for (const m of [...a, ...b]) {
+    const had = out.get(m.id);
+    if (!had || m.at > had.at) out.set(m.id, m);
+  }
+  return [...out.values()];
+}
+
+const withMarks = (item: Item, local: Item, server: Item): Item => {
+  const { marks: _marks, ...rest } = item;
+  const marks = mergeMarks(local.marks, server.marks);
+  return marks.length ? { ...rest, marks } : rest;
+};
+
 const both = (local: Item, server: Item): Item => {
   const winner = withParts(server.updatedAt > local.updatedAt ? server : local, server.updatedAt > local.updatedAt ? local : server);
   if (local.removed || server.removed) return { entry: winner.entry, removed: true, updatedAt: winner.updatedAt };
-  return withRecording(winner, (server.recordingAt ?? 0) > (local.recordingAt ?? 0) ? server : local);
+  return withMarks(withRecording(winner, (server.recordingAt ?? 0) > (local.recordingAt ?? 0) ? server : local), local, server);
 };
 
 export function mergeListening(a: Listening = {}, b: Listening = {}): Listening {
@@ -248,6 +271,46 @@ export function setRecording(id: string, recording: RecordingChoice | null): voi
   if (!item || item.removed) return;
   writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, recording, recordingAt: Date.now() } : i)) });
   markDirty(BOOKS_DOC);
+}
+
+// ---------------- Highlights, notes and bookmarks ----------------
+
+/** A book's highlights and bookmarks, in reading order (a bookmark before a highlight on the same sentence). */
+export const loadMarks = (id: string): Mark[] => {
+  const item = readDoc().items.find((i) => i.entry.id === id);
+  return (item && !item.removed ? (item.marks ?? []) : [])
+    .filter((m) => !m.deleted)
+    .sort((a, b) => a.chapter - b.chapter || a.sentence - b.sentence || (a.kind === b.kind ? 0 : a.kind === "bookmark" ? -1 : 1));
+};
+
+const MAX_MARK_TEXT = 500; // the sentence is kept with the mark, so the list and the export work without the file
+const MAX_NOTE = 2000;
+
+function putMark(id: string, mark: Mark): void {
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id);
+  if (!item || item.removed) return;
+  const marks = [...(item.marks ?? []).filter((m) => m.id !== mark.id), mark];
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, marks } : i)) });
+  markDirty(BOOKS_DOC);
+}
+
+/** Add or change a highlight (with its note) or a bookmark. An empty note is no note. */
+export function saveMark(id: string, mark: { kind: MarkKind; chapter: number; sentence: number; text: string; note?: string }): void {
+  const note = mark.note?.trim().slice(0, MAX_NOTE);
+  putMark(id, {
+    id: markId(mark.kind, mark.chapter, mark.sentence),
+    kind: mark.kind,
+    chapter: mark.chapter,
+    sentence: mark.sentence,
+    text: mark.text.slice(0, MAX_MARK_TEXT),
+    ...(note && { note }),
+    at: Date.now(),
+  });
+}
+
+export function removeMark(id: string, kind: MarkKind, chapter: number, sentence: number): void {
+  putMark(id, { id: markId(kind, chapter, sentence), kind, chapter, sentence, text: "", at: Date.now(), deleted: true });
 }
 
 let pending = false; // a position changed here that hasn't been queued for syncing yet
