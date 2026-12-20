@@ -5,7 +5,7 @@ import nextConfig from "../next.config.mjs";
 describe("security headers", () => {
   it("are sent on every path and forbid framing", async () => {
     const rules = await nextConfig.headers();
-    expect(rules).toHaveLength(1);
+    expect(rules).toHaveLength(2);
     expect(rules[0].source).toBe("/:path*");
     const headers = Object.fromEntries(rules[0].headers.map((h: { key: string; value: string }) => [h.key, h.value]));
     expect(headers["X-Frame-Options"]).toBe("DENY");
@@ -13,6 +13,18 @@ describe("security headers", () => {
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
     // The microphone is for this site's voice notes only; the camera and location stay off.
     expect(headers["Permissions-Policy"]).toBe("camera=(), microphone=(self), geolocation=()");
+  });
+});
+
+describe("voice test isolation", () => {
+  it("isolates only the voice test page, so its speech models can use every core", async () => {
+    const rules: { source: string; headers: { key: string; value: string }[] }[] = await nextConfig.headers();
+    const isolated = rules.filter((r) => r.headers.some((h) => h.key.startsWith("Cross-Origin-")));
+    expect(isolated.map((r) => r.source)).toEqual(["/books/voice-test"]);
+    expect(Object.fromEntries(isolated[0].headers.map((h) => [h.key, h.value]))).toEqual({
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "credentialless",
+    });
   });
 });
 

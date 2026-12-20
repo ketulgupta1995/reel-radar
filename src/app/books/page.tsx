@@ -126,6 +126,10 @@ export default function BooksPage() {
               e.target.value = "";
             }}
           />
+          {/* A plain link, so the page loads fresh with its own headers (multi-core mode for the voices). */}
+          <a href="/books/voice-test" className="rounded-lg bg-bf-s2 px-3 py-2 text-sm font-extrabold">
+            Try natural voices
+          </a>
         </div>
         {progress && (
           <div className="space-y-1">

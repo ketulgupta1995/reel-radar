@@ -54,6 +54,8 @@ describe("Books page", () => {
     expect(screen.getByRole("heading", { name: "Your library is empty" })).toBeTruthy();
     expect(screen.getByText(/search/i, { selector: "li" })).toBeTruthy();
     expect(screen.getByText(/upload/i, { selector: "li" })).toBeTruthy();
+    // A full page load (plain link), so the voice test gets its own headers.
+    expect(screen.getByRole("link", { name: "Try natural voices" }).getAttribute("href")).toBe("/books/voice-test");
   });
 
   it("sits in the shared frame with the app switcher, leading to the other apps", () => {

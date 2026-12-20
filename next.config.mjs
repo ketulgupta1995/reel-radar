@@ -9,6 +9,14 @@ export const securityHeaders = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' },
 ];
 
+// The voice test runs speech models in the browser. Cross-origin isolation lets them use every core
+// (SharedArrayBuffer); `credentialless` still loads the CDN and Hugging Face files, which send CORS.
+// Only this page gets it, so nothing else that embeds or opens other sites is affected.
+export const voiceTestHeaders = [
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  { key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' },
+];
+
 // The planner's old pages became tabs of /todos (Nov 2026). Old bookmarks and links land there; a
 // redirect keeps its query string, so /todos/lists?list=…&item=… still opens that item.
 export const plannerRedirects = [
@@ -35,7 +43,10 @@ const nextConfig = {
     return [...plannerRedirects, ...movieRedirects];
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      { source: '/books/voice-test', headers: voiceTestHeaders },
+    ];
   },
 };
 export default nextConfig;

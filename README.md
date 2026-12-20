@@ -5,7 +5,7 @@ Five personal apps for one user, behind a single login and installable on your p
 - **Reel Radar**: a movie & TV tracker covering Indian and global cinema. Get three picks for tonight from what you loved, find new and popular titles, keep a watchlist, log what you've watched with a 👎/👍/❤️ reaction (down to the season for series), and see your taste in numbers.
 - **Daily Planner**: time-blocked days, repeating tasks and streaks, deadlines, goals, lists, a day log, search across everything, a weekly review, stats, and reminders that work with the app closed.
 - **Money**: spending, limits and what you owe family, with Google Pay and Paytm statement import.
-- **Books**: find free ebooks (Standard Ebooks, Project Gutenberg) or upload an EPUB or PDF, and have it read aloud, or play a LibriVox recording.
+- **Books**: find free ebooks (Standard Ebooks, Project Gutenberg) or upload an EPUB or PDF, and have it read aloud, or play a LibriVox recording. `/books/voice-test` ("Try natural voices") tries Kokoro and Piper voices that run on the phone itself and times whether they keep up.
 - **Piano**: practice with a USB MIDI keyboard: daily sessions, note, chord, rhythm and ear-training drills, songs with falling notes (melody + chords too), bar loops, record and replay, scales with an evenness-of-touch score, milestones, a metronome and a practice log.
 
 Built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS** and **Recharts** (Savings charts), with live metadata from **TMDB**. Your data is kept in the browser and synced across devices through **Turso** (or to local JSON files during development).
@@ -130,7 +130,7 @@ Two more Turso tables sit beside `docs`, neither of them synced: `usage` (databa
 - TMDB responses stay in Next's data cache for 6 hours (lists) or 7 days (details). TMDB-backed GET routes send `Cache-Control: private` for the same times, so the browser answers repeat requests itself. A list can therefore be up to 12 hours old, and a title or person up to 14 days.
 - **Tonight** asks `/api/tonight` once per filter change or used-up Shuffle. The route makes at most about 60 TMDB calls (recommendations for up to 10 seed titles, a few discover lists, details for the top 45), nearly all from the data cache after the first time. The taste profile is built in the browser and sent with the request, so no watched title is fetched again.
 - Posters load at a size that fits their slot: `w154` for list rows, `w342` for small thumbnails, and a `srcset` on title cards.
-- Book search, Standard Ebooks downloads, LibriVox audio and Piano all run in the browser. Only Gutenberg EPUBs, the LibriVox and NoobNotes lookups go through small server routes (their sites don't allow cross-origin requests).
+- Book search, Standard Ebooks downloads, LibriVox audio, the voice test and Piano all run in the browser (the voice test loads its libraries from jsDelivr and esm.sh and its models from Hugging Face, never from Vercel). Only Gutenberg EPUBs, the LibriVox and NoobNotes lookups go through small server routes (their sites don't allow cross-origin requests).
 - The proxy skips static files and `/api/push/send`, and every route that calls TMDB, an outside site or the database sets `maxDuration`.
 - `vercel.json` skips the build when a push only changes docs, tests or `data/`.
 - Trailers are YouTube embeds and posters load straight from TMDB, so neither touches Vercel.
@@ -178,7 +178,7 @@ src/
 │   │                             #   the shell (tabs, title sheet), movies.tsx (state provider)
 │   ├── todos/                    # Daily Planner: one page, four tabs (Today, Calendar, Plans, Stats), a Settings panel behind the header gear, and their parts
 │   ├── money/                    # Money: spending, savings/ (+ update/, holding/[id]/), import/, settings/
-│   ├── books/                    # Books: library, search and upload; [id]/ the player and LibriVox recordings
+│   ├── books/                    # Books: library, search and upload; [id]/ the player and LibriVox recordings; voice-test/ on-device voices
 │   ├── piano/                    # Piano: home, Stage, practice/ (today's session), Results, notes/ chords/ fingers/ rhythm/ ear/,
 │   │                             #   songs/ (list, player, MIDI and NoobNotes import), scales/, metronome/, play/, log/
 │   ├── login/
@@ -216,7 +216,8 @@ src/
 │   ├── reminders.ts, push.ts, pushReminders.ts, webPush.ts   # Reminders (shared rules, browser, server, VAPID)
 │   ├── money.ts, savings.ts, savingsMath.ts, savingsAnalytics.ts, moneyFamily.ts, gpayStatement.ts, paytmStatement.ts   # Money
 │   ├── books.ts, booksDoc.ts, epub.ts, pdf.ts, pdfText.ts, sentences.ts, player.ts, usePlayer.ts, voices.ts,
-│   │   useWakeLock.ts, catalogue.ts, sources.ts, standardEbooks.ts, gutenberg.ts, librivox.ts   # Books
+│   │   useWakeLock.ts, catalogue.ts, sources.ts, standardEbooks.ts, gutenberg.ts, librivox.ts,
+│   │   voiceTest.ts, neuralVoices.ts   # Books
 │   ├── piano*.ts                 # Piano: MIDI and synth, timing engine, drills (ear training too), songs, chord charts and ladders,
 │   │                             #   bar loops, recording, touch, milestones, scales, MIDI file and NoobNotes import, fingering,
 │   │                             #   session planner, log, local data and sync
