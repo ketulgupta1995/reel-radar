@@ -50,7 +50,12 @@ beforeEach(() => {
   voices.loadKokoro.mockReset();
   voices.storageUsed.mockResolvedValue(5e6);
 });
+// A browser whose WebGPU adapter reports this chip and these features.
+const gpuWith = (info: object | undefined, features: string[]) =>
+  Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({ info, features: new Set(features) }) }, configurable: true });
+
 afterEach(() => {
+  delete (navigator as { gpu?: unknown }).gpu;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   delete (window as { crossOriginIsolated?: boolean }).crossOriginIsolated;
@@ -64,23 +69,46 @@ describe("Voice test page", () => {
     render(<VoiceTestPage />);
     expect(screen.getByRole("heading", { name: "Voice test" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Library/ }).getAttribute("href")).toBe("/books");
-    expect(await screen.findByText(/fast mode off · this app stores 5 MB/)).toBeTruthy();
+    expect(await screen.findByText(/fast mode off · no graphics chip access · this app stores 5 MB/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reload the page" })).toBeTruthy();
-    // Kokoro's graphics-chip setup can't be picked without WebGPU.
+    // Kokoro's graphics-chip setups can't be picked without WebGPU.
     fireEvent.click(screen.getByRole("button", { name: "Kokoro (more natural)" }));
-    const gpu = screen.getByRole("option", { name: /graphics chip/ }) as HTMLOptionElement;
-    expect(gpu.disabled).toBe(true);
+    const options = screen.getAllByRole("option", { name: /Graphics chip/ }) as HTMLOptionElement[];
+    expect(options).toHaveLength(4);
+    expect(options.every((o) => o.disabled)).toBe(true);
+    expect((screen.getByRole("option", { name: /Phone processor/ }) as HTMLOptionElement).disabled).toBe(false);
   });
 
-  it("shows fast mode on and the graphics chip when the browser has them", async () => {
+  it("shows fast mode on and names the graphics chip and its half precision", async () => {
     Object.defineProperty(window, "crossOriginIsolated", { value: true, configurable: true });
-    Object.defineProperty(navigator, "gpu", { value: {}, configurable: true });
+    gpuWith({ vendor: "qualcomm", architecture: "adreno-7xx" }, ["shader-f16"]);
     voices.storageUsed.mockResolvedValue(null);
     render(<VoiceTestPage />);
-    expect(await screen.findByText(/fast mode on · graphics chip available/)).toBeTruthy();
+    expect(await screen.findByText(/fast mode on · graphics chip: qualcomm adreno-7xx, half precision yes/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reload the page" })).toBeNull();
     expect(screen.queryByText(/this app stores/)).toBeNull();
-    delete (navigator as { gpu?: unknown }).gpu;
+    fireEvent.click(screen.getByRole("button", { name: "Kokoro (more natural)" }));
+    expect((screen.getAllByRole("option", { name: /Graphics chip/ }) as HTMLOptionElement[]).every((o) => !o.disabled)).toBe(true);
+  });
+
+  it("offers only full-precision graphics setups without half precision", async () => {
+    gpuWith({ description: "Mali-G68" }, []);
+    render(<VoiceTestPage />);
+    expect(await screen.findByText(/graphics chip: Mali-G68, half precision no/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Kokoro (more natural)" }));
+    const disabled = (id: string) => (screen.getByRole("option", { name: id }) as HTMLOptionElement).disabled;
+    expect(disabled("Graphics chip, small model (about 92 MB)")).toBe(false);
+    expect(disabled("Graphics chip, half precision (about 163 MB)")).toBe(true);
+    expect(disabled("Graphics chip, compact half precision (about 155 MB)")).toBe(true);
+  });
+
+  it("says there is no graphics chip access when the browser gives none", async () => {
+    Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => null }, configurable: true });
+    render(<VoiceTestPage />);
+    expect(await screen.findByText(/no graphics chip access/)).toBeTruthy();
+    Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => Promise.reject(new Error("blocked")) }, configurable: true });
+    render(<VoiceTestPage />);
+    await waitFor(() => expect(screen.getAllByText(/no graphics chip access/)).toHaveLength(2));
   });
 
   it("downloads a Piper voice with progress, reads each sentence and judges it fast enough", async () => {
@@ -116,7 +144,7 @@ describe("Voice test page", () => {
   });
 
   it("runs Kokoro with the chosen voice and setup and calls a slow one too slow, with its gaps", async () => {
-    Object.defineProperty(navigator, "gpu", { value: {}, configurable: true });
+    gpuWith(undefined, []);
     voices.loadKokoro.mockImplementation(async (_setup, _voice, onProgress: (p: { loaded: number; total: number }) => void) => {
       onProgress({ loaded: 0, total: 0 });
       return speaker(3000);
@@ -124,16 +152,16 @@ describe("Voice test page", () => {
     render(<VoiceTestPage />);
     fireEvent.click(screen.getByRole("button", { name: "Kokoro (more natural)" }));
     fireEvent.change(screen.getByLabelText("Voice"), { target: { value: "bf_emma" } });
-    fireEvent.change(screen.getByLabelText("Run on"), { target: { value: "webgpu-fp32" } });
+    await screen.findByText(/unknown chip/);
+    fireEvent.change(screen.getByLabelText("Run on"), { target: { value: "webgpu-q8" } });
     sample("One two three four five. Six seven eight nine ten.");
     go();
     const result = await screen.findByRole("region", { name: "Result" });
-    expect(voices.loadKokoro.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining({ device: "webgpu" }), "bf_emma"]);
+    expect(voices.loadKokoro.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining({ device: "webgpu", dtype: "q8" }), "bf_emma"]);
     expect(within(result).getByText(/Too slow/)).toBeTruthy();
     expect(within(result).getByText("Waited 3.0 s for the first sentence; 0.6 s of gaps after that.")).toBeTruthy();
     expect(screen.getByText("0.6 s")).toBeTruthy();
-    expect(screen.getByText(/^Kokoro · Emma \(UK, female\) · graphics chip$/)).toBeTruthy();
-    delete (navigator as { gpu?: unknown }).gpu;
+    expect(screen.getByText(/^Kokoro · Emma \(UK, female\) · Graphics chip, small model$/)).toBeTruthy();
   });
 
   it("names the processor setup in Kokoro's label", async () => {
@@ -142,7 +170,7 @@ describe("Voice test page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kokoro (more natural)" }));
     sample("Hi there.");
     go();
-    expect(await screen.findByText(/^Kokoro · Heart \(US, female\) · processor$/)).toBeTruthy();
+    expect(await screen.findByText(/^Kokoro · Heart \(US, female\) · Phone processor, small model$/)).toBeTruthy();
   });
 
   it("says plainly when a voice fails to load", async () => {

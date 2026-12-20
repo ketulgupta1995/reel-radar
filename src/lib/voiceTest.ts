@@ -13,10 +13,14 @@ export const KOKORO_VOICES: VoiceOption[] = [
   { id: "bm_george", label: "George (UK, male)" },
 ];
 
-// Kokoro is one model with every voice; how it runs decides the download.
+// Kokoro is one model with every voice; how it runs decides the download. The graphics chip versions
+// marked `f16` need half-precision support ("shader-f16"), which is often what makes a phone's chip fast.
 export const KOKORO_SETUPS = [
-  { id: "wasm-q8", device: "wasm", dtype: "q8", label: "Phone processor, small model (about 92 MB)" },
-  { id: "webgpu-fp32", device: "webgpu", dtype: "fp32", label: "Phone graphics chip, full model (about 326 MB)" },
+  { id: "wasm-q8", device: "wasm", dtype: "q8", f16: false, label: "Phone processor, small model (about 92 MB)" },
+  { id: "webgpu-q8", device: "webgpu", dtype: "q8", f16: false, label: "Graphics chip, small model (about 92 MB)" },
+  { id: "webgpu-q4f16", device: "webgpu", dtype: "q4f16", f16: true, label: "Graphics chip, compact half precision (about 155 MB)" },
+  { id: "webgpu-fp16", device: "webgpu", dtype: "fp16", f16: true, label: "Graphics chip, half precision (about 163 MB)" },
+  { id: "webgpu-fp32", device: "webgpu", dtype: "fp32", f16: false, label: "Graphics chip, full model (about 326 MB)" },
 ] as const;
 export type KokoroSetup = (typeof KOKORO_SETUPS)[number];
 
@@ -73,3 +77,8 @@ export function judge(rows: Timing[]): Verdict | null {
 }
 
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+// What the browser says about the graphics chip (read in the page after the first render).
+export type GpuInfo = { name: string; f16: boolean } | null;
+export const gpuName = (info: { vendor?: string; architecture?: string; description?: string } | undefined) =>
+  [info?.vendor, info?.architecture].filter(Boolean).join(" ") || info?.description || "unknown chip";

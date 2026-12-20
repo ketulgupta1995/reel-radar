@@ -5,9 +5,10 @@ import { BackLink } from "@/components/AppFrame";
 import { deleteModels, loadKokoro, loadPiper, Progress, Speaker, storageUsed } from "@/lib/neuralVoices";
 import { splitSentences } from "@/lib/sentences";
 import { useWakeLock } from "@/lib/useWakeLock";
-import { Engine, judge, KOKORO_SETUPS, KOKORO_VOICES, PIPER_VOICES, SAMPLE_TEXT, seconds, Timing, Verdict } from "@/lib/voiceTest";
+import { Engine, GpuInfo, gpuName, judge, KOKORO_SETUPS, KOKORO_VOICES, PIPER_VOICES, SAMPLE_TEXT, seconds, Timing, Verdict } from "@/lib/voiceTest";
 
 type Run = { label: string; verdict: Verdict };
+type GpuAdapter = { info?: { vendor?: string; architecture?: string; description?: string }; features: Set<string> };
 type Status = "idle" | "loading" | "reading" | "done";
 
 const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
@@ -30,14 +31,20 @@ export default function VoiceTestPage() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState("");
   const [used, setUsed] = useState<number | null>(null);
-  const [env, setEnv] = useState({ threads: false, gpu: false, cores: 0 });
+  const [env, setEnv] = useState({ threads: false, cores: 0 });
+  const [gpu, setGpu] = useState<GpuInfo>(null);
   const stopRef = useRef<() => void>(() => {});
   const speakers = useRef(new Map<string, Speaker>());
   useWakeLock(status === "loading" || status === "reading");
 
   // Browser facts are read after the first render, so it matches the prerendered page.
   useEffect(() => {
-    setEnv({ threads: window.crossOriginIsolated === true, gpu: "gpu" in navigator, cores: navigator.hardwareConcurrency || 0 });
+    setEnv({ threads: window.crossOriginIsolated === true, cores: navigator.hardwareConcurrency || 0 });
+    const webgpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<GpuAdapter | null> } }).gpu;
+    void webgpu
+      ?.requestAdapter()
+      .then((a) => a && setGpu({ name: gpuName(a.info), f16: a.features.has("shader-f16") }))
+      .catch(() => {});
     void storageUsed().then(setUsed);
     return () => stopRef.current();
   }, []);
@@ -45,7 +52,7 @@ export default function VoiceTestPage() {
   const setup = KOKORO_SETUPS.find((s) => s.id === kokoroSetup) ?? KOKORO_SETUPS[0];
   const label =
     engine === "kokoro"
-      ? `Kokoro · ${KOKORO_VOICES.find((v) => v.id === kokoroVoice)?.label} · ${setup.device === "webgpu" ? "graphics chip" : "processor"}`
+      ? `Kokoro · ${KOKORO_VOICES.find((v) => v.id === kokoroVoice)?.label} · ${setup.label.split(" (")[0]}`
       : `Piper · ${PIPER_VOICES.find((v) => v.id === piperVoice)?.label.split(", about")[0]}`;
   const busy = status === "loading" || status === "reading";
 
@@ -132,7 +139,7 @@ export default function VoiceTestPage() {
         </p>
         <p className="text-xs text-bf-ink/55">
           {env.cores} cores · fast mode {env.threads ? "on" : "off"}
-          {env.gpu ? " · graphics chip available" : ""}
+          {gpu ? ` · graphics chip: ${gpu.name}, half precision ${gpu.f16 ? "yes" : "no"}` : " · no graphics chip access"}
           {used !== null ? ` · this app stores ${mb(used)}` : ""}
         </p>
         {!env.threads && (
@@ -175,7 +182,7 @@ export default function VoiceTestPage() {
               <label htmlFor="kokoro-setup" className={LABEL}>Run on</label>
               <select id="kokoro-setup" className={SELECT} value={kokoroSetup} onChange={(e) => setKokoroSetup(e.target.value)} disabled={busy}>
                 {KOKORO_SETUPS.map((s) => (
-                  <option key={s.id} value={s.id} disabled={s.device === "webgpu" && !env.gpu}>{s.label}</option>
+                  <option key={s.id} value={s.id} disabled={s.device === "webgpu" && (!gpu || (s.f16 && !gpu.f16))}>{s.label}</option>
                 ))}
               </select>
             </div>

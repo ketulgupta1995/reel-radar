@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judge, seconds, Timing } from "./voiceTest";
+import { gpuName, judge, KOKORO_SETUPS, seconds, Timing } from "./voiceTest";
 
 const row = (makeMs: number, audioMs: number, waitMs = 0): Timing => ({ text: "x", makeMs, audioMs, waitMs });
 
@@ -44,4 +44,16 @@ describe("judge", () => {
 
 it("formats seconds", () => {
   expect(seconds(1234)).toBe("1.2 s");
+});
+
+it("names a graphics chip from what the browser reports", () => {
+  expect(gpuName({ vendor: "qualcomm", architecture: "adreno-7xx" })).toBe("qualcomm adreno-7xx");
+  expect(gpuName({ vendor: "arm" })).toBe("arm");
+  expect(gpuName({ description: "Mali-G68" })).toBe("Mali-G68");
+  expect(gpuName(undefined)).toBe("unknown chip");
+});
+
+it("offers each Kokoro setup once, with half precision only on the graphics chip", () => {
+  expect(new Set(KOKORO_SETUPS.map((s) => s.id)).size).toBe(KOKORO_SETUPS.length);
+  expect(KOKORO_SETUPS.filter((s) => s.f16).every((s) => s.device === "webgpu")).toBe(true);
 });
