@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { deleteSession, loadSettings, newSessionId, openKeys, recentRecords, saveManual, syncPianoHistory, usePianoSync } from "@/lib/pianoData";
 import { ManualRecord, SessionRecord } from "@/lib/pianoDrill";
+import { PlannerLink } from "./PlannerLink";
 import { drillsIn, lastDays, minutesOf, streak, todayMs, weeklyTrend } from "@/lib/pianoLog";
 
 const DRILL_TITLES: Record<string, string> = { notes: "Note drill", chords: "Chord drill", fingers: "Five-finger positions", rhythm: "Rhythm drill", ear: "Ear training", songs: "Song", scales: "Scale" };
@@ -95,6 +96,8 @@ export default function PianoLog() {
           {editing && <button onClick={reset} className="rounded-lg bg-bf-s2 px-5 py-2 font-extrabold">Cancel</button>}
         </div>
       </section>
+
+      <PlannerLink />
 
       <section>
         <h2 className="mb-2 text-lg font-extrabold">Last 2 weeks</h2>

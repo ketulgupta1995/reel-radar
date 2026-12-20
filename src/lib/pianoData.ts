@@ -75,6 +75,13 @@ export const loadMonth = (doc: string): MonthDoc => {
   return { items: m.items && typeof m.items === "object" ? m.items : {} };
 };
 
+// Told the start time of every record saved or deleted (the Planner link listens; see pianoPlanner).
+const changeListeners = new Set<(startedAt: number) => void>();
+export function onSessionChange(fn: (startedAt: number) => void): () => void {
+  changeListeners.add(fn);
+  return () => void changeListeners.delete(fn);
+}
+
 export function saveSession(rec: SessionRecord) {
   const doc = monthDocKey(rec.startedAt);
   const m = loadMonth(doc);
@@ -82,6 +89,7 @@ export function saveSession(rec: SessionRecord) {
   write(doc, m);
   markDirty(doc);
   addMonth(doc);
+  for (const fn of changeListeners) fn(rec.startedAt);
 }
 
 // Drill sessions started in the last ~3 months (the month docs they can sit in, then the date cut).
@@ -105,6 +113,7 @@ export function deleteSession(rec: SessionRecord) {
   delete m.items[rec.id];
   write(doc, m);
   markDirty(doc);
+  for (const fn of changeListeners) fn(rec.startedAt);
 }
 
 // Adds or edits a manual entry. `prev` is the saved entry being edited: if the date moved to another month

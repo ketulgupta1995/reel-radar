@@ -199,3 +199,40 @@ describe("Practice log page", () => {
     });
   });
 });
+
+describe("Planner habit card", () => {
+  const habits = (...items: object[]) =>
+    localStorage.setItem("reel-radar-planner-settings", JSON.stringify({ tags: [], templates: [], goals: [], logItems: items.map((value) => ({ value, updatedAt: 1 })) }));
+  const card = () => within(screen.getByRole("region", { name: "Planner habit" }));
+  const counts = (date: string) =>
+    (JSON.parse(localStorage.getItem("reel-radar-planner-log") || '{"items":[]}').items as { date: string; log: { counts?: Record<string, number> } }[]).find((i) => i.date === date)?.log.counts;
+
+  it("links the Piano habit, fills in past days, and stops sending", async () => {
+    routeFetch();
+    habits({ id: "yoga", label: "Yoga", kind: "tick", order: 0 }, { id: "p", label: "Piano", kind: "tick", order: 1, target: { kind: "week", n: 7 } });
+    seed({ a: manual("a", at(25), 12, "Scales") });
+    await open();
+    expect((card().getByLabelText("Habit") as HTMLSelectElement).value).toBe("p"); // the one named Piano
+    fireEvent.change(card().getByLabelText("Minutes a day"), { target: { value: "0" } });
+    expect((card().getByRole("button", { name: "Send minutes to Planner" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(card().getByLabelText("Minutes a day"), { target: { value: "15" } });
+    await act(async () => fireEvent.click(card().getByRole("button", { name: "Send minutes to Planner" })));
+    expect(card().getByRole("status").textContent).toMatch(/Linked/);
+    expect(card().getByText(/aiming for 15 min a day/)).toBeTruthy();
+    expect(counts("2026-11-25")).toEqual({ p: 12 });
+
+    await act(async () => fireEvent.click(card().getByRole("button", { name: "Stop sending" })));
+    expect(card().getByRole("status").textContent).toMatch(/Stopped/);
+    expect(card().getByRole("button", { name: "Send minutes to Planner" })).toBeTruthy();
+  });
+
+  it("says so when offline", async () => {
+    routeFetch();
+    habits({ id: "yoga", label: "Yoga", kind: "tick", order: 0 });
+    await open();
+    vi.stubGlobal("fetch", async () => Promise.reject(new Error("offline")));
+    fireEvent.change(card().getByLabelText("Habit"), { target: { value: "yoga" } });
+    await act(async () => fireEvent.click(card().getByRole("button", { name: "Send minutes to Planner" })));
+    expect(card().getByRole("status").textContent).toMatch(/Couldn't reach the Planner/);
+  });
+});

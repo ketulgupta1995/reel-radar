@@ -2,7 +2,8 @@
 
 import { ReactNode, createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { AppFrame, FrameTab } from "@/components/AppFrame";
-import { syncPiano, usePianoSync } from "@/lib/pianoData";
+import { onSessionChange, syncPiano, usePianoSync } from "@/lib/pianoData";
+import { queuePianoDay } from "@/lib/pianoPlanner";
 import { INITIAL, MidiSnapshot, PianoMidi, createPianoMidi } from "@/lib/pianoMidi";
 
 const TABS: FrameTab[] = [
@@ -33,6 +34,8 @@ export function PianoProvider({ children }: { children: ReactNode }) {
   // Open: pull settings and this and last month; the tab coming back into view re-syncs them (lib/sync.ts).
   useEffect(() => void syncPiano(), []);
   usePianoSync(() => {});
+  // Practice saved or deleted on any Piano page goes to the linked Planner habit, if there is one.
+  useEffect(() => onSessionChange(queuePianoDay), []);
 
   // A stage covers the page and carries its own connection dot, so the frame steps aside while one is open.
   const [staged, setStaged] = useState(false);

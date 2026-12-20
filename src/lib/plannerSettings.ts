@@ -30,7 +30,10 @@ export type Goal = { id: string; name: string; by?: string; createdAt: number; d
 
 // Something to tick off or count in each day's log. Like a tag, a removed item keeps its entry, so its
 // history still shows.
-export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; order: number; unit?: string; removed?: boolean; target?: LogTarget };
+export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; order: number; unit?: string; removed?: boolean; target?: LogTarget; from?: LogSource };
+// `from`: another app fills the item in each day (Piano's practice minutes; see linkLogItem). Additive: older
+// copies without it read as typed by hand.
+export type LogSource = "piano";
 // A countdown event is kept as a logItems entry (see "Countdown events" below), so tabs from before events,
 // which rebuild the doc from its four lists, keep it when they merge.
 type EventEntry = LogItemDef & { event: { date: string; emoji?: string; yearly?: boolean } };
@@ -361,6 +364,27 @@ export function ensureLogItem(def: Pick<LogItemDef, "id" | "label" | "kind" | "u
   const order = Math.max(-1, ...allLogItems().map((i) => i.order)) + 1;
   storeLogItems([withoutUndefined(have ? { ...have, order, removed: undefined } : { ...def, order })]);
   return null;
+}
+
+// Let another app fill in an item: it becomes a minutes count with a daily target of `perDay`, and no other
+// item keeps the same source. A tick item's old ticks stay in the log but no longer count; the app fills in
+// the minutes instead. Returns why it couldn't, or null.
+export function linkLogItem(id: string, from: LogSource, perDay: number): string | null {
+  const item = activeLogItems().find((i) => i.id === id);
+  if (!item || item.id === WATER_ID) return "That habit is gone";
+  const n = wholeIn(Math.round(perDay), 1, 24 * 60);
+  if (!n) return "Give the minutes a day as a whole number";
+  const others = allLogItems().filter((i) => i.from === from && i.id !== id).map(({ from: _f, ...rest }) => rest);
+  storeLogItems([...others, { ...item, kind: "number", unit: "min", target: { kind: "daily", n }, from }]);
+  return null;
+}
+
+// Stop another app filling in an item; it stays a minutes count, typed by hand from now on.
+export function unlinkLogItem(id: string): void {
+  const item = allLogItems().find((i) => i.id === id);
+  if (!item?.from) return;
+  const { from: _f, ...rest } = item;
+  storeLogItems([rest]);
 }
 
 const withoutUndefined = (i: LogItemDef): LogItemDef => Object.fromEntries(Object.entries(i).filter(([, v]) => v !== undefined)) as LogItemDef;
