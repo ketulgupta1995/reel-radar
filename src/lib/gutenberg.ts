@@ -70,9 +70,6 @@ async function either(gutendex: string, feed: string): Promise<Found[]> {
 
 export const searchGutenberg = (query: string) => either(`search=${encodeURIComponent(query)}`, query);
 
-/** The most downloaded books, or those on a subject (Gutenberg's subjects and bookshelves). */
-export const browseGutenberg = (topic = "") => either(topic ? `topic=${encodeURIComponent(topic)}` : "", topic ? `s.${topic}` : "");
-
 export async function downloadGutenberg(path: string): Promise<ArrayBuffer> {
   if (!/^\/api\/books\/gutenberg\/\d{1,7}$/.test(path)) throw new SourceError(DOWN);
   const res = await fetch(path, { signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS) }).catch(() => null);

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { opdsFeed } from "@/test/gutenberg";
 import { bytesResponse, textResponse } from "@/test/standardEbooks";
-import { browseGutenberg, downloadGutenberg, gutenbergCover, gutenbergPath, parseFeed, searchGutenberg } from "./gutenberg";
+import { downloadGutenberg, gutenbergCover, gutenbergPath, parseFeed, searchGutenberg } from "./gutenberg";
 import { jsonResponse } from "@/test/fixtures";
 import { SourceError } from "./sources";
 
@@ -68,19 +68,6 @@ describe("Project Gutenberg", () => {
     await expect(searchGutenberg("x")).rejects.toThrow("Couldn't reach Project Gutenberg");
     both(null, () => textResponse("", false));
     await expect(searchGutenberg("x")).rejects.toBeInstanceOf(SourceError);
-  });
-
-  it("browses the most popular books, or a subject's", async () => {
-    const fetch = both(null);
-    await browseGutenberg();
-    await browseGutenberg("science fiction");
-    const urls = fetch.mock.calls.map(([u]) => u);
-    expect(urls).toEqual([
-      "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads",
-      "/api/books/gutendex?",
-      "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&query=s.science%20fiction",
-      "/api/books/gutendex?topic=science%20fiction",
-    ]);
   });
 
   it("downloads through our route, passing on its message when it refuses", async () => {

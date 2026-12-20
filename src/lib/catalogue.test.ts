@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { opdsFeed } from "@/test/gutenberg";
 import { bytesResponse, resultsPage, textResponse } from "@/test/standardEbooks";
-import { rankResults, TOPICS, browseCatalogue, downloadFound, explainNothingFound, matchesQuery, mergeResults, searchCatalogue, sourceName } from "./catalogue";
+import { rankResults, downloadFound, explainNothingFound, matchesQuery, mergeResults, searchCatalogue, sourceName } from "./catalogue";
 import { jsonResponse } from "@/test/fixtures";
 import { Found, SourceError } from "./sources";
 
@@ -102,16 +102,6 @@ describe("explainNothingFound", () => {
     expect(await explainNothingFound("zzqx")).toEqual({ kind: "unknown" });
     openLibrary(new Error("offline"));
     expect(await explainNothingFound("zzqx")).toEqual({ kind: "unknown" });
-  });
-});
-
-describe("browseCatalogue", () => {
-  it("lists Gutenberg's popular books, or a subject's", async () => {
-    const fetch = vi.fn(async (url: string) => (url.startsWith("/api/") ? jsonResponse({ books: [{ id: 84, title: "Frankenstein", author: "Mary Shelley" }] }) : textResponse(opdsFeed([]))));
-    vi.stubGlobal("fetch", fetch);
-    expect(await browseCatalogue()).toEqual([expect.objectContaining({ sourceId: "gutenberg:84", title: "Frankenstein" })]);
-    await browseCatalogue(TOPICS[0].topic);
-    expect(fetch.mock.calls.map(([u]) => u)).toContain(`/api/books/gutendex?topic=${encodeURIComponent(TOPICS[0].topic)}`);
   });
 });
 

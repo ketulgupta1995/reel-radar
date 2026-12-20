@@ -5,7 +5,7 @@ import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, local
 import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { addArticle } from "@/lib/articles";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
-import { NothingFound, TOPICS, browseCatalogue, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/catalogue";
+import { NothingFound, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/catalogue";
 import type { Found } from "@/lib/sources";
 
 const added = (r: AddResult, expectedId?: string) => {
@@ -54,9 +54,6 @@ export default function BooksPage() {
   const [fetchingArticle, setFetchingArticle] = useState("");
   const [addOpen, setAddOpen] = useState(false); // the + Add panel: upload a file or paste an article link
   const [nothing, setNothing] = useState<NothingFound | "checking" | null>(null); // why a search found nothing
-  const [topic, setTopic] = useState(""); // "" = popular
-  const [browse, setBrowse] = useState<Found[] | null>(null);
-  const [browseFailed, setBrowseFailed] = useState(false);
   const searchRun = useRef(0); // only the latest search may show its results
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -157,20 +154,6 @@ export default function BooksPage() {
     const q = query.trim();
     if (q) void runSearch(q);
   }
-
-  // Popular free books, or a subject's, for browsing before typing anything.
-  useEffect(() => {
-    let live = true;
-    setBrowse(null);
-    setBrowseFailed(false);
-    browseCatalogue(topic).then(
-      (list) => live && setBrowse(list.slice(0, 18)),
-      () => live && setBrowseFailed(true)
-    );
-    return () => {
-      live = false;
-    };
-  }, [topic]);
 
   async function add(found: Found) {
     setAdding(found.sourceId);
@@ -540,39 +523,6 @@ export default function BooksPage() {
                   </section>
                 ))
             )}
-            <section className="space-y-3" aria-label="Free books to browse">
-              <h2 className={LABEL}>Free books to browse</h2>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Subjects">
-                {[{ label: "Popular", topic: "" }, ...TOPICS].map((t) => (
-                  <button
-                    key={t.label}
-                    onClick={() => setTopic(t.topic)}
-                    aria-pressed={topic === t.topic}
-                    className={`rounded-full border px-3 py-1 text-[13px] font-bold transition ${
-                      topic === t.topic ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-line text-bf-ink/75 hover:border-bf-ink/40"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-              {browseFailed ? (
-                <p className="text-sm text-bf-ink/60">Couldn&apos;t load these books right now. Searching still works.</p>
-              ) : !browse ? (
-                <p className="text-sm text-bf-ink/55">Loading…</p>
-              ) : (
-                <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0" aria-label="Browse results">
-                  {browse.map((r) => (
-                    <li key={r.sourceId} className="flex w-28 shrink-0 flex-col gap-1.5 lg:w-auto">
-                      <Cover src={r.cover} title={r.title} className="aspect-[2/3] w-full rounded-lg" />
-                      <span className="line-clamp-2 text-[13px] font-bold leading-snug">{r.title}</span>
-                      <span className="line-clamp-1 text-xs text-bf-ink/55">{r.author}</span>
-                      <span className="mt-auto">{addButton(r)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
           </>
         )}
       </div>

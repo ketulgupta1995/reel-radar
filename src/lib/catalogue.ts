@@ -1,7 +1,7 @@
 // One search across the book catalogues. Standard Ebooks comes first, so when both have the same book
 // its better-formatted edition is the one listed.
 import type { BookEntry } from "./booksDoc";
-import { browseGutenberg, downloadGutenberg, gutenbergPath, searchGutenberg } from "./gutenberg";
+import { downloadGutenberg, gutenbergPath, searchGutenberg } from "./gutenberg";
 import { Lookup, lookUpBook } from "./openLibrary";
 import { Found, SOURCE_NAMES, SourceError } from "./sources";
 import { downloadEpub, epubUrlOf, searchStandardEbooks } from "./standardEbooks";
@@ -67,22 +67,6 @@ export async function explainNothingFound(query: string): Promise<NothingFound> 
   const tryQuery = titleKey(book.title) !== titleKey(query) ? book.title : undefined;
   return { kind: "elsewhere", book, ...(tryQuery && { tryQuery }) };
 }
-
-// Subjects to browse; the label is shown, the topic is what Gutenberg files books under.
-export const TOPICS: { label: string; topic: string }[] = [
-  { label: "Mystery", topic: "detective" },
-  { label: "Sci-fi", topic: "science fiction" },
-  { label: "Adventure", topic: "adventure" },
-  { label: "Romance", topic: "love stories" },
-  { label: "Horror", topic: "horror" },
-  { label: "Philosophy", topic: "philosophy" },
-  { label: "Poetry", topic: "poetry" },
-  { label: "History", topic: "history" },
-  { label: "Children's", topic: "children" },
-];
-
-/** Popular free books (Gutenberg's most downloaded), or those on a subject. */
-export const browseCatalogue = (topic = "") => browseGutenberg(topic);
 
 export const downloadFound = (found: Found) => (found.source === "gutenberg" ? downloadGutenberg(found.epubUrl) : downloadEpub(found.epubUrl));
 export const sourceName = (found: Found) => SOURCE_NAMES[found.source];

@@ -166,41 +166,15 @@ describe("Saying why nothing was found", () => {
   });
 });
 
-describe("Browsing free books", () => {
-  it("lists popular books on open, with covers, and adds one", async () => {
-    const epub = await makeEpub({ title: "Frankenstein", author: "Mary Shelley" });
-    const fetch = stub({
-      gutendex: () => jsonResponse({ books: [{ id: 84, title: "Frankenstein", author: "Mary Shelley" }, { id: 1342, title: "Pride and Prejudice", author: "Jane Austen" }] }),
-      other: (url) => (url === "/api/books/gutenberg/84" ? bytesResponse(epub) : jsonResponse({})),
-    });
+describe("Opening the library", () => {
+  it("suggests no books and asks no catalogue until you search", async () => {
+    const fetch = stub();
     render(<BooksPage />);
-    const list = await screen.findByRole("list", { name: "Browse results" });
-    expect(within(list).getByText("Mary Shelley")).toBeTruthy();
-    expect(list.querySelector("img")!.getAttribute("src")).toBe("https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg");
-    expect(screen.getByRole("button", { name: "Popular" }).getAttribute("aria-pressed")).toBe("true");
-
-    fireEvent.click(within(list).getByRole("button", { name: "Add Frankenstein" }));
-    await screen.findByText("Added “Frankenstein”.");
-    expect(loadLibrary()[0]).toMatchObject({ source: "gutenberg", sourceId: "gutenberg:84" });
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Browse results" })).getByText("In your library")).toBeTruthy());
-    expect(calls(fetch, "/api/books/gutendex")).toEqual(["/api/books/gutendex?"]);
-  });
-
-  it("lists a subject's books, from Gutenberg's feed when Gutendex is slow", async () => {
-    const fetch = stub({ feed: (url) => textResponse(opdsFeed(url.includes("s.science") ? [[35, "The Time Machine", "H. G. Wells"]] : [[84, "Frankenstein", "Mary Shelley"]])) });
-    render(<BooksPage />);
-    await screen.findByText("Frankenstein");
-    fireEvent.click(screen.getByRole("button", { name: "Sci-fi" }));
-    expect(await screen.findByText("The Time Machine")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sci-fi" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByText("Frankenstein")).toBeNull();
-    expect(calls(fetch, "/api/books/gutendex")).toContain("/api/books/gutendex?topic=science%20fiction");
-  });
-
-  it("says when the books can't be loaded", async () => {
-    stub({ feed: () => Promise.reject(new Error("offline")) });
-    render(<BooksPage />);
-    expect(await screen.findByText("Couldn't load these books right now. Searching still works.")).toBeTruthy();
+    await screen.findByRole("search");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByLabelText("Free books to browse")).toBeNull();
+    expect(calls(fetch, "/api/books/gutendex")).toEqual([]);
+    expect(fetch.mock.calls.filter(([u]) => String(u).includes("gutenberg.org"))).toEqual([]);
   });
 });
 
