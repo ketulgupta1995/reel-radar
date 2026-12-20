@@ -227,6 +227,12 @@ export default function BookPage() {
     start.current = { index: 0, play: false };
     setChapter(index);
   }, []);
+  const goToChapter = (next: number) => {
+    if (!book || next < 0 || next >= book.chapters.length) return;
+    start.current = { index: 0, play: false };
+    setChapter(next);
+    window.scrollTo?.({ top: 0 });
+  };
   const find = async () => {
     if (!book) return;
     setFinder({ state: "loading", found: [], error: "" });
@@ -252,7 +258,7 @@ export default function BookPage() {
   return (
     <main>
 
-      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-32 pt-3 max-lg:pb-52 lg:px-8 lg:pt-7">
+      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 max-lg:pb-64lg:px-8 lg:pt-7">
         <BackLink href="/books">Library</BackLink>
         {loadState === "loading" && (
           <p className="text-sm text-bf-ink/60" aria-live="polite">
@@ -569,6 +575,36 @@ export default function BookPage() {
               className="rounded-xl border border-bf-line/60 py-3 text-sm font-semibold transition hover:border-gold/40"
             >
               Next
+            </button>
+          </div>
+          <div className="mx-auto mt-2 grid max-w-3xl grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <button
+              onClick={() => goToChapter(chapter - 1)}
+              disabled={chapter === 0}
+              aria-label="Previous chapter"
+              className="rounded-lg bg-bf-s2 py-2 text-[13px] font-extrabold disabled:opacity-40"
+            >
+              Prev chapter
+            </button>
+            <select
+              value={player.prefs.rate}
+              onChange={(e) => player.choose({ rate: Number(e.target.value) })}
+              aria-label="Playback speed"
+              className="rounded-lg border border-bf-line/60 bg-bf-s1 px-2 py-2 text-[13px] text-bf-ink outline-none focus:border-gold/50"
+            >
+              {RATES.map((r) => (
+                <option key={r} value={r}>
+                  {r}×
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => goToChapter(chapter + 1)}
+              disabled={chapter + 1 >= book.chapters.length}
+              aria-label="Next chapter"
+              className="rounded-lg bg-bf-s2 py-2 text-[13px] font-extrabold disabled:opacity-40"
+            >
+              Next chapter
             </button>
           </div>
         </div>

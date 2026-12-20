@@ -336,6 +336,21 @@ describe("Player", () => {
     expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
   });
 
+  it("has chapter and speed controls in the player bar", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    await openUploaded({ chapters: [["One", ["First."]], ["Two", ["Second."]]] });
+    const prev = screen.getByRole("button", { name: "Previous chapter" }) as HTMLButtonElement;
+    const next = screen.getByRole("button", { name: "Next chapter" }) as HTMLButtonElement;
+    expect(prev.disabled).toBe(true);
+    fireEvent.click(next);
+    expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("1");
+    expect(next.disabled).toBe(true);
+    fireEvent.click(prev);
+    expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("0");
+    fireEvent.change(screen.getByLabelText("Playback speed"), { target: { value: "1.5" } });
+    expect(loadVoicePrefs().rate).toBe(1.5);
+  });
+
   it("carries on into the next chapter, then stops at the end of the book", async () => {
     await openUploaded({ chapters: [["One", ["First."]], ["Two", ["Second."]]] });
     await press("Play");
