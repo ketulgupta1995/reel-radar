@@ -8,6 +8,7 @@ export type Found = {
   title: string;
   author: string;
   epubUrl: string; // where the EPUB comes from: the site itself, or our own route for Gutenberg
+  cover?: string; // a picture of the cover, when the catalogue has one
 };
 
 // A problem the reader can act on (a site that's down, a book that's too big); the message is shown as is.

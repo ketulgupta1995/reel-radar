@@ -1,11 +1,11 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
 import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { addArticle } from "@/lib/articles";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
-import { downloadFound, foundFromEntry, searchCatalogue, sourceName } from "@/lib/catalogue";
+import { NothingFound, TOPICS, browseCatalogue, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/catalogue";
 import type { Found } from "@/lib/sources";
 
 const added = (r: AddResult, expectedId?: string) => {
@@ -14,6 +14,25 @@ const added = (r: AddResult, expectedId?: string) => {
   if (r.existing) return `${title} is already in your library.`;
   return expectedId && expectedId !== r.entry.id ? `That's a different edition, so ${title} was added as a new book.` : `Added ${title}.`;
 };
+
+// Searching starts this long after typing stops (Enter searches at once).
+export const SEARCH_DELAY_MS = 450;
+const MIN_QUERY = 2;
+
+function Cover({ src, title, className }: { src?: string; title: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <span aria-hidden className={`${className} flex items-center justify-center bg-bf-s2 font-bfd text-xl font-black text-bf-ink/40`}>
+        {title.trim().charAt(0).toUpperCase()}
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element -- small catalogue covers from Gutenberg and Standard Ebooks
+  return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} bg-bf-s2 object-cover`} />;
+}
+
+const BUTTON = "shrink-0 rounded-full bg-gold px-4 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50";
 
 export default function BooksPage() {
   const [books, setBooks] = useState<BookEntry[]>([]);
@@ -33,6 +52,13 @@ export default function BooksPage() {
   const [storing, setStoring] = useState(""); // the title being stored online
   const [link, setLink] = useState(""); // an article's address, typed or pasted
   const [fetchingArticle, setFetchingArticle] = useState("");
+  const [addOpen, setAddOpen] = useState(false); // the + Add panel: upload a file or paste an article link
+  const [nothing, setNothing] = useState<NothingFound | "checking" | null>(null); // why a search found nothing
+  const [topic, setTopic] = useState(""); // "" = popular
+  const [browse, setBrowse] = useState<Found[] | null>(null);
+  const [browseFailed, setBrowseFailed] = useState(false);
+  const searchRun = useRef(0); // only the latest search may show its results
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const refresh = useCallback(() => {
     setBooks(loadLibrary());
@@ -65,6 +91,7 @@ export default function BooksPage() {
 
   async function upload(file: File | undefined, expectedId?: string) {
     if (!file) return;
+    setAddOpen(false);
     const stop = new AbortController();
     reader.current = stop;
     setBusy(true);
@@ -83,24 +110,67 @@ export default function BooksPage() {
     }
   }
 
-  async function search(e: FormEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    if (!q) return;
+  const runSearch = useCallback(async (q: string) => {
+    clearTimeout(timer.current);
+    const run = ++searchRun.current;
+    const current = () => run === searchRun.current;
     setSearching(true);
-    setMessage("");
     setSearched(q);
     setProblems([]);
+    setNothing(null);
     try {
       const found = await searchCatalogue(q);
+      if (!current()) return;
       setResults(found.results);
       setProblems(found.problems);
+      setMessage("");
+      if (!found.results.length) {
+        setNothing("checking");
+        const why = await explainNothingFound(q);
+        if (current()) setNothing(why);
+      }
     } catch (err) {
+      if (!current()) return;
       setResults(null);
       setMessage(errorText(err));
     }
-    setSearching(false);
+    if (current()) setSearching(false);
+  }, []);
+
+  // Search as you type, once typing stops; a short or cleared box clears the results.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < MIN_QUERY) {
+      clearTimeout(timer.current);
+      searchRun.current++;
+      setResults(null);
+      setSearching(false);
+      setNothing(null);
+      return;
+    }
+    timer.current = setTimeout(() => void runSearch(q), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer.current);
+  }, [query, runSearch]);
+
+  function search(e: FormEvent) {
+    e.preventDefault();
+    const q = query.trim();
+    if (q) void runSearch(q);
   }
+
+  // Popular free books, or a subject's, for browsing before typing anything.
+  useEffect(() => {
+    let live = true;
+    setBrowse(null);
+    setBrowseFailed(false);
+    browseCatalogue(topic).then(
+      (list) => live && setBrowse(list.slice(0, 18)),
+      () => live && setBrowseFailed(true)
+    );
+    return () => {
+      live = false;
+    };
+  }, [topic]);
 
   async function add(found: Found) {
     setAdding(found.sourceId);
@@ -123,6 +193,7 @@ export default function BooksPage() {
       try {
         setMessage(added(await addArticle(url)));
         setLink("");
+        setAddOpen(false);
         refresh();
         storeOnline();
       } catch (err) {
@@ -151,35 +222,191 @@ export default function BooksPage() {
   }
 
   const owned = new Set(books.map((b) => b.sourceId));
+  const q = query.trim();
+  const matches = useMemo(
+    () => (q ? [...shelf.reading, ...shelf.finished].filter(({ entry }) => matchesQuery(q, entry.title, entry.author)) : []),
+    [q, shelf]
+  );
+
+  const addButton = (r: Found) =>
+    owned.has(r.sourceId) ? (
+      <span className="shrink-0 text-sm text-bf-ink/50">In your library</span>
+    ) : (
+      <button onClick={() => add(r)} disabled={!!adding} aria-label={`Add ${r.title}`} className={BUTTON}>
+        {adding === r.sourceId ? "Adding…" : "Add"}
+      </button>
+    );
+
+  const row = ({ entry: b, position, finishedAt }: ShelfBook) => {
+    const status =
+      finishedAt !== undefined
+        ? `Finished ${new Date(finishedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
+        : position
+        ? progressLabel(bookProgress(b.sizes, position))
+        : "Not started";
+    const onDevice = here?.has(b.id) ?? true;
+    const online = !onDevice && !!b.fileParts; // opens here by downloading the stored copy
+    const source = foundFromEntry(b);
+    return (
+      <li key={b.id} className="rounded-2xl bg-bf-s1 px-4 py-3">
+        <div className="flex items-center justify-between gap-3">
+          {onDevice || online ? (
+            <a href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
+              <span className="block font-semibold">
+                {b.title}
+                {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
+              </span>
+              <span className="block text-sm text-bf-ink/60">{b.author}</span>
+              <span className="block text-xs text-bf-ink/55">{status}</span>
+              {online && <span className="block text-xs text-bf-ink/45">Stored online: downloads when you open it.</span>}
+            </a>
+          ) : (
+            <div className="min-w-0 flex-1">
+              <span className="block font-semibold">
+                {b.title}
+                {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
+              </span>
+              <span className="block text-sm text-bf-ink/60">{b.author}</span>
+              <span className="block text-xs text-bf-ink/55">{status}</span>
+              <span className="block text-xs text-bf-ink/45">The file isn&apos;t on this device.</span>
+            </div>
+          )}
+          {!onDevice &&
+            !online &&
+            (b.source === "article" && b.sourceId ? (
+              <button
+                onClick={() => void article(b.sourceId!.replace(/^article:/, ""))}
+                disabled={!!fetchingArticle}
+                aria-label={`Fetch ${b.title} again`}
+                className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
+              >
+                {fetchingArticle ? "Fetching…" : "Fetch again"}
+              </button>
+            ) : source ? (
+              <button
+                onClick={() => add(source)}
+                disabled={!!adding}
+                aria-label={`Download ${b.title}`}
+                className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
+              >
+                {adding === source.sourceId ? "Downloading…" : "Download"}
+              </button>
+            ) : (
+              <>
+                <label
+                  htmlFor={`file-${b.id}`}
+                  className="shrink-0 cursor-pointer rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300"
+                >
+                  Add the file on this device
+                </label>
+                <input
+                  id={`file-${b.id}`}
+                  type="file"
+                  accept=".epub,.pdf,application/epub+zip,application/pdf"
+                  aria-label={`Add the file for ${b.title}`}
+                  className="sr-only"
+                  onChange={(e) => {
+                    void upload(e.target.files?.[0], b.id);
+                    e.target.value = "";
+                  }}
+                />
+              </>
+            ))}
+          {removing !== b.id && (
+            <button
+              onClick={() => setRemoving(b.id)}
+              aria-label={`Remove ${b.title}`}
+              className="shrink-0 rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/65 transition hover:border-bf-ink/30 hover:text-bf-ink"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        {removing === b.id && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-bf-ink/75">Remove it from every device?</span>
+            <button onClick={() => remove(b.id)} className="rounded-full bg-red-400/90 px-3 py-1 font-semibold text-bf-ontag">
+              Yes, remove
+            </button>
+            <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-bf-ink/80">
+              Cancel
+            </button>
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
 
   return (
     <main>
-
       <div className="mx-auto max-w-3xl space-y-5 px-4 pb-10 pt-3 lg:px-8 lg:pt-7">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Books</h1>
-          <label
-            htmlFor="upload-epub"
-            className="cursor-pointer rounded-2xl bg-gold px-4 py-2 text-sm font-black text-bf-ontag transition hover:bg-amber-300"
+          <button
+            onClick={() => setAddOpen((o) => !o)}
+            aria-expanded={addOpen}
+            aria-controls="add-panel"
+            className="ml-auto rounded-2xl bg-gold px-4 py-2 text-sm font-black text-bf-ontag transition hover:bg-amber-300"
           >
-            {busy ? "Adding…" : "Upload an EPUB or PDF"}
-          </label>
-          <input
-            id="upload-epub"
-            type="file"
-            accept=".epub,.pdf,application/epub+zip,application/pdf"
-            disabled={busy}
-            className="sr-only"
-            onChange={(e) => {
-              void upload(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
+            {busy ? "Adding…" : "+ Add"}
+          </button>
           {/* Plain links (here and to each book), so those pages load fresh with their own headers: multi-core mode for the voice. */}
           <a href="/books/voice-test" className="rounded-lg bg-bf-s2 px-3 py-2 text-sm font-extrabold">
             Try natural voices
           </a>
         </div>
+        <input
+          id="upload-epub"
+          type="file"
+          accept=".epub,.pdf,application/epub+zip,application/pdf"
+          aria-label="Upload an EPUB or PDF"
+          disabled={busy}
+          className="sr-only"
+          onChange={(e) => {
+            void upload(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        {addOpen && (
+          <section id="add-panel" aria-label="Add a book or article" className="space-y-3 rounded-2xl bg-bf-s1 p-4">
+            <label htmlFor="upload-epub" className="block cursor-pointer rounded-xl bg-bf-s2 px-4 py-3 text-sm font-extrabold transition hover:text-gold">
+              Upload an EPUB or PDF you own
+            </label>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (link.trim()) void article(link.trim());
+              }}
+              className="flex gap-2"
+            >
+              <label htmlFor="article-link" className="sr-only">
+                Link to a web article
+              </label>
+              <input
+                id="article-link"
+                type="url"
+                inputMode="url"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder="Paste a link to an article"
+                className="min-w-0 flex-1 rounded-xl border border-bf-line/60 bg-bf-ink/[.06] px-3 py-2 text-sm text-bf-ink outline-none placeholder:text-bf-ink/35 focus:border-gold/50"
+              />
+              <button
+                disabled={!!fetchingArticle || !link.trim()}
+                className="rounded-xl border border-bf-line px-4 py-2 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-50"
+              >
+                {fetchingArticle ? "Fetching…" : "Add article"}
+              </button>
+            </form>
+          </section>
+        )}
+        {fetchingArticle && !addOpen && (
+          <p className="text-xs text-bf-ink/55" aria-live="polite">
+            Fetching the article…
+          </p>
+        )}
         {storing && (
           <p className="text-xs text-bf-ink/55" aria-live="polite">
             Saving “{storing}” online, so your other devices can open it…
@@ -193,213 +420,159 @@ export default function BooksPage() {
             </p>
           </div>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (link.trim()) void article(link.trim());
-          }}
-          className="flex gap-2"
-        >
-          <label htmlFor="article-link" className="sr-only">
-            Link to a web article
-          </label>
-          <input
-            id="article-link"
-            type="url"
-            inputMode="url"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            placeholder="Paste a link to an article"
-            className="min-w-0 flex-1 rounded-xl border border-bf-line/60 bg-bf-ink/[.06] px-3 py-2 text-sm text-bf-ink outline-none placeholder:text-bf-ink/35 focus:border-gold/50"
-          />
-          <button
-            disabled={!!fetchingArticle || !link.trim()}
-            className="rounded-xl border border-bf-line px-4 py-2 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-50"
-          >
-            {fetchingArticle ? "Fetching…" : "Add article"}
-          </button>
-        </form>
-        <form onSubmit={search} className="flex gap-2" role="search">
+        <form onSubmit={search} role="search" className="relative">
           <label htmlFor="book-search" className="sr-only">
             Search for a book
           </label>
           <input
             id="book-search"
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Title or author"
-            className="min-w-0 flex-1 rounded-xl border border-bf-line/60 bg-bf-ink/[.06] px-3 py-2 text-sm text-bf-ink outline-none placeholder:text-bf-ink/35 focus:border-gold/50"
+            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+            placeholder="Search your library and free books"
+            enterKeyHint="search"
+            className="w-full rounded-2xl border border-bf-line/60 bg-bf-s1 py-3 pl-4 pr-24 text-base font-semibold text-bf-ink outline-none placeholder:font-normal placeholder:text-bf-ink/40 focus:border-gold/50"
           />
-          <button
-            disabled={searching || !query.trim()}
-            className="rounded-xl border border-bf-line px-4 py-2 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-50"
-          >
-            {searching ? "Searching…" : "Search"}
-          </button>
+          {searching && (
+            <span role="status" className="absolute right-4 top-1/2 -translate-y-1/2 font-bfm text-[11px] text-bf-ink/55">
+              Searching…
+            </span>
+          )}
         </form>
         {message && (
           <p role="status" className="text-sm text-bf-ink/80">
             {message}
           </p>
         )}
-        {results && (
-          <section aria-label="Search results" className="space-y-2">
-            <h2 className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Results for “{searched}”</h2>
-            {problems.map((p) => (
-              <p key={p} role="status" className="text-sm text-bf-ink/65">
-                {p} Showing the other source only.
-              </p>
-            ))}
-            {results.length === 0 && <p className="text-sm text-bf-ink/65">No books found. Try another title or author.</p>}
-            {results.map((r) => (
-              <div key={r.sourceId} className="flex items-center justify-between gap-3 rounded-2xl bg-bf-s1 px-4 py-3">
-                <div className="min-w-0">
-                  <span className="block font-semibold">{r.title}</span>
-                  <span className="block text-sm text-bf-ink/60">
-                    {r.author} · {sourceName(r)}
-                  </span>
-                </div>
-                {owned.has(r.sourceId) ? (
-                  <span className="shrink-0 text-sm text-bf-ink/50">In your library</span>
-                ) : (
-                  <button
-                    onClick={() => add(r)}
-                    disabled={!!adding}
-                    aria-label={`Add ${r.title}`}
-                    className="shrink-0 rounded-full bg-gold px-4 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
-                  >
-                    {adding === r.sourceId ? "Adding…" : "Add"}
-                  </button>
-                )}
-              </div>
-            ))}
-          </section>
-        )}
 
-        {books.length === 0 ? (
-          <section className="rounded-2xl bg-bf-s1 p-6">
-            <h2 className="text-xl font-bold">Your library is empty</h2>
-            <p className="mt-2 text-sm text-bf-ink/65">Add a book in one of two ways:</p>
-            <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-bf-ink/80">
-              <li>Search for a free book by title or author.</li>
-              <li>Upload an EPUB or PDF file you already own, without copy protection.</li>
-            </ul>
-          </section>
+        {q ? (
+          <>
+            {matches.length > 0 && (
+              <section className="space-y-2" aria-label="Your books">
+                <h2 className={LABEL}>Your books</h2>
+                <ul className="space-y-2">{matches.map(row)}</ul>
+              </section>
+            )}
+            {q.length < MIN_QUERY && !results && !matches.length && <p className="text-sm text-bf-ink/55">Keep typing to search free books.</p>}
+            {results && (
+              <section aria-label="Search results" className="space-y-2">
+                <h2 className={LABEL}>Free books for “{searched}”</h2>
+                {problems.map((p) => (
+                  <p key={p} role="status" className="text-sm text-bf-ink/65">
+                    {p} Showing the other source only.
+                  </p>
+                ))}
+                {results.length === 0 && (
+                  <div className="space-y-2 rounded-2xl bg-bf-s1 px-4 py-3 text-sm">
+                    <p className="font-semibold">No free books found for “{searched}”.</p>
+                    {nothing === "checking" && <p className="text-bf-ink/55">Checking why…</p>}
+                    {nothing && nothing !== "checking" && nothing.kind === "copyright" && (
+                      <>
+                        <p className="text-bf-ink/75">
+                          “{nothing.book.title}”{nothing.book.author && ` by ${nothing.book.author}`}
+                          {nothing.book.year && ` (${nothing.book.year})`} is still under copyright, so the free catalogues don&apos;t have it.
+                          Upload an EPUB you own.
+                        </p>
+                        <label htmlFor="upload-epub" className="inline-block cursor-pointer rounded-lg bg-bf-s2 px-3 py-1.5 font-extrabold">
+                          Upload a file
+                        </label>
+                      </>
+                    )}
+                    {nothing && nothing !== "checking" && nothing.kind === "elsewhere" && (
+                      <>
+                        <p className="text-bf-ink/75">
+                          Did you mean “{nothing.book.title}”{nothing.book.author && ` by ${nothing.book.author}`}? It should be free, but these catalogues
+                          don&apos;t list it under those words.
+                        </p>
+                        {nothing.tryQuery && (
+                          <button onClick={() => setQuery(nothing.tryQuery!)} className="rounded-lg bg-bf-s2 px-3 py-1.5 font-extrabold">
+                            Search for “{nothing.tryQuery}”
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {nothing && nothing !== "checking" && nothing.kind === "unknown" && (
+                      <p className="text-bf-ink/75">No book matches those words anywhere. Check the spelling, or try just the title or the author&apos;s surname.</p>
+                    )}
+                  </div>
+                )}
+                {results.map((r) => (
+                  <div key={r.sourceId} className="flex items-center justify-between gap-3 rounded-2xl bg-bf-s1 px-3 py-2.5">
+                    <Cover src={r.cover} title={r.title} className="h-16 w-11 shrink-0 rounded-md" />
+                    <div className="min-w-0 flex-1">
+                      <span className="block font-semibold">{r.title}</span>
+                      <span className="block text-sm text-bf-ink/60">
+                        {r.author} · {sourceName(r)}
+                      </span>
+                    </div>
+                    {addButton(r)}
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
         ) : (
           <>
-            {(
-              [
-                ["Reading", shelf.reading],
-                ["Finished", shelf.finished],
-              ] as const
-            )
-              .filter(([, list]) => list.length)
-              .map(([name, list]) => (
-                <section key={name} className="space-y-2" aria-label={name}>
-                  <h2 className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">{name}</h2>
-                  <ul className="space-y-2" aria-label={name === "Reading" ? "Your library" : "Finished books"}>
-                    {list.map(({ entry: b, position, finishedAt }) => {
-                      const status =
-                        finishedAt !== undefined
-                          ? `Finished ${new Date(finishedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
-                          : position
-                          ? progressLabel(bookProgress(b.sizes, position))
-                          : "Not started";
-                      const onDevice = here?.has(b.id) ?? true;
-                      const online = !onDevice && !!b.fileParts; // opens here by downloading the stored copy
-                      const source = foundFromEntry(b);
-                      return (
-                        <li key={b.id} className="rounded-2xl bg-bf-s1 px-4 py-3">
-                          <div className="flex items-center justify-between gap-3">
-                            {onDevice || online ? (
-                              <a href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
-                                <span className="block font-semibold">
-                                  {b.title}
-                                  {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
-                                </span>
-                                <span className="block text-sm text-bf-ink/60">{b.author}</span>
-                                <span className="block text-xs text-bf-ink/55">{status}</span>
-                                {online && <span className="block text-xs text-bf-ink/45">Stored online: downloads when you open it.</span>}
-                              </a>
-                            ) : (
-                              <div className="min-w-0 flex-1">
-                                <span className="block font-semibold">
-                                  {b.title}
-                                  {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
-                                </span>
-                                <span className="block text-sm text-bf-ink/60">{b.author}</span>
-                                <span className="block text-xs text-bf-ink/55">{status}</span>
-                                <span className="block text-xs text-bf-ink/45">The file isn&apos;t on this device.</span>
-                              </div>
-                            )}
-                            {!onDevice &&
-                              !online &&
-                              (b.source === "article" && b.sourceId ? (
-                                <button
-                                  onClick={() => void article(b.sourceId!.replace(/^article:/, ""))}
-                                  disabled={!!fetchingArticle}
-                                  aria-label={`Fetch ${b.title} again`}
-                                  className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
-                                >
-                                  {fetchingArticle ? "Fetching…" : "Fetch again"}
-                                </button>
-                              ) : source ? (
-                                <button
-                                  onClick={() => add(source)}
-                                  disabled={!!adding}
-                                  aria-label={`Download ${b.title}`}
-                                  className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
-                                >
-                                  {adding === source.sourceId ? "Downloading…" : "Download"}
-                                </button>
-                              ) : (
-                                <>
-                                  <label
-                                    htmlFor={`file-${b.id}`}
-                                    className="shrink-0 cursor-pointer rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300"
-                                  >
-                                    Add the file on this device
-                                  </label>
-                                  <input
-                                    id={`file-${b.id}`}
-                                    type="file"
-                                    accept=".epub,.pdf,application/epub+zip,application/pdf"
-                                    aria-label={`Add the file for ${b.title}`}
-                                    className="sr-only"
-                                    onChange={(e) => {
-                                      void upload(e.target.files?.[0], b.id);
-                                      e.target.value = "";
-                                    }}
-                                  />
-                                </>
-                              ))}
-                            {removing !== b.id && (
-                              <button
-                                onClick={() => setRemoving(b.id)}
-                                aria-label={`Remove ${b.title}`}
-                                className="shrink-0 rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/65 transition hover:border-bf-ink/30 hover:text-bf-ink"
-                              >
-                                Remove
-                              </button>
-                            )}
-                          </div>
-                          {removing === b.id && (
-                            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                              <span className="text-bf-ink/75">Remove it from every device?</span>
-                              <button onClick={() => remove(b.id)} className="rounded-full bg-red-400/90 px-3 py-1 font-semibold text-bf-ontag">
-                                Yes, remove
-                              </button>
-                              <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-bf-ink/80">
-                                Cancel
-                              </button>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
+            {books.length === 0 ? (
+              <section className="rounded-2xl bg-bf-s1 p-6">
+                <h2 className="text-xl font-bold">Your library is empty</h2>
+                <p className="mt-2 text-sm text-bf-ink/65">Add a book in one of two ways:</p>
+                <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-bf-ink/80">
+                  <li>Search for a free book by title or author, or pick one below.</li>
+                  <li>Upload an EPUB or PDF file you already own, without copy protection, from + Add.</li>
+                </ul>
+              </section>
+            ) : (
+              (
+                [
+                  ["Reading", shelf.reading],
+                  ["Finished", shelf.finished],
+                ] as const
+              )
+                .filter(([, list]) => list.length)
+                .map(([name, list]) => (
+                  <section key={name} className="space-y-2" aria-label={name}>
+                    <h2 className={LABEL}>{name}</h2>
+                    <ul className="space-y-2" aria-label={name === "Reading" ? "Your library" : "Finished books"}>
+                      {list.map(row)}
+                    </ul>
+                  </section>
+                ))
+            )}
+            <section className="space-y-3" aria-label="Free books to browse">
+              <h2 className={LABEL}>Free books to browse</h2>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Subjects">
+                {[{ label: "Popular", topic: "" }, ...TOPICS].map((t) => (
+                  <button
+                    key={t.label}
+                    onClick={() => setTopic(t.topic)}
+                    aria-pressed={topic === t.topic}
+                    className={`rounded-full border px-3 py-1 text-[13px] font-bold transition ${
+                      topic === t.topic ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-line text-bf-ink/75 hover:border-bf-ink/40"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {browseFailed ? (
+                <p className="text-sm text-bf-ink/60">Couldn&apos;t load these books right now. Searching still works.</p>
+              ) : !browse ? (
+                <p className="text-sm text-bf-ink/55">Loading…</p>
+              ) : (
+                <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0" aria-label="Browse results">
+                  {browse.map((r) => (
+                    <li key={r.sourceId} className="flex w-28 shrink-0 flex-col gap-1.5 lg:w-auto">
+                      <Cover src={r.cover} title={r.title} className="aspect-[2/3] w-full rounded-lg" />
+                      <span className="line-clamp-2 text-[13px] font-bold leading-snug">{r.title}</span>
+                      <span className="line-clamp-1 text-xs text-bf-ink/55">{r.author}</span>
+                      <span className="mt-auto">{addButton(r)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </>
         )}
       </div>

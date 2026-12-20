@@ -44,6 +44,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const upload = (file: File) => fireEvent.change(screen.getByLabelText("Upload an EPUB or PDF"), { target: { files: [file] } });
+const openAdd = () => fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
 
 describe("Books page", () => {
   it("is registered as an app and opens at its own address", () => {
@@ -112,11 +113,12 @@ describe("Books page", () => {
   it("adds a web article from a pasted link and keeps it like a book", async () => {
     const fetch = routeFetch({ "/api/books/article": { html: ARTICLE, url: "https://news.example/clock" } });
     render(<BooksPage />);
+    openAdd();
     const box = screen.getByLabelText("Link to a web article");
     fireEvent.change(box, { target: { value: "https://news.example/clock" } });
     fireEvent.click(screen.getByRole("button", { name: "Add article" }));
     expect(await screen.findByText(/^Added “The Clock Tower/)).toBeTruthy();
-    expect((box as HTMLInputElement).value).toBe("");
+    expect(screen.queryByLabelText("Link to a web article")).toBeNull(); // the panel closes once it's added
     expect(loadLibrary()[0]).toMatchObject({ source: "article", sourceId: "article:https://news.example/clock" });
     expect(fetch.mock.calls.some(([u]) => String(u).startsWith("/api/books/article?url="))).toBe(true);
     expect(await screen.findByRole("link", { name: /The Clock Tower/ })).toBeTruthy();
@@ -125,6 +127,7 @@ describe("Books page", () => {
   it("says why an article couldn't be added", async () => {
     routeFetch({ "/api/books/article": () => new Response(JSON.stringify({ error: "That link isn't a web page." }), { status: 415 }) });
     render(<BooksPage />);
+    openAdd();
     fireEvent.change(screen.getByLabelText("Link to a web article"), { target: { value: "https://news.example/file.pdf" } });
     fireEvent.submit(screen.getByLabelText("Link to a web article"));
     expect(await screen.findByText("That link isn't a web page.")).toBeTruthy();
@@ -218,7 +221,8 @@ describe("Books page", () => {
     expect(bar.getAttribute("value")).toBe("3");
     expect(bar.getAttribute("max")).toBe("12");
     expect(screen.getByText("Reading page 3 of 12…")).toBeTruthy();
-    expect((screen.getByLabelText("Adding…") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Upload an EPUB or PDF") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Adding…" })).toBeTruthy();
 
     release();
     await screen.findByText("Added “Station Notes”.");
@@ -289,8 +293,20 @@ describe("Searching for books", () => {
     fireEvent.submit(screen.getByRole("search"));
   };
   // Standard Ebooks is `handler`; Gutenberg answers with an empty feed unless `gutenberg` says otherwise.
-  const stub = (handler: (url: string) => Response | Promise<Response>, gutenberg: (url: string) => Response | Promise<Response> = () => textResponse(opdsFeed([]))) => {
-    const fetch = vi.fn(async (url: string) => (url.includes("gutenberg.org/ebooks/search") || url.startsWith("/api/books/gutenberg/") ? gutenberg(url) : handler(url)));
+  // Gutendex is down (so Gutenberg's own feed answers) and Open Library knows nothing, unless `extra` answers the address.
+  const stub = (
+    handler: (url: string) => Response | Promise<Response>,
+    gutenberg: (url: string) => Response | Promise<Response> = () => textResponse(opdsFeed([])),
+    extra: (url: string) => Response | Promise<Response> | undefined = () => undefined
+  ) => {
+    const fetch = vi.fn(async (url: string) => {
+      const other = extra(url);
+      if (other) return other;
+      if (url.startsWith("/api/books/gutendex")) return jsonResponse({ error: "slow" }, { status: 502 });
+      if (url.startsWith("https://openlibrary.org/")) return jsonResponse({ docs: [] });
+      if (url.startsWith("/api/sync")) return jsonResponse({ docs: {} });
+      return url.includes("gutenberg.org/ebooks/search") || url.startsWith("/api/books/gutenberg/") ? gutenberg(url) : handler(url);
+    });
     vi.stubGlobal("fetch", fetch);
     return fetch;
   };
@@ -300,7 +316,7 @@ describe("Searching for books", () => {
     const fetch = stub((url) => (url.includes("/downloads/") ? bytesResponse(epub) : textResponse(page)));
     render(<BooksPage />);
     search("austen");
-    await screen.findByText("Results for “austen”");
+    await screen.findByText("Free books for “austen”");
     expect(screen.getAllByText("Jane Austen · Standard Ebooks")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: "Add Emma" }));
@@ -316,7 +332,7 @@ describe("Searching for books", () => {
     stub(() => textResponse(resultsPage([])));
     render(<BooksPage />);
     search("zzzz");
-    await screen.findByText(/No books found/);
+    await screen.findByText("No free books found for “zzzz”.");
   });
 
   it("shows a plain message when the sources are down, and a search can be retried", async () => {
@@ -328,7 +344,7 @@ describe("Searching for books", () => {
 
     stub(() => textResponse(page));
     search("austen");
-    await screen.findByText("Results for “austen”");
+    await screen.findByText("Free books for “austen”");
     expect(screen.queryByText(/Couldn't reach/)).toBeNull();
   });
 
@@ -338,7 +354,7 @@ describe("Searching for books", () => {
     stub((url) => (url.includes("/downloads/") ? (fail ? bytesResponse(new Uint8Array(1), false) : bytesResponse(protectedEpub)) : textResponse(page)));
     render(<BooksPage />);
     search("austen");
-    await screen.findByText("Results for “austen”");
+    await screen.findByText("Free books for “austen”");
     fireEvent.click(screen.getByRole("button", { name: "Add Emma" }));
     await screen.findByText(/Couldn't reach Standard Ebooks/);
     fail = false;
@@ -351,7 +367,7 @@ describe("Searching for books", () => {
     const fetch = stub(() => textResponse(page));
     render(<BooksPage />);
     search("   ");
-    expect(fetch.mock.calls.filter(([url]) => !String(url).startsWith("/api/sync"))).toEqual([]);
+    expect(fetch.mock.calls.filter(([url]) => /query=|search=/.test(String(url)))).toEqual([]);
   });
 
   const pgFeed = () => textResponse(opdsFeed([[1342, "Pride and Prejudice", "Jane Austen"], [158, "Emma", "Jane Austen"]]));
@@ -360,10 +376,10 @@ describe("Searching for books", () => {
     stub(() => textResponse(page), pgFeed);
     render(<BooksPage />);
     search("austen");
-    await screen.findByText("Results for “austen”");
+    await screen.findByText("Free books for “austen”");
     const rows = within(screen.getByLabelText("Search results")).getAllByText(/ · /).map((r) => r.textContent);
     expect(rows).toEqual(["Jane Austen · Standard Ebooks", "Jane Austen · Standard Ebooks", "Jane Austen · Project Gutenberg"]);
-    expect(screen.getAllByText("Emma")).toHaveLength(1);
+    expect(within(screen.getByLabelText("Search results")).getAllByText("Emma")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Add Pride and Prejudice" })).toBeTruthy();
   });
 
@@ -372,7 +388,7 @@ describe("Searching for books", () => {
     const fetch = stub(() => textResponse(resultsPage([])), (url) => (url.startsWith("/api/books/gutenberg/") ? bytesResponse(epub) : pgFeed()));
     render(<BooksPage />);
     search("pride");
-    await screen.findByText("Results for “pride”");
+    await screen.findByText("Free books for “pride”");
     fireEvent.click(screen.getByRole("button", { name: "Add Pride and Prejudice" }));
     await screen.findByText("Added “Pride and Prejudice”.");
     expect(fetch.mock.calls.at(-1)![0]).toBe("/api/books/gutenberg/1342");
@@ -386,7 +402,7 @@ describe("Searching for books", () => {
     );
     render(<BooksPage />);
     search("pride");
-    await screen.findByText("Results for “pride”");
+    await screen.findByText("Free books for “pride”");
     fireEvent.click(screen.getByRole("button", { name: "Add Emma" }));
     await screen.findByText(/over 4.5 MB/);
     expect(loadLibrary()).toEqual([]);
@@ -396,7 +412,7 @@ describe("Searching for books", () => {
     stub(() => textResponse(page), () => Promise.reject(new Error("slow")));
     render(<BooksPage />);
     search("austen");
-    await screen.findByText("Results for “austen”");
+    await screen.findByText("Free books for “austen”");
     expect(screen.getByText(/Couldn't reach Project Gutenberg\. Check your connection and try again\. Showing the other source only\./)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add Emma" })).toBeTruthy();
   });

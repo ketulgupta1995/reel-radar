@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { opdsFeed } from "@/test/gutenberg";
 import { bytesResponse, textResponse } from "@/test/standardEbooks";
-import { downloadGutenberg, gutenbergPath, parseFeed, searchGutenberg } from "./gutenberg";
+import { browseGutenberg, downloadGutenberg, gutenbergCover, gutenbergPath, parseFeed, searchGutenberg } from "./gutenberg";
+import { jsonResponse } from "@/test/fixtures";
 import { SourceError } from "./sources";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -23,10 +24,18 @@ describe("Project Gutenberg", () => {
       ])
     );
     expect(found).toEqual([
-      { source: "gutenberg", sourceId: "gutenberg:1342", title: "Pride and Prejudice", author: "Jane Austen", epubUrl: "/api/books/gutenberg/1342" },
+      {
+        source: "gutenberg",
+        sourceId: "gutenberg:1342",
+        title: "Pride and Prejudice",
+        author: "Jane Austen",
+        epubUrl: "/api/books/gutenberg/1342",
+        cover: "https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg",
+      },
       expect.objectContaining({ sourceId: "gutenberg:10471", author: "Unknown author" }),
     ]);
     expect(gutenbergPath("5")).toBe("/api/books/gutenberg/5");
+    expect(gutenbergCover(5)).toBe("https://www.gutenberg.org/cache/epub/5/pg5.cover.medium.jpg");
   });
 
   it("reports a reply that isn't a feed", () => {
@@ -34,15 +43,44 @@ describe("Project Gutenberg", () => {
     expect(() => parseFeed("not xml <")).toThrow(SourceError);
   });
 
-  it("searches the feed with the query encoded, and explains when it can't be reached", async () => {
-    const fetch = stubFetch(() => textResponse(opdsFeed([[1, "A", "B"]])));
-    expect(await searchGutenberg("pride & prejudice")).toHaveLength(1);
-    expect(fetch.mock.calls[0][0]).toBe("https://www.gutenberg.org/ebooks/search.opds/?query=pride%20%26%20prejudice");
+  // Gutendex (our route) answers unless `gutendex` is null, in which case only the feed does.
+  const both = (gutendex: unknown, feed: () => Response | Promise<Response> = () => textResponse(opdsFeed([[1, "A", "B"]]))) =>
+    stubFetch((url) => (url.startsWith("/api/books/gutendex") ? (gutendex === null ? Promise.reject(new Error("slow")) : jsonResponse(gutendex)) : feed()));
 
-    stubFetch(() => Promise.reject(new Error("offline")));
+  it("uses Gutendex when it answers, with the words encoded, most downloaded first", async () => {
+    const fetch = both({ books: [{ id: 1342, title: "Pride and Prejudice", author: "Jane Austen" }] });
+    expect(await searchGutenberg("pride & prejudice")).toEqual([expect.objectContaining({ sourceId: "gutenberg:1342", cover: gutenbergCover(1342) })]);
+    const urls = fetch.mock.calls.map(([u]) => u);
+    expect(urls).toContain("/api/books/gutendex?search=pride%20%26%20prejudice");
+    // the feed was asked at the same time, in case Gutendex is slow
+    expect(urls).toContain("https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&query=pride%20%26%20prejudice");
+  });
+
+  it("falls back to the feed when Gutendex fails or sends something else, and explains when neither can be reached", async () => {
+    both(null);
+    expect(await searchGutenberg("x")).toEqual([expect.objectContaining({ sourceId: "gutenberg:1" })]);
+    both({ nothing: true });
+    expect(await searchGutenberg("x")).toHaveLength(1);
+    stubFetch((url) => (url.startsWith("/api/") ? jsonResponse({ error: "down" }, { status: 502 }) : textResponse(opdsFeed([]))));
+    expect(await searchGutenberg("x")).toEqual([]);
+
+    both(null, () => Promise.reject(new Error("offline")));
     await expect(searchGutenberg("x")).rejects.toThrow("Couldn't reach Project Gutenberg");
-    stubFetch(() => textResponse("", false));
+    both(null, () => textResponse("", false));
     await expect(searchGutenberg("x")).rejects.toBeInstanceOf(SourceError);
+  });
+
+  it("browses the most popular books, or a subject's", async () => {
+    const fetch = both(null);
+    await browseGutenberg();
+    await browseGutenberg("science fiction");
+    const urls = fetch.mock.calls.map(([u]) => u);
+    expect(urls).toEqual([
+      "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads",
+      "/api/books/gutendex?",
+      "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&query=s.science%20fiction",
+      "/api/books/gutendex?topic=science%20fiction",
+    ]);
   });
 
   it("downloads through our route, passing on its message when it refuses", async () => {
