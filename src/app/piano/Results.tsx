@@ -29,7 +29,7 @@ const warn = "text-[#ffcfbf]";
 const HANDS = { R: "R hand", L: "L hand", both: "both hands" } as const;
 
 function Action({ a, primary }: { a: ResultAction; primary?: boolean }) {
-  const cls = primary ? "rounded-full bg-pn-brass px-6 py-2.5 font-semibold text-pn-ebony hover:brightness-110" : "rounded-full border border-pn-ivory/30 px-5 py-2.5 text-sm text-pn-ivory hover:bg-pn-ivory/10";
+  const cls = primary ? "rounded-2xl bg-gold px-6 py-2.5 font-black text-bf-ontag hover:brightness-110" : "rounded-lg bg-bf-s2 px-5 py-2.5 font-extrabold text-sm text-bf-ink hover:bg-bf-line/60";
   return a.href ? (
     <Link href={a.href} onClick={a.onClick} className={cls}>
       {a.label}
@@ -43,8 +43,8 @@ function Action({ a, primary }: { a: ResultAction; primary?: boolean }) {
 
 const Stat = ({ label, value, testid }: { label: string; value: string; testid?: string }) => (
   <div>
-    <dt className="text-xs text-pn-ivory/60">{label}</dt>
-    <dd data-testid={testid} className="font-pnd text-3xl font-semibold tabular-nums">
+    <dt className="text-xs text-bf-ink/60">{label}</dt>
+    <dd data-testid={testid} className="font-black text-3xl tabular-nums">
       {value}
     </dd>
   </div>
@@ -52,8 +52,8 @@ const Stat = ({ label, value, testid }: { label: string; value: string; testid?:
 
 function Shell({ tag, children }: { tag: string; children: ReactNode }) {
   return (
-    <li data-testid="result-card" className="space-y-2 rounded-xl border border-pn-line bg-pn-felt p-4">
-      <p className="text-[11px] uppercase tracking-[0.1em] text-pn-brass">{tag}</p>
+    <li data-testid="result-card" className="space-y-2 rounded-2xl bg-bf-s1 p-4">
+      <p className="text-[11px] uppercase tracking-[0.1em] text-gold">{tag}</p>
       {children}
     </li>
   );
@@ -64,7 +64,7 @@ function DrillCard({ c }: { c: DrillCardData }) {
   if (!s.attempts)
     return (
       <Shell tag={c.tag}>
-        <p className="text-sm text-pn-ivory/70">No answers this round, so nothing was saved.</p>
+        <p className="text-sm text-bf-ink/70">No answers this round, so nothing was saved.</p>
       </Shell>
     );
   const diff = prev != null && s.avgMs > 0 ? s.avgMs - prev : null;
@@ -75,15 +75,15 @@ function DrillCard({ c }: { c: DrillCardData }) {
         <Stat label="Avg reaction" value={`${(s.avgMs / 1000).toFixed(2)} s`} testid="reaction" />
       </dl>
       {diff !== null && (
-        <p data-testid="reaction-vs" className={`text-sm ${diff < -50 ? good : diff > 50 ? warn : "text-pn-ivory/70"}`}>
+        <p data-testid="reaction-vs" className={`text-sm ${diff < -50 ? good : diff > 50 ? warn : "text-bf-ink/70"}`}>
           {diff < -50 ? `Faster than last round (was ${sec(prev!)})` : diff > 50 ? `Slower than last round (was ${sec(prev!)})` : `Same as last round (${sec(prev!)})`}
         </p>
       )}
-      <p className="text-xs text-pn-ivory/60">{s.attempts} answers</p>
+      <p className="text-xs text-bf-ink/60">{s.attempts} answers</p>
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-pn-ivory/60">Weakest</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-bf-ink/60">Weakest</h3>
         {s.weakest.length ? (
-          <ol data-testid="weakest" className="mt-1 space-y-0.5 text-sm text-pn-ivory/80">
+          <ol data-testid="weakest" className="mt-1 space-y-0.5 text-sm text-bf-ink/80">
             {s.weakest.map((w) => (
               <li key={w.id}>
                 {w.label}: {w.misses} missed, {w.slow} slow, of {w.attempts}
@@ -108,26 +108,26 @@ function DrillCard({ c }: { c: DrillCardData }) {
 export function TouchBlock({ t }: { t: TouchStats }) {
   return (
     <div data-testid="touch" className="space-y-1.5">
-      <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-pn-ivory/60">Evenness of touch</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-bf-ink/60">Evenness of touch</h3>
       <p className="flex items-baseline gap-2">
-        <b data-testid="evenness" className="font-pnd text-2xl font-semibold tabular-nums">
+        <b data-testid="evenness" className="font-black text-2xl tabular-nums">
           {t.evenness}
         </b>
-        <span className="text-xs text-pn-ivory/60">of 100 · {t.n} notes, velocity ±{t.spread}</span>
+        <span className="text-xs text-bf-ink/60">of 100 · {t.n} notes, velocity ±{t.spread}</span>
       </p>
       <ul aria-label="Velocity by finger" className="m-0 flex h-16 list-none items-end gap-2 p-0">
         {[1, 2, 3, 4, 5].map((f) => {
           const x = t.fingers.find((y) => y.finger === f);
-          const tone = f === t.weak ? "bg-orange-400" : f === t.strong ? "bg-sky-300" : "bg-pn-ivory/80";
+          const tone = f === t.weak ? "bg-orange-400" : f === t.strong ? "bg-sky-300" : "bg-bf-ink/80";
           return (
             <li key={f} data-testid={`finger-${f}`} aria-label={x ? `Finger ${f}: velocity ${x.mean}` : `Finger ${f}: not played`} className="flex h-full w-7 flex-col items-center justify-end gap-0.5">
-              <span className={`w-full rounded-t-sm ${x ? tone : "bg-pn-line"}`} style={{ height: `${x ? Math.max(6, Math.round((x.mean / 127) * 100)) : 4}%` }} />
-              <span className="text-[10px] text-pn-ivory/70">{f}</span>
+              <span className={`w-full rounded-t-sm ${x ? tone : "bg-bf-line"}`} style={{ height: `${x ? Math.max(6, Math.round((x.mean / 127) * 100)) : 4}%` }} />
+              <span className="text-[10px] text-bf-ink/70">{f}</span>
             </li>
           );
         })}
       </ul>
-      <p data-testid="touch-line" className="text-sm text-pn-ivory/80">
+      <p data-testid="touch-line" className="text-sm text-bf-ink/80">
         {touchLine(t)}
       </p>
     </div>
@@ -139,7 +139,7 @@ function RhythmCard({ c }: { c: RhythmCardData }) {
   if (!s.attempts)
     return (
       <Shell tag={c.tag}>
-        <p className="text-sm text-pn-ivory/70">No patterns finished this round, so nothing was saved.</p>
+        <p className="text-sm text-bf-ink/70">No patterns finished this round, so nothing was saved.</p>
       </Shell>
     );
   return (
@@ -148,12 +148,12 @@ function RhythmCard({ c }: { c: RhythmCardData }) {
         <Stat label="On time" value={`${Math.round(s.onTimeRate * 100)}%`} testid="ontime-total" />
         <Stat label="Avg error" value={`${s.avgMs} ms`} testid="error" />
       </dl>
-      <p className="text-xs text-pn-ivory/60">{s.attempts} patterns</p>
-      <p className="text-xs text-pn-ivory/60">On-time window now ±{s.windowMs} ms</p>
+      <p className="text-xs text-bf-ink/60">{s.attempts} patterns</p>
+      <p className="text-xs text-bf-ink/60">On-time window now ±{s.windowMs} ms</p>
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-pn-ivory/60">Weakest</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-bf-ink/60">Weakest</h3>
         {s.weakest.length ? (
-          <ol data-testid="weakest" className="mt-1 space-y-0.5 text-sm text-pn-ivory/80">
+          <ol data-testid="weakest" className="mt-1 space-y-0.5 text-sm text-bf-ink/80">
             {s.weakest.map((w) => (
               <li key={w.id}>
                 {w.label}: {w.misses} off, of {w.attempts}
@@ -192,7 +192,7 @@ function SongCard({ c }: { c: SongCardData }) {
   let tone = good;
   if (r.early) {
     line = "Stopped runs don't move the ladder";
-    tone = "text-pn-ivory/70";
+    tone = "text-bf-ink/70";
   } else if (next?.mastered) line = "Mastered: both hands at full tempo";
   else if (next?.stepDone) line = "Step done";
   else if (next?.tempo != null) {
@@ -205,10 +205,10 @@ function SongCard({ c }: { c: SongCardData }) {
   return (
     <Shell tag={c.tag}>
       <p className="flex items-baseline gap-2">
-        <b data-testid="song-big" className="font-pnd text-3xl font-semibold tabular-nums">
+        <b data-testid="song-big" className="font-black text-3xl tabular-nums">
           {big}
         </b>
-        <span className="text-sm text-pn-ivory/70">{unit}</span>
+        <span className="text-sm text-bf-ink/70">{unit}</span>
       </p>
       {line && (
         <p data-testid="song-line" className={`text-sm ${tone}`}>
@@ -226,10 +226,10 @@ export function slowLine(slow: readonly string[]): string {
 }
 
 const BAND: Record<SpeedBand, { bg: string; text: string; label: string }> = {
-  fast: { bg: "bg-sky-300", text: "text-pn-ebony", label: "under 1 s" },
-  ok: { bg: "bg-pn-ivory", text: "text-pn-ebony", label: "1 to 2 s" },
-  slow: { bg: "bg-orange-400", text: "text-pn-ebony", label: "over 2 s or missed" },
-  none: { bg: "bg-neutral-600", text: "text-pn-ivory/80", label: "no data" },
+  fast: { bg: "bg-sky-300", text: "text-bf-ontag", label: "under 1 s" },
+  ok: { bg: "bg-pn-ivory", text: "text-bf-ontag", label: "1 to 2 s" },
+  slow: { bg: "bg-orange-400", text: "text-bf-ontag", label: "over 2 s or missed" },
+  none: { bg: "bg-neutral-600", text: "text-bf-ink/80", label: "no data" },
 };
 const WHITES = [0, 2, 4, 5, 7, 9, 11];
 const BLACK_AFTER: Record<number, number> = { 1: 1, 3: 2, 6: 4, 8: 5, 10: 6 }; // black pc -> number of whites to its left
@@ -255,7 +255,7 @@ function SpeedKey({ k }: { k: KeySpeed }) {
       style={style}
       className={`absolute top-0 box-border flex flex-col items-center justify-end border-t-0 pb-1.5 ${b.bg} ${b.text} ${black ? "z-10 rounded-b border-2 border-pn-ebony text-[10px] font-bold" : "rounded-b-md border-[0.5px] border-[#8c7b66]"}`}
     >
-      <span className={black ? "" : "font-pnd text-lg font-bold leading-tight sm:text-xl"}>{k.name}</span>
+      <span className={black ? "" : "font-black text-lg font-bold leading-tight sm:text-xl"}>{k.name}</span>
       <span data-testid={`time-${k.name}`} className={black ? "" : "text-[10px] font-semibold sm:text-[11px]"}>
         {text}
       </span>
@@ -266,9 +266,9 @@ function SpeedKey({ k }: { k: KeySpeed }) {
 function NoteSpeedBoard({ data }: { data: NoteSpeed }) {
   const any = data.keys.some((k) => k.band !== "none");
   return (
-    <section aria-label="Note speed" className="grid gap-4 rounded-xl border border-pn-line bg-pn-felt p-4 landscape:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)]">
+    <section aria-label="Note speed" className="grid gap-4 rounded-2xl bg-bf-s1 p-4 landscape:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)]">
       <div className="space-y-2">
-        <h3 id="note-speed-title" className="text-xs uppercase tracking-[0.12em] text-pn-brass">
+        <h3 id="note-speed-title" className="text-xs uppercase tracking-[0.12em] text-gold">
           How fast you found each note
         </h3>
         <div className="rounded-lg bg-pn-ebony px-2.5 pb-2.5">
@@ -281,7 +281,7 @@ function NoteSpeedBoard({ data }: { data: NoteSpeed }) {
         </div>
       </div>
       <div className="flex flex-col gap-3 text-sm">
-        <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-pn-ivory/80 md:flex-col">
+        <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-bf-ink/80 md:flex-col">
           {(["fast", "ok", "slow", "none"] as const).map((band) => (
             <li key={band} className="flex items-center gap-2">
               <span aria-hidden className={`h-3 w-3 rounded-sm ${BAND[band].bg}`} />
@@ -289,7 +289,7 @@ function NoteSpeedBoard({ data }: { data: NoteSpeed }) {
             </li>
           ))}
         </ul>
-        <p data-testid="slow-line" className="leading-relaxed text-pn-ivory/90">
+        <p data-testid="slow-line" className="leading-relaxed text-bf-ink/90">
           {data.slow.length ? slowLine(data.slow) : any ? "No slow keys. Nothing to add to tomorrow's warm-up." : "No timing yet for these notes. Rounds from now on will show it."}
         </p>
       </div>
@@ -302,7 +302,7 @@ export function Results({ title = "Practice done", cards, noteSpeed, primary, se
   return (
     <section aria-label="Results" className={`w-full space-y-3 py-2 text-left ${single ? "max-w-xl" : "max-w-4xl"}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="font-pnd text-2xl font-semibold sm:text-3xl">{title}</h2>
+        <h2 className="text-2xl font-black tracking-tight sm:text-3xl">{title}</h2>
         <span className="flex-1" />
         {secondary && <Action a={secondary} />}
         {primary && <Action a={primary} primary />}

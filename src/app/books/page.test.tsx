@@ -27,6 +27,7 @@ vi.mock("@/lib/pdf", async (importOriginal) => {
   };
 });
 
+import BooksLayout from "./layout";
 import BooksPage from "./page";
 
 // Reading an EPUB (build, hash, parse) is slow when the machine is busy, as it is under coverage.
@@ -55,10 +56,17 @@ describe("Books page", () => {
     expect(screen.getByText(/upload/i, { selector: "li" })).toBeTruthy();
   });
 
-  it("has the app switcher header, leading to the other apps", () => {
-    render(<BooksPage />);
-    expect(screen.getByRole("link", { name: "Books" }).getAttribute("href")).toBe("/books");
-    fireEvent.click(screen.getByRole("button", { name: "Switch app" }));
+  it("sits in the shared frame with the app switcher, leading to the other apps", () => {
+    render(
+      <BooksLayout>
+        <BooksPage />
+      </BooksLayout>,
+    );
+    // the laptop rail and the phone's top row each carry the switcher; one tab, so no phone tab bar
+    expect(screen.getAllByRole("link", { name: "Books" }).map((l) => l.getAttribute("href"))).toEqual(["/books", "/books"]);
+    expect(screen.getByRole("link", { name: "Library" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Switch app" })[0]);
     expect(screen.getByRole("link", { name: "🎬 Reel Radar" }).getAttribute("href")).toBe("/reel-radar");
   });
 

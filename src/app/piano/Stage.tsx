@@ -54,9 +54,9 @@ export function StageProgress({ steps }: { steps: readonly StageStep[] }) {
       {steps.map((s, i) => {
         const state = s.fraction >= 1 ? "done" : s.fraction > 0 ? "now" : "next";
         return (
-          <li key={i} data-state={state} style={{ flex: s.weight }} className={`flex min-w-0 flex-col gap-0.5 text-[11px] ${state === "now" ? "font-semibold text-pn-brass" : "text-pn-ivory/60"}`}>
-            <span className="h-1 rounded-sm bg-pn-ebony">
-              <span className={`block h-full rounded-sm ${state === "done" ? "bg-emerald-300" : "bg-pn-brass"}`} style={{ width: `${Math.round(Math.min(1, Math.max(0, s.fraction)) * 100)}%` }} />
+          <li key={i} data-state={state} style={{ flex: s.weight }} className={`flex min-w-0 flex-col gap-0.5 text-[11px] ${state === "now" ? "font-semibold text-gold" : "text-bf-ink/60"}`}>
+            <span className="h-1 rounded-sm bg-bf-s2">
+              <span className={`block h-full rounded-sm ${state === "done" ? "bg-emerald-300" : "bg-gold"}`} style={{ width: `${Math.round(Math.min(1, Math.max(0, s.fraction)) * 100)}%` }} />
             </span>
             <span className="truncate">{s.label}{state === "done" ? " ✓" : ""}</span>
           </li>
@@ -145,7 +145,7 @@ function useViewport() {
 }
 
 const icon = "h-5 w-5";
-const button = "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-pn-ivory hover:text-pn-brass";
+const button = "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-bf-ink hover:text-gold";
 
 export function Stage({ children, top, above, sheet, notes = [], range, follow, noKeyboard, backHref = "/piano", backLabel = "Back", labels, onPress, onRelease, ...keys }: Props) {
   const { snapshot, setStaged } = usePiano();
@@ -200,7 +200,7 @@ export function Stage({ children, top, above, sheet, notes = [], range, follow, 
   const dock = { height: landscape ? "clamp(120px, 36vh, 220px)" : "clamp(150px, 26vh, 220px)" };
 
   return (
-    <div data-testid="stage" data-layout={landscape ? "landscape" : "portrait"} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-pn-velvet bg-[radial-gradient(ellipse_90%_60%_at_50%_35%,#3a1520_0%,transparent_70%)] pt-[env(safe-area-inset-top)] text-pn-ivory">
+    <div data-testid="stage" data-layout={landscape ? "landscape" : "portrait"} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-bf-bg pt-[env(safe-area-inset-top)] text-bf-ink">
       <header className="flex h-[46px] shrink-0 items-center gap-1 px-2 text-[13px] sm:gap-2">
         <Link href={backHref} aria-label={backLabel} className={button}>
           <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -208,8 +208,8 @@ export function Stage({ children, top, above, sheet, notes = [], range, follow, 
           </svg>
         </Link>
         <div className="flex min-w-0 flex-1 items-center gap-3">{top}</div>
-        <div role="status" aria-label={on ? "Keyboard connected" : "Keyboard not connected"} className="flex min-w-0 items-center gap-1.5 text-xs text-pn-ivory/75">
-          <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.6)]" : "border border-pn-ivory/40"}`} />
+        <div role="status" aria-label={on ? "Keyboard connected" : "Keyboard not connected"} className="flex min-w-0 items-center gap-1.5 text-xs text-bf-ink/75">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.6)]" : "border border-bf-ink/40"}`} />
           <span className="hidden max-w-[9rem] truncate sm:inline">{on ? device?.name : "No keyboard"}</span>
         </div>
         {full ? (
@@ -255,12 +255,12 @@ export function Stage({ children, top, above, sheet, notes = [], range, follow, 
 
       {sheet && sheetOpen && (
         <div className="absolute inset-0 z-10 flex items-end justify-center bg-black/50 sm:items-stretch sm:justify-end" onClick={() => setSheetOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="stage-sheet-title" onClick={(e) => e.stopPropagation()} className="max-h-[85%] w-full overflow-y-auto rounded-t-2xl border-t border-pn-line bg-pn-felt p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-h-none sm:w-96 sm:rounded-none sm:border-l sm:border-t-0">
+          <div role="dialog" aria-modal="true" aria-labelledby="stage-sheet-title" onClick={(e) => e.stopPropagation()} className="max-h-[85%] w-full overflow-y-auto rounded-t-2xl border-t border-bf-line bg-bf-s1 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-h-none sm:w-96 sm:rounded-none sm:border-l sm:border-t-0">
             <div className="mb-4 flex items-center justify-between">
-              <h2 id="stage-sheet-title" className="font-pnd text-2xl font-semibold">
+              <h2 id="stage-sheet-title" className="text-xl font-extrabold">
                 Settings
               </h2>
-              <button ref={done} type="button" onClick={() => setSheetOpen(false)} className="min-h-11 rounded-lg px-4 text-sm text-pn-ivory/80 hover:text-pn-brass">
+              <button ref={done} type="button" onClick={() => setSheetOpen(false)} className="min-h-11 rounded-lg px-4 text-sm text-bf-ink/80 hover:text-gold">
                 Done
               </button>
             </div>

@@ -56,11 +56,11 @@ export function ImportNoobNotes({ onSaved }: { onSaved: (title: string) => void 
     onSaved(out.song.title);
   };
 
-  const field = "rounded-md border border-pn-line bg-pn-velvet px-3 py-1.5 text-sm";
-  const primary = "rounded-full bg-pn-brass px-4 py-1.5 text-sm font-semibold text-pn-ebony disabled:opacity-40";
+  const field = "rounded-lg border border-bf-line bg-bf-bg px-3 py-1.5 text-sm";
+  const primary = "rounded-2xl bg-gold px-4 py-1.5 text-sm font-black text-bf-ontag disabled:opacity-40";
 
   return (
-    <section className="space-y-3 rounded-lg border border-pn-line bg-pn-felt p-4">
+    <section className="space-y-3 rounded-2xl bg-bf-s1 p-4">
       <form onSubmit={load} className="flex flex-wrap gap-2">
         <input value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" aria-label="NoobNotes link" placeholder="Paste a noobnotes.net song link" className={`min-w-0 flex-1 basis-56 ${field}`} />
         <button type="submit" disabled={busy || !link.trim()} className={primary}>
@@ -75,25 +75,25 @@ export function ImportNoobNotes({ onSaved }: { onSaved: (title: string) => void 
       {page && (
         <div className="space-y-3 text-sm">
           <label className="block">
-            <span className="text-pn-ivory/60">Title</span>
+            <span className="text-bf-ink/60">Title</span>
             <input value={title} maxLength={MAX_TITLE} onChange={(e) => setTitle(e.target.value)} className={`mt-1 block w-full ${field}`} />
           </label>
           <label className="block">
-            <span className="text-pn-ivory/60">Tempo: {bpm} BPM</span>
+            <span className="text-bf-ink/60">Tempo: {bpm} BPM</span>
             <input type="range" min={MIN_SONG_BPM} max={MAX_SONG_BPM / 1.5} step={5} value={bpm} aria-label="Tempo" onChange={(e) => setBpm(Number(e.target.value))} className="mt-1 block w-full" />
           </label>
-          <p data-testid="noob-info" className="text-pn-ivory/70">
+          <p data-testid="noob-info" className="text-bf-ink/70">
             {noobNotes(page.lines).length} notes · right hand only
           </p>
-          <pre aria-label="Notes" className="max-h-40 overflow-auto rounded-md bg-pn-velvet p-3 font-mono text-xs">
+          <pre aria-label="Notes" className="max-h-40 overflow-auto rounded-md bg-bf-bg p-3 font-mono text-xs">
             {page.lines.join("\n")}
           </pre>
-          <p className="text-xs text-pn-ivory/50">NoobNotes has no rhythm, so the timing is approximate: start with Wait mode. Fingering is suggested by the app.</p>
+          <p className="text-xs text-bf-ink/50">NoobNotes has no rhythm, so the timing is approximate: start with Wait mode. Fingering is suggested by the app.</p>
           <div className="flex gap-2">
             <button onClick={save} className={primary}>
               Save song
             </button>
-            <button onClick={() => setPage(null)} className="rounded-lg px-3 py-1.5 text-pn-ivory/70 hover:bg-pn-ivory/10">
+            <button onClick={() => setPage(null)} className="rounded-lg px-3 py-1.5 text-bf-ink/70 hover:bg-bf-line/60">
               Cancel
             </button>
           </div>

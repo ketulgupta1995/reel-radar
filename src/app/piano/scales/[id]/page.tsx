@@ -1,20 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { scaleSongById } from "@/lib/pianoScales";
 import { SongPlayer } from "../../songs/SongPlayer";
+import { BackLink } from "@/components/AppFrame";
 
 export default function ScalePage() {
   const { id } = useParams<{ id: string }>();
   const song = scaleSongById(id);
   if (!song) {
     return (
-      <div className="mx-auto max-w-3xl space-y-3 px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-3 px-4 pb-10 pt-3 lg:px-8 lg:pt-7">
         <p>That scale isn&apos;t in the list.</p>
-        <Link href="/piano/scales" className="text-pn-brass">
-          ← Scales
-        </Link>
+        <BackLink href="/piano/scales">Scales</BackLink>
       </div>
     );
   }

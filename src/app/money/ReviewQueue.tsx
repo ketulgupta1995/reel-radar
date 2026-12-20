@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CATEGORIES, ME, categoryOf, fileUnder, type CategoryId, type Person, type ReviewItem } from "@/lib/money";
 import { CARD, formatDay, inr, personName } from "./shared";
+import { MoneyIcon } from "./MoneyIcon";
 
 // Imported spending that needs a category, one payee at a time: a tap files every payment to them
 // under it and remembers it for later imports. Renders nothing when there's nothing to sort.
@@ -26,9 +27,9 @@ export function ReviewQueue({ items, people, onSorted }: { items: ReviewItem[]; 
   return (
     <section className={`${CARD} border-gold/25`} aria-label="Sort your spending">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold">Sort your spending</h2>
+        <h2 className="font-extrabold">Sort your spending</h2>
         {left.length > 0 && (
-          <span className="text-xs text-white/50">
+          <span className="text-xs text-bf-ink/50">
             {left.length} payee{left.length === 1 ? "" : "s"} to go · {inr(left.reduce((n, i) => n + i.total, 0))}
           </span>
         )}
@@ -40,24 +41,24 @@ export function ReviewQueue({ items, people, onSorted }: { items: ReviewItem[]; 
       )}
       {!item ? (
         items.length ? (
-          <p className="text-sm text-white/55">
+          <p className="text-sm text-bf-ink/55">
             Skipped {items.length} for now.{" "}
             <button onClick={() => setSkipped([])} className="text-gold hover:underline">
               Show them again
             </button>
           </p>
         ) : (
-          <p className="text-sm text-white/55">All sorted. Your category totals are complete.</p>
+          <p className="text-sm text-bf-ink/55">All sorted. Your category totals are complete.</p>
         )
       ) : (
-        <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+        <div className="rounded-xl bg-bf-s2 p-4">
           <p className="truncate text-lg font-semibold">{item.payee}</p>
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-bf-ink/50">
             {item.txns.length} payment{item.txns.length === 1 ? "" : "s"} · {inr(item.total)} · {formatDay(dates[0])}
             {dates.length > 1 && ` – ${formatDay(dates[dates.length - 1])}`}
             {whose.length > 0 && ` · ${whose.map((id) => personName(people, id).split(" ")[0]).join(", ")}`}
           </p>
-          <p className="mt-2 text-xs text-white/60">
+          <p className="mt-2 text-xs text-bf-ink/60">
             {item.choices.length > 1 ? `Looks like ${item.choices.map((id) => categoryOf(id).label).join(" or ")}. Which is it?` : "What was this?"}
           </p>
           <div role="group" aria-label={`Category for ${item.payee}`} className="mt-3 grid grid-cols-4 gap-1.5 sm:grid-cols-5">
@@ -69,19 +70,19 @@ export function ReviewQueue({ items, people, onSorted }: { items: ReviewItem[]; 
                   key={id}
                   onClick={() => answer(id)}
                   aria-label={c.label}
-                  className={`flex flex-col items-center gap-0.5 rounded-xl border px-1 py-2 text-[10px] leading-tight transition hover:border-gold/50 hover:text-gold ${likely ? "border-gold/40 bg-gold/10 text-gold" : "border-white/10 text-white/65"}`}
+                  className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-bold leading-tight transition hover:border-bf-ink/40 hover:text-bf-ink ${likely ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/65"}`}
                 >
-                  <span className="text-lg">{c.icon}</span>
+                  <MoneyIcon name={c.id} />
                   <span className="w-full truncate text-center">{c.label.split(" ")[0]}</span>
                 </button>
               );
             })}
           </div>
           <div className="mt-3 flex justify-between gap-2 text-xs">
-            <button onClick={() => answer("other")} className="rounded-lg px-2.5 py-1.5 text-white/55 hover:bg-white/10 hover:text-white">
+            <button onClick={() => answer("other")} className="rounded-lg px-2.5 py-1.5 text-bf-ink/55 hover:bg-bf-ink/10 hover:text-bf-ink">
               Keep as Other
             </button>
-            <button onClick={() => setSkipped([...skipped, item.payee])} className="rounded-lg px-2.5 py-1.5 text-white/55 hover:bg-white/10 hover:text-white">
+            <button onClick={() => setSkipped([...skipped, item.payee])} className="rounded-lg px-2.5 py-1.5 text-bf-ink/55 hover:bg-bf-ink/10 hover:text-bf-ink">
               Skip for now →
             </button>
           </div>

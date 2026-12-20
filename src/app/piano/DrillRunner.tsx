@@ -163,18 +163,18 @@ export function DrillRunner<T extends DrillItem>({ def, blurb, lengthMs = ROUND_
 
   const bar = (
     <>
-      <h1 className={`truncate font-pnd text-lg font-semibold ${top ? "hidden sm:block" : ""}`}>{def.title}</h1>
+      <h1 className={`truncate font-black text-lg ${top ? "hidden sm:block" : ""}`}>{def.title}</h1>
       {round && (
-        <span data-testid="level" className="hidden shrink-0 text-xs text-pn-ivory/60 sm:inline">
+        <span data-testid="level" className="hidden shrink-0 text-xs text-bf-ink/60 sm:inline">
           Level {round.settings.unlocked} of {def.groupNames.length}
         </span>
       )}
       {round && (
         <>
-          <span aria-label="Time left" className="ml-auto font-pnd text-xl tabular-nums">
+          <span aria-label="Time left" className="ml-auto font-black text-xl tabular-nums">
             {mmss(round.timeLeft(now))}
           </span>
-          <button onClick={() => finish(round)} className="shrink-0 rounded-full border border-pn-ivory/20 px-3 py-1 text-pn-ivory/80 hover:bg-pn-ivory/10">
+          <button onClick={() => finish(round)} className="shrink-0 rounded-lg bg-bf-s2 px-3 py-1 font-extrabold text-bf-ink/80 hover:bg-bf-line/60">
             End round
           </button>
         </>
@@ -186,10 +186,10 @@ export function DrillRunner<T extends DrillItem>({ def, blurb, lengthMs = ROUND_
   const sheet = (
     <>
       <KeyboardStatus />
-      <p className="text-sm text-pn-ivory/70">
+      <p className="text-sm text-bf-ink/70">
         {def.hintAfterMs === Infinity ? "A hint lights the keys after a miss." : `A hint lights the key after a miss or ${(def.hintAfterMs ?? HINT_AFTER_MS) / 1000} seconds with no answer.`}
       </p>
-      {limit !== null && <p className="text-sm text-pn-ivory/70">Slow limit: {limit / 1000} s</p>}
+      {limit !== null && <p className="text-sm text-bf-ink/70">Slow limit: {limit / 1000} s</p>}
       <Groups def={def} open={open} />
     </>
   );
@@ -211,20 +211,20 @@ export function DrillRunner<T extends DrillItem>({ def, blurb, lengthMs = ROUND_
         <div className="flex w-full max-w-4xl flex-wrap items-center justify-center gap-x-6 text-center landscape:flex-nowrap landscape:gap-x-12">
           <div data-testid="previous" className={`${side} order-1 mr-auto landscape:order-1 landscape:mr-0`}>
             <span className={sideLabel}>Last</span>
-            <span className="font-pnd text-4xl font-semibold">{prev ? def.label(prev.item) : "\u00a0"}</span>
+            <span className="font-black text-4xl">{prev ? def.label(prev.item) : "\u00a0"}</span>
             <span className="text-xs text-emerald-300">{prev ? `${(prev.ms / 1000).toFixed(1)} s` : "\u00a0"}</span>
           </div>
           <div className="order-3 basis-full landscape:order-2 landscape:basis-auto">
             {def.caption && (
-              <p data-testid="caption" className="text-sm text-pn-ivory/70">
+              <p data-testid="caption" className="text-sm text-bf-ink/70">
                 {def.caption(round.current)}
               </p>
             )}
-            <div data-testid="target" className={`py-1 font-pnd font-semibold leading-none tracking-tight text-pn-ivory ${def.prompt ? "text-[clamp(2.5rem,min(18vh,14vw),6rem)]" : "text-[clamp(4rem,min(30vh,38vw),11rem)]"}`}>
+            <div data-testid="target" className={`py-1 font-black leading-none tracking-tight text-bf-ink ${def.prompt ? "text-[clamp(2.5rem,min(18vh,14vw),6rem)]" : "text-[clamp(4rem,min(30vh,38vw),11rem)]"}`}>
               {(def.prompt ?? def.label)(round.current)}
             </div>
             {def.sound && (
-              <button type="button" onClick={() => hear(round.current)} className="mt-1 rounded-full border border-pn-ivory/30 px-4 py-1.5 text-sm text-pn-ivory hover:bg-pn-ivory/10">
+              <button type="button" onClick={() => hear(round.current)} className="mt-1 rounded-lg bg-bf-s2 px-4 py-1.5 font-extrabold text-sm text-bf-ink hover:bg-bf-line/60">
                 Hear again
               </button>
             )}
@@ -234,7 +234,7 @@ export function DrillRunner<T extends DrillItem>({ def, blurb, lengthMs = ROUND_
           </div>
           <div data-testid="next" className={`${side} order-2 ml-auto landscape:order-3 landscape:ml-0`}>
             <span className={sideLabel}>Next</span>
-            <span className="font-pnd text-4xl font-semibold">{next ? (def.prompt ? "?" : def.label(next)) : "\u00a0"}</span>
+            <span className="font-black text-4xl">{next ? (def.prompt ? "?" : def.label(next)) : "\u00a0"}</span>
             <span className="text-xs">&nbsp;</span>
           </div>
         </div>
@@ -247,12 +247,12 @@ export function DrillRunner<T extends DrillItem>({ def, blurb, lengthMs = ROUND_
           secondary={{ label: "Another round", onClick: start }}
         />
       ) : (
-        <div className="w-full max-w-xl space-y-3 rounded-lg border border-pn-line bg-pn-felt p-4">
+        <div className="w-full max-w-xl space-y-3 rounded-2xl bg-bf-s1 p-4">
           <KeyboardStatus />
-          <p className="text-sm text-pn-ivory/70">{blurb}</p>
+          <p className="text-sm text-bf-ink/70">{blurb}</p>
           <Groups def={def} open={open} />
-          {limit !== null && <p className="text-xs text-pn-ivory/50">Slow limit: {limit / 1000} s</p>}
-          <button onClick={start} className="rounded-full bg-pn-brass px-6 py-2.5 font-semibold text-pn-ebony hover:brightness-110">
+          {limit !== null && <p className="text-xs text-bf-ink/50">Slow limit: {limit / 1000} s</p>}
+          <button onClick={start} className="rounded-2xl bg-gold px-6 py-2.5 font-black text-bf-ontag hover:brightness-110">
             Start {lengthText(lengthMs)} round
           </button>
         </div>
@@ -265,14 +265,14 @@ function Groups<T extends DrillItem>({ def, open }: { def: DrillDef<T>; open: nu
   return (
     <ul aria-label="Unlock groups" className="space-y-1 text-sm">
       {def.groupNames.map((g, i) => (
-        <li key={g} className={`flex items-baseline gap-3 ${i < open ? "text-pn-ivory" : "text-pn-ivory/40"}`}>
+        <li key={g} className={`flex items-baseline gap-3 ${i < open ? "text-bf-ink" : "text-bf-ink/40"}`}>
           <span className="sr-only">
             {i < open ? "Open" : "Locked"}: {g}
           </span>
-          <span aria-hidden className={`w-14 shrink-0 text-xs ${i < open ? "text-pn-brass" : ""}`}>
+          <span aria-hidden className={`w-14 shrink-0 text-xs ${i < open ? "text-gold" : ""}`}>
             {i < open ? "Open" : "Locked"}
           </span>
-          <span aria-hidden className="font-pnd text-lg tracking-wide">
+          <span aria-hidden className="font-black text-lg tracking-wide">
             {g}
           </span>
         </li>

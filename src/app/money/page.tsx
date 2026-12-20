@@ -60,6 +60,7 @@ import {
   personName,
 } from "./shared";
 import { ReviewQueue } from "./ReviewQueue";
+import { MoneyIcon } from "./MoneyIcon";
 
 const KIND_BADGE: Partial<Record<Kind, string>> = {
   refund: "Refund",
@@ -154,8 +155,8 @@ export default function MoneyPage() {
         {family.length > 0 && (
           <section className={CARD} aria-label="Family balances">
             <div className="mb-3 flex items-baseline justify-between">
-              <h2 className="font-semibold">Family</h2>
-              <Link href="/money/settings" className="text-xs text-white/45 hover:text-gold">
+              <h2 className="font-extrabold">Family</h2>
+              <Link href="/money/settings" className="text-xs text-bf-ink/45 hover:text-gold">
                 Manage
               </Link>
             </div>
@@ -183,14 +184,14 @@ export default function MoneyPage() {
       <button
         onClick={() => setAddingCash(true)}
         aria-label="Add cash spending"
-        className="fixed bottom-[5.5rem] right-6 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-panel/90 text-xl shadow-xl shadow-black/40 backdrop-blur transition hover:scale-105 hover:border-gold/40 sm:bottom-[6.5rem] sm:right-9"
+        className="fixed bottom-[166px] right-6 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-bf-line bg-bf-s1/90 text-xl transition hover:scale-105 hover:border-gold/40 lg:bottom-[9.5rem] lg:right-9"
       >
-        💵
+        <MoneyIcon name="cash" />
       </button>
       <button
         onClick={() => setAdding(true)}
         aria-label="Add a transaction"
-        className="fixed bottom-6 right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gold text-3xl font-light text-ink shadow-2xl shadow-gold/30 transition hover:scale-105 sm:bottom-8 sm:right-8"
+        className="fixed bottom-[94px] right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gold text-3xl font-light text-bf-ontag shadow-2xl shadow-gold/30 transition hover:scale-105 lg:bottom-16 lg:right-8"
       >
         +
       </button>
@@ -244,29 +245,27 @@ function Hero({
   const diff = lastMonthSpent > 0 ? Math.round(((spent - lastMonthSpent) / lastMonthSpent) * 100) : null;
 
   return (
-    <section className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-gradient-to-br from-white/[.10] via-white/[.04] to-white/[.02] p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-7" aria-label="Month totals">
-      <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-28 left-1/4 h-64 w-64 rounded-full bg-gold/15 blur-3xl" />
+    <section className="relative overflow-hidden rounded-2xl bg-bf-s1 p-5 sm:p-7" aria-label="Month totals">
 
       <div className="relative flex items-center justify-between gap-3">
-        <button onClick={() => onMonth(shiftMonth(month, -1))} aria-label="Previous month" className="h-9 w-9 rounded-full border border-white/15 bg-black/20 text-white/70 hover:border-gold/40 hover:text-gold">
+        <button onClick={() => onMonth(shiftMonth(month, -1))} aria-label="Previous month" className="h-9 w-9 rounded-full bg-bf-s2 text-bf-ink/80 hover:border-gold/40 hover:text-gold">
           ‹
         </button>
-        <h1 className="text-base font-semibold text-white/85 sm:text-lg">{formatMonth(month)}</h1>
-        <button onClick={() => onMonth(shiftMonth(month, 1))} aria-label="Next month" className="h-9 w-9 rounded-full border border-white/15 bg-black/20 text-white/70 hover:border-gold/40 hover:text-gold">
+        <h1 className="text-xl font-black tracking-tight [font-stretch:112%] sm:text-2xl">{formatMonth(month)}</h1>
+        <button onClick={() => onMonth(shiftMonth(month, 1))} aria-label="Next month" className="h-9 w-9 rounded-full bg-bf-s2 text-bf-ink/80 hover:border-gold/40 hover:text-gold">
           ›
         </button>
       </div>
 
       <div className="relative mt-5 grid gap-6 md:grid-cols-[1fr_1.2fr] md:items-end">
         <div>
-          <p className="text-xs uppercase tracking-[.2em] text-white/50">Spent</p>
-          <p className="mt-1 bg-gradient-to-r from-white via-white to-gold/80 bg-clip-text text-4xl font-bold tabular-nums text-transparent sm:text-5xl" data-testid="spent">
+          <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-muted">Spent</p>
+          <p className="mt-1 text-4xl font-black tabular-nums tracking-tight sm:text-5xl" data-testid="spent">
             {inr(spent)}
           </p>
           {cash > 0 && (
-            <p className="text-xs text-white/50" data-testid="cash">
-              💵 {inr(cash)} of it in cash
+            <p className="text-xs text-bf-ink/50" data-testid="cash">
+              <MoneyIcon name="cash" size={14} className="mr-1 inline align-[-2px]" />{inr(cash)} of it in cash
             </p>
           )}
           {diff !== null && (
@@ -277,18 +276,18 @@ function Hero({
           {limit ? (
             <div className="mt-4 space-y-1.5">
               <Meter value={spent} limit={limit} label="Spent of monthly limit" thick />
-              <p className={`text-xs ${spent > limit ? "text-red-400" : "text-white/55"}`}>
+              <p className={`text-xs ${spent > limit ? "text-red-400" : "text-bf-ink/55"}`}>
                 {spent > limit ? `${inr(spent - limit)} over` : `${inr(limit - spent)} left`} of {inr(limit)}
-                {isCurrent && spent < limit && daysLeft > 0 && <span className="text-white/40"> · about {inr(Math.floor((limit - spent) / daysLeft))} a day</span>}
+                {isCurrent && spent < limit && daysLeft > 0 && <span className="text-bf-ink/40"> · about {inr(Math.floor((limit - spent) / daysLeft))} a day</span>}
               </p>
             </div>
           ) : (
-            <Link href="/money/settings" className="mt-3 inline-block text-xs text-white/50 hover:text-gold">
+            <Link href="/money/settings" className="mt-3 inline-block text-xs text-bf-ink/50 hover:text-gold">
               Set a monthly limit →
             </Link>
           )}
           {savings !== null && (
-            <Link href="/money/savings" className="mt-1 flex min-h-11 items-center text-xs text-white/50 hover:text-gold" data-testid="savings-link">
+            <Link href="/money/savings" className="mt-1 flex min-h-11 items-center text-xs text-bf-ink/50 hover:text-gold" data-testid="savings-link">
               Savings <span className="tabular-nums">{inr(savings)}</span> →
             </Link>
           )}
@@ -299,7 +298,7 @@ function Hero({
       <div className="relative mt-6 grid grid-cols-3 gap-2 sm:gap-3">
         <Stat label="Income" testId="income" value={inr(income)}>
           {!valueOf(settings, "income") && (
-            <Link href="/money/settings" className="text-[11px] text-white/45 hover:text-gold">
+            <Link href="/money/settings" className="text-[11px] text-bf-ink/45 hover:text-gold">
               Add your monthly income →
             </Link>
           )}
@@ -308,12 +307,12 @@ function Hero({
           {goal ? (
             <div className="space-y-1">
               <Meter value={Math.max(0, saved)} limit={goal} label="Saved of savings goal" />
-              <p className="text-[11px] text-white/45">Goal {inr(goal)}</p>
+              <p className="text-[11px] text-bf-ink/45">Goal {inr(goal)}</p>
             </div>
           ) : null}
         </Stat>
         <Stat label="You owe family" testId="owed" value={inr(owedTotal)}>
-          <p className="text-[11px] text-white/45">Since you last paid</p>
+          <p className="text-[11px] text-bf-ink/45">Since you last paid</p>
         </Stat>
       </div>
     </section>
@@ -322,8 +321,8 @@ function Hero({
 
 function Stat({ label, value, testId, tone = "", children }: { label: string; value: string; testId: string; tone?: string; children?: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-white/10 bg-black/20 p-3 sm:p-4">
-      <p className="truncate text-[10px] uppercase tracking-wider text-white/50 sm:text-xs">{label}</p>
+    <div className="min-w-0 rounded-xl bg-bf-s2 p-3 sm:p-4">
+      <p className="truncate font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/50 sm:text-xs">{label}</p>
       <p className={`mt-0.5 truncate text-base font-bold tabular-nums sm:text-xl ${tone}`} data-testid={testId}>
         {value}
       </p>
@@ -351,17 +350,17 @@ function DailyChart({ txns, month, days, today }: { txns: Txn[]; month: string; 
   return (
     <figure aria-label="Spending by day" className="min-w-0">
       <figcaption className="mb-2 flex items-baseline justify-between gap-2 text-xs">
-        <span className="text-white/50">Daily average {inr(Math.round(avg))}</span>
+        <span className="text-bf-ink/50">Daily average {inr(Math.round(avg))}</span>
         {shown !== null && (
-          <span className="tabular-nums text-white/80" data-testid="day-tip">
+          <span className="tabular-nums text-bf-ink/80" data-testid="day-tip">
             {formatDay(dateOf(shown))} · {inr(perDay[shown])}
-            {hover === null && <span className="text-white/40"> (most)</span>}
+            {hover === null && <span className="text-bf-ink/40"> (most)</span>}
           </span>
         )}
       </figcaption>
       <div className="relative flex h-24 items-end gap-[2px]" onMouseLeave={() => setHover(null)}>
         {max > 0 && avg > 0 && (
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-white/25" style={{ bottom: `${(avg / max) * 100}%` }} />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-bf-ink/25" style={{ bottom: `${(avg / max) * 100}%` }} />
         )}
         {perDay.map((n, i) => (
           <button
@@ -374,13 +373,13 @@ function DailyChart({ txns, month, days, today }: { txns: Txn[]; month: string; 
             className="group flex h-full min-w-0 flex-1 items-end"
           >
             <span
-              className={`block w-full rounded-t-[3px] transition ${i === shown ? "bg-gold" : dateOf(i) === today ? "bg-white/50" : i < elapsed ? "bg-gold/45 group-hover:bg-gold/70" : "bg-white/10"}`}
+              className={`block w-full rounded-t-[3px] transition ${i === shown ? "bg-gold" : dateOf(i) === today ? "bg-bf-ink/50" : i < elapsed ? "bg-gold/45 group-hover:bg-gold/70" : "bg-bf-ink/10"}`}
               style={{ height: n > 0 ? `${Math.max(4, (n / max) * 100)}%` : "2px" }}
             />
           </button>
         ))}
       </div>
-      <div aria-hidden className="mt-1 flex justify-between text-[10px] text-white/35">
+      <div aria-hidden className="mt-1 flex justify-between text-[10px] text-bf-ink/35">
         <span>1</span>
         <span>{Math.ceil(days / 2)}</span>
         <span>{days}</span>
@@ -396,9 +395,9 @@ function Categories({ month, settings, byCategory, spent }: { month: string; set
   const maxCategory = Math.max(1, ...categories.map((c) => c.spent));
   return (
     <section className={CARD} aria-label="Spending by category">
-      <h2 className="mb-3 font-semibold">Where it went</h2>
+      <h2 className="mb-3 font-extrabold">Where it went</h2>
       {categories.length === 0 ? (
-        <p className="text-sm text-white/55">
+        <p className="text-sm text-bf-ink/55">
           Nothing spent in {formatMonth(month)} yet. Tap + to add an expense, or{" "}
           <Link href="/money/import" className="text-gold hover:underline">
             import a Google Pay statement
@@ -416,8 +415,8 @@ function Categories({ month, settings, byCategory, spent }: { month: string; set
                   <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
                     <span className="truncate">{c.label}</span>
                     <span className="shrink-0 tabular-nums">
-                      <span className={over ? "text-red-400" : "text-white/85"}>{inr(c.spent)}</span>
-                      {c.limit ? <span className="text-white/40"> / {inr(c.limit)}</span> : spent > 0 && <span className="ml-1.5 text-xs text-white/35">{Math.round((c.spent / spent) * 100)}%</span>}
+                      <span className={over ? "text-red-400" : "text-bf-ink/85"}>{inr(c.spent)}</span>
+                      {c.limit ? <span className="text-bf-ink/40"> / {inr(c.limit)}</span> : spent > 0 && <span className="ml-1.5 text-xs text-bf-ink/35">{Math.round((c.spent / spent) * 100)}%</span>}
                     </span>
                   </div>
                   <Meter value={c.spent} limit={c.limit ?? maxCategory} label={c.label} />
@@ -438,7 +437,7 @@ const STANDING: Record<Standing, { label: string; tone: string }> = {
   paid: { label: "You paid", tone: "border-gold/30 bg-gold/10 text-gold" },
   counted: { label: "Owed", tone: "border-rose-400/30 bg-rose-400/10 text-rose-200" },
   covered: { label: "Covered", tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300" },
-  ignored: { label: "Not counted", tone: "border-white/10 text-white/45" },
+  ignored: { label: "Not counted", tone: "border-bf-line/60 text-bf-ink/45" },
 };
 
 function FamilyCard({
@@ -473,16 +472,16 @@ function FamilyCard({
   const spentTotal = history.reduce((n, t) => n + (t.personId === person.id ? spentOf(t) : 0), 0);
 
   return (
-    <li className="rounded-2xl border border-white/5 bg-black/20">
+    <li className="rounded-xl bg-bf-s2">
       <div className="flex items-center gap-3 p-3">
         <Avatar person={person} people={people} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <span className="truncate font-medium">{person.name}</span>
-            <span className={`text-sm font-semibold tabular-nums ${due > 0 ? "text-gold" : "text-white/45"}`}>{due > 0 ? `you owe ${inr(due)}` : "all settled"}</span>
+            <span className={`text-sm font-semibold tabular-nums ${due > 0 ? "text-gold" : "text-bf-ink/45"}`}>{due > 0 ? `you owe ${inr(due)}` : "all settled"}</span>
           </div>
-          {thisMonth && <p className="text-xs text-white/60">{thisMonth} this month</p>}
-          <p className="text-[11px] text-white/40">
+          {thisMonth && <p className="text-xs text-bf-ink/60">{thisMonth} this month</p>}
+          <p className="text-[11px] text-bf-ink/40">
             {last
               ? `Spent since you paid ${inr(last.amount)} on ${formatDay(last.date)}${lastDay > 1 ? ` (${lastDay} payments, last` : ""}${last.time ? `${lastDay > 1 ? " at" : ","} ${formatTime(last.time)}` : ""}${lastDay > 1 ? ")" : ""}`
               : "Everything they've spent; not paid back yet"}
@@ -494,28 +493,28 @@ function FamilyCard({
           )}
         </div>
         {due > 0 && (
-          <button onClick={() => onPay(person.id, due)} aria-label={`Mark ${inr(due)} paid to ${person.name}`} className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-ink hover:brightness-110">
+          <button onClick={() => onPay(person.id, due)} aria-label={`Mark ${inr(due)} paid to ${person.name}`} className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-bf-ontag hover:brightness-110">
             Paid ✓
           </button>
         )}
       </div>
       {open && (
-        <div className="border-t border-white/5 px-3 pb-3 pt-2">
-          <p className="mb-2 text-[11px] text-white/50">
+        <div className="border-t border-bf-line/40 px-3 pb-3 pt-2">
+          <p className="mb-2 text-[11px] text-bf-ink/50">
             You paid {inr(paidTotal)} in {payments.length} payment{payments.length === 1 ? "" : "s"} · they spent {inr(spentTotal)} · {inr(Math.max(0, due))} owed since your last payment
           </p>
           <ul aria-label={`Transactions with ${person.name}`} className="max-h-80 space-y-1 overflow-y-auto pr-1">
             {history.map((t) => {
               const st = STANDING[standing(t)];
               return (
-                <li key={t.id} className="flex items-center gap-2 rounded-xl bg-white/[.03] px-2.5 py-1.5 text-xs">
-                  <span className="w-[4.5rem] shrink-0 text-white/45">
+                <li key={t.id} className="flex items-center gap-2 rounded-xl bg-bf-ink/[.03] px-2.5 py-1.5 text-xs">
+                  <span className="w-[4.5rem] shrink-0 text-bf-ink/45">
                     {formatDay(t.date)}
-                    {t.time && <span className="block text-[10px] text-white/30">{formatTime(t.time)}</span>}
+                    {t.time && <span className="block text-[10px] text-bf-ink/30">{formatTime(t.time)}</span>}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
                     {t.payee}
-                    {t.kind === "refund" && <span className="text-white/40"> · Refund</span>}
+                    {t.kind === "refund" && <span className="text-bf-ink/40"> · Refund</span>}
                   </span>
                   <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${st.tone}`}>{st.label}</span>
                   <span className="w-[4.75rem] shrink-0 text-right font-semibold tabular-nums">
@@ -561,10 +560,10 @@ function Transactions({
   return (
     <section className={CARD} aria-label="Transactions">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">
-          Transactions <span className="text-sm font-normal text-white/40">{shown.length}</span>
+        <h2 className="font-extrabold">
+          Transactions <span className="text-sm font-normal text-bf-ink/40">{shown.length}</span>
         </h2>
-        <button onClick={onAdd} className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/75 hover:border-gold/40 hover:text-gold">
+        <button onClick={onAdd} className="rounded-full border border-bf-line px-3 py-1 text-xs text-bf-ink/75 hover:border-gold/40 hover:text-gold">
           + Add
         </button>
       </div>
@@ -581,18 +580,18 @@ function Transactions({
         )}
       </div>
       {shown.length === 0 ? (
-        <p className="py-6 text-center text-sm text-white/50">No transactions.</p>
+        <p className="py-6 text-center text-sm text-bf-ink/50">No transactions.</p>
       ) : (
         <div className="space-y-4">
           {days.map((d) => {
             const total = d.items.reduce((n, t) => n + spentOf(t), 0);
             return (
               <div key={d.date}>
-                <h3 className="mb-1 flex justify-between px-1 text-[11px] uppercase tracking-wider text-white/40">
+                <h3 className="mb-1 flex justify-between px-1 font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/40">
                   <span>{formatWeekday(d.date)}</span>
                   {total !== 0 && <span className="tabular-nums">{inr(total)}</span>}
                 </h3>
-                <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/5 bg-black/15">
+                <ul className="divide-y divide-bf-line/60 overflow-hidden rounded-xl bg-bf-s2">
                   {d.items.map((t) => (
                     <TxnRow
                       key={t.id}
@@ -634,24 +633,24 @@ function TxnRow({
   const [note, setNote] = useState(t.note ?? "");
   useEffect(() => setNote(t.note ?? ""), [t.note]);
   return (
-    <li className={open ? "bg-white/[.04]" : ""}>
-      <button onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/[.03]">
+    <li className={open ? "bg-bf-ink/[.04]" : ""}>
+      <button onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-bf-ink/[.03]">
         <CategoryIcon id={t.category} muted={muted} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{t.payee}</span>
-          <span className="block truncate text-xs text-white/45">
+          <span className="block truncate text-xs text-bf-ink/45">
             {personName(people, t.personId)}
             {KIND_BADGE[t.kind] ? ` · ${KIND_BADGE[t.kind]}` : ""}
-            {t.source === "cash" ? " · 💵 Cash" : ""}
+            {t.source === "cash" ? " · Cash" : ""}
             {t.note ? ` · ${t.note}` : ""}
           </span>
         </span>
         <span className="shrink-0 text-right">
-          <span className={`block text-sm font-semibold tabular-nums ${INCOMING.includes(t.kind) ? "text-emerald-400" : muted ? "text-white/45" : ""}`}>
+          <span className={`block text-sm font-semibold tabular-nums ${INCOMING.includes(t.kind) ? "text-emerald-400" : muted ? "text-bf-ink/45" : ""}`}>
             {INCOMING.includes(t.kind) ? "+" : ""}
             {inr(t.amount)}
           </span>
-          {t.time && <span className="block text-[11px] text-white/35">{formatTime(t.time)}</span>}
+          {t.time && <span className="block text-[11px] text-bf-ink/35">{formatTime(t.time)}</span>}
         </span>
       </button>
       {open && (
@@ -675,7 +674,7 @@ function TxnRow({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onBlur={() => note.trim() !== (t.note ?? "") && onChange({ note: note.trim() || undefined })}
-            className={`${SMALL_SELECT} min-w-0 flex-1 placeholder:text-white/30`}
+            className={`${SMALL_SELECT} min-w-0 flex-1 placeholder:text-bf-ink/30`}
           />
           <button onClick={onDelete} aria-label={`Delete ${t.payee}`} className="rounded-lg px-2.5 py-1.5 text-xs text-red-300/80 hover:bg-red-500/15 hover:text-red-300">
             Delete
@@ -742,7 +741,7 @@ function AddSheet({
   return (
     <Sheet title="Add a transaction" onClose={onClose}>
       <form onSubmit={submit} aria-label="Add a transaction" className="space-y-4">
-        <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-black/30 p-1 text-xs">
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-bf-s2 p-1 text-xs">
           {ADD_KINDS.map((k) => (
             <button
               key={k.id}
@@ -750,15 +749,15 @@ function AddSheet({
               aria-pressed={kind === k.id}
               onClick={() => pickKind(k.id)}
               disabled={k.id === "settlement" && !family.length}
-              className={`rounded-xl px-2 py-2 transition disabled:opacity-30 ${kind === k.id ? "bg-gold font-semibold text-ink" : "text-white/70 hover:text-white"}`}
+              className={`rounded-xl px-2 py-2 transition disabled:opacity-30 ${kind === k.id ? "bg-gold font-semibold text-bf-ontag" : "text-bf-ink/70 hover:text-bf-ink"}`}
             >
               {k.label}
             </button>
           ))}
         </div>
 
-        <label className="flex items-baseline justify-center gap-1 border-b border-white/10 pb-3">
-          <span className="text-3xl text-white/40">₹</span>
+        <label className="flex items-baseline justify-center gap-1 border-b border-bf-line/60 pb-3">
+          <span className="text-3xl text-bf-ink/40">₹</span>
           <input
             aria-label="Amount"
             inputMode="decimal"
@@ -766,13 +765,13 @@ function AddSheet({
             placeholder="0"
             value={amount}
             onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-            className="w-48 bg-transparent text-center text-5xl font-bold tabular-nums text-white outline-none placeholder:text-white/20"
+            className="w-48 bg-transparent text-center text-5xl font-bold tabular-nums text-bf-ink outline-none placeholder:text-bf-ink/20"
           />
         </label>
 
         {whose.length > 1 || settling ? (
           <div>
-            <p className="mb-1.5 text-xs text-white/50">{settling ? "Paid to" : "Whose spending"}</p>
+            <p className="mb-1.5 text-xs text-bf-ink/50">{settling ? "Paid to" : "Whose spending"}</p>
             <div role="group" aria-label="Whose" className="flex flex-wrap gap-1.5">
               {whose.map((p) => (
                 <button key={p.id} type="button" aria-pressed={personId === p.id} onClick={() => setPersonId(p.id)} className={`${CHIP} flex items-center gap-1.5 py-1 pl-1 ${chipState(personId === p.id)}`}>
@@ -788,7 +787,7 @@ function AddSheet({
 
         {!settling && (
           <div>
-            <p className="mb-1.5 text-xs text-white/50">Category {!category && payee.trim() && <span className="text-white/35">· guessed</span>}</p>
+            <p className="mb-1.5 text-xs text-bf-ink/50">Category {!category && payee.trim() && <span className="text-bf-ink/35">· guessed</span>}</p>
             <div role="group" aria-label="Category" className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
               {CATEGORIES.map((c) => (
                 <button
@@ -797,9 +796,9 @@ function AddSheet({
                   aria-pressed={(category || guess) === c.id}
                   aria-label={c.label}
                   onClick={() => setCategory(c.id)}
-                  className={`flex flex-col items-center gap-0.5 rounded-xl border px-1 py-2 text-[10px] leading-tight transition ${(category || guess) === c.id ? "border-gold/50 bg-gold/15 text-gold" : "border-white/10 text-white/55 hover:border-white/25"}`}
+                  className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-bold leading-tight transition ${(category || guess) === c.id ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-line/60 text-bf-ink/65 hover:border-bf-ink/40"}`}
                 >
-                  <span className="text-lg">{c.icon}</span>
+                  <MoneyIcon name={c.id} />
                   <span className="w-full truncate text-center">{c.label.split(" ")[0]}</span>
                 </button>
               ))}
@@ -817,8 +816,8 @@ function AddSheet({
             ✓ {added}
           </p>
         )}
-        <button type="submit" disabled={!ready} className="w-full rounded-2xl bg-gold py-3 font-semibold text-ink transition hover:brightness-110 disabled:opacity-40">
-          Add {value > 0 ? inr(value) : ""} {settling ? "" : categoryOf(category || guess).icon}
+        <button type="submit" disabled={!ready} className="w-full rounded-2xl bg-gold py-3 font-black text-bf-ontag transition hover:brightness-110 disabled:opacity-40">
+          Add {value > 0 ? inr(value) : ""}
         </button>
       </form>
     </Sheet>
@@ -846,8 +845,8 @@ function CashSheet({ defaultDate, onAdd, onClose }: { defaultDate: string; onAdd
   return (
     <Sheet title="Cash spent" onClose={onClose}>
       <div className="space-y-4">
-        <label className="flex items-baseline justify-center gap-1 border-b border-white/10 pb-3">
-          <span className="text-3xl text-white/40">₹</span>
+        <label className="flex items-baseline justify-center gap-1 border-b border-bf-line/60 pb-3">
+          <span className="text-3xl text-bf-ink/40">₹</span>
           <input
             aria-label="Cash amount"
             inputMode="decimal"
@@ -855,7 +854,7 @@ function CashSheet({ defaultDate, onAdd, onClose }: { defaultDate: string; onAdd
             placeholder="0"
             value={amount}
             onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-            className="w-48 bg-transparent text-center text-5xl font-bold tabular-nums text-white outline-none placeholder:text-white/20"
+            className="w-48 bg-transparent text-center text-5xl font-bold tabular-nums text-bf-ink outline-none placeholder:text-bf-ink/20"
           />
         </label>
         <div className="grid grid-cols-[1fr_auto] gap-2">
@@ -863,7 +862,7 @@ function CashSheet({ defaultDate, onAdd, onClose }: { defaultDate: string; onAdd
           <input aria-label="Cash date" type="date" value={date} onChange={(e) => setDate(e.target.value || defaultDate)} className={FIELD} />
         </div>
         <div>
-          <p className="mb-1.5 text-xs text-white/50">Tap a category to save</p>
+          <p className="mb-1.5 text-xs text-bf-ink/50">Tap a category to save</p>
           <div role="group" aria-label="Save cash as" className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
             {CATEGORIES.map((c) => (
               <button
@@ -872,9 +871,9 @@ function CashSheet({ defaultDate, onAdd, onClose }: { defaultDate: string; onAdd
                 aria-label={`Save as ${c.label}`}
                 disabled={!(value > 0)}
                 onClick={() => save(c.id)}
-                className="flex flex-col items-center gap-0.5 rounded-xl border border-white/10 px-1 py-2 text-[10px] leading-tight text-white/65 transition hover:border-gold/50 hover:text-gold disabled:opacity-35"
+                className="flex flex-col items-center gap-1 rounded-xl border border-bf-line/60 px-1 py-2 text-[11px] font-bold leading-tight text-bf-ink/65 transition hover:border-bf-ink/40 hover:text-bf-ink disabled:opacity-35"
               >
-                <span className="text-lg">{c.icon}</span>
+                <MoneyIcon name={c.id} />
                 <span className="w-full truncate text-center">{c.label.split(" ")[0]}</span>
               </button>
             ))}

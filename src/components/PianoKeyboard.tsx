@@ -118,12 +118,12 @@ export function PianoKeyboard({ low = 48, high = 84, pressed, lit, fingers, labe
         {black && state === "idle" && <rect x={x + 2} y={FELT} width={w - 4} height={h - 7} rx={1} className="pointer-events-none fill-white/[0.07]" />}
         {!black && state === "idle" && <rect x={x + 0.8} y={FELT + h - 4} width={w - 1.6} height={3.5} rx={1.5} className="pointer-events-none fill-[#c9bca3]/60" />}
         {labels && (
-          <text x={x + w / 2} y={FELT + (black ? bh - 9 : hh - 9)} textAnchor="middle" fontSize={black ? 5.5 : 7.5} fontWeight={600} className={`${text} pointer-events-none select-none font-pns`}>
+          <text x={x + w / 2} y={FELT + (black ? bh - 9 : hh - 9)} textAnchor="middle" fontSize={black ? 5.5 : 7.5} fontWeight={600} className={`${text} pointer-events-none select-none font-bfd`}>
             {label}
           </text>
         )}
         {f !== undefined && (
-          <text x={x + w / 2} y={FELT + (black ? 18 : 32)} textAnchor="middle" fontSize={12} fontWeight={700} className={`pointer-events-none select-none font-pns ${black && state === "idle" ? "fill-pn-ivory" : "fill-pn-ebony"}`}>
+          <text x={x + w / 2} y={FELT + (black ? 18 : 32)} textAnchor="middle" fontSize={12} fontWeight={700} className={`pointer-events-none select-none font-bfd ${black && state === "idle" ? "fill-pn-ivory" : "fill-pn-ebony"}`}>
             {f}
           </text>
         )}

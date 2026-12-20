@@ -6,8 +6,8 @@ import { monthLabel, type GrowthRow, type GrowthTable as Table } from "@/lib/sav
 import { inr } from "../shared";
 import { Pct } from "./parts";
 
-const CELL = "whitespace-nowrap border-t border-white/[.07] px-2.5 py-2.5 text-right";
-const STICKY = "sticky left-0 min-w-[6.5rem] bg-panel text-left";
+const CELL = "whitespace-nowrap border-t border-bf-line/40 px-2.5 py-2.5 text-right";
+const STICKY = "sticky left-0 min-w-[6.5rem] bg-bf-s1 text-left";
 
 /**
  * Months across, value plus ▲/▼ % in each cell. `expandable` lets a category open to show its
@@ -20,7 +20,7 @@ export function GrowthTable({ table, expandable = false, stacked = false }: { ta
 
   const cells = (row: GrowthRow, bold = false, plain = false) =>
     row.cells.map((c) => (
-      <td key={c.month} className={`${CELL} ${bold ? "font-bold" : ""} ${plain ? "text-xs text-white/75" : ""}`}>
+      <td key={c.month} className={`${CELL} ${bold ? "font-bold" : ""} ${plain ? "text-xs text-bf-ink/75" : ""}`}>
         {inr(c.value)}
         {!plain && (
           <small className={`text-xs font-normal ${stacked ? "block" : "ml-1.5"}`}>
@@ -35,11 +35,11 @@ export function GrowthTable({ table, expandable = false, stacked = false }: { ta
       <table className="w-full border-collapse text-sm tabular-nums">
         <thead>
           <tr>
-            <th scope="col" className={`${STICKY} px-2.5 py-2 text-[11px] font-medium text-white/60`}>
+            <th scope="col" className={`${STICKY} px-2.5 py-2 text-[11px] font-medium text-bf-ink/60`}>
               {expandable ? "Holding" : "Category"}
             </th>
             {table.months.map((m, i) => (
-              <th key={m} scope="col" className={`px-2.5 py-2 text-right text-[11px] font-medium ${i === last ? "text-gold" : "text-white/60"}`}>
+              <th key={m} scope="col" className={`px-2.5 py-2 text-right text-[11px] font-medium ${i === last ? "text-gold" : "text-bf-ink/60"}`}>
                 {monthLabel(m)}
               </th>
             ))}
@@ -60,7 +60,7 @@ export function GrowthTable({ table, expandable = false, stacked = false }: { ta
                   <th scope="row" className={`${CELL} ${STICKY} font-normal`}>
                     {expandable ? (
                       <button onClick={() => toggle(g.id)} aria-expanded={isOpen} className="flex min-h-11 items-center gap-1.5 text-left">
-                        <span aria-hidden className="text-white/60">
+                        <span aria-hidden className="text-bf-ink/60">
                           {isOpen ? "▾" : "▸"}
                         </span>
                         {g.name}
@@ -78,7 +78,7 @@ export function GrowthTable({ table, expandable = false, stacked = false }: { ta
                   isOpen &&
                   g.holdings.map((h) => (
                     <tr key={h.id} data-row={h.id}>
-                      <th scope="row" className={`${CELL} ${STICKY} pl-6 text-xs font-normal text-white/75`}>
+                      <th scope="row" className={`${CELL} ${STICKY} pl-6 text-xs font-normal text-bf-ink/75`}>
                         <Link href={`/money/savings/holding/${h.id}`} className="hover:text-gold">
                           {h.name}
                         </Link>

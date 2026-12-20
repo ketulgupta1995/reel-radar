@@ -9,11 +9,10 @@ import { T, todo, at, open, tasks, flashed, add, FakeNotification, resetNotifica
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));
 
-let fetchMock: ReturnType<typeof routeFetch>;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   at(9, 40);
-  fetchMock = routeFetch();
+  routeFetch();
 });
 afterEach(() => {
   vi.useRealTimers();

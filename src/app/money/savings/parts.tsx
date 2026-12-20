@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { monthLabel, type GrowthCell, type RateBar } from "@/lib/savingsMath";
 import { inr } from "../shared";
@@ -12,18 +12,18 @@ const fmtPct = (n: number) => `${Math.abs(n).toFixed(1)}%`;
 
 /** ▲ / ▼ with a %, or "—" when there is nothing to compare with. The arrow carries the meaning, not just the colour. */
 export function Pct({ change }: { change: GrowthCell["change"] }) {
-  if (!change) return <span className="text-white/45">—</span>;
-  if (change.pct === null) return change.amount > 0 ? <span className="text-emerald-300">▲ new</span> : <span className="text-white/45">—</span>;
-  if (change.amount === 0) return <span className="text-white/55">0.0%</span>;
+  if (!change) return <span className="text-bf-ink/45">—</span>;
+  if (change.pct === null) return change.amount > 0 ? <span className="text-emerald-300">▲ new</span> : <span className="text-bf-ink/45">—</span>;
+  if (change.amount === 0) return <span className="text-bf-ink/55">0.0%</span>;
   return change.amount > 0 ? <span className="text-emerald-300">▲ {fmtPct(change.pct)}</span> : <span className="text-rose-300">▼ {fmtPct(change.pct)}</span>;
 }
 
 /** "▲ ₹47,660 (3.1%) vs Nov" */
 export function ChangeLine({ change, prev }: { change: GrowthCell["change"]; prev: string }) {
-  if (!change) return <span className="text-white/55">First month recorded</span>;
+  if (!change) return <span className="text-bf-ink/55">First month recorded</span>;
   const pct = change.pct === null ? "" : ` (${fmtPct(change.pct)})`;
   const vs = ` vs ${monthLabel(prev)}`;
-  if (change.amount === 0) return <span className="text-white/55">No change{vs}</span>;
+  if (change.amount === 0) return <span className="text-bf-ink/55">No change{vs}</span>;
   return change.amount > 0 ? (
     <span className="text-emerald-300">
       ▲ {inr(change.amount)}
@@ -40,12 +40,11 @@ export function ChangeLine({ change, prev }: { change: GrowthCell["change"]; pre
 }
 
 /** The dark gradient behind a hero card (the overview total, an FD's value). */
-export const HERO_BG = "bg-gradient-to-br from-[#1e1e2d] to-[#0d0d16]";
 
-export const SLOT = "flex min-w-0 flex-col gap-3 rounded-3xl border border-white/10 bg-white/[.04] p-4 shadow-xl shadow-black/20 backdrop-blur-xl sm:p-5";
+export const SLOT = "flex min-w-0 flex-col gap-3 rounded-2xl bg-bf-s1 p-4 sm:p-5";
 
 export function Label({ children }: { children: ReactNode }) {
-  return <p className="text-[11px] uppercase tracking-[.12em] text-white/55">{children}</p>;
+  return <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/55">{children}</p>;
 }
 
 export const longDate = (date: string) =>
@@ -60,7 +59,7 @@ export function RatesCard({ bars, inflation, slab, highlight, className = "" }: 
     <section aria-label="After-tax rate vs inflation" className={`${SLOT} ${className}`}>
       <Label>After-tax rate vs inflation</Label>
       {bars.length === 0 ? (
-        <p className="text-sm text-white/60">Add a rate to a holding to compare it with inflation.</p>
+        <p className="text-sm text-bf-ink/60">Add a rate to a holding to compare it with inflation.</p>
       ) : (
         <ul className="space-y-3.5 text-[13px]">
           {bars.map((b) => (
@@ -70,10 +69,10 @@ export function RatesCard({ bars, inflation, slab, highlight, className = "" }: 
                   {b.name}
                 </Link>
                 <span>
-                  {b.after.toFixed(2)}% {b.taxFree && <span className="font-normal text-white/60">tax-free</span>}
+                  {b.after.toFixed(2)}% {b.taxFree && <span className="font-normal text-bf-ink/60">tax-free</span>}
                 </span>
               </div>
-              <div className="relative h-2.5 rounded-full bg-white/[.06]">
+              <div className="relative h-2.5 rounded-full bg-bf-ink/[.06]">
                 <div
                   aria-hidden
                   className={`h-full rounded-full ${b.taxFree ? "bg-emerald-400" : "bg-gold"} ${b.id === highlight ? "outline outline-2 outline-offset-2 outline-gold/40" : ""}`}
@@ -85,7 +84,7 @@ export function RatesCard({ bars, inflation, slab, highlight, className = "" }: 
           ))}
         </ul>
       )}
-      <p className="text-xs text-white/60">
+      <p className="text-xs text-bf-ink/60">
         <span aria-hidden className="text-rose-300">┆</span> Inflation {inflation}% · {slab}% slab + 4% cess. Change both in{" "}
         <Link href="/money/settings" className="text-gold">
           Money settings

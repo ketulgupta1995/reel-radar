@@ -444,60 +444,60 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
   const total = Math.max(1, songBeats(playSong));
   const fraction = live ? Math.min(1, Math.max(0, live.at / total)) : playing ? Math.min(1, view.index / Math.max(1, view.steps.length)) : 0;
   const bpmNow = mode === "play" ? tempo : Math.round((song.bpm * speed) / 100);
-  const tools = "rounded-full border border-pn-ivory/20 px-3 py-1 text-sm text-pn-ivory/80 hover:bg-pn-ivory/10";
-  const seg = (on: boolean) => `rounded-full px-3 py-1.5 disabled:opacity-40 ${on ? "bg-pn-ivory font-semibold text-pn-ebony" : "text-pn-ivory/70 hover:bg-pn-ivory/10"}`;
-  const group = "flex flex-wrap overflow-hidden rounded-full border border-pn-line bg-pn-ebony/40 p-0.5 text-sm";
-  const label = "mb-1.5 block text-xs uppercase tracking-wide text-pn-ivory/50";
+  const tools = "rounded-lg bg-bf-s2 px-3 py-1 font-extrabold text-sm text-bf-ink/80 hover:bg-bf-line/60";
+  const seg = (on: boolean) => `min-h-[32px] rounded-[9px] px-3 font-extrabold disabled:opacity-40 ${on ? "bg-gold text-bf-ontag" : "text-bf-ink/75 hover:bg-bf-s2"}`;
+  const group = "flex flex-wrap rounded-xl bg-bf-s1 p-[3px] text-[13px]";
+  const label = "mb-1.5 block text-xs uppercase tracking-wide text-bf-ink/50";
 
   const topBar = (
     <>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
         <div className="flex min-w-0 items-baseline gap-x-3 whitespace-nowrap">
-          <h1 className={`min-w-0 truncate font-pnd text-lg font-semibold leading-tight ${top ? "hidden sm:block" : ""}`}>{song.title}</h1>
-          <span data-testid="song-meta" className="truncate text-xs text-pn-ivory/70">
+          <h1 className={`min-w-0 truncate font-black text-lg leading-tight ${top ? "hidden sm:block" : ""}`}>{song.title}</h1>
+          <span data-testid="song-meta" className="truncate text-xs text-bf-ink/70">
             {HAND_LABEL[hands]} · {mode === "wait" ? "Wait" : "Play-along"} · {bpmNow} BPM
           </span>
           {loop && (
-            <span data-testid="loop-tag" className="shrink-0 text-xs text-pn-brass">
+            <span data-testid="loop-tag" className="shrink-0 text-xs text-gold">
               Loop {rangeText(loop)}
               {loopRuns ? ` · run ${loopRuns + (active ? 1 : 0)}` : ""}
             </span>
           )}
           {chord?.now && (
-            <span data-testid="chord-now" className="shrink-0 text-xs text-pn-ivory/80">
-              Chord <b className="font-pnd text-sm text-sky-300">{chordLabel(chord.now.name)}</b>
+            <span data-testid="chord-now" className="shrink-0 text-xs text-bf-ink/80">
+              Chord <b className="font-black text-sm text-sky-300">{chordLabel(chord.now.name)}</b>
               {chord.next && ` → ${chordLabel(chord.next.name)}`}
             </span>
           )}
           {!loop && !scale && onStep >= 0 && (
-            <span data-testid="ladder-step" className="hidden shrink-0 text-xs text-pn-brass sm:inline">
+            <span data-testid="ladder-step" className="hidden shrink-0 text-xs text-gold sm:inline">
               Step {onStep + 1} of {HANDS_LADDER.length}
             </span>
           )}
           {live && (
-            <span data-testid="counts" className="shrink-0 text-xs text-pn-ivory/70">
+            <span data-testid="counts" className="shrink-0 text-xs text-bf-ink/70">
               <span className="text-emerald-300">{counts.on} on time</span> · <span className="text-violet-300">{counts.early} early</span> · <span className="text-orange-300">{counts.late} late</span>
             </span>
           )}
           {live ? (
-            <span data-testid="progress" role="status" className="shrink-0 text-xs text-pn-ivory/70">
+            <span data-testid="progress" role="status" className="shrink-0 text-xs text-bf-ink/70">
               {counting ? "Count-in… listen" : `Bar ${Math.floor(live.at / song.beatsPerBar) + firstBar}`}
             </span>
           ) : (
             playing && (
               <>
-                <span data-testid="progress" className="shrink-0 text-xs text-pn-ivory/70">
+                <span data-testid="progress" className="shrink-0 text-xs text-bf-ink/70">
                   Step {Math.min(view.index + 1, view.steps.length)} of {view.steps.length}
                 </span>
-                <span data-testid="misses" className="shrink-0 text-xs text-pn-ivory/70">
+                <span data-testid="misses" className="shrink-0 text-xs text-bf-ink/70">
                   Misses {view.misses}
                 </span>
               </>
             )
           )}
         </div>
-        <div role="progressbar" aria-label="Song progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} className="h-1 rounded-sm bg-pn-ebony">
-          <div className="h-full rounded-sm bg-pn-brass" style={{ width: `${Math.round(fraction * 100)}%` }} />
+        <div role="progressbar" aria-label="Song progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} className="h-1 rounded-sm bg-bf-s2">
+          <div className="h-full rounded-sm bg-gold" style={{ width: `${Math.round(fraction * 100)}%` }} />
         </div>
       </div>
       {top}
@@ -523,7 +523,7 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
 
   const sheet = (
     <>
-      <p className="text-sm text-pn-ivory/60">
+      <p className="text-sm text-bf-ink/60">
         {song.imported ? "Imported" : `Level ${song.level} · ${song.key}`} · {song.bpm} BPM · {song.beatsPerBar} beats a bar
         {song.notes.some((n) => n.suggested) && <i data-testid="suggested"> · fingering suggested</i>}
         {song.chords && <span data-testid="chord-song"> · melody + chords: the left hand holds each chord</span>}
@@ -556,22 +556,22 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
         </div>
       </div>
       {mode === "wait" ? (
-        <label className="flex items-center gap-2 text-sm text-pn-ivory/70">
+        <label className="flex items-center gap-2 text-sm text-bf-ink/70">
           Speed
-          <input type="range" className="accent-[#d4a64a]" min={25} max={100} step={5} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speed" />
+          <input type="range" className="accent-gold" min={25} max={100} step={5} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speed" />
           <span data-testid="speed" className="w-10 tabular-nums">
             {speed}%
           </span>
         </label>
       ) : (
-        <label className="flex items-center gap-2 text-sm text-pn-ivory/70">
+        <label className="flex items-center gap-2 text-sm text-bf-ink/70">
           <input type="checkbox" checked={clicks} onChange={(e) => setClicks(e.target.checked)} />
           Click during the song
         </label>
       )}
       {canLoop && <LoopPicker bars={barCount(song)} loop={loop} ladder={ladder} mode={mode} onPick={pickLoop} label={label} />}
       {scale && (
-        <p data-testid="scale-note" className="text-sm text-pn-ivory/70">
+        <p data-testid="scale-note" className="text-sm text-bf-ink/70">
           {bothLocked ? `Both hands open after a one-hand play-along run with at least ${BOTH_UNLOCK_PCT}% of the notes on time.` : "Both hands are open."} Notes marked &ldquo;thumb under&rdquo; or &ldquo;finger over&rdquo; are where the hand crosses.
         </p>
       )}
@@ -587,7 +587,7 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
                   key={s.label}
                   data-current={cur}
                   data-done={!!done}
-                  className={`rounded-full border px-2.5 py-1 ${cur ? "border-pn-brass bg-pn-brass font-semibold text-pn-ebony" : done ? "border-emerald-400/40 text-emerald-300" : "border-pn-line text-pn-ivory/60"}`}
+                  className={`rounded-full border px-2.5 py-1 ${cur ? "border-gold bg-gold font-semibold text-bf-ontag" : done ? "border-emerald-400/40 text-emerald-300" : "border-bf-line text-bf-ink/60"}`}
                 >
                   {done ? "✓ " : `${i + 1}. `}
                   {s.label}
@@ -598,12 +598,12 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
         </div>
       )}
       {mode === "play" && !loop && (
-        <p className="text-sm text-pn-ivory/70">
+        <p className="text-sm text-bf-ink/70">
           Tempo ladder: <span data-testid="next-tempo">Next run: {tempo} BPM</span> (song tempo {song.bpm}
           {progress?.best ? `, best ${progress.best}% on time` : ""})
         </p>
       )}
-      <div className="space-y-1 text-xs text-pn-ivory/60">
+      <div className="space-y-1 text-xs text-bf-ink/60">
         <p className="flex flex-wrap gap-3">
           <span>
             <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-400" />
@@ -622,7 +622,7 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
             </span>
           ))}
         </p>
-        <p className="text-pn-ivory/40">Each note shows its letter and finger.</p>
+        <p className="text-bf-ink/40">Each note shows its letter and finger.</p>
       </div>
     </>
   );
@@ -647,45 +647,45 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
         <div className={`w-full max-w-xl space-y-3 text-center ${result ? "py-2" : "max-h-[32vh] overflow-y-auto"}`}>
           <KeyboardStatus />
           <div className="flex flex-col items-center gap-1.5">
-            <button onClick={start} className="rounded-full bg-pn-brass px-8 py-2.5 font-semibold text-pn-ebony hover:brightness-110">
+            <button onClick={start} className="rounded-2xl bg-gold px-8 py-2.5 font-black text-bf-ontag hover:brightness-110">
               {summary || play ? "Play again" : "Start"}
             </button>
-            <p data-testid="start-summary" className="text-xs text-pn-ivory/60">
+            <p data-testid="start-summary" className="text-xs text-bf-ink/60">
               {HAND_LABEL[hands]} · {mode === "wait" ? `Wait, ${speed}% speed` : `Play-along, ${tempo} BPM${clicks ? ", click on" : ""}`}
               {loop && ` · loop ${rangeText(loop)}`}
             </p>
-            {looping && <p className="text-xs text-pn-brass">Next run in a moment…</p>}
+            {looping && <p className="text-xs text-gold">Next run in a moment…</p>}
             {recording && (
-              <button type="button" onClick={replaying ? stopReplay : replay} className="rounded-full border border-pn-ivory/30 px-4 py-1.5 text-sm text-pn-ivory hover:bg-pn-ivory/10">
+              <button type="button" onClick={replaying ? stopReplay : replay} className="rounded-lg bg-bf-s2 px-4 py-1.5 font-extrabold text-sm text-bf-ink hover:bg-bf-line/60">
                 {replaying ? "Stop replay" : "Hear your run"}
               </button>
             )}
-            <p className="text-xs text-pn-ivory/40 [@media(max-height:480px)]:hidden">
+            <p className="text-xs text-bf-ink/40 [@media(max-height:480px)]:hidden">
               {hands === "both" ? "Hold the lit keys of both hands together." : `Play the ${hands === "R" ? "right" : "left"} hand; the app plays the other.`} {mode === "wait" ? "The song waits for you." : "The song keeps going: a bar of clicks, then play along; the app plays the other hand."}
             </p>
-            {onStep < 0 && <p className="text-xs text-pn-ivory/40 [@media(max-height:480px)]:hidden">This hands and mode combination isn&apos;t a ladder step; it still counts as practice.</p>}
+            {onStep < 0 && <p className="text-xs text-bf-ink/40 [@media(max-height:480px)]:hidden">This hands and mode combination isn&apos;t a ladder step; it still counts as practice.</p>}
           </div>
 
           {cardResult && <Results title="Results" cards={[{ kind: "song", tag: songTag(song.title, hands), result: cardResult }]} />}
           {result && summary && (
-            <section aria-label="Song summary" className="rounded-lg border border-pn-line bg-pn-felt p-4 text-left">
-              <h2 className="font-pnd text-xl font-semibold">{summary.early ? "Stopped" : "Song finished"}</h2>
+            <section aria-label="Song summary" className="rounded-2xl bg-bf-s1 p-4 text-left">
+              <h2 className="text-lg font-extrabold">{summary.early ? "Stopped" : "Song finished"}</h2>
               <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
                 <div>
-                  <dt className="text-pn-ivory/60">Misses</dt>
-                  <dd data-testid="summary-misses" className="font-pnd text-2xl font-semibold tabular-nums">
+                  <dt className="text-bf-ink/60">Misses</dt>
+                  <dd data-testid="summary-misses" className="font-black text-2xl tabular-nums">
                     {summary.misses}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-pn-ivory/60">Time</dt>
-                  <dd data-testid="summary-time" className="font-pnd text-2xl font-semibold tabular-nums">
+                  <dt className="text-bf-ink/60">Time</dt>
+                  <dd data-testid="summary-time" className="font-black text-2xl tabular-nums">
                     {mmss(summary.durationMs)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-pn-ivory/60">Steps</dt>
-                  <dd data-testid="summary-steps" className="font-pnd text-2xl font-semibold tabular-nums">
+                  <dt className="text-bf-ink/60">Steps</dt>
+                  <dd data-testid="summary-steps" className="font-black text-2xl tabular-nums">
                     {summary.played}/{summary.total}
                   </dd>
                 </div>
@@ -694,16 +694,16 @@ export function SongPlayer({ song, scale = false, back, hands: hands0, mode: mod
           )}
           {result && play && <PlayAlongSummary done={play} song={song} scale={scale} firstBar={firstBar} onPractise={canLoop ? practiseBar : undefined} />}
           {result && touch && (
-            <section aria-label="Touch" className="rounded-lg border border-pn-line bg-pn-felt p-4 text-left">
+            <section aria-label="Touch" className="rounded-2xl bg-bf-s1 p-4 text-left">
               <TouchBlock t={touch} />
             </section>
           )}
           {/* The results card says the next tempo, "Step done" and "Mastered"; this row only offers the next step. */}
           {result && next?.stepDone && !next.mastered && (
-            <section aria-label="Ladders" className="rounded-lg border border-pn-line bg-pn-felt p-4 text-left text-sm">
+            <section aria-label="Ladders" className="rounded-2xl bg-bf-s1 p-4 text-left text-sm">
               <p className="flex flex-wrap items-center gap-3">
                 <span>Step done. Next: {nextStep.label.toLowerCase()}.</span>
-                <button onClick={tryNext} className="rounded-lg bg-pn-brass px-3 py-1 font-semibold text-pn-ebony">
+                <button onClick={tryNext} className="rounded-lg bg-gold px-3 py-1 font-semibold text-bf-ontag">
                   Try next step
                 </button>
               </p>
@@ -722,43 +722,43 @@ function PlayAlongSummary({ done, song, scale, firstBar, onPractise }: { done: P
   const spread = offsetStats(done.scores.map((s) => s.offsetMs)); // evenness: the spread (standard deviation) of the offsets
   const ms = (x: number) => `${x < 0 ? "-" : "+"}${Math.round(Math.abs(x))} ms`;
   return (
-    <section aria-label="Play-along summary" className="rounded-lg border border-pn-line bg-pn-felt p-4">
-      <h2 className="font-pnd text-xl font-semibold">
+    <section aria-label="Play-along summary" className="rounded-2xl bg-bf-s1 p-4">
+      <h2 className="text-lg font-extrabold">
         Run done at {done.bpm} BPM
         {song.bpm !== done.bpm ? ` (song tempo ${song.bpm})` : ""}
       </h2>
       <dl className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         <div>
-          <dt className="text-pn-ivory/60">On time</dt>
-          <dd data-testid="pa-ontime" className="font-pnd text-2xl font-semibold tabular-nums">
+          <dt className="text-bf-ink/60">On time</dt>
+          <dd data-testid="pa-ontime" className="font-black text-2xl tabular-nums">
             {Math.round(sm.onTimePct * 100)}%
           </dd>
         </div>
         <div>
-          <dt className="text-pn-ivory/60">Early / late</dt>
-          <dd data-testid="pa-earlylate" className="font-pnd text-2xl font-semibold tabular-nums">
+          <dt className="text-bf-ink/60">Early / late</dt>
+          <dd data-testid="pa-earlylate" className="font-black text-2xl tabular-nums">
             {sm.early} / {sm.late}
           </dd>
         </div>
         <div>
-          <dt className="text-pn-ivory/60">Missed</dt>
-          <dd data-testid="pa-missed" className="font-pnd text-2xl font-semibold tabular-nums">
+          <dt className="text-bf-ink/60">Missed</dt>
+          <dd data-testid="pa-missed" className="font-black text-2xl tabular-nums">
             {sm.missed}
           </dd>
         </div>
         <div>
-          <dt className="text-pn-ivory/60">Average offset</dt>
-          <dd data-testid="pa-offset" className="font-pnd text-2xl font-semibold tabular-nums">
+          <dt className="text-bf-ink/60">Average offset</dt>
+          <dd data-testid="pa-offset" className="font-black text-2xl tabular-nums">
             {sm.total - sm.missed ? ms(sm.meanOffsetMs) : "-"}
           </dd>
         </div>
       </dl>
       {scale && (
         <p data-testid="pa-evenness" className="mt-2 text-sm">
-          Evenness: {spread.n ? `±${Math.round(spread.spread)} ms` : "-"} <span className="text-pn-ivory/60">(the smaller, the more even the notes)</span>
+          Evenness: {spread.n ? `±${Math.round(spread.spread)} ms` : "-"} <span className="text-bf-ink/60">(the smaller, the more even the notes)</span>
         </p>
       )}
-      <p data-testid="pa-bars" className="mt-2 text-sm text-pn-ivory/70">
+      <p data-testid="pa-bars" className="mt-2 text-sm text-bf-ink/70">
         {sm.rush || sm.drag
           ? `You ${[sm.rush && `rush in bar ${bar(sm.rush.bar)} (${ms(sm.rush.mean)})`, sm.drag && `drag in bar ${bar(sm.drag.bar)} (${ms(sm.drag.mean)})`].filter(Boolean).join(" and ")}.`
           : `No bar was more than ${RUSH_DRAG_MS} ms early or late on average.`}
@@ -767,7 +767,7 @@ function PlayAlongSummary({ done, song, scale, firstBar, onPractise }: { done: P
       {onPractise && bars.length > 0 && (
         <p className="mt-2 flex flex-wrap gap-2">
           {bars.map((b) => (
-            <button key={b} type="button" onClick={() => onPractise(b)} className="rounded-full bg-pn-brass px-3 py-1 text-sm font-semibold text-pn-ebony hover:brightness-110">
+            <button key={b} type="button" onClick={() => onPractise(b)} className="rounded-2xl bg-gold px-3 py-1 text-sm font-black text-bf-ontag hover:brightness-110">
               Practise bar {b}
             </button>
           ))}
@@ -780,11 +780,11 @@ function PlayAlongSummary({ done, song, scale, firstBar, onPractise }: { done: P
 // The bar-loop picker in the settings sheet: off, or a range of bars, with the loop's own ladder.
 function LoopPicker({ bars, loop, ladder, mode, onPick, label }: { bars: number; loop: BarRange | null; ladder: LoopLadder | null; mode: SongMode; onPick: (r: BarRange | null) => void; label: string }) {
   const opts = Array.from({ length: bars }, (_, i) => i + 1);
-  const sel = "rounded-md border border-pn-line bg-pn-ebony px-2 py-1 text-sm text-pn-ivory";
+  const sel = "rounded-lg border border-bf-line bg-bf-s1 px-2 py-1 text-sm text-bf-ink";
   return (
     <div>
       <span className={label}>Loop bars</span>
-      <div className="flex flex-wrap items-center gap-2 text-sm text-pn-ivory/80">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-bf-ink/80">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={!!loop} onChange={(e) => onPick(e.target.checked ? { from: 1, to: Math.min(bars, 2) } : null)} />
           Loop
@@ -811,12 +811,12 @@ function LoopPicker({ bars, loop, ladder, mode, onPick, label }: { bars: number;
                 ))}
               </select>
             </label>
-            <span className="text-xs text-pn-ivory/50">of {bars}</span>
+            <span className="text-xs text-bf-ink/50">of {bars}</span>
           </>
         )}
       </div>
       {loop && ladder && (
-        <p data-testid="loop-ladder" className="mt-1 text-xs text-pn-ivory/60">
+        <p data-testid="loop-ladder" className="mt-1 text-xs text-bf-ink/60">
           {mode === "play" ? `Loop tempo ${ladder.tempo} BPM: +5 after a run with 90% on time.` : `Loop speed ${ladder.speed}%: +10% after a run with no wrong keys.`} It repeats until Stop and doesn&apos;t move the song&apos;s ladders.
         </p>
       )}

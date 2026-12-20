@@ -21,7 +21,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 export function PlanCard({ plan, saved, month, className = "" }: { plan: Plan; saved: number; month: string; className?: string }) {
   const row = (label: string, value: string, testId: string, tone = "") => (
     <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
-      <dt className="text-white/75">{label}</dt>
+      <dt className="text-bf-ink/75">{label}</dt>
       <dd className={`tabular-nums ${tone}`} data-testid={testId}>
         {value}
       </dd>
@@ -31,7 +31,7 @@ export function PlanCard({ plan, saved, month, className = "" }: { plan: Plan; s
     <section aria-label="Month plan" data-testid="plan" className={`${SLOT} ${className}`}>
       <Label>{monthLabel(month)} plan</Label>
       {!plan.hasIncome ? (
-        <p className="text-sm text-white/60">
+        <p className="text-sm text-bf-ink/60">
           <Link href="/money/settings" className="text-gold">
             Add your monthly income
           </Link>{" "}
@@ -39,7 +39,7 @@ export function PlanCard({ plan, saved, month, className = "" }: { plan: Plan; s
         </p>
       ) : (
         <>
-          <dl className="divide-y divide-white/[.07]">
+          <dl className="divide-y divide-bf-line/60">
             {row("Income", inr(plan.income), "plan-income")}
             {row("− Recurring expenses", inr(plan.recurringExpenses), "plan-recurring")}
             {row("= Can save", inr(plan.canSave), "plan-can-save", "font-bold text-gold")}
@@ -53,7 +53,7 @@ export function PlanCard({ plan, saved, month, className = "" }: { plan: Plan; s
             </p>
           )}
           <div className="mt-auto space-y-1.5">
-            <div className="flex items-baseline justify-between text-xs tabular-nums text-white/60">
+            <div className="flex items-baseline justify-between text-xs tabular-nums text-bf-ink/60">
               <span>Saved so far in {monthLabel(month)}</span>
               <span data-testid="plan-saved" className={saved > plan.canSave && plan.canSave > 0 ? "text-emerald-300" : ""}>
                 {plan.canSave > 0 ? `${inr(Math.round(saved))} of ${inr(plan.canSave)}` : inr(Math.round(saved))}
@@ -62,7 +62,7 @@ export function PlanCard({ plan, saved, month, className = "" }: { plan: Plan; s
             {plan.canSave > 0 ? (
               <Meter value={Math.max(0, saved)} limit={plan.canSave} label="Saved so far of can save" warnOver={false} />
             ) : (
-              <p className="text-xs text-white/60">Nothing to save after your recurring expenses.</p>
+              <p className="text-xs text-bf-ink/60">Nothing to save after your recurring expenses.</p>
             )}
           </div>
         </>
@@ -101,11 +101,11 @@ export function EveryMonthCard({ items, month, ticks, txns, holdings, plan, onCh
   const group = (title: string, g: { rows: RecurringRow[]; total: number }) =>
     g.rows.length > 0 && (
       <div>
-        <div className="flex items-baseline justify-between text-[11px] uppercase tracking-[.12em] text-white/55">
+        <div className="flex items-baseline justify-between font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/55">
           <span>{title}</span>
           <span className="tabular-nums normal-case tracking-normal">{inr(g.total)}</span>
         </div>
-        <ul className="divide-y divide-white/[.07]">
+        <ul className="divide-y divide-bf-line/60">
           {g.rows.map((r) => (
             <RecurringItem key={r.item.id} row={r} month={month} onEdit={() => setSheet(r.item)} onTick={tick} />
           ))}
@@ -116,15 +116,15 @@ export function EveryMonthCard({ items, month, ticks, txns, holdings, plan, onCh
     <section aria-label="Every month" data-testid="every-month" className={`${SLOT} ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label>Every month</Label>
-        <span className="flex items-center gap-2 text-xs tabular-nums text-white/60">
+        <span className="flex items-center gap-2 text-xs tabular-nums text-bf-ink/60">
           {list.total > 0 && <span data-testid="paid-count">{list.paid} of {list.total} paid</span>}
-          <button onClick={() => setSheet("new")} className="min-h-11 rounded-xl border border-white/15 px-3 text-[13px] text-gold">
+          <button onClick={() => setSheet("new")} className="min-h-11 rounded-xl border border-bf-line px-3 text-[13px] text-gold">
             + Add
           </button>
         </span>
       </div>
       {list.total === 0 ? (
-        <p className="text-sm text-white/60">Rent, EMIs, bills and SIPs you pay every month. Add them to see what is left to save.</p>
+        <p className="text-sm text-bf-ink/60">Rent, EMIs, bills and SIPs you pay every month. Add them to see what is left to save.</p>
       ) : (
         <>
           {group("Expenses", list.expense)}
@@ -159,7 +159,7 @@ function RecurringItem({ row, month, onEdit, onTick }: { row: RecurringRow; mont
     <li className="flex items-center gap-2.5 py-2.5 text-sm" data-testid="recurring-row">
       <button onClick={onEdit} aria-label={`Edit ${item.name}`} className="min-h-11 min-w-0 flex-1 text-left">
         <span className="block">{item.name}</span>
-        <span className={`mt-0.5 block text-xs tabular-nums ${state.paid ? "text-emerald-300" : "text-white/60"}`}>
+        <span className={`mt-0.5 block text-xs tabular-nums ${state.paid ? "text-emerald-300" : "text-bf-ink/60"}`}>
           {state.paid ? "✓ paid" : `due ${row.day} ${monthLabel(month)}`}
           {matched && ` · matched from ${sourceLabel(state.txn!.source)}`}
         </span>
@@ -168,14 +168,14 @@ function RecurringItem({ row, month, onEdit, onTick }: { row: RecurringRow; mont
         {matched ? (
           <>
             {inr(state.actual!)}
-            <span className="block text-xs text-white/60">est. {inr(item.amount)}</span>
+            <span className="block text-xs text-bf-ink/60">est. {inr(item.amount)}</span>
           </>
         ) : (
           inr(item.amount)
         )}
       </span>
       {state.paid ? (
-        <button onClick={() => onTick(item.id, state.by === "match" ? "unpaid" : "undo")} aria-label={`Undo ${item.name} paid`} className="min-h-11 rounded-xl border border-white/15 px-3 text-[13px] text-white/80">
+        <button onClick={() => onTick(item.id, state.by === "match" ? "unpaid" : "undo")} aria-label={`Undo ${item.name} paid`} className="min-h-11 rounded-xl border border-bf-line px-3 text-[13px] text-bf-ink/80">
           Undo
         </button>
       ) : (
@@ -200,9 +200,9 @@ type FormProps = {
 };
 
 const field = (label: string, node: ReactNode) => (
-  <label className="block text-xs text-white/60">
+  <label className="block text-xs text-bf-ink/60">
     {label}
-    <span className="mt-1 block text-sm text-white">{node}</span>
+    <span className="mt-1 block text-sm text-bf-ink">{node}</span>
   </label>
 );
 
@@ -267,14 +267,14 @@ export function RecurringForm({ item, month, recurring, holdings, plan, onSaved,
 
   return (
     <section aria-label={item ? `Edit ${item.name}` : "Add an every-month item"} className="space-y-3">
-      <div role="group" aria-label="Kind" className="grid grid-cols-2 rounded-xl border border-white/10 bg-ink p-1 text-[13px]">
+      <div role="group" aria-label="Kind" className="grid grid-cols-2 rounded-xl border border-bf-line/60 bg-bf-bg p-1 text-[13px]">
         {(["expense", "saving"] as const).map((k) => (
           <button
             key={k}
             type="button"
             aria-pressed={kind === k}
             onClick={() => setKind(k)}
-            className={`min-h-11 rounded-lg ${kind === k ? "bg-gold/15 font-semibold text-gold" : "text-white/65"}`}
+            className={`min-h-11 rounded-lg ${kind === k ? "bg-gold/15 font-semibold text-gold" : "text-bf-ink/65"}`}
           >
             {k === "expense" ? "Expense" : "Goes to savings"}
           </button>
@@ -291,7 +291,7 @@ export function RecurringForm({ item, month, recurring, holdings, plan, onSaved,
             <select value={category} onChange={(e) => setCategory(e.target.value as CategoryId)} className={`${FIELD} w-full`}>
               {CATEGORIES.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.icon} {c.label}
+                  {c.label}
                 </option>
               ))}
             </select>
@@ -314,7 +314,7 @@ export function RecurringForm({ item, month, recurring, holdings, plan, onSaved,
         {field("Payee text to match", <input value={match} maxLength={MAX_NAME} onChange={(e) => setMatch(e.target.value)} placeholder={name.trim() || "defaults to the name"} className={`${FIELD} w-full`} />)}
       </div>
       {preview !== null && (
-        <p className={`text-xs tabular-nums ${preview < 0 ? "text-rose-300" : "text-white/60"}`} data-testid="left-over-hint">
+        <p className={`text-xs tabular-nums ${preview < 0 ? "text-rose-300" : "text-bf-ink/60"}`} data-testid="left-over-hint">
           Left over {item ? "becomes" : "drops to"} {inr(Math.round(preview))}
         </p>
       )}
@@ -323,12 +323,12 @@ export function RecurringForm({ item, month, recurring, holdings, plan, onSaved,
           {error}
         </p>
       )}
-      <button onClick={submit} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-bold text-ink">
+      <button onClick={submit} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-bold text-bf-ontag">
         {item ? "Save" : "Add"}
       </button>
       {item && !confirming && (
         <div className="flex gap-2">
-          <button onClick={onCancel} className="min-h-11 flex-1 rounded-xl border border-white/15 px-4 text-sm text-white/80">
+          <button onClick={onCancel} className="min-h-11 flex-1 rounded-xl border border-bf-line px-4 text-sm text-bf-ink/80">
             Cancel
           </button>
           <button onClick={() => setConfirming(true)} className="min-h-11 flex-1 rounded-xl border border-red-400/40 px-4 text-sm text-red-300">
@@ -345,11 +345,11 @@ export function RecurringForm({ item, month, recurring, holdings, plan, onSaved,
                 deleteRecurring(item.id);
                 onSaved();
               }}
-              className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-white"
+              className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-bf-ink"
             >
               Delete for good
             </button>
-            <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-white/15 px-4 text-white/80">
+            <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-bf-line px-4 text-bf-ink/80">
               Keep it
             </button>
           </div>

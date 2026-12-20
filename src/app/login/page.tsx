@@ -41,14 +41,15 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,#261e38_0%,#090910_55%,#050508_100%)] px-6 text-white">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-panel p-8">
-        <div className="mb-2 text-center">
-          <span className="text-lg font-bold tracking-[.22em] text-gold">MY APPS</span>
-          <p className="mt-1 text-sm text-white/50">Private app — please sign in</p>
+    <main className="flex min-h-screen items-center justify-center px-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-3 rounded-2xl bg-bf-s1 p-6 sm:p-8">
+        <div className="mb-3 flex flex-col gap-1">
+          <span className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-gold">My apps</span>
+          <h1 className="text-[28px] font-black leading-none tracking-tight [font-stretch:112%]">Welcome back</h1>
+          <p className="mt-1 text-sm text-bf-muted">Private app — please sign in</p>
         </div>
         <input
-          className="w-full rounded-lg border border-white/10 bg-ink px-4 py-2.5 outline-none focus:border-gold/60"
+          className="w-full rounded-lg border border-bf-line/60 bg-bf-bg px-4 py-3 outline-none placeholder:text-bf-muted focus:border-gold/60"
           placeholder="Username"
           autoComplete="username"
           autoFocus
@@ -56,17 +57,17 @@ export default function LoginPage() {
           onChange={(e) => setUsername(e.target.value)}
         />
         <input
-          className="w-full rounded-lg border border-white/10 bg-ink px-4 py-2.5 outline-none focus:border-gold/60"
+          className="w-full rounded-lg border border-bf-line/60 bg-bf-bg px-4 py-3 outline-none placeholder:text-bf-muted focus:border-gold/60"
           type="password"
           placeholder="Password"
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-bf-late">{error}</p>}
         <button
           disabled={busy || !username || !password}
-          className="w-full rounded-lg bg-gold py-2.5 font-semibold text-ink transition hover:bg-amber-300 disabled:opacity-50"
+          className="w-full rounded-2xl bg-gold py-3 font-black text-bf-ontag transition hover:brightness-110 disabled:opacity-50"
         >
           {busy ? "Signing in…" : "Sign in"}
         </button>

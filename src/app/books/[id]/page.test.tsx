@@ -72,7 +72,7 @@ describe("Book page", () => {
     expect(screen.getByLabelText("Chapter text").textContent).toContain("Mr. Rao kept the clock fast.");
     fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "1" } });
     expect(screen.getByLabelText("Chapter text").textContent).toContain("She closed her book.");
-    expect(screen.getByRole("link", { name: "← Library" }).getAttribute("href")).toBe("/books");
+    expect(screen.getByRole("link", { name: "Library" }).getAttribute("href")).toBe("/books");
   });
 
   it("opens a PDF into chapters of pages and plays it like an EPUB", async () => {

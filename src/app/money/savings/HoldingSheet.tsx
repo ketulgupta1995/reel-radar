@@ -22,7 +22,7 @@ function Switch({ label, on, onChange, disabled = false }: { label: string; on: 
       className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm disabled:opacity-50"
     >
       <span>{label}</span>
-      <span aria-hidden className={`${CHIP} ${on ? "border-gold/50 bg-gold/15 text-gold" : "border-white/10 text-white/55"}`}>
+      <span aria-hidden className={`${CHIP} ${on ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/55"}`}>
         {on ? "On" : "Off"}
       </span>
     </button>
@@ -31,9 +31,9 @@ function Switch({ label, on, onChange, disabled = false }: { label: string; on: 
 
 function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block text-xs text-white/60">
+    <label className="block text-xs text-bf-ink/60">
       {label}
-      <span className="mt-1 block text-sm text-white">{children}</span>
+      <span className="mt-1 block text-sm text-bf-ink">{children}</span>
     </label>
   );
 }
@@ -129,7 +129,7 @@ export function HoldingSheet({
             onChange={(e) => {
               setCategoryId(e.target.value);
               setPicked(true);
-            }} className={`${FIELD} w-full bg-panel`}>
+            }} className={`${FIELD} w-full bg-bf-s1`}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -149,7 +149,7 @@ export function HoldingSheet({
           }}
         />
         {isFd ? (
-          <div className="space-y-3 rounded-2xl border border-white/10 p-3">
+          <div className="space-y-3 rounded-xl bg-bf-s2 p-3">
             <Labelled label="Deposit (₹)">
               <input inputMode="decimal" value={deposit} onChange={(e) => setDeposit(e.target.value)} className={`${FIELD} w-full text-right tabular-nums`} />
             </Labelled>
@@ -163,21 +163,21 @@ export function HoldingSheet({
               <input inputMode="numeric" value={term} onChange={(e) => setTerm(e.target.value)} className={`${FIELD} w-full text-right tabular-nums`} placeholder="Blank keeps compounding" />
             </Labelled>
             <Labelled label="Compounding">
-              <select value={compounding} onChange={(e) => setCompounding(e.target.value as FdTerms["compounding"])} className={`${FIELD} w-full bg-panel`}>
+              <select value={compounding} onChange={(e) => setCompounding(e.target.value as FdTerms["compounding"])} className={`${FIELD} w-full bg-bf-s1`}>
                 {COMPOUNDING.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
             </Labelled>
             <Labelled label="Payout">
-              <select value={payout} onChange={(e) => setPayout(e.target.value as FdTerms["payout"])} className={`${FIELD} w-full bg-panel`}>
+              <select value={payout} onChange={(e) => setPayout(e.target.value as FdTerms["payout"])} className={`${FIELD} w-full bg-bf-s1`}>
                 {PAYOUT.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
             </Labelled>
             <Switch label="Auto-renew" on={autoRenew && !holding?.renewedTo} onChange={setAutoRenew} disabled={!!holding?.renewedTo} />
-            {holding?.renewedTo && <p className="text-xs text-white/60">Already renewed as a new FD, so this one can&apos;t renew itself (it would count twice).</p>}
+            {holding?.renewedTo && <p className="text-xs text-bf-ink/60">Already renewed as a new FD, so this one can&apos;t renew itself (it would count twice).</p>}
           </div>
         ) : (
           <Labelled label="Rate (% a year, optional)">
@@ -190,7 +190,7 @@ export function HoldingSheet({
             {error}
           </p>
         )}
-        <button onClick={submit} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-ink">
+        <button onClick={submit} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-bf-ontag">
           Save holding
         </button>
         {holding && !confirming && (
@@ -201,7 +201,7 @@ export function HoldingSheet({
                 onChanged();
                 onClose();
               }}
-              className="min-h-11 flex-1 rounded-xl border border-white/15 px-4 text-sm text-white/80"
+              className="min-h-11 flex-1 rounded-xl border border-bf-line px-4 text-sm text-bf-ink/80"
             >
               Archive
             </button>
@@ -220,11 +220,11 @@ export function HoldingSheet({
                   onChanged();
                   onClose();
                 }}
-                className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-white"
+                className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-bf-ink"
               >
                 Delete for good
               </button>
-              <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-white/15 px-4 text-white/80">
+              <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-bf-line px-4 text-bf-ink/80">
                 Keep it
               </button>
             </div>

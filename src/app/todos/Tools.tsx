@@ -7,7 +7,7 @@ import { REMINDER_LEADS, reminderBody, reminderKey } from "@/lib/reminders";
 import { applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadTodos, saveDayAsTemplate, scheduleTodo, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
 import { deleteTemplate, loadTemplates, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
 import { SYNC_EVENT } from "@/lib/sync";
-import { LengthSelect, clampStart, fmtDuration, fmtTime, fromInputTime, toInputTime } from "./planner";
+import { LengthSelect, clampStart, fmtTime, fromInputTime, toInputTime } from "./planner";
 import { focusClock } from "./CurrentCard";
 
 const CHIP = "rounded-lg bg-bf-s1 px-2.5 py-1.5 text-xs font-bold";

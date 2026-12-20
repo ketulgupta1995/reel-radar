@@ -26,7 +26,6 @@ const release = (notes: number[]) => notes.forEach(off);
 const start = () => fireEvent.click(screen.getByRole("button", { name: /Start/ }));
 const lit = () => [...document.querySelectorAll('[data-state="lit"]')].map((e) => e.getAttribute("aria-label")!);
 // Notes of the chord shown, as pitch classes -> an inversion across octaves.
-const PCS: Record<string, number[]> = { C: [0, 4, 7], F: [5, 9, 0], G: [7, 11, 2] };
 const saved = () => Object.entries(localStorage).filter(([k]) => /^reel-radar-piano-\d{4}-\d{2}$/.test(k)).flatMap(([, v]) => Object.values(JSON.parse(v).items)) as { drill: string; items: Record<string, { attempts: number; misses: number }> }[];
 
 beforeEach(() => {

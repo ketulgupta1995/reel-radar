@@ -5,7 +5,7 @@ import { routeFetch } from "@/test/pages";
 import { addList, loadItems } from "@/lib/lists";
 import { activeLogItems, addGoal, addLogItem, loadGoals, saveEvent, setLogTarget, setWaterGoal } from "@/lib/plannerSettings";
 import { getFocusSession, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
-import { T, Y, todo, at, open, tasks, tiles, flashed, add, box } from "@/test/planner";
+import { T, Y, todo, at, open, tasks, flashed, add } from "@/test/planner";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));
 

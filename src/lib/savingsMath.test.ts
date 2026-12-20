@@ -37,7 +37,6 @@ import {
   sourceLabel,
   paidState,
   rateAt,
-  shiftMonth,
   realGap,
   realRate,
   recurringActiveIn,

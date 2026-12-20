@@ -12,15 +12,15 @@ export default function MetronomePage() {
     <Stage
       noKeyboard
       backLabel="All drills"
-      top={<h1 className="font-pnd text-xl font-semibold">Metronome</h1>}
+      top={<h1 className="text-lg font-extrabold">Metronome</h1>}
       sheet={
         <>
           <KeyboardStatus />
-          <div className="flex flex-wrap items-center gap-3 text-sm text-pn-ivory/70">
+          <div className="flex flex-wrap items-center gap-3 text-sm text-bf-ink/70">
             <BeatsPerBar m={m} />
             <CountInToggle m={m} />
           </div>
-          <div className="border-t border-pn-line pt-3">
+          <div className="border-t border-bf-line pt-3">
             <TapAlong m={m} />
           </div>
         </>

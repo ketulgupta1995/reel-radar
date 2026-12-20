@@ -196,25 +196,25 @@ export function RhythmRunner({ lengthMs = ROUND_MS, onFinish, top, autoStart, ba
 
   const bar = (
     <>
-      <h1 className={`truncate font-pnd text-lg font-semibold ${top ? "hidden sm:block" : ""}`}>Rhythm drill</h1>
-      <span data-testid="level" className="hidden shrink-0 text-xs text-pn-ivory/60 sm:inline">
+      <h1 className={`truncate font-black text-lg ${top ? "hidden sm:block" : ""}`}>Rhythm drill</h1>
+      <span data-testid="level" className="hidden shrink-0 text-xs text-bf-ink/60 sm:inline">
         Level {round ? round.settings.unlocked : open} of {GROUP_NAMES.length}
       </span>
-      <span className="shrink-0 text-xs text-pn-ivory/70">
-        <span data-testid="bpm" className="font-bold tabular-nums text-pn-brass">
+      <span className="shrink-0 text-xs text-bf-ink/70">
+        <span data-testid="bpm" className="font-bold tabular-nums text-gold">
           {bpm}
         </span>{" "}
         BPM
       </span>
       {round && (
         <>
-          <span data-testid="window" className="hidden shrink-0 text-xs text-pn-ivory/60 sm:inline">
+          <span data-testid="window" className="hidden shrink-0 text-xs text-bf-ink/60 sm:inline">
             ±{round.windowMs} ms
           </span>
-          <span aria-label="Time left" className="ml-auto font-pnd text-xl tabular-nums">
+          <span aria-label="Time left" className="ml-auto font-black text-xl tabular-nums">
             {mmss(round.timeLeft(now))}
           </span>
-          <button onClick={() => finish(round)} className="shrink-0 rounded-full border border-pn-ivory/20 px-3 py-1 text-pn-ivory/80 hover:bg-pn-ivory/10">
+          <button onClick={() => finish(round)} className="shrink-0 rounded-lg bg-bf-s2 px-3 py-1 font-extrabold text-bf-ink/80 hover:bg-bf-line/60">
             End round
           </button>
         </>
@@ -227,17 +227,17 @@ export function RhythmRunner({ lengthMs = ROUND_MS, onFinish, top, autoStart, ba
     <>
       <KeyboardStatus />
       <Tempo bpm={bpm} onChange={setBpm} />
-      <p className="text-sm text-pn-ivory/70">On-time window: ±{WINDOW_STEPS[step]} ms</p>
+      <p className="text-sm text-bf-ink/70">On-time window: ±{WINDOW_STEPS[step]} ms</p>
       <ul aria-label="Unlock groups" className="space-y-1 text-sm">
         {GROUP_NAMES.map((g, i) => (
-          <li key={g} className={`flex items-baseline gap-3 ${i < open ? "text-pn-ivory" : "text-pn-ivory/40"}`}>
+          <li key={g} className={`flex items-baseline gap-3 ${i < open ? "text-bf-ink" : "text-bf-ink/40"}`}>
             <span className="sr-only">
               {i < open ? "Open" : "Locked"}: {g}
             </span>
-            <span aria-hidden className={`w-14 shrink-0 text-xs ${i < open ? "text-pn-brass" : ""}`}>
+            <span aria-hidden className={`w-14 shrink-0 text-xs ${i < open ? "text-gold" : ""}`}>
               {i < open ? "Open" : "Locked"}
             </span>
-            <span aria-hidden className="font-pnd text-lg tracking-wide">
+            <span aria-hidden className="font-black text-lg tracking-wide">
               {g}
             </span>
           </li>
@@ -250,11 +250,11 @@ export function RhythmRunner({ lengthMs = ROUND_MS, onFinish, top, autoStart, ba
     <Stage top={bar} sheet={sheet} range={RANGE} backHref={backHref} backLabel={backLabel} pressed={held} onPress={(n) => midi.noteOn(n)} onRelease={(n) => midi.noteOff(n)}>
       {round && pattern ? (
         <div className="w-full max-w-3xl space-y-3 text-center">
-          <p data-testid="pattern-name" className="font-pnd text-2xl font-semibold text-pn-ivory/90">
+          <p data-testid="pattern-name" className="text-xl font-extrabold text-bf-ink/90">
             {pattern.name}
           </p>
           <Grid pattern={pattern} beat={attempt ? active : null} />
-          <p role="status" data-testid="prompt" className="h-6 text-sm text-pn-ivory/70">
+          <p role="status" data-testid="prompt" className="h-6 text-sm text-bf-ink/70">
             {attempt ? (counting ? "Count-in… listen" : `Play it ${REPS} times`) : ""}
           </p>
           {result && <Result result={result} onNext={again} />}
@@ -267,12 +267,12 @@ export function RhythmRunner({ lengthMs = ROUND_MS, onFinish, top, autoStart, ba
           secondary={{ label: "Another round", onClick: start }}
         />
       ) : (
-        <div className="w-full max-w-xl space-y-3 rounded-lg border border-pn-line bg-pn-felt p-4">
+        <div className="w-full max-w-xl space-y-3 rounded-2xl bg-bf-s1 p-4">
           <KeyboardStatus />
-          <p className="text-sm text-pn-ivory/70">
+          <p className="text-sm text-bf-ink/70">
             A one-bar rhythm appears as boxes. After a one-bar count-in, play it twice on any key, in time with the click. Each note is marked early, on time or late.
           </p>
-          <button onClick={start} className="rounded-full bg-pn-brass px-6 py-2.5 font-semibold text-pn-ebony hover:brightness-110">
+          <button onClick={start} className="rounded-2xl bg-gold px-6 py-2.5 font-black text-bf-ontag hover:brightness-110">
             Start {lengthText(lengthMs)} round
           </button>
         </div>
@@ -284,17 +284,17 @@ export function RhythmRunner({ lengthMs = ROUND_MS, onFinish, top, autoStart, ba
 function Tempo({ bpm, onChange }: { bpm: number; onChange: (v: number) => void }) {
   return (
     <div className="flex items-center justify-center gap-3">
-      <button type="button" aria-label="Slower" onClick={() => onChange(bpm - 5)} className="h-9 w-9 rounded-full border border-pn-ivory/20 hover:bg-pn-ivory/10">
+      <button type="button" aria-label="Slower" onClick={() => onChange(bpm - 5)} className="h-9 w-9 rounded-lg bg-bf-s2 font-extrabold hover:bg-bf-line/60">
         −
       </button>
-      <span className="text-sm text-pn-ivory/70">
-        <span className="text-xl font-bold tabular-nums text-pn-brass">{bpm}</span>{" "}
+      <span className="text-sm text-bf-ink/70">
+        <span className="text-xl font-bold tabular-nums text-gold">{bpm}</span>{" "}
         BPM
       </span>
-      <button type="button" aria-label="Faster" onClick={() => onChange(bpm + 5)} className="h-9 w-9 rounded-full border border-pn-ivory/20 hover:bg-pn-ivory/10">
+      <button type="button" aria-label="Faster" onClick={() => onChange(bpm + 5)} className="h-9 w-9 rounded-lg bg-bf-s2 font-extrabold hover:bg-bf-line/60">
         +
       </button>
-      <input type="range" aria-label="Tempo" min={MIN_BPM} max={MAX_BPM} value={bpm} onChange={(e) => onChange(Number(e.target.value))} className="w-32 accent-[#d4a64a]" />
+      <input type="range" aria-label="Tempo" min={MIN_BPM} max={MAX_BPM} value={bpm} onChange={(e) => onChange(Number(e.target.value))} className="w-32 accent-gold" />
     </div>
   );
 }
@@ -306,10 +306,10 @@ function Grid({ pattern, beat }: { pattern: RhythmPattern; beat: Beat | null }) 
       {[...pattern.slots].map((c, i) => {
         const now = beat !== null && beat.beatInBar === i >> 1;
         return (
-          <li key={i} data-kind={c === "x" ? "note" : c === "-" ? "hold" : "rest"} className="space-y-1 text-xs text-pn-ivory/50">
+          <li key={i} data-kind={c === "x" ? "note" : c === "-" ? "hold" : "rest"} className="space-y-1 text-xs text-bf-ink/50">
             <div
               className={`flex h-14 items-center justify-center rounded-md border text-sm font-semibold ${
-                c === "x" ? "border-pn-brass bg-pn-brass text-pn-ebony" : c === "-" ? "border-pn-brass/40 bg-pn-brass/25" : "border-dashed border-pn-ivory/20 text-pn-ivory/40"
+                c === "x" ? "border-gold bg-gold text-bf-ontag" : c === "-" ? "border-gold/40 bg-gold/25" : "border-dashed border-bf-ink/20 text-bf-ink/40"
               } ${now ? "ring-2 ring-white" : ""}`}
             >
               {c === "." ? "rest" : ""}
@@ -330,9 +330,9 @@ function Result({ result, onNext }: { result: RunResult; onNext: () => void }) {
   const per = result.scores.length / REPS;
   return (
     <div className="space-y-2" data-testid="result">
-      <p className="font-pnd text-2xl font-semibold tabular-nums">
+      <p className="font-black text-2xl tabular-nums">
         On time: <span data-testid="ontime">{Math.round(result.rate * 100)}%</span>
-        <span className="ml-2 text-sm font-normal text-pn-ivory/50">
+        <span className="ml-2 text-sm font-normal text-bf-ink/50">
           ({result.onTime} of {result.expected.length}, ±{result.windowMs} ms)
         </span>
       </p>
@@ -350,7 +350,7 @@ function Result({ result, onNext }: { result: RunResult; onNext: () => void }) {
           {result.extra.length} extra {result.extra.length === 1 ? "note" : "notes"} played.
         </p>
       )}
-      <button onClick={onNext} className="rounded-full bg-pn-brass px-6 py-2.5 font-semibold text-pn-ebony hover:brightness-110">
+      <button onClick={onNext} className="rounded-2xl bg-gold px-6 py-2.5 font-black text-bf-ontag hover:brightness-110">
         Next pattern
       </button>
     </div>

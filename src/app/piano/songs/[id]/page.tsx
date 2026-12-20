@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { loadImportedSong, pullSongDoc } from "@/lib/pianoData";
@@ -8,6 +7,7 @@ import { exerciseById } from "@/lib/pianoExercises";
 import { songById } from "@/lib/pianoSongLibrary";
 import { Song } from "@/lib/pianoSongs";
 import { SongPlayer } from "../SongPlayer";
+import { BackLink } from "@/components/AppFrame";
 
 export default function SongPage() {
   const { id } = useParams<{ id: string }>();
@@ -33,11 +33,9 @@ export default function SongPage() {
   const song = builtIn ?? imported;
   if (!song) {
     return (
-      <div className="mx-auto max-w-3xl space-y-3 px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-3 px-4 pb-10 pt-3 lg:px-8 lg:pt-7">
         <p>{looked ? "That song isn't in the list." : "Loading…"}</p>
-        <Link href="/piano/songs" className="text-pn-brass">
-          ← Songs
-        </Link>
+        <BackLink href="/piano/songs">Songs</BackLink>
       </div>
     );
   }

@@ -44,16 +44,16 @@ export default function PianoHome() {
   useEffect(reload, []);
   usePianoSync(reload); // another device's sessions
   return (
-    <div className="mx-auto grid max-w-5xl gap-8 px-4 py-8 sm:px-6 landscape:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="mx-auto grid max-w-5xl gap-8 px-4 pb-10 pt-3 lg:px-8 lg:pt-7 landscape:grid-cols-[minmax(0,1fr)_320px]">
       <main className="min-w-0 space-y-5">
-        <h1 className="font-pnd text-5xl font-semibold leading-none sm:text-6xl">Piano</h1>
+        <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Piano</h1>
         <KeyboardStatus />
         {data && <TodayKeys min={data.min} streak={data.streak} />}
         {state &&
           (isDone(state) ? (
             <div className="space-y-3">
               <TodayCard state={state} onSwap={() => {}} onStart={() => {}} />
-              <Link href="/piano/practice" className="inline-block text-pn-brass underline-offset-4 hover:underline">
+              <Link href="/piano/practice" className="inline-block text-gold underline-offset-4 hover:underline">
                 Practice done today · see results
               </Link>
             </div>
@@ -63,30 +63,30 @@ export default function PianoHome() {
         {data && <Milestones earned={data.earned} fresh={data.fresh} />}
       </main>
       <aside aria-label="Library" className="min-w-0 space-y-2">
-        <h2 className="font-pnd text-2xl font-semibold text-pn-brass">Library</h2>
-        <ul className="divide-y divide-pn-line border-y border-pn-line">
+        <h2 className="text-xl font-extrabold text-gold">Library</h2>
+        <ul className="divide-y divide-bf-line border-y border-bf-line">
           {data?.rows.map((r) => (
             <li key={r.key}>
               <RowLink href={r.href}>
                 <span className="flex items-baseline justify-between gap-3 font-semibold">
                   <span>{r.title}</span>
-                  <span className="text-xs font-medium text-pn-brass" title={r.levelHint}>
+                  <span className="text-xs font-medium text-gold" title={r.levelHint}>
                     {r.level}
                   </span>
                 </span>
-                <span data-weak={r.weak} className={`block text-sm ${r.weak ? "text-pn-ivory/90" : "text-pn-ivory/55"}`}>
+                <span data-weak={r.weak} className={`block text-sm ${r.weak ? "text-bf-ink/90" : "text-bf-ink/55"}`}>
                   {r.note}
                 </span>
               </RowLink>
             </li>
           ))}
         </ul>
-        <ul className="divide-y divide-pn-line border-b border-pn-line" aria-label="Tools">
+        <ul className="divide-y divide-bf-line border-b border-bf-line" aria-label="Tools">
           {TOOLS.map((t) => (
             <li key={t.href}>
               <RowLink href={t.href}>
                 <span className="block font-semibold">{t.title}</span>
-                <span className="block text-sm text-pn-ivory/55">{t.text}</span>
+                <span className="block text-sm text-bf-ink/55">{t.text}</span>
               </RowLink>
             </li>
           ))}
@@ -98,7 +98,7 @@ export default function PianoHome() {
 
 function RowLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="block py-2.5 outline-none transition-colors hover:bg-pn-felt/60 focus-visible:bg-pn-felt focus-visible:ring-2 focus-visible:ring-pn-brass sm:px-2">
+    <Link href={href} className="block py-2.5 outline-none transition-colors hover:bg-bf-s1/60 focus-visible:bg-bf-s1 focus-visible:ring-2 focus-visible:ring-gold sm:px-2">
       {children}
     </Link>
   );
@@ -109,8 +109,8 @@ function Milestones({ earned, fresh }: { earned: Record<string, number>; fresh: 
   const count = MILESTONES.filter((m) => m.id in earned).length;
   return (
     <section aria-label="Milestones" className="space-y-2">
-      <h2 className="flex items-baseline gap-3 font-pnd text-2xl font-semibold">
-        Milestones <span className="font-pns text-sm font-normal text-pn-ivory/60">{count} of {MILESTONES.length}</span>
+      <h2 className="flex items-baseline gap-3 text-xl font-extrabold">
+        Milestones <span className="font-bfd text-sm font-normal text-bf-ink/60">{count} of {MILESTONES.length}</span>
       </h2>
       <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
         {MILESTONES.map((m) => {
@@ -121,11 +121,11 @@ function Milestones({ earned, fresh }: { earned: Record<string, number>; fresh: 
               data-testid={`milestone-${m.id}`}
               data-earned={got}
               title={m.text}
-              className={`rounded-full border px-3 py-1 text-sm ${got ? "border-pn-brass bg-pn-brass/15 text-pn-ivory" : "border-pn-line text-pn-ivory/45"}`}
+              className={`rounded-full border px-3 py-1 text-sm ${got ? "border-gold bg-gold/15 text-bf-ink" : "border-bf-line text-bf-ink/45"}`}
             >
               {got ? "★ " : ""}
               {m.title}
-              {fresh.includes(m.id) && <b className="ml-1.5 text-xs uppercase text-pn-brass">New</b>}
+              {fresh.includes(m.id) && <b className="ml-1.5 text-xs uppercase text-gold">New</b>}
               <span className="sr-only">{got ? " (earned)" : ` (not yet: ${m.text})`}</span>
             </li>
           );
@@ -141,10 +141,10 @@ function TodayKeys({ min, streak }: { min: number; streak: number }) {
     <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
       <div aria-hidden className="flex h-9 gap-[3px] rounded-sm border-t-[3px] border-pn-crimson bg-pn-ebony px-[3px] pb-[3px]">
         {Array.from({ length: GOAL }, (_, i) => (
-          <span key={i} data-on={i < min} className={`w-[11px] rounded-b-[2px] ${i < min ? "bg-pn-brass" : "bg-pn-ivory/90"}`} />
+          <span key={i} data-on={i < min} className={`w-[11px] rounded-b-[2px] ${i < min ? "bg-gold" : "bg-pn-ivory/90"}`} />
         ))}
       </div>
-      <p className="text-sm text-pn-ivory/80" data-testid="teaser">
+      <p className="text-sm text-bf-ink/80" data-testid="teaser">
         Today {min} min{min >= GOAL ? ", counts for the streak" : ` of ${GOAL}`}. Streak {streak} {streak === 1 ? "day" : "days"}.
       </p>
     </div>

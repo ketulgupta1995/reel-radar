@@ -479,8 +479,8 @@ describe("MoneyPage", () => {
       ["Auto to station", 60, "transport", "cash", "2026-10-01", ME],
     ]);
     expect(screen.getByTestId("spent").textContent).toBe("₹180");
-    expect(screen.getByTestId("cash").textContent).toBe("💵 ₹180 of it in cash");
-    expect(screen.getAllByText("Me · 💵 Cash")).toHaveLength(2);
+    expect(screen.getByTestId("cash").textContent).toBe("₹180 of it in cash");
+    expect(screen.getAllByText("Me · Cash")).toHaveLength(2);
 
     // Recategorizing a cash entry doesn't teach a rule for the name "Cash".
     fireEvent.click(screen.getByText("Cash"));

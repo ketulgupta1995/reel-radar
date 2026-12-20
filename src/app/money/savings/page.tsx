@@ -12,9 +12,9 @@ import { Analytics } from "./Analytics";
 import { HoldingSheet } from "./HoldingSheet";
 import { RenewalCheck } from "./RenewalCheck";
 import { EveryMonthCard, PlanCard } from "./Recurring";
-import { ChangeLine, HERO_BG, Label, RatesCard, SLOT } from "./parts";
+import { ChangeLine, Label, RatesCard, SLOT } from "./parts";
 
-const DASH = <span className="text-white/45">—</span>;
+const DASH = <span className="text-bf-ink/45">—</span>;
 
 export default function SavingsPage() {
   const [doc, setDoc] = useState<SavingsDoc | null>(null);
@@ -54,23 +54,23 @@ export default function SavingsPage() {
   if (totals.length === 0) {
     return (
       <MoneyShell active="savings" wide={false}>
-        <h1 className="text-2xl font-bold sm:text-3xl">Savings</h1>
+        <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Savings</h1>
         {count === 0 ? (
           <section className={`${CARD} text-center`}>
-            <h2 className="font-semibold">Nothing tracked yet</h2>
-            <p className="mx-auto mb-4 mt-1 max-w-sm text-sm text-white/60">
+            <h2 className="font-extrabold">Nothing tracked yet</h2>
+            <p className="mx-auto mb-4 mt-1 max-w-sm text-sm text-bf-ink/60">
               Add the places your money sits (an FD, a bank account, shares), then record what each is worth every month.
             </p>
-            <button onClick={() => setAdding(true)} className="min-h-11 rounded-xl bg-gold px-5 py-2 text-sm font-semibold text-ink">
+            <button onClick={() => setAdding(true)} className="min-h-11 rounded-xl bg-gold px-5 py-2 text-sm font-semibold text-bf-ontag">
               Add your first holding
             </button>
           </section>
         ) : (
           <section className={CARD}>
-            <h2 className="font-semibold">
+            <h2 className="font-extrabold">
               {count} holding{count === 1 ? "" : "s"}
             </h2>
-            <p className="mb-4 mt-1 text-sm text-white/60">Record what each one is worth to see how your savings grow.</p>
+            <p className="mb-4 mt-1 text-sm text-bf-ink/60">Record what each one is worth to see how your savings grow.</p>
             <Actions month={month} onAdd={() => setAdding(true)} />
           </section>
         )}
@@ -97,7 +97,7 @@ export default function SavingsPage() {
   const prev = shiftMonth(latest.month, -1);
   const fdTile = tiles.fd && (
     <>
-      {tiles.fd.before.toFixed(1)}% <span className="text-white/60">→</span> <span className="text-gold">{tiles.fd.after.toFixed(1)}%</span>
+      {tiles.fd.before.toFixed(1)}% <span className="text-bf-ink/60">→</span> <span className="text-gold">{tiles.fd.after.toFixed(1)}%</span>
     </>
   );
   const fdNote = tiles.fd && (
@@ -109,7 +109,7 @@ export default function SavingsPage() {
   return (
     <MoneyShell active="savings">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">Savings</h1>
+        <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Savings</h1>
         <Actions month={month} onAdd={() => setAdding(true)} />
       </div>
 
@@ -121,11 +121,11 @@ export default function SavingsPage() {
               setTaxSlab(30);
               reload();
             }}
-            className="min-h-11 rounded-xl bg-gold px-4 font-semibold text-ink"
+            className="min-h-11 rounded-xl bg-gold px-4 font-semibold text-bf-ontag"
           >
             Yes, 30%
           </button>
-          <Link href="/money/settings" className="inline-flex min-h-11 items-center rounded-xl border border-white/20 px-4">
+          <Link href="/money/settings" className="inline-flex min-h-11 items-center rounded-xl border border-bf-ink/20 px-4">
             Pick another
           </Link>
         </div>
@@ -135,7 +135,7 @@ export default function SavingsPage() {
       ))}
 
       {/* Phone: one hero card with three small tiles. */}
-      <section aria-label="Totals" data-testid="hero" className={`rounded-3xl border border-white/10 ${HERO_BG} p-5 min-[900px]:hidden`}>
+      <section aria-label="Totals" data-testid="hero" className={`rounded-2xl bg-bf-s1 p-5 min-[900px]:hidden`}>
         <Label>Total savings · {formatMonth(latest.month)}</Label>
         <p className="mt-1.5 text-4xl font-bold tabular-nums" data-testid="hero-total">
           {inr(latest.total)}
@@ -147,7 +147,7 @@ export default function SavingsPage() {
           <MiniTile label="Due in 12 mo" testId="tile-due">
             {tiles.due === null ? DASH : inr(tiles.due)}
           </MiniTile>
-          <MiniTile label="Free savings" testId="tile-free" tone="text-emerald-300" note={tiles.free && <span className="text-white/60">after {inr(Math.round(tiles.free.tax))} tax</span>}>
+          <MiniTile label="Free savings" testId="tile-free" tone="text-emerald-300" note={tiles.free && <span className="text-bf-ink/60">after {inr(Math.round(tiles.free.tax))} tax</span>}>
             {tiles.free ? inr(Math.round(tiles.free.value)) : DASH}
           </MiniTile>
           <MiniTile label="FDs after tax" testId="tile-fd" note={fdNote}>
@@ -158,21 +158,21 @@ export default function SavingsPage() {
 
       {/* Laptop: four tiles in a row. */}
       <section aria-label="Totals" data-testid="tiles" className="hidden grid-cols-4 gap-5 min-[900px]:grid">
-        <BigTile label="Total savings" gradient testId="tile-total" note={<ChangeLine change={diff} prev={prev} />}>
+        <BigTile label="Total savings" testId="tile-total" note={<ChangeLine change={diff} prev={prev} />}>
           {inr(latest.total)}
         </BigTile>
         <BigTile
           label="Free savings"
           testId="tile-free"
           tone="text-emerald-300"
-          note={tiles.free && <span className="text-white/60">after {inr(Math.round(tiles.free.due))} due and {inr(Math.round(tiles.free.tax))} tax</span>}
+          note={tiles.free && <span className="text-bf-ink/60">after {inr(Math.round(tiles.free.due))} due and {inr(Math.round(tiles.free.tax))} tax</span>}
         >
           {tiles.free ? inr(Math.round(tiles.free.value)) : DASH}
         </BigTile>
         <BigTile
           label="Can save each month"
           testId="tile-save"
-          note={tiles.canSave && <span className="text-white/60">{tiles.canSave.leftOver >= 0 ? `${inr(tiles.canSave.leftOver)} left after SIPs and big expenses` : `${inr(-tiles.canSave.leftOver)} short after SIPs and big expenses`}</span>}
+          note={tiles.canSave && <span className="text-bf-ink/60">{tiles.canSave.leftOver >= 0 ? `${inr(tiles.canSave.leftOver)} left after SIPs and big expenses` : `${inr(-tiles.canSave.leftOver)} short after SIPs and big expenses`}</span>}
         >
           {tiles.canSave ? inr(tiles.canSave.value) : DASH}
         </BigTile>
@@ -217,13 +217,13 @@ export default function SavingsPage() {
 function Actions({ month, onAdd }: { month: string; onAdd: () => void }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <Link href={`/money/savings/update?month=${month}`} className="inline-flex min-h-11 items-center rounded-xl bg-gold px-5 text-sm font-semibold text-ink">
+      <Link href={`/money/savings/update?month=${month}`} className="inline-flex min-h-11 items-center rounded-xl bg-gold px-5 text-sm font-semibold text-bf-ontag">
         Update {formatMonth(month)}
       </Link>
-      <button onClick={onAdd} className="min-h-11 rounded-xl border border-white/15 px-5 text-sm">
+      <button onClick={onAdd} className="min-h-11 rounded-xl border border-bf-line px-5 text-sm">
         + Add holding
       </button>
-      <Link href="/money/savings/history" className="inline-flex min-h-11 items-center rounded-xl border border-white/15 px-5 text-sm">
+      <Link href="/money/savings/history" className="inline-flex min-h-11 items-center rounded-xl border border-bf-line px-5 text-sm">
         Fill past months
       </Link>
     </div>
@@ -232,17 +232,17 @@ function Actions({ month, onAdd }: { month: string; onAdd: () => void }) {
 
 function MiniTile({ label, children, note, testId, tone = "" }: { label: string; children: ReactNode; note?: ReactNode; testId: string; tone?: string }) {
   return (
-    <div data-testid={testId} className="min-w-0 rounded-[14px] border border-white/10 bg-black/25 px-2 py-2.5">
-      <p className="text-[10px] uppercase tracking-[.12em] text-white/55">{label}</p>
+    <div data-testid={testId} className="min-w-0 rounded-[14px] border border-bf-line/60 bg-black/25 px-2 py-2.5">
+      <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/55">{label}</p>
       <p className={`mt-1 text-[13px] font-bold tabular-nums ${tone}`}>{children}</p>
       {note && <p className="mt-0.5 text-[11px]">{note}</p>}
     </div>
   );
 }
 
-function BigTile({ label, children, note, testId, tone = "", gradient = false }: { label: string; children: ReactNode; note?: ReactNode; testId: string; tone?: string; gradient?: boolean }) {
+function BigTile({ label, children, note, testId, tone = "" }: { label: string; children: ReactNode; note?: ReactNode; testId: string; tone?: string }) {
   return (
-    <div data-testid={testId} className={`${SLOT} !gap-1 ${gradient ? HERO_BG : ""}`}>
+    <div data-testid={testId} className={`${SLOT} !gap-1`}>
       <Label>{label}</Label>
       <p className={`mt-1 text-3xl font-bold tabular-nums ${tone}`}>{children}</p>
       {note && <p className="text-xs tabular-nums">{note}</p>}

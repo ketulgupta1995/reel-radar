@@ -19,7 +19,7 @@ describe("SavingsPage", () => {
     stubLocation();
     render(<SavingsPage />);
     expect(screen.getByText("Nothing tracked yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Savings" }).getAttribute("aria-current")).toBe("page");
+    for (const tab of screen.getAllByRole("link", { name: "Savings" })) expect(tab.getAttribute("aria-current")).toBe("page"); // rail and tab bar
     fireEvent.click(screen.getByText("Add your first holding"));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "HDFC savings" } });
     fireEvent.click(screen.getByText("Save holding"));

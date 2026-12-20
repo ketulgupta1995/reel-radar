@@ -36,7 +36,8 @@ import { CARD, FIELD, MoneyShell, formatMonth, inr } from "../../../shared";
 import { HoldingSheet } from "../../HoldingSheet";
 import { RenewalCheck } from "../../RenewalCheck";
 import { parseRate } from "../../amount";
-import { HERO_BG, Label, Pct, RatesCard, longDate } from "../../parts";
+import { Label, Pct, RatesCard, longDate } from "../../parts";
+import { MoneyIcon } from "../../../MoneyIcon";
 
 const pct2 = (n: number) => `${n.toFixed(2)}%`;
 const signed = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toFixed(2)}%`;
@@ -51,8 +52,8 @@ function Stat({
   tone?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-xl bg-white/[.04] p-3">
-      <p className="text-xs text-white/60">{label}</p>
+    <div className="min-w-0 rounded-xl bg-bf-ink/[.04] p-3">
+      <p className="text-xs text-bf-ink/60">{label}</p>
       <p className={`mt-1 text-xl font-bold tabular-nums ${tone}`}>
         {children}
       </p>
@@ -105,7 +106,7 @@ export default function HoldingPage() {
       <MoneyShell active="savings" wide={false}>
         <section className={`${CARD} text-center`}>
           <h1 className="font-semibold">Holding not found</h1>
-          <p className="mb-4 mt-1 text-sm text-white/60">
+          <p className="mb-4 mt-1 text-sm text-bf-ink/60">
             It may have been deleted.
           </p>
           <Link href="/money/savings" className="inline-flex min-h-11 items-center text-gold">
@@ -158,22 +159,22 @@ export default function HoldingPage() {
           <Link
             href="/money/savings"
             aria-label="Back to savings"
-            className="flex h-11 w-9 items-center text-xl text-gold"
+            className="flex h-11 w-9 items-center text-gold"
           >
-            ←
+            <MoneyIcon name="back" size={24} />
           </Link>
-          <h1 className="min-w-0 truncate text-2xl font-bold sm:text-3xl">
+          <h1 className="min-w-0 truncate text-[28px] font-black leading-tight tracking-tight [font-stretch:112%] lg:text-4xl">
             {holding.name}
           </h1>
           {holding.fd && !archived && (
             <span
-              className={`rounded-lg border px-2 py-0.5 text-xs ${holding.fd.autoRenew ? "border-emerald-300/50 text-emerald-300" : "border-white/20 text-white/70"}`}
+              className={`rounded-lg border px-2 py-0.5 text-xs ${holding.fd.autoRenew ? "border-emerald-300/50 text-emerald-300" : "border-bf-ink/20 text-bf-ink/70"}`}
             >
               {holding.fd.autoRenew ? "Auto-renews" : "No auto-renew"}
             </span>
           )}
           {archived && (
-            <span className="rounded-lg border border-white/20 px-2 py-0.5 text-xs text-white/70">
+            <span className="rounded-lg border border-bf-ink/20 px-2 py-0.5 text-xs text-bf-ink/70">
               Archived after {formatMonth(holding.archivedMonth!)}
             </span>
           )}
@@ -181,7 +182,7 @@ export default function HoldingPage() {
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setEditing(true)}
-            className="min-h-11 rounded-xl border border-white/15 px-4 text-sm"
+            className="min-h-11 rounded-xl border border-bf-line px-4 text-sm"
           >
             Edit details
           </button>
@@ -191,14 +192,14 @@ export default function HoldingPage() {
                 unarchiveHolding(holding.id);
                 reload();
               }}
-              className="min-h-11 rounded-xl border border-white/15 px-4 text-sm"
+              className="min-h-11 rounded-xl border border-bf-line px-4 text-sm"
             >
               Unarchive
             </button>
           ) : (
             <button
               onClick={doArchive}
-              className="min-h-11 rounded-xl border border-white/15 px-4 text-sm"
+              className="min-h-11 rounded-xl border border-bf-line px-4 text-sm"
             >
               Archive
             </button>
@@ -213,7 +214,7 @@ export default function HoldingPage() {
       </div>
 
       {renewedTo && (
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-bf-ink/70">
           Renewed as{" "}
           <Link
             href={`/money/savings/holding/${renewedTo.id}`}
@@ -243,13 +244,13 @@ export default function HoldingPage() {
           <div className="flex gap-2">
             <button
               onClick={doDelete}
-              className="min-h-11 rounded-xl bg-red-500 px-4 font-semibold text-white"
+              className="min-h-11 rounded-xl bg-red-500 px-4 font-semibold text-bf-ink"
             >
               Delete for good
             </button>
             <button
               onClick={() => setConfirming(false)}
-              className="min-h-11 rounded-xl border border-white/15 px-4 text-white/80"
+              className="min-h-11 rounded-xl border border-bf-line px-4 text-bf-ink/80"
             >
               Keep it
             </button>
@@ -316,7 +317,7 @@ export default function HoldingPage() {
       <section aria-label="Monthly history" className={`${CARD} space-y-2`}>
         <Label>Month by month</Label>
         {history.length === 0 ? (
-          <p className="text-sm text-white/60">
+          <p className="text-sm text-bf-ink/60">
             Nothing recorded yet.{" "}
             <Link
               href={`/money/savings/update?month=${month}`}
@@ -326,13 +327,13 @@ export default function HoldingPage() {
             </Link>
           </p>
         ) : (
-          <ul className="divide-y divide-white/[.07]">
+          <ul className="divide-y divide-bf-line/60">
             {history.map((r) => (
               <li
                 key={r.month}
                 className="flex items-center justify-between gap-3 py-2 text-sm"
               >
-                <span className="text-white/70">{formatMonth(r.month)}</span>
+                <span className="text-bf-ink/70">{formatMonth(r.month)}</span>
                 <span className="flex items-center gap-3 tabular-nums">
                   <span className="w-20 text-right text-xs">
                     <Pct change={r.change} />
@@ -416,7 +417,7 @@ function FdBody({
     <>
       <section
         aria-label="Value now"
-        className={`flex flex-wrap items-end gap-x-8 gap-y-4 rounded-3xl border border-white/10 ${HERO_BG} p-5 sm:p-6`}
+        className={`flex flex-wrap items-end gap-x-8 gap-y-4 rounded-2xl bg-bf-s1 p-5 sm:p-6`}
       >
         <div>
           <Label>Value now</Label>
@@ -426,7 +427,7 @@ function FdBody({
           >
             {rows$(r.value)}
           </p>
-          <p className="mt-1 text-[13px] text-white/60">
+          <p className="mt-1 text-[13px] text-bf-ink/60">
             Term {r.termNo}, from {longDate(r.termStart)} · deposited{" "}
             {rows$(fd.deposit)} on {longDate(fd.start)}
           </p>
@@ -461,7 +462,7 @@ function FdBody({
           >
             {r.gap.pct < 0 ? "▼" : "▲"} {signed(r.gap.pct)}
           </p>
-          <p className="mt-0.5 text-xs tabular-nums text-white/60">
+          <p className="mt-0.5 text-xs tabular-nums text-bf-ink/60">
             {r.gap.rupees < 0 ? "−" : "+"}
             {rows$(Math.abs(r.gap.rupees))} a year
           </p>
@@ -476,7 +477,7 @@ function FdBody({
             . Renew it for another term, or archive it once the money has moved.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-sm text-white/70">
+            <label className="flex items-center gap-2 text-sm text-bf-ink/70">
               New rate (%)
               <input
                 inputMode="decimal"
@@ -490,13 +491,13 @@ function FdBody({
             </label>
             <button
               onClick={renew}
-              className="min-h-11 rounded-xl bg-gold px-5 text-sm font-semibold text-ink"
+              className="min-h-11 rounded-xl bg-gold px-5 text-sm font-semibold text-bf-ontag"
             >
               Renew
             </button>
             <button
               onClick={onArchive}
-              className="min-h-11 rounded-xl border border-white/15 px-5 text-sm"
+              className="min-h-11 rounded-xl border border-bf-line px-5 text-sm"
             >
               Archive
             </button>
@@ -535,7 +536,7 @@ function FdBody({
             {!holding.taxFree && !r.matured && (
               <p
                 data-testid="tds-note"
-                className="rounded-xl bg-white/[.04] px-3 py-2.5 text-xs leading-relaxed text-white/60"
+                className="rounded-xl bg-bf-ink/[.04] px-3 py-2.5 text-xs leading-relaxed text-bf-ink/60"
               >
                 {note.likely
                   ? `TDS likely at ${note.bank}: your interest there is about ${rows$(note.annual)} a year, over ${inr(TDS_LIMIT)}. TDS is an advance on the same tax, not extra.`
@@ -551,7 +552,7 @@ function FdBody({
                 key={x.date}
                 className="flex items-center justify-between gap-3 text-sm"
               >
-                <span className="tabular-nums text-white/60">
+                <span className="tabular-nums text-bf-ink/60">
                   {longDate(x.date)} · {x.label}
                 </span>
                 <span className="tabular-nums">
@@ -569,7 +570,7 @@ function FdBody({
               </div>
             ))}
             {fd.rates.length > 1 && (
-              <p className="text-xs text-white/60">
+              <p className="text-xs text-bf-ink/60">
                 Confirmed changes:{" "}
                 {fd.rates
                   .slice(1)

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { recentRecords, recentSessions } from "@/lib/pianoData";
@@ -11,6 +10,7 @@ import { SessionState, allCards, completeStep, finish, isDone, roundDone, withSw
 import { Results } from "../Results";
 import { StepRunner } from "./StepRunner";
 import { TodayCard, useTodaySession } from "./TodayCard";
+import { BackLink } from "@/components/AppFrame";
 
 // Today's practice: the plan with Swap and Start (or Resume) on a plain page (the home's Start opens it already running); each step then runs on its own stage.
 // A round ends on "Practice more?" with its results: Practice more plans and runs another 10-minute round, Finish ends
@@ -75,10 +75,8 @@ export default function PracticePage() {
 
 function Shell({ children }: { children?: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-10 sm:px-6">
-      <Link href="/piano" className="text-sm text-pn-ivory/70 hover:text-pn-brass">
-        ← Piano
-      </Link>
+    <div className="mx-auto max-w-3xl space-y-6 px-4 pb-10 pt-3 lg:px-8 lg:pt-7">
+      <BackLink href="/piano">Today</BackLink>
       {children}
     </div>
   );
@@ -99,10 +97,10 @@ function Done({ state, more }: { state: SessionState; more: () => void }) {
         primary={{ label: "Done", href: "/piano" }}
         secondary={{ label: "Keep going: free practice", href: "/piano/play" }}
       />
-      <p data-testid="today-line" className="text-sm text-pn-ivory/80">
+      <p data-testid="today-line" className="text-sm text-bf-ink/80">
         Today {min} min{counts ? ", counts for the streak" : ` of ${minutesOf(STREAK_MIN_MS)}`}. Streak {days} {days === 1 ? "day" : "days"}.
       </p>
-      <button type="button" onClick={more} className="rounded-full border border-pn-ivory/30 px-5 py-2.5 text-sm hover:bg-pn-ivory/10">
+      <button type="button" onClick={more} className="rounded-lg bg-bf-s2 px-5 py-2.5 font-extrabold text-sm hover:bg-bf-line/60">
         Practice more (10 min)
       </button>
     </div>

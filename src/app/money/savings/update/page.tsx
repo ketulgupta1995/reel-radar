@@ -11,12 +11,13 @@ import { CategorySheet } from "../CategorySheet";
 import { HoldingSheet } from "../HoldingSheet";
 import { RenewalCheck } from "../RenewalCheck";
 import { formatAmount, parseAmount } from "../amount";
+import { MoneyIcon } from "../../MoneyIcon";
 
 const shortMonth = (month: string) => new Date(month + "-01T00:00:00").toLocaleDateString("en-US", { month: "short" });
 
 // ▲ ₹1,760 / ▼ ₹500 / no change: the arrow and the sign carry the meaning, not only the colour.
 function Delta({ amount }: { amount: number }) {
-  if (amount === 0) return <span className="text-white/55">no change</span>;
+  if (amount === 0) return <span className="text-bf-ink/55">no change</span>;
   return amount > 0 ? <span className="text-emerald-300">▲ {inr(amount)}</span> : <span className="text-rose-300">▼ {inr(-amount)}</span>;
 }
 
@@ -121,18 +122,18 @@ export default function SavingsUpdatePage() {
   return (
     <MoneyShell active="savings">
       <div className="flex items-center gap-2">
-        <Link href="/money/savings" aria-label="Back to savings" className="flex h-11 w-9 items-center text-xl text-gold">
-          ←
+        <Link href="/money/savings" aria-label="Back to savings" className="flex h-11 w-9 items-center text-gold">
+          <MoneyIcon name="back" size={24} />
         </Link>
-        <h1 className="flex-1 text-xl font-bold sm:text-3xl">{formatMonth(month)}</h1>
-        <button aria-label="Previous month" onClick={() => go(-1)} className="h-11 w-11 rounded-xl border border-white/10 bg-white/[.04]">
+        <h1 className="flex-1 text-[28px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">{formatMonth(month)}</h1>
+        <button aria-label="Previous month" onClick={() => go(-1)} className="h-11 w-11 rounded-xl border border-bf-line/60 bg-bf-ink/[.04]">
           ‹
         </button>
-        <button aria-label="Next month" disabled={month >= now} onClick={() => go(1)} className="h-11 w-11 rounded-xl border border-white/10 bg-white/[.04] disabled:text-white/30">
+        <button aria-label="Next month" disabled={month >= now} onClick={() => go(1)} className="h-11 w-11 rounded-xl border border-bf-line/60 bg-bf-ink/[.04] disabled:text-bf-ink/30">
           ›
         </button>
       </div>
-      <p className="text-sm text-white/60">
+      <p className="text-sm text-bf-ink/60">
         Filled in from {formatMonth(last).split(" ")[0]}. Change only what moved. FDs start at their calculated value.
       </p>
 
@@ -140,18 +141,18 @@ export default function SavingsUpdatePage() {
         <RenewalCheck key={`${p.holdingId}:${p.date}`} prompt={p} onDone={changed} />
       ))}
 
-      {rows.length === 0 && <p className="text-sm text-white/60">No holdings in {formatMonth(month)} yet. Add one to start.</p>}
+      {rows.length === 0 && <p className="text-sm text-bf-ink/60">No holdings in {formatMonth(month)} yet. Add one to start.</p>}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_20rem] lg:items-start">
         <div className="space-y-5">
           {groups.map(({ category, rows: list }) => (
             <section key={category.id} aria-label={category.name}>
-              <h2 className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-[.12em] text-white/55">
+              <h2 className="mb-2 flex items-center gap-2 font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/55">
                 <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: category.color }} />
                 {category.name} · <span className="tabular-nums">{invalidIn(list) ? "—" : inr(sum(list))}</span>
               </h2>
               <div className={`${CARD} !py-0 px-4 sm:!py-0 sm:px-5`}>
-                <div className="hidden grid-cols-[1fr_6rem_6rem_6rem_9rem] gap-3 border-b border-white/10 py-2 text-right text-xs text-white/50 lg:grid">
+                <div className="hidden grid-cols-[1fr_6rem_6rem_6rem_9rem] gap-3 border-b border-bf-line/60 py-2 text-right text-xs text-bf-ink/50 lg:grid">
                   <span className="text-left">Holding</span>
                   {history.map((m) => (
                     <span key={m}>{shortMonth(m)}</span>
@@ -165,7 +166,7 @@ export default function SavingsUpdatePage() {
                   const diff = value === null ? null : change(prev, value);
                   const edited = typed[h.id] !== undefined;
                   return (
-                    <div key={h.id} className="flex items-center gap-3 border-t border-white/[.07] py-3 first:border-t-0 lg:grid lg:grid-cols-[1fr_6rem_6rem_6rem_9rem]">
+                    <div key={h.id} className="flex items-center gap-3 border-t border-bf-line/40 py-3 first:border-t-0 lg:grid lg:grid-cols-[1fr_6rem_6rem_6rem_9rem]">
                       <div className="min-w-0 flex-1">
                         <p className="text-[15px]">
                           <button tabIndex={-1} onClick={() => setSheet({ edit: h })} aria-label={`Edit ${h.name}`} className="text-left hover:text-gold">
@@ -173,7 +174,7 @@ export default function SavingsUpdatePage() {
                           </button>{" "}
                           {r.calculated && !edited && <span className="rounded-md border border-gold/50 px-1.5 py-px text-[10px] text-gold">calculated</span>}
                         </p>
-                        <p className="mt-0.5 text-xs tabular-nums text-white/60">
+                        <p className="mt-0.5 text-xs tabular-nums text-bf-ink/60">
                           <span className="lg:hidden">
                             {shortMonth(last)} {inr(prev)} ·{" "}
                           </span>
@@ -181,7 +182,7 @@ export default function SavingsUpdatePage() {
                         </p>
                       </div>
                       {history.map((m) => (
-                        <span key={m} className="hidden text-right text-sm tabular-nums text-white/60 lg:block">
+                        <span key={m} className="hidden text-right text-sm tabular-nums text-bf-ink/60 lg:block">
                           {inr(holdingValue(h, m, doc.snapshots))}
                         </span>
                       ))}
@@ -206,10 +207,10 @@ export default function SavingsUpdatePage() {
           ))}
 
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => setSheet("holding")} className="min-h-11 rounded-xl border border-dashed border-white/25 px-3 text-sm">
+            <button onClick={() => setSheet("holding")} className="min-h-11 rounded-xl border border-dashed border-bf-ink/25 px-3 text-sm">
               + Add holding
             </button>
-            <button onClick={() => setSheet("categories")} className="min-h-11 rounded-xl border border-dashed border-white/25 px-3 text-sm">
+            <button onClick={() => setSheet("categories")} className="min-h-11 rounded-xl border border-dashed border-bf-ink/25 px-3 text-sm">
               + Add category
             </button>
           </div>
@@ -219,7 +220,7 @@ export default function SavingsUpdatePage() {
                 aria-label="Edit a holding"
                 value={editId}
                 onChange={(e) => setEditId(e.target.value)}
-                className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-panel px-3 text-sm text-white/80"
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-bf-line/60 bg-bf-s1 px-3 text-sm text-bf-ink/80"
               >
                 <option value="">Edit a holding…</option>
                 {doc.categories.map((c) => {
@@ -252,31 +253,31 @@ export default function SavingsUpdatePage() {
                   const h = editList.find((x) => x.id === editId);
                   if (h) setSheet({ edit: h });
                 }}
-                className="min-h-11 rounded-xl border border-white/15 px-5 text-sm disabled:opacity-40"
+                className="min-h-11 rounded-xl border border-bf-line px-5 text-sm disabled:opacity-40"
               >
                 Edit
               </button>
             </div>
           )}
           {hiddenArchived > 0 && (
-            <p className="text-xs text-white/60">
+            <p className="text-xs text-bf-ink/60">
               {hiddenArchived} archived holding{hiddenArchived === 1 ? " is" : "s are"} hidden here but stay in the charts.
             </p>
           )}
         </div>
 
         <aside aria-label="Month total" className={`${CARD} space-y-3 lg:sticky lg:top-20`}>
-          <p className="text-[11px] uppercase tracking-[.12em] text-white/55">Total for {shortMonth(month)}</p>
+          <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/55">Total for {shortMonth(month)}</p>
           <p data-testid="month-total" className="text-3xl font-bold tabular-nums">
             {invalid ? "—" : inr(total)}
           </p>
-          <p className="text-sm tabular-nums text-white/60">
+          <p className="text-sm tabular-nums text-bf-ink/60">
             {rows.length > 0 && !invalid && <Delta amount={total - lastTotal} />} {rows.length > 0 && `vs ${shortMonth(last)} ${inr(lastTotal)}`}
           </p>
           <ul className="space-y-1 text-sm tabular-nums">
             {changeGroups.map(({ category, rows: list, prev }) => (
               <li key={category.id} className="flex justify-between gap-2">
-                <span className="text-white/70">{category.name}</span>
+                <span className="text-bf-ink/70">{category.name}</span>
                 {invalidIn(list) ? "—" : <Delta amount={sum(list) - prev} />}
               </li>
             ))}
@@ -291,7 +292,7 @@ export default function SavingsUpdatePage() {
               Saved {formatMonth(month)}.
             </p>
           )}
-          <button onClick={save} disabled={rows.length === 0} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-ink disabled:opacity-40">
+          <button onClick={save} disabled={rows.length === 0} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-bf-ontag disabled:opacity-40">
             Save {shortMonth(month)}
           </button>
         </aside>

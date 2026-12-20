@@ -26,7 +26,7 @@ import { inr } from "../shared";
 // the bank split, monthly changes, what moved, how quickly money can be used, FD maturities and
 // every holding. Numbers come from lib/savingsAnalytics; this file only draws them.
 
-const PANEL = "min-w-0 rounded-3xl border border-white/10 bg-white/[.04] p-4 sm:p-5";
+const PANEL = "min-w-0 rounded-2xl bg-bf-s1 p-4 sm:p-5";
 const UP = CHART_COLORS[0];
 const DOWN = CHART_COLORS[1];
 const UP_TEXT = "text-sky-300";
@@ -70,13 +70,13 @@ function useWidth<T extends HTMLElement>() {
 
 function Seg<T extends string | number>({ label: name, options, value, onChange }: { label: string; options: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div role="group" aria-label={name} className="flex overflow-hidden rounded-xl border border-white/15">
+    <div role="group" aria-label={name} className="flex overflow-hidden rounded-xl border border-bf-line">
       {options.map((o) => (
         <button
           key={String(o.id)}
           aria-pressed={o.id === value}
           onClick={() => onChange(o.id)}
-          className={`min-h-10 px-3.5 text-[13px] ${o.id === value ? "bg-gold font-semibold text-ink" : "text-white/80 hover:text-white"}`}
+          className={`min-h-10 px-3.5 text-[13px] ${o.id === value ? "bg-gold font-semibold text-bf-ontag" : "text-bf-ink/80 hover:text-bf-ink"}`}
         >
           {o.label}
         </button>
@@ -87,10 +87,10 @@ function Seg<T extends string | number>({ label: name, options, value, onChange 
 
 function Tile({ name, value, note, testId }: { name: string; value: ReactNode; note: ReactNode; testId: string }) {
   return (
-    <div data-testid={testId} className="min-w-0 rounded-2xl border border-white/10 bg-white/[.04] px-4 py-3">
-      <p className="text-[11px] uppercase tracking-[.1em] text-white/60">{name}</p>
+    <div data-testid={testId} className="min-w-0 rounded-2xl bg-bf-s1 px-4 py-3">
+      <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/60">{name}</p>
       <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
-      <p className="mt-0.5 text-xs text-white/65">{note}</p>
+      <p className="mt-0.5 text-xs text-bf-ink/65">{note}</p>
     </div>
   );
 }
@@ -106,18 +106,18 @@ export function AreaTip({ active, label: month, payload, groups }: TipProps & { 
   if (!active || !payload?.length || !month) return null;
   const rows = groups.map((g) => ({ ...g, value: Number(payload.find((p) => p.dataKey === g.id)?.value ?? 0) })).filter((g) => g.value !== 0);
   return (
-    <div className="min-w-48 rounded-xl border border-white/15 bg-[#1c1c28] px-3 py-2.5 text-xs shadow-xl shadow-black/40">
+    <div className="min-w-48 rounded-xl border border-bf-line bg-bf-s2 px-3 py-2.5 text-xs">
       <p className="mb-1.5 font-semibold">{monthLabel(month, true)}</p>
       {rows.map((g) => (
         <p key={g.id} className="flex items-center justify-between gap-4 py-px">
-          <span className="flex items-center gap-1.5 text-white/80">
+          <span className="flex items-center gap-1.5 text-bf-ink/80">
             <Swatch color={g.color} />
             {g.name}
           </span>
           <span className="tabular-nums">{inr(g.value)}</span>
         </p>
       ))}
-      <p className="mt-1.5 flex justify-between border-t border-white/10 pt-1.5 font-semibold">
+      <p className="mt-1.5 flex justify-between border-t border-bf-line/60 pt-1.5 font-semibold">
         <span>Total</span>
         <span className="tabular-nums">{inr(rows.reduce((n, g) => n + g.value, 0))}</span>
       </p>
@@ -130,7 +130,7 @@ export function ChangeTip({ active, label: month, payload }: TipProps) {
   if (!active || !payload?.length || !month) return null;
   const amount = Number(payload[0].value ?? 0);
   return (
-    <div className="rounded-xl border border-white/15 bg-[#1c1c28] px-3 py-2 text-xs shadow-xl shadow-black/40">
+    <div className="rounded-xl border border-bf-line bg-bf-s2 px-3 py-2 text-xs">
       <p className="font-semibold">{monthLabel(month, true)}</p>
       <p className={`tabular-nums ${amount < 0 ? DOWN_TEXT : UP_TEXT}`}>{signed(amount)}</p>
     </div>
@@ -146,10 +146,10 @@ function StackedTotal({ series, by }: { series: Series; by: GroupBy }) {
   return (
     <section aria-label="Savings over time" className={`${PANEL} flex flex-col gap-3`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[15px] font-semibold">Total by {by}</h2>
-        <span className="text-xs text-white/60">Hover or tap a month</span>
+        <h2 className="text-[15px] font-extrabold">Total by {by}</h2>
+        <span className="text-xs text-bf-ink/60">Hover or tap a month</span>
       </div>
-      <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-white/80">
+      <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-bf-ink/80">
         {series.groups.map((g) => (
           <li key={g.id} className="flex items-center gap-1.5">
             <Swatch color={g.color} />
@@ -165,7 +165,7 @@ function StackedTotal({ series, by }: { series: Series; by: GroupBy }) {
             <YAxis tickFormatter={short} tick={AXIS} tickLine={false} axisLine={false} width={64} />
             <Tooltip content={<AreaTip groups={[...series.groups].reverse()} />} cursor={{ stroke: "#f2f2f5", strokeDasharray: "3 3" }} />
             {series.groups.map((g) => (
-              <Area key={g.id} dataKey={g.id} name={g.name} stackId="total" type="linear" stroke="#11111a" strokeWidth={1.5} fill={g.color} fillOpacity={0.9} isAnimationActive={false} />
+              <Area key={g.id} dataKey={g.id} name={g.name} stackId="total" type="linear" stroke="#18181c" strokeWidth={1.5} fill={g.color} fillOpacity={0.9} isAnimationActive={false} />
             ))}
           </AreaChart>
         )}
@@ -178,20 +178,20 @@ function Banks({ rows }: { rows: ReturnType<typeof bankBreakdown> }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <section aria-label="By bank or institution" className={`${PANEL} flex flex-col gap-3`}>
-      <h2 className="text-[15px] font-semibold">By bank / institution</h2>
+      <h2 className="text-[15px] font-extrabold">By bank / institution</h2>
       <ul className="flex flex-col gap-3">
         {rows.map((r) => (
           <li key={r.name} data-testid={`bank-${r.name}`} className="flex flex-col gap-1.5">
             <p className="flex justify-between gap-2 text-[13px]">
               <span className="min-w-0 truncate">
-                {r.name} <span className="text-white/55">· {Math.round(r.share * 100)}%</span>
+                {r.name} <span className="text-bf-ink/55">· {Math.round(r.share * 100)}%</span>
               </span>
               <span className="shrink-0 tabular-nums">
                 {inr(r.value)}{" "}
                 {r.change !== 0 && <span className={`text-xs ${r.change > 0 ? UP_TEXT : DOWN_TEXT}`}>{r.change > 0 ? "▲" : "▼"} {inr(Math.abs(r.change))}</span>}
               </span>
             </p>
-            <div className="h-2 rounded bg-white/[.06]">
+            <div className="h-2 rounded bg-bf-ink/[.06]">
               <div className="h-2 rounded" style={{ width: `${(r.value / max) * 100}%`, background: r.color }} />
             </div>
             {r.uninsured > 0 && (
@@ -213,8 +213,8 @@ function MonthlyChange({ changes }: { changes: ReturnType<typeof monthlyChanges>
   const fell = changes.filter((c) => c.amount < 0).length;
   return (
     <section aria-label="Change each month" className={`${PANEL} flex flex-col gap-2`}>
-      <h2 className="text-[15px] font-semibold">Change each month</h2>
-      <p className="text-xs text-white/65">
+      <h2 className="text-[15px] font-extrabold">Change each month</h2>
+      <p className="text-xs text-bf-ink/65">
         Average {signed(Math.round(average))} a month · {fell} of {changes.length} fell
       </p>
       <div ref={ref} className="h-44" role="img" aria-label={`Monthly change: ${changes.map((c) => `${monthLabel(c.month, true)} ${signed(c.amount)}`).join(", ")}`}>
@@ -233,7 +233,7 @@ function MonthlyChange({ changes }: { changes: ReturnType<typeof monthlyChanges>
           </BarChart>
         )}
       </div>
-      <p className="flex gap-4 text-xs text-white/75">
+      <p className="flex gap-4 text-xs text-bf-ink/75">
         <span className="flex items-center gap-1.5">
           <Swatch color={UP} />
           Grew
@@ -251,11 +251,11 @@ function Movers({ list, by, month, total }: { list: ReturnType<typeof movers>; b
   const max = Math.max(1, ...list.map((m) => Math.abs(m.amount)));
   return (
     <section aria-label="What moved" className={`${PANEL} flex flex-col gap-2.5`}>
-      <h2 className="text-[15px] font-semibold">What moved in {monthLabel(month)}</h2>
-      <p className="text-xs text-white/65">
+      <h2 className="text-[15px] font-extrabold">What moved in {monthLabel(month)}</h2>
+      <p className="text-xs text-bf-ink/65">
         Each {by}&apos;s part of the {signed(total)} change
       </p>
-      {list.length === 0 && <p className="text-sm text-white/60">Nothing changed.</p>}
+      {list.length === 0 && <p className="text-sm text-bf-ink/60">Nothing changed.</p>}
       <ul className="flex flex-col gap-2">
         {list.map((m) => {
           const w = `${(Math.abs(m.amount) / max) * 100}%`;
@@ -263,7 +263,7 @@ function Movers({ list, by, month, total }: { list: ReturnType<typeof movers>; b
             <li key={m.id} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5.5rem] items-center gap-2 text-[13px]">
               <span className="truncate">{m.name}</span>
               <span aria-hidden className="grid h-3.5 grid-cols-2">
-                <span className="flex justify-end border-r border-white/25">{m.amount < 0 && <span className="rounded-l" style={{ width: w, background: DOWN }} />}</span>
+                <span className="flex justify-end border-r border-bf-ink/25">{m.amount < 0 && <span className="rounded-l" style={{ width: w, background: DOWN }} />}</span>
                 <span className="flex">{m.amount > 0 && <span className="rounded-r" style={{ width: w, background: UP }} />}</span>
               </span>
               <span className={`text-right tabular-nums ${m.amount < 0 ? DOWN_TEXT : UP_TEXT}`}>{signed(m.amount)}</span>
@@ -280,7 +280,7 @@ function Liquidity({ buckets, ladder }: { buckets: ReturnType<typeof liquidity>;
   const maturing = ladder.reduce((n, l) => n + l.amount, 0);
   return (
     <section aria-label="How quickly you can use it" className={`${PANEL} flex flex-col gap-2.5`}>
-      <h2 className="text-[15px] font-semibold">How quickly you can use it</h2>
+      <h2 className="text-[15px] font-extrabold">How quickly you can use it</h2>
       <div aria-hidden className="flex h-3.5 gap-0.5">
         {buckets
           .filter((b) => b.value > 0)
@@ -296,21 +296,21 @@ function Liquidity({ buckets, ladder }: { buckets: ReturnType<typeof liquidity>;
               {b.name}
             </span>
             <span className="tabular-nums">
-              {inr(b.value)} <span className="text-white/55">{Math.round(b.share * 100)}%</span>
+              {inr(b.value)} <span className="text-bf-ink/55">{Math.round(b.share * 100)}%</span>
             </span>
           </li>
         ))}
       </ul>
       <h3 className="mt-1.5 text-[13px] font-semibold">FDs maturing in the next 12 months</h3>
       {maturing === 0 ? (
-        <p className="text-xs text-white/60">None. Auto-renewing FDs keep going, so they aren&apos;t counted here.</p>
+        <p className="text-xs text-bf-ink/60">None. Auto-renewing FDs keep going, so they aren&apos;t counted here.</p>
       ) : (
         <ol aria-label="FD maturities by month" className="grid h-24 grid-cols-12 items-end gap-1">
           {ladder.map((l) => (
             <li key={l.month} className="flex h-full flex-col items-center justify-end gap-0.5" title={l.amount ? `${monthLabel(l.month, true)}: ${inr(l.amount)} (${l.names.join(", ")})` : undefined}>
-              {l.amount > 0 && <span className="text-[10px] tabular-nums text-white/85">{short(l.amount).replace("₹", "")}</span>}
+              {l.amount > 0 && <span className="text-[10px] tabular-nums text-bf-ink/85">{short(l.amount).replace("₹", "")}</span>}
               {l.amount > 0 && <span className="w-full rounded-t-[3px]" style={{ height: `${(l.amount / max) * 52}px`, background: UP }} />}
-              <span className="text-[10px] text-white/60">{monthLabel(l.month).slice(0, 1)}</span>
+              <span className="text-[10px] text-bf-ink/60">{monthLabel(l.month).slice(0, 1)}</span>
               {l.amount > 0 && (
                 <span className="sr-only">
                   {monthLabel(l.month, true)}: {inr(l.amount)}, {l.names.join(", ")}
@@ -336,8 +336,8 @@ function Spark({ values }: { values: number[] }) {
 }
 
 function Change({ pct }: { pct: number | null }) {
-  if (pct === null) return <span className="text-white/55">new</span>;
-  if (Math.abs(pct) < 0.05) return <span className="text-white/55">—</span>;
+  if (pct === null) return <span className="text-bf-ink/55">new</span>;
+  if (Math.abs(pct) < 0.05) return <span className="text-bf-ink/55">—</span>;
   return <span className={pct > 0 ? UP_TEXT : DOWN_TEXT}>{`${pct > 0 ? "▲" : "▼"} ${pctText(pct)}`}</span>;
 }
 
@@ -346,7 +346,7 @@ function Holdings({ rows }: { rows: ReturnType<typeof holdingRows> }) {
   return (
     <section aria-label="Every holding" className={`${PANEL} flex flex-col gap-2`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[15px] font-semibold">Every holding</h2>
+        <h2 className="text-[15px] font-extrabold">Every holding</h2>
         <Link href="/money/savings/table" className="-my-3 inline-flex min-h-11 items-center text-sm text-gold">
           Month by month →
         </Link>
@@ -354,7 +354,7 @@ function Holdings({ rows }: { rows: ReturnType<typeof holdingRows> }) {
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Every holding, scrolls sideways">
         <table className="w-full min-w-[44rem] border-collapse text-[13px] tabular-nums">
           <thead>
-            <tr className="text-right text-[11px] text-white/60">
+            <tr className="text-right text-[11px] text-bf-ink/60">
               <th scope="col" className={`${TH} text-left`}>
                 Holding
               </th>
@@ -383,23 +383,23 @@ function Holdings({ rows }: { rows: ReturnType<typeof holdingRows> }) {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} data-row={r.id} className="border-t border-white/[.07] text-right">
+              <tr key={r.id} data-row={r.id} className="border-t border-bf-line/40 text-right">
                 <th scope="row" className="px-2 py-2 text-left font-normal">
                   <Link href={`/money/savings/holding/${r.id}`} className="flex items-center gap-2 hover:text-gold">
                     <Swatch color={r.color} />
                     {r.name}
                   </Link>
                 </th>
-                <td className="px-2 py-2 text-left text-white/75">{r.bank}</td>
+                <td className="px-2 py-2 text-left text-bf-ink/75">{r.bank}</td>
                 <td className="px-2 py-2">{inr(r.value)}</td>
-                <td className="px-2 py-2 text-white/75">{(r.share * 100).toFixed(1)}%</td>
+                <td className="px-2 py-2 text-bf-ink/75">{(r.share * 100).toFixed(1)}%</td>
                 <td className="px-2 py-2">
                   <Change pct={r.month} />
                 </td>
                 <td className="px-2 py-2">
                   <Change pct={r.year} />
                 </td>
-                <td className="px-2 py-2 text-white/75">{r.rate === null ? "—" : `${r.rate.toFixed(1)}%`}</td>
+                <td className="px-2 py-2 text-bf-ink/75">{r.rate === null ? "—" : `${r.rate.toFixed(1)}%`}</td>
                 <td className="px-2 py-2">
                   <Spark values={r.spark} />
                 </td>
@@ -449,7 +449,7 @@ export function Analytics({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Analysis</h2>
+        <h2 className="text-lg font-extrabold">Analysis</h2>
         <div className="flex flex-wrap gap-2">
           {ranges.length > 1 && <Seg label="Range" options={ranges} value={ranges.some((r) => r.id === range) ? range : Infinity} onChange={setRange} />}
           <Seg label="Group by" options={GROUPS} value={by} onChange={setBy} />

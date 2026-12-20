@@ -35,8 +35,9 @@ describe("Piano page", () => {
     expect(app).toMatchObject({ name: "Piano", href: "/piano", icon: "🎹", description: "Notes, chords, songs and practice log" });
     fakeMidi().install();
     await open();
-    expect(screen.getByRole("link", { name: "Piano", hidden: true }).getAttribute("href")).toBe("/piano");
-    expect(screen.getByLabelText("Switch app")).toBeTruthy();
+    // the rail and the phone's top row each carry the switcher
+    expect(screen.getAllByRole("link", { name: "Piano", hidden: true }).map((l) => l.getAttribute("href"))).toEqual(["/piano", "/piano"]);
+    expect(screen.getAllByLabelText("Switch app")).toHaveLength(2);
   });
 
   it("explains when the browser has no Web MIDI, and the on-screen keyboard still plays", async () => {

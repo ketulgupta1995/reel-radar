@@ -229,7 +229,7 @@ scripts/upload-storage.ts         # Upload data/storage.json to Turso as the lib
 scripts/migrate-blob-to-turso.ts  # One-off: copy the old Vercel Blob docs into Turso
 ```
 
-Imports use the `@/` alias for `src/`. Each app has its own look: Reel Radar uses the planner's `bf-*` tokens, always dark, with `gold` `#f6c453` as the accent; the planner uses `bf-*` tokens (light and dark); Piano uses `pn-*` tokens (claret felt, ivory, ebony, brass).
+Imports use the `@/` alias for `src/`. Every app shares one look: the planner's `bf-*` tokens and faces (Archivo, JetBrains Mono) with `gold` `#f6c453` as the accent; the planner is light or dark, Reel Radar, Piano, Books and Money always dark. Piano, Books and Money use `components/AppFrame.tsx` (a side rail on a laptop, a bottom tab bar on a phone), like Reel Radar's shell. Only Piano's keyboard drawings keep the `pn-*` tokens (ivory and ebony keys, crimson felt). The launcher and the login page use the same look.
 
 `CLAUDE.md` has the detailed file-by-file layout, invariants and testing rules.
 

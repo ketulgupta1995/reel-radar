@@ -48,26 +48,26 @@ export function TodayCard({ state, onSwap, onStart }: { state: SessionState; onS
   const { plan: p } = state;
   const between = state.started && roundDone(state) && !isDone(state); // the round is over: Start means Practice more
   return (
-    <section aria-label="Today's practice" className="space-y-4 rounded-xl border border-pn-line bg-pn-felt p-4">
-      <h2 className="font-pnd text-2xl font-semibold">Today&apos;s practice{state.round > 1 ? ` · round ${state.round}` : ""}</h2>
-      {between && <p className="text-sm text-pn-ivory/70">Round {state.round} done. Practise more? The next 10 minutes are planned when you start.</p>}
-      <ol className="m-0 list-none divide-y divide-pn-line border-y border-pn-line p-0">
+    <section aria-label="Today's practice" className="space-y-4 rounded-2xl bg-bf-s1 p-4">
+      <h2 className="text-xl font-extrabold">Today&apos;s practice{state.round > 1 ? ` · round ${state.round}` : ""}</h2>
+      {between && <p className="text-sm text-bf-ink/70">Round {state.round} done. Practise more? The next 10 minutes are planned when you start.</p>}
+      <ol className="m-0 list-none divide-y divide-bf-line border-y border-bf-line p-0">
         {p.steps.map((s, i) => {
           const done = i < state.index;
           return (
             <li key={`${i}-${s.label}`} data-testid="plan-step" data-done={done} className="flex items-center gap-3 py-3">
-              <span className="w-6 shrink-0 font-pnd text-xl text-pn-brass">{done ? "✓" : i + 1}</span>
+              <span className="w-6 shrink-0 font-black text-xl text-gold">{done ? "✓" : i + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{s.label}</span>
-                <span className="block text-sm text-pn-ivory/60">{s.why}</span>
+                <span className="block text-sm text-bf-ink/60">{s.why}</span>
               </span>
-              <span className="shrink-0 text-sm tabular-nums text-pn-ivory/70">{mins(s.target.minutes)}</span>
+              <span className="shrink-0 text-sm tabular-nums text-bf-ink/70">{mins(s.target.minutes)}</span>
               <button
                 type="button"
                 aria-label={`Swap step ${i + 1}`}
                 disabled={done || !canSwap(p, i)}
                 onClick={() => onSwap(i)}
-                className="min-h-11 shrink-0 rounded-full border border-pn-ivory/25 px-3 text-sm text-pn-ivory/80 hover:bg-pn-ivory/10 disabled:opacity-30"
+                className="min-h-11 shrink-0 rounded-lg bg-bf-s2 px-3 font-extrabold text-sm text-bf-ink/80 hover:bg-bf-line/60 disabled:opacity-30"
               >
                 Swap
               </button>
@@ -82,7 +82,7 @@ export function TodayCard({ state, onSwap, onStart }: { state: SessionState; onS
             unlockAudio();
             onStart();
           }}
-          className="rounded-full bg-pn-brass px-8 py-3 font-semibold text-pn-ebony hover:brightness-110"
+          className="rounded-2xl bg-gold px-8 py-3 font-black text-bf-ontag hover:brightness-110"
         >
           {startLabel(state)}
         </button>

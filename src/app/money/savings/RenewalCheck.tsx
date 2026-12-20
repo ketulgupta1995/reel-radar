@@ -26,7 +26,7 @@ export function RenewalCheck({ prompt, onDone }: { prompt: RenewalPrompt; onDone
       <span className="min-w-0 flex-1 basis-60">
         {prompt.name} renewed on {longDate(prompt.date)}. Still <span className="tabular-nums">{prompt.rate}%</span>?
       </span>
-      <button onClick={() => confirm(prompt.rate)} className="min-h-11 rounded-xl bg-gold px-4 font-semibold text-ink">
+      <button onClick={() => confirm(prompt.rate)} className="min-h-11 rounded-xl bg-gold px-4 font-semibold text-bf-ontag">
         Yes
       </button>
       <label className="flex items-center gap-2">
@@ -42,7 +42,7 @@ export function RenewalCheck({ prompt, onDone }: { prompt: RenewalPrompt; onDone
           className={`${FIELD} w-28 text-right tabular-nums`}
         />
       </label>
-      <button onClick={saveNew} className="min-h-11 rounded-xl border border-white/20 px-4">
+      <button onClick={saveNew} className="min-h-11 rounded-xl border border-bf-ink/20 px-4">
         Save
       </button>
       {error && (

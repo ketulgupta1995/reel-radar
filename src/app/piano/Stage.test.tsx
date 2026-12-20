@@ -116,7 +116,7 @@ describe("Stage", () => {
         <p>Hub</p>
       </PianoLayout>,
     );
-    expect(screen.getByRole("link", { name: "Piano" })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Piano" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("status")).toHaveLength(1);
   });
 

@@ -25,6 +25,7 @@ import {
 } from "@/lib/money";
 import { ReviewQueue } from "../ReviewQueue";
 import { Avatar, CARD, CHIP, CategoryIcon, CategorySelect, FIELD, KindSelect, MoneyShell, PaidToSelect, chipState, formatDay, formatMonth, inr, personName } from "../shared";
+import { MoneyIcon } from "../MoneyIcon";
 
 function readBytes(file: File): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
@@ -155,16 +156,15 @@ export default function MoneyImportPage() {
 
   return (
     <MoneyShell active="import">
-      <section className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-gradient-to-br from-white/[.10] via-white/[.04] to-white/[.02] p-5 shadow-2xl shadow-black/40 sm:p-7">
-        <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-sky-500/15 blur-3xl" />
-        <h1 className="relative text-2xl font-bold sm:text-3xl">Import a Google Pay or Paytm statement</h1>
-        <p className="relative mt-2 max-w-2xl text-sm leading-relaxed text-white/60">
+      <section>
+        <h1 className="relative text-[28px] font-black leading-tight tracking-tight [font-stretch:112%] lg:text-4xl">Import a Google Pay or Paytm statement</h1>
+        <p className="relative mt-3 max-w-2xl text-sm leading-relaxed text-bf-muted">
           In Google Pay, open your profile → Statement; in Paytm, Balance &amp; History → Download Statement. Download the month as a
           PDF. For family: they send you theirs, you pick it here. Their payments count as their spending, which you owe them; what you send them shows as paid back.
         </p>
         <ol className="relative mt-4 flex gap-2 text-xs">
           {["Whose", "Pick the PDF", "Review"].map((label, i) => (
-            <li key={label} className={`flex items-center gap-1.5 rounded-full border px-3 py-1 ${i + 1 <= step ? "border-gold/40 bg-gold/10 text-gold" : "border-white/10 text-white/40"}`}>
+            <li key={label} className={`flex items-center gap-1.5 rounded-full border px-3 py-1 ${i + 1 <= step ? "border-gold/40 bg-gold/10 text-gold" : "border-bf-line/60 text-bf-ink/40"}`}>
               <span className="font-semibold">{i + 1}</span> {label}
             </li>
           ))}
@@ -173,7 +173,7 @@ export default function MoneyImportPage() {
 
       <section className={`${CARD} space-y-4`}>
         <div>
-          <p className="mb-2 text-sm text-white/70">Whose statement is it?</p>
+          <p className="mb-2 text-sm text-bf-ink/70">Whose statement is it?</p>
           <div role="radiogroup" aria-label="Whose statement" className="flex flex-wrap gap-2">
             {people.map((p) => (
               <button
@@ -197,7 +197,7 @@ export default function MoneyImportPage() {
               onKeyDown={(e) => e.key === "Enter" && addPerson()}
               className={`${FIELD} min-w-0 flex-1`}
             />
-            <button onClick={addPerson} disabled={!newName.trim()} className="rounded-xl border border-white/15 px-3 py-2 text-sm text-white/80 hover:text-gold disabled:opacity-40">
+            <button onClick={addPerson} disabled={!newName.trim()} className="rounded-xl border border-bf-line px-3 py-2 text-sm text-bf-ink/80 hover:text-gold disabled:opacity-40">
               Add person
             </button>
           </div>
@@ -219,11 +219,11 @@ export default function MoneyImportPage() {
             setDragging(false);
             void onFile(e.dataTransfer.files[0]);
           }}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-3xl border-2 border-dashed px-4 py-8 text-center transition ${dragging ? "border-gold bg-gold/10" : "border-white/15 bg-black/20 hover:border-gold/40"}`}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition ${dragging ? "border-gold bg-gold/10" : "border-bf-line bg-bf-bg hover:border-gold/40"}`}
         >
-          <span className="text-3xl">📄</span>
+          <MoneyIcon name="file" size={30} className="text-bf-muted" />
           <span className="text-sm font-medium">{busy ? "Reading…" : `Drop ${owner === ME ? "your" : `${personName(people, owner).split(" ")[0]}'s`} statement PDF, or tap to pick`}</span>
-          <span className="text-xs text-white/40">Read on this device; the file isn&apos;t uploaded</span>
+          <span className="text-xs text-bf-ink/40">Read on this device; the file isn&apos;t uploaded</span>
           <input
             aria-label="Statement PDF"
             type="file"
@@ -273,10 +273,10 @@ export default function MoneyImportPage() {
       {statement && (
         <section className={CARD} aria-label="Review">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-semibold">
+            <h2 className="font-extrabold">
               {statement.rows.length} transactions for {personName(people, owner)}
               {statement.period && (
-                <span className="ml-2 text-sm font-normal text-white/50">
+                <span className="ml-2 text-sm font-normal text-bf-ink/50">
                   {formatDay(statement.period.from)} – {formatDay(statement.period.to)}
                 </span>
               )}
@@ -293,8 +293,8 @@ export default function MoneyImportPage() {
               { label: "Income", value: total(["income"]) },
               { label: "Ignored", value: total(["transfer"]) },
             ].map((s) => (
-              <div key={s.label} className="rounded-2xl border border-white/10 bg-black/20 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-white/45">{s.label}</p>
+              <div key={s.label} className="rounded-xl bg-bf-s2 px-3 py-2">
+                <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">{s.label}</p>
                 <p className="font-semibold tabular-nums">{inr(s.value)}</p>
               </div>
             ))}
@@ -309,12 +309,12 @@ export default function MoneyImportPage() {
             </button>
             {others > 0 && (
               <button onClick={() => setOnlyOther(!onlyOther)} aria-pressed={onlyOther} className={`${CHIP} ${chipState(onlyOther)}`}>
-                📦 Needs a category ({others})
+                Needs a category ({others})
               </button>
             )}
           </div>
 
-          <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/5 bg-black/15">
+          <ul className="divide-y divide-bf-line/60 overflow-hidden rounded-xl bg-bf-s2">
             {drafts.map((d, i) =>
               onlyOther && !(d.txn.kind === "spend" && d.txn.category === "other") ? null : (
                 <li key={d.txn.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 ${d.include ? "" : "opacity-45"}`}>
@@ -323,12 +323,12 @@ export default function MoneyImportPage() {
                     aria-label={`Include ${d.txn.payee} ${inr(d.txn.amount)}`}
                     checked={d.include}
                     onChange={(e) => edit(i, { include: e.target.checked })}
-                    className="h-4 w-4 accent-[#f6c453]"
+                    className="h-4 w-4 accent-gold"
                   />
                   <CategoryIcon id={d.txn.category} muted={d.txn.kind === "transfer" || d.txn.kind === "settlement"} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{d.txn.payee}</span>
-                    <span className="block text-xs text-white/45">
+                    <span className="block text-xs text-bf-ink/45">
                       {formatDay(d.txn.date)}
                       {d.duplicate && <span className="ml-2 text-amber-300/80">Already imported</span>}
                       {d.movedFrom && <span className="ml-2 text-sky-300/80">Imported as {personName(people, d.movedFrom)}&apos;s; moves to {personName(people, owner)}</span>}
@@ -350,7 +350,7 @@ export default function MoneyImportPage() {
             )}
           </ul>
           <div className="sticky bottom-4 mt-4 flex justify-end">
-            <button onClick={runImport} disabled={!chosen.length} className="w-full rounded-2xl bg-gold px-6 py-3 font-semibold text-ink shadow-xl shadow-black/40 transition hover:brightness-110 disabled:opacity-40 sm:w-auto">
+            <button onClick={runImport} disabled={!chosen.length} className="w-full rounded-2xl bg-gold px-6 py-3 font-semibold text-bf-ontag transition hover:brightness-110 disabled:opacity-40 sm:w-auto">
               Import {chosen.length} transaction{chosen.length === 1 ? "" : "s"}
             </button>
           </div>

@@ -7,6 +7,7 @@ import { editSnapshots, loadSavings, syncSavings, useSavingsSync, type Holding, 
 import { categoryOf, holdingValue, monthLabel, shiftMonth } from "@/lib/savingsMath";
 import { CARD, MoneyShell, formatMonth, inr } from "../../shared";
 import { formatAmount, parseAmount } from "../amount";
+import { MoneyIcon } from "../../MoneyIcon";
 
 const STEP = 12; // months added by "Show earlier months"
 const key = (holdingId: string, month: string) => `${holdingId}:${month}`;
@@ -76,17 +77,17 @@ export default function SavingsHistoryPage() {
   return (
     <MoneyShell active="savings">
       <div className="flex items-center gap-2">
-        <Link href="/money/savings" aria-label="Back to savings" className="flex h-11 w-9 items-center text-xl text-gold">
-          ←
+        <Link href="/money/savings" aria-label="Back to savings" className="flex h-11 w-9 items-center text-gold">
+          <MoneyIcon name="back" size={24} />
         </Link>
-        <h1 className="flex-1 text-xl font-bold sm:text-3xl">Fill past months</h1>
+        <h1 className="flex-1 text-[28px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Fill past months</h1>
       </div>
-      <p className="text-sm text-white/60">
+      <p className="text-sm text-bf-ink/60">
         Type what each holding was worth at the end of a month. A blank cell keeps the month before&apos;s value (shown in grey). Clear a cell to remove its value. Scroll sideways for more holdings.
       </p>
 
       {holdings.length === 0 ? (
-        <section className={`${CARD} text-center text-sm text-white/60`}>
+        <section className={`${CARD} text-center text-sm text-bf-ink/60`}>
           Add a holding first.{" "}
           <Link href={`/money/savings/update?month=${now}`} className="inline-flex min-h-11 items-center text-gold">
             Update {formatMonth(now)}
@@ -94,20 +95,20 @@ export default function SavingsHistoryPage() {
         </section>
       ) : (
         <>
-          <section aria-label="Past months" className="overflow-hidden rounded-[18px] border border-white/10 bg-panel">
+          <section aria-label="Past months" className="overflow-hidden rounded-[18px] border border-bf-line/60 bg-bf-s1">
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Past months, scrolls sideways">
               <table className="w-full border-collapse text-sm tabular-nums">
                 <thead>
                   <tr>
-                    <th scope="col" className="sticky left-0 z-10 bg-panel px-2.5 py-2 text-left text-[11px] font-medium text-white/60">
+                    <th scope="col" className="sticky left-0 z-10 bg-bf-s1 px-2.5 py-2 text-left text-[11px] font-medium text-bf-ink/60">
                       Month
                     </th>
                     {holdings.map((h) => (
-                      <th key={h.id} scope="col" className="min-w-[7.5rem] px-1.5 py-2 text-right text-[11px] font-medium text-white/60">
+                      <th key={h.id} scope="col" className="min-w-[7.5rem] px-1.5 py-2 text-right text-[11px] font-medium text-bf-ink/60">
                         {h.name}
                       </th>
                     ))}
-                    <th scope="col" className="px-2.5 py-2 text-right text-[11px] font-medium text-white/60">
+                    <th scope="col" className="px-2.5 py-2 text-right text-[11px] font-medium text-bf-ink/60">
                       Total
                     </th>
                   </tr>
@@ -115,7 +116,7 @@ export default function SavingsHistoryPage() {
                 <tbody>
                   {months.map((m) => (
                     <tr key={m} data-month={m}>
-                      <th scope="row" className="sticky left-0 z-10 whitespace-nowrap border-t border-white/[.07] bg-panel px-2.5 py-1.5 text-left font-normal">
+                      <th scope="row" className="sticky left-0 z-10 whitespace-nowrap border-t border-bf-line/40 bg-bf-s1 px-2.5 py-1.5 text-left font-normal">
                         {monthLabel(m, true)}
                       </th>
                       {holdings.map((h) => {
@@ -123,7 +124,7 @@ export default function SavingsHistoryPage() {
                         const edited = typed[key(h.id, m)] !== undefined && differs(key(h.id, m), text);
                         const before = carried(h, m);
                         return (
-                          <td key={h.id} className="border-t border-white/[.07] px-1.5 py-1.5">
+                          <td key={h.id} className="border-t border-bf-line/40 px-1.5 py-1.5">
                             {counts(h, m) ? (
                               <input
                                 inputMode="decimal"
@@ -135,15 +136,15 @@ export default function SavingsHistoryPage() {
                                   setTyped({ ...typed, [key(h.id, m)]: e.target.value });
                                   setSaved(0);
                                 }}
-                                className={`min-h-11 w-full rounded-lg border bg-black/25 px-2 text-right tabular-nums placeholder:text-white/30 ${bad(text) ? "border-red-400" : edited ? "border-gold" : "border-white/10"}`}
+                                className={`min-h-11 w-full rounded-lg border bg-bf-bg px-2 text-right tabular-nums placeholder:text-bf-ink/30 ${bad(text) ? "border-red-400" : edited ? "border-gold" : "border-bf-line/60"}`}
                               />
                             ) : (
-                              <span className="block text-right text-xs text-white/40">archived</span>
+                              <span className="block text-right text-xs text-bf-ink/40">archived</span>
                             )}
                           </td>
                         );
                       })}
-                      <td data-testid={`total-${m}`} className="whitespace-nowrap border-t border-white/[.07] px-2.5 py-1.5 text-right font-bold">
+                      <td data-testid={`total-${m}`} className="whitespace-nowrap border-t border-bf-line/40 px-2.5 py-1.5 text-right font-bold">
                         {inr(totalOf(m))}
                       </td>
                     </tr>
@@ -153,12 +154,12 @@ export default function SavingsHistoryPage() {
             </div>
           </section>
 
-          <button onClick={() => setCount(count + STEP)} className="min-h-11 w-full rounded-xl border border-dashed border-white/25 px-3 text-sm">
+          <button onClick={() => setCount(count + STEP)} className="min-h-11 w-full rounded-xl border border-dashed border-bf-ink/25 px-3 text-sm">
             Show {STEP} earlier months
           </button>
 
-          <div className="sticky bottom-3 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-ink/90 p-3 backdrop-blur">
-            <button onClick={save} disabled={changes === 0} className="min-h-11 rounded-xl bg-gold px-5 text-sm font-semibold text-ink disabled:opacity-40">
+          <div className="sticky bottom-3 flex flex-wrap items-center gap-3 rounded-xl border border-bf-line/60 bg-bf-bg/90 p-3">
+            <button onClick={save} disabled={changes === 0} className="min-h-11 rounded-xl bg-gold px-5 text-sm font-semibold text-bf-ontag disabled:opacity-40">
               Save {changes > 0 ? `${changes} change${changes === 1 ? "" : "s"}` : ""}
             </button>
             {error && (

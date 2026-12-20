@@ -104,9 +104,9 @@ describe("MoneyImportPage", () => {
     const review = await findReview();
     expect((review.getByLabelText("Type for Desai Anita") as HTMLSelectElement).value).toBe("spend");
     expect(review.queryByLabelText("Paid to for Desai Anita")).toBeNull();
-    fireEvent.click(review.getByText("📦 Needs a category (1)")); // only the uncategorized one
+    fireEvent.click(review.getByText("Needs a category (1)")); // only the uncategorized one
     expect(review.queryByText("BLINKIT")).toBeNull();
-    fireEvent.click(review.getByText("📦 Needs a category (1)"));
+    fireEvent.click(review.getByText("Needs a category (1)"));
     expect(review.getByText("BLINKIT")).toBeTruthy();
 
     fireEvent.change(review.getByLabelText("Type for Desai Anita"), { target: { value: "settlement" } });

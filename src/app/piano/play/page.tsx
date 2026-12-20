@@ -34,10 +34,10 @@ export default function PianoPage() {
       labels={labels}
       onPress={(n) => midi.noteOn(n)}
       onRelease={(n) => midi.noteOff(n)}
-      top={<h1 className="font-pnd text-xl font-semibold">Free play</h1>}
+      top={<h1 className="text-lg font-extrabold">Free play</h1>}
       sheet={
         <label className="flex items-center gap-3 text-sm">
-          <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} className="h-4 w-4 accent-pn-brass" />
+          <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} className="h-4 w-4 accent-gold" />
           Show key names
         </label>
       }
@@ -47,17 +47,17 @@ export default function PianoPage() {
       </div>
       <div aria-live="polite" className="flex min-h-0 items-baseline justify-center gap-2 py-2">
         {last === null ? (
-          <span className="font-pnd text-2xl italic text-pn-ivory/40">Play a key</span>
+          <span className="text-2xl font-bold text-bf-ink/40">Play a key</span>
         ) : (
           <>
-            <span data-testid="note-name" className="font-pnd text-[clamp(5rem,28vh,10rem)] font-semibold leading-none text-pn-ivory">
+            <span data-testid="note-name" className="font-black text-[clamp(5rem,28vh,10rem)] leading-none text-bf-ink">
               {noteName(last)}
             </span>
-            <span className="font-pnd text-4xl text-pn-brass">{noteOctave(last)}</span>
+            <span className="font-black text-4xl text-gold">{noteOctave(last)}</span>
           </>
         )}
       </div>
-      <p className="text-xs text-pn-ivory/40">
+      <p className="text-xs text-bf-ink/40">
         {state === "connected" ? "Tapped keys play on your keyboard." : "Tapped keys play through a simple built-in sound."}
       </p>
     </Stage>

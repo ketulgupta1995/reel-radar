@@ -21,7 +21,6 @@ const utc = (date: string) => {
   const [y, m, d] = date.split("-").map(Number);
   return Date.UTC(y, m - 1, d);
 };
-const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const monthOf = (date: string) => date.slice(0, 7);
 export const daysInMonth = (month: string) => {
   const [y, m] = month.split("-").map(Number);

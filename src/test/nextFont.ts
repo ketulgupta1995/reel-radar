@@ -3,5 +3,3 @@
 const face = (name: string) => () => ({ variable: `font-${name}-var`, className: `font-${name}` });
 export const Archivo = face("archivo");
 export const JetBrains_Mono = face("jetbrains-mono");
-export const Bodoni_Moda = face("bodoni-moda");
-export const Instrument_Sans = face("instrument-sans");

@@ -1,15 +1,12 @@
 import { ReactNode } from "react";
-import { Bodoni_Moda, Instrument_Sans } from "next/font/google";
+import { bfFonts } from "@/components/bfFonts";
 import { PianoProvider } from "./PianoProvider";
 
-// The Piano look: the inside of a piano (pn-* colours in tailwind.config.ts). Bodoni, the type of printed scores,
-// carries the letter names and titles; Instrument Sans the rest. next/font serves both from this site.
-const display = Bodoni_Moda({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-pn-display", display: "swap" });
-const sans = Instrument_Sans({ subsets: ["latin"], variable: "--font-pn-sans", display: "swap" });
-
+// Piano in the shared look (the Planner's and Reel Radar's `bf` tokens and faces, always dark, gold accent).
+// The keyboard drawings keep their ivory, ebony and crimson felt (`pn-*`).
 export default function PianoLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={`${display.variable} ${sans.variable} font-pns`}>
+    <div data-theme="dark" className={`bf ${bfFonts} min-h-screen bg-bf-bg font-bfd text-bf-ink`}>
       <PianoProvider>{children}</PianoProvider>
     </div>
   );

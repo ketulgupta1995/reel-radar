@@ -103,7 +103,7 @@ export function StepRunner({ step, steps, index, onDone }: { step: Step; steps: 
       top={
         <>
           {top}
-          <button type="button" onClick={finishStep} className="shrink-0 rounded-full border border-pn-ivory/20 px-3 py-1 text-sm text-pn-ivory/80 hover:bg-pn-ivory/10">
+          <button type="button" onClick={finishStep} className="shrink-0 rounded-lg bg-bf-s2 px-3 py-1 font-extrabold text-sm text-bf-ink/80 hover:bg-bf-line/60">
             Finish step
           </button>
         </>

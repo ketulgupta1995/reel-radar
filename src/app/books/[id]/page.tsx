@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
-import { AppSwitcher } from "@/components/AppSwitcher";
 import { RecordingPlayer } from "./RecordingPlayer";
 import { loadPosition, openBook, savePosition } from "@/lib/books";
 import { RecordingChoice, commitPosition, loadRecording, pushPosition, setRecording, syncBooks, useBooksSync } from "@/lib/booksDoc";
@@ -12,6 +10,7 @@ import type { ParsedBook } from "@/lib/epub";
 import { usePlayer } from "@/lib/usePlayer";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { RATES, voiceLabel } from "@/lib/voices";
+import { BackLink } from "@/components/AppFrame";
 
 const MODE_KEY = "books-mode-v1";
 const savedMode = (id: string) => {
@@ -166,37 +165,30 @@ export default function BookPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(ellipse_at_top,#261e38_0%,#090910_55%,#050508_100%)] text-white">
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-black/20 backdrop-blur-md">
-        <nav className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
-          <AppSwitcher current="books" />
-        </nav>
-      </header>
+    <main>
 
-      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-32 pt-8 sm:px-6">
-        <Link href="/books" className="text-sm text-white/60 hover:text-gold">
-          ← Library
-        </Link>
-        {loadState === "loading" && <p className="text-sm text-white/60">Opening…</p>}
+      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-32 pt-3 lg:px-8 lg:pt-7">
+        <BackLink href="/books">Library</BackLink>
+        {loadState === "loading" && <p className="text-sm text-bf-ink/60">Opening…</p>}
         {loadState === "missing" && (
-          <p className="text-sm text-white/80">This book isn&apos;t on this device. Go back to the library and upload the file again.</p>
+          <p className="text-sm text-bf-ink/80">This book isn&apos;t on this device. Go back to the library and upload the file again.</p>
         )}
         {book && (
           <>
             <div>
-              <h1 className="text-2xl font-bold">{book.title}</h1>
-              <p className="text-sm text-white/60">{book.author}</p>
+              <h1 className="text-[28px] font-black leading-tight tracking-tight [font-stretch:112%] lg:text-4xl">{book.title}</h1>
+              <p className="text-sm text-bf-ink/60">{book.author}</p>
               {book.warning && (
                 <p role="note" className="mt-2 text-sm text-amber-200/90">
                   {book.warning}
                 </p>
               )}
             </div>
-            <section aria-label="Recording" className="space-y-3 rounded-2xl border border-white/10 bg-white/[.04] p-3">
+            <section aria-label="Recording" className="space-y-3 rounded-2xl bg-bf-s1 p-3">
               {recording ? (
                 <>
                   <p className="text-sm">
-                    <span className="text-white/55">Recording: </span>
+                    <span className="text-bf-ink/55">Recording: </span>
                     {recording.title}
                   </p>
                   <div className="flex flex-wrap gap-2" role="group" aria-label="Listen with">
@@ -206,44 +198,44 @@ export default function BookPage() {
                         onClick={() => switchTo(m)}
                         aria-pressed={mode === m}
                         className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                          mode === m ? "border-gold/50 bg-gold/15 text-gold" : "border-white/10 text-white/70 hover:border-white/25"
+                          mode === m ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
                         }`}
                       >
                         {m === "speech" ? "Read aloud by the phone" : "The recording"}
                       </button>
                     ))}
-                    <button onClick={find} className="rounded-full border border-white/10 px-3 py-1.5 text-sm text-white/70 hover:border-white/25">
+                    <button onClick={find} className="rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/70 hover:border-bf-ink/25">
                       Change recording
                     </button>
-                    <button onClick={clear} className="rounded-full border border-white/10 px-3 py-1.5 text-sm text-white/70 hover:border-white/25">
+                    <button onClick={clear} className="rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/70 hover:border-bf-ink/25">
                       Remove recording
                     </button>
                   </div>
                 </>
               ) : (
-                <button onClick={find} className="rounded-full border border-white/15 px-4 py-1.5 text-sm font-semibold transition hover:border-gold/40">
+                <button onClick={find} className="rounded-full border border-bf-line px-4 py-1.5 text-sm font-semibold transition hover:border-gold/40">
                   Find a recording
                 </button>
               )}
               {finder && (
                 <div className="space-y-2" aria-label="Recordings found">
-                  {finder.state === "loading" && <p className="text-sm text-white/60">Looking for recordings…</p>}
-                  {finder.error && <p className="text-sm text-white/80">{finder.error}</p>}
+                  {finder.state === "loading" && <p className="text-sm text-bf-ink/60">Looking for recordings…</p>}
+                  {finder.error && <p className="text-sm text-bf-ink/80">{finder.error}</p>}
                   {finder.state === "ready" && !finder.error && !finder.found.length && (
-                    <p className="text-sm text-white/65">No recordings found for this book. LibriVox only records public-domain books.</p>
+                    <p className="text-sm text-bf-ink/65">No recordings found for this book. LibriVox only records public-domain books.</p>
                   )}
                   {finder.found.map((r) => (
-                    <div key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 px-3 py-2">
+                    <div key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-bf-line/60 px-3 py-2">
                       <div className="min-w-0 text-sm">
                         <span className="block font-semibold">{r.title}</span>
-                        <span className="block text-white/60">
+                        <span className="block text-bf-ink/60">
                           {r.readers.join(", ") || "Volunteer readers"} · {formatDuration(r.seconds)} · {r.sectionCount} sections
                         </span>
                       </div>
                       <button
                         onClick={() => pick(r)}
                         aria-label={`Choose ${r.title}, read by ${r.readers.join(", ") || "volunteers"}`}
-                        className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-ink hover:bg-amber-300"
+                        className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag hover:bg-amber-300"
                       >
                         Choose
                       </button>
@@ -269,14 +261,14 @@ export default function BookPage() {
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="voice" className="block text-xs font-semibold uppercase tracking-wider text-white/45">
+                    <label htmlFor="voice" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
                       Voice
                     </label>
                     <select
                       id="voice"
                       value={player.prefs.voiceURI ?? ""}
                       onChange={(e) => player.choose({ voiceURI: e.target.value || null })}
-                      className="mt-1 w-full rounded-xl border border-white/10 bg-panel px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+                      className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
                     >
                       <option value="">Phone default</option>
                       {player.voices.map((v) => (
@@ -287,7 +279,7 @@ export default function BookPage() {
                     </select>
                   </div>
                   <div>
-                    <span className="block text-xs font-semibold uppercase tracking-wider text-white/45">Speed</span>
+                    <span className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Speed</span>
                     <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Speed">
                       {RATES.map((r) => (
                         <button
@@ -295,7 +287,7 @@ export default function BookPage() {
                           onClick={() => player.choose({ rate: r })}
                           aria-pressed={player.prefs.rate === r}
                           className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                            player.prefs.rate === r ? "border-gold/50 bg-gold/15 text-gold" : "border-white/10 text-white/70 hover:border-white/25"
+                            player.prefs.rate === r ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
                           }`}
                         >
                           {r}×
@@ -304,7 +296,7 @@ export default function BookPage() {
                     </div>
                   </div>
                 </div>
-                <label htmlFor="chapter" className="block text-xs font-semibold uppercase tracking-wider text-white/45">
+                <label htmlFor="chapter" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
                   Chapter
                 </label>
                 <select
@@ -314,7 +306,7 @@ export default function BookPage() {
                     start.current = { index: 0, play: false };
                     setChapter(Number(e.target.value));
                   }}
-                  className="w-full rounded-xl border border-white/10 bg-panel px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+                  className="w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
                 >
                   {book.chapters.map((c, i) => (
                     <option key={i} value={i}>
@@ -322,7 +314,7 @@ export default function BookPage() {
                     </option>
                   ))}
                 </select>
-                <p className="font-serif text-lg leading-relaxed text-white/90" aria-label="Chapter text">
+                <p className="font-serif text-lg leading-relaxed text-bf-ink/90" aria-label="Chapter text">
                   {sentences.map((s, i) => {
                     const current = i === state.index && state.key === String(chapter);
                     return (
@@ -331,7 +323,7 @@ export default function BookPage() {
                           ref={current ? currentRef : undefined}
                           onClick={() => player.jump(i)}
                           aria-current={current ? "true" : undefined}
-                          className={`rounded px-0.5 text-left transition ${current ? "bg-gold text-ink" : "hover:bg-white/10"}`}
+                          className={`rounded px-0.5 text-left transition ${current ? "bg-gold text-bf-ontag" : "hover:bg-bf-ink/10"}`}
                         >
                           {s}
                         </button>{" "}
@@ -346,25 +338,25 @@ export default function BookPage() {
       </div>
 
       {book && mode === "speech" && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-panel/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-40 lg:left-[220px] border-t border-bf-line/60 bg-bf-s1/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
           <div className="mx-auto grid max-w-3xl grid-cols-[1fr_2fr_1fr] gap-2">
             <button
               onClick={() => player.jump(state.index - 1)}
               aria-label="Previous sentence"
-              className="rounded-xl border border-white/10 py-3 text-sm font-semibold transition hover:border-gold/40"
+              className="rounded-xl border border-bf-line/60 py-3 text-sm font-semibold transition hover:border-gold/40"
             >
               Back
             </button>
             <button
               onClick={playing ? player.pause : player.play}
-              className="rounded-xl bg-gold py-3 text-sm font-bold text-ink transition hover:bg-amber-300"
+              className="rounded-xl bg-gold py-3 text-sm font-black text-bf-ontag transition hover:bg-amber-300"
             >
               {playing ? "Pause" : "Play"}
             </button>
             <button
               onClick={() => player.jump(state.index + 1)}
               aria-label="Next sentence"
-              className="rounded-xl border border-white/10 py-3 text-sm font-semibold transition hover:border-gold/40"
+              className="rounded-xl border border-bf-line/60 py-3 text-sm font-semibold transition hover:border-gold/40"
             >
               Next
             </button>

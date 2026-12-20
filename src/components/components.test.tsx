@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname.value }));
 
 import { LogoutButton } from "./LogoutButton";
 import { AppSwitcher } from "./AppSwitcher";
+import { AppFrame, FrameTab } from "./AppFrame";
 import { APPS } from "@/lib/apps";
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -54,6 +55,98 @@ describe("LogoutButton", () => {
     fireEvent.click(screen.getByText("Log out"));
     await waitFor(() => expect(loc.href).toBe("/login"));
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
+  });
+});
+
+describe("LogoutButton placement", () => {
+  it("sits above the phone tab bar in Reel Radar and Piano, and leaves the phone in the Planner and Money", () => {
+    const cls = (path: string) => {
+      pathname.value = path;
+      const { unmount } = render(<LogoutButton />);
+      const c = screen.getByText("Log out").className;
+      unmount();
+      return c;
+    };
+    expect(cls("/piano/songs")).toContain("max-lg:bottom-[84px]");
+    expect(cls("/reel-radar")).toContain("max-lg:bottom-[84px]");
+    expect(cls("/money")).toContain("max-lg:hidden");
+    expect(cls("/todos")).toContain("max-lg:hidden");
+    expect(cls("/books")).not.toMatch(/max-lg/);
+  });
+
+  it("stays off Piano's practice screens and a book's player, but not off Piano's tab pages", () => {
+    for (const path of ["/piano/notes", "/piano/songs/twinkle", "/piano/play", "/books/abc"]) {
+      pathname.value = path;
+      const { container, unmount } = render(<LogoutButton />);
+      expect(container.innerHTML).toBe("");
+      unmount();
+    }
+    for (const path of ["/piano", "/piano/songs", "/piano/scales", "/piano/log", "/books"]) {
+      pathname.value = path;
+      const { unmount } = render(<LogoutButton />);
+      expect(screen.getByText("Log out")).toBeTruthy();
+      unmount();
+    }
+  });
+});
+
+describe("AppFrame", () => {
+  const tabs: FrameTab[] = [
+    { href: "/piano", label: "Today", icon: "today" },
+    { href: "/piano/songs", label: "Songs", icon: "music" },
+    { href: "/piano/log", label: "Log", icon: "log", match: (p) => p.startsWith("/piano/log") },
+  ];
+
+  it("marks the current tab in the rail and the tab bar, by match or by the longest prefix", () => {
+    pathname.value = "/piano/songs/twinkle";
+    const { unmount } = render(
+      <AppFrame app="piano" label="Piano" tabs={tabs}>
+        <p>Page</p>
+      </AppFrame>,
+    );
+    expect(screen.getByText("Page")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Songs" }).map((l) => l.getAttribute("aria-current"))).toEqual(["page", "page"]);
+    expect(screen.getAllByRole("link", { name: "Today" }).every((l) => !l.hasAttribute("aria-current"))).toBe(true);
+    expect(screen.getByRole("navigation", { name: "Tabs" })).toBeTruthy();
+    unmount();
+    pathname.value = "/piano/log";
+    render(
+      <AppFrame app="piano" label="Piano" tabs={tabs} status={<span role="status">No keyboard</span>}>
+        <p>Log page</p>
+      </AppFrame>,
+    );
+    expect(screen.getAllByRole("link", { name: "Log" })[0].getAttribute("aria-current")).toBe("page");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("never marks a tab with its own match by prefix (Reel Radar's Tonight on Rate your history)", () => {
+    pathname.value = "/reel-radar/rate";
+    render(
+      <AppFrame app="reel-radar" label="Reel Radar" tabs={[{ href: "/reel-radar", label: "Tonight", icon: "tonight", match: (p) => p === "/reel-radar" }, { href: "/reel-radar/find", label: "Find", icon: "find" }]}>
+        <p>Rate</p>
+      </AppFrame>,
+    );
+    expect(screen.getAllByRole("link", { name: "Tonight" }).every((l) => !l.hasAttribute("aria-current"))).toBe(true);
+  });
+
+  it("steps aside when hidden, and has no tab bar for a single tab", () => {
+    pathname.value = "/piano";
+    const { unmount } = render(
+      <AppFrame app="piano" label="Piano" tabs={tabs} hidden>
+        <p>Stage</p>
+      </AppFrame>,
+    );
+    expect(screen.queryByRole("navigation", { name: "Piano" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+    unmount();
+    pathname.value = "/books";
+    render(
+      <AppFrame app="books" label="Books" tabs={[{ href: "/books", label: "Library", icon: "book" }]}>
+        <p>Books</p>
+      </AppFrame>,
+    );
+    expect(screen.getByRole("navigation", { name: "Books" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
   });
 });
 

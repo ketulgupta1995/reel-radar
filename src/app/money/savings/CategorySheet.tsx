@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MAX_NAME } from "@/lib/savingsLimits";
 import { removeCategory, saveCategory, type Holding, type SavingsCategory } from "@/lib/savings";
 import { FIELD, Sheet } from "../shared";
+import { MoneyIcon } from "../MoneyIcon";
 
 const PALETTE = ["#f87171", "#fb923c", "#a3e635", "#2dd4bf", "#38bdf8", "#818cf8", "#e879f9", "#fb7185"];
 
@@ -95,21 +96,21 @@ export function CategorySheet({
           <li key={c.id} className="flex items-center gap-2">
             <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} />
             <NameField key={c.name} category={c} rename={rename} />
-            <button aria-label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className="h-11 w-11 rounded-xl border border-white/10 disabled:opacity-30">
+            <button aria-label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className="h-11 w-11 rounded-xl border border-bf-line/60 disabled:opacity-30">
               ↑
             </button>
-            <button aria-label={`Move ${c.name} down`} disabled={i === categories.length - 1} onClick={() => move(i, 1)} className="h-11 w-11 rounded-xl border border-white/10 disabled:opacity-30">
+            <button aria-label={`Move ${c.name} down`} disabled={i === categories.length - 1} onClick={() => move(i, 1)} className="h-11 w-11 rounded-xl border border-bf-line/60 disabled:opacity-30">
               ↓
             </button>
-            <button aria-label={`Remove ${c.name}`} onClick={() => remove(c)} className="h-11 w-11 rounded-xl border border-white/10 text-red-300">
-              ✕
+            <button aria-label={`Remove ${c.name}`} onClick={() => remove(c)} className="flex h-11 w-11 items-center justify-center rounded-xl border border-bf-line/60 text-red-300">
+              <MoneyIcon name="close" size={18} />
             </button>
           </li>
         ))}
       </ul>
       <div className="mt-4 flex gap-2">
         <input aria-label="New category name" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} placeholder="New category" className={`${FIELD} min-w-0 flex-1`} />
-        <button onClick={add} className="min-h-11 rounded-xl bg-gold px-4 text-sm font-semibold text-ink">
+        <button onClick={add} className="min-h-11 rounded-xl bg-gold px-4 text-sm font-semibold text-bf-ontag">
           Add
         </button>
       </div>

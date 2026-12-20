@@ -68,7 +68,7 @@ export function FallingNotes({ steps, index, hands, low, high, at, marks }: { st
       {Array.from({ length: low <= high ? high - low + 1 : 0 }, (_, i) => low + i)
         .filter((n) => n % 12 === 0 || n % 12 === 5) // faint lanes at every C and F
         .map((n) => (
-          <line key={n} x1={lay.x(n)} x2={lay.x(n)} y1={0} y2={viewH} className="stroke-pn-ivory/10" strokeWidth={0.5} />
+          <line key={n} x1={lay.x(n)} x2={lay.x(n)} y1={0} y2={viewH} className="stroke-bf-ink/10" strokeWidth={0.5} />
         ))}
       {notes.map((n) => {
         const h = Math.max(n.dur * PX_PER_BEAT - 2, 13);
@@ -83,18 +83,18 @@ export function FallingNotes({ steps, index, hands, low, high, at, marks }: { st
           <g key={`${n.start}-${n.pitch}-${n.hand}`} data-testid="note" data-note={n.pitch} data-hand={n.hand} data-grade={grade ?? ""} data-current={here} data-expected={here && mine} data-short={short} opacity={mine ? 1 : 0.55}>
             <rect x={x} y={y} width={w} height={h} rx={3} className={`${grade ? GRADE_BAR[grade] : HAND_BAR[n.hand]} ${here ? "stroke-white" : "stroke-black/30"}`} strokeWidth={here ? 1.5 : 0.6} />
             {/* Letter then finger. A short bar has one line: the letter with the finger beside it. A tall bar has the letter at the foot and the finger in a dot at the head, so "C" and finger 1 never read as "C1". */}
-            <text x={x + w / 2} y={y + h - 4} textAnchor="middle" fontSize={w < KEY_W ? 7 : 9.5} fontWeight="bold" className="fill-pn-ebony pointer-events-none select-none font-pns">
+            <text x={x + w / 2} y={y + h - 4} textAnchor="middle" fontSize={w < KEY_W ? 7 : 9.5} fontWeight="bold" className="fill-bf-ontag pointer-events-none select-none font-bfd">
               {noteName(n.pitch)}
               {short && (
-                <tspan data-testid="finger-inline" dx={2} fontSize={w < KEY_W ? 6 : 7.5} className="fill-pn-ebony/70">
+                <tspan data-testid="finger-inline" dx={2} fontSize={w < KEY_W ? 6 : 7.5} className="fill-bf-ontag/70">
                   {n.finger}
                 </tspan>
               )}
             </text>
             {!short && (
               <g className="pointer-events-none select-none">
-                <circle cx={x + w / 2} cy={y + 7} r={w < KEY_W ? 4.5 : 5.5} className="fill-pn-ebony/80" />
-                <text x={x + w / 2} y={y + 9.6} textAnchor="middle" fontSize={w < KEY_W ? 6.5 : 7.5} fontWeight="bold" className="fill-pn-ivory font-pns">
+                <circle cx={x + w / 2} cy={y + 7} r={w < KEY_W ? 4.5 : 5.5} className="fill-bf-ontag/80" />
+                <text x={x + w / 2} y={y + 9.6} textAnchor="middle" fontSize={w < KEY_W ? 6.5 : 7.5} fontWeight="bold" className="fill-bf-ink font-bfd">
                   {n.finger}
                 </text>
               </g>

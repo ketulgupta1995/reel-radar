@@ -49,7 +49,7 @@ describe("MoneySettingsPage", () => {
     type("Monthly income", "60,000");
     type("Savings goal", "15000");
     type("Spending limit", "30000");
-    type("🍽️ Food & dining", "5000.50");
+    type("Food & dining", "5000.50");
     const s = loadSettings();
     expect([valueOf(s, "income"), valueOf(s, "goal"), valueOf(s, "limit:total"), valueOf(s, "limit:food")]).toEqual([60000, 15000, 30000, 5000.5]);
     expect((screen.getByLabelText("Monthly income") as HTMLInputElement).value).toBe("60000");
@@ -85,6 +85,16 @@ describe("MoneySettingsPage", () => {
     type("Inflation (% a year)", "55");
     expect((screen.getByLabelText("Inflation (% a year)") as HTMLInputElement).value).toBe("0");
     expect(inflation()).toBe(0);
+  });
+
+  it("offers Log out on a phone, where the site-wide button is hidden", async () => {
+    const fetch = routeFetch();
+    const loc = { href: "" };
+    Object.defineProperty(window, "location", { value: loc, configurable: true, writable: true });
+    render(<MoneySettingsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await waitFor(() => expect(loc.href).toBe("/login"));
+    expect(fetch.mock.calls.map((c) => String(c[0]))).toContain("/api/auth/logout");
   });
 
   it("takes in settings from the server", async () => {

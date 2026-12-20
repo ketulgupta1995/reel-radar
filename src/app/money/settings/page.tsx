@@ -21,6 +21,7 @@ import {
   type Person,
 } from "@/lib/money";
 import { DEFAULT_TAX_SLAB, inflation, setInflation, setTaxSlab, taxSlab, taxSlabSet } from "@/lib/savings";
+import { logout } from "@/components/LogoutButton";
 import { Avatar, CARD, FIELD, MoneyShell } from "../shared";
 
 const splitNames = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -45,12 +46,12 @@ export default function MoneySettingsPage() {
 
   return (
     <MoneyShell active="settings" wide={false}>
-      <h1 className="text-2xl font-bold sm:text-3xl">Settings</h1>
+      <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Settings</h1>
       <section className={CARD}>
-        <h2 className="flex items-center gap-2 font-semibold">
+        <h2 className="flex items-center gap-2 font-extrabold">
           <Avatar person={me} people={people} /> You
         </h2>
-        <p className="mb-3 mt-1 text-sm text-white/60">
+        <p className="mb-3 mt-1 text-sm text-bf-ink/60">
           Your name as it shows in Google Pay, so a payment a family member receives from you counts as paying them back. Separate several with commas.
         </p>
         <NamesField
@@ -65,8 +66,8 @@ export default function MoneySettingsPage() {
       </section>
 
       <section className={CARD}>
-        <h2 className="font-semibold">Family</h2>
-        <p className="mb-3 mt-1 text-sm text-white/60">
+        <h2 className="font-extrabold">Family</h2>
+        <p className="mb-3 mt-1 text-sm text-bf-ink/60">
           People whose spending you pay back. Add every name they show up under in a statement, so the money you send them is matched.
         </p>
         <ul className="space-y-3">
@@ -78,7 +79,7 @@ export default function MoneySettingsPage() {
       </section>
 
       <section className={CARD}>
-        <h2 className="font-semibold">Monthly money</h2>
+        <h2 className="font-extrabold">Monthly money</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <AmountField label="Monthly income" value={valueOf(settings, "income")} onSave={(v) => setSettings(setValue("income", v))} />
           <AmountField label="Savings goal" value={valueOf(settings, "goal")} onSave={(v) => setSettings(setValue("goal", v))} />
@@ -87,13 +88,13 @@ export default function MoneySettingsPage() {
       </section>
 
       <section className={CARD}>
-        <h2 className="font-semibold">Savings tax</h2>
-        <p className="mb-3 mt-1 text-sm text-white/60">
+        <h2 className="font-extrabold">Savings tax</h2>
+        <p className="mb-3 mt-1 text-sm text-bf-ink/60">
           Used for the after-tax FD numbers and the tax set aside from Free savings. Pick the slab you pay; 4% cess is added on top, so 30% is taxed at 31.2%.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
-            <span className="mb-1 block text-white/70">Tax slab</span>
+            <span className="mb-1 block text-bf-ink/70">Tax slab</span>
             <select
               aria-label="Tax slab"
               value={taxSlab()}
@@ -101,7 +102,7 @@ export default function MoneySettingsPage() {
                 setTaxSlab(Number(e.target.value));
                 reload();
               }}
-              className={`${FIELD} w-full bg-panel`}
+              className={`${FIELD} w-full bg-bf-s1`}
             >
               {SLABS.map((s) => (
                 <option key={s} value={s}>
@@ -109,20 +110,20 @@ export default function MoneySettingsPage() {
                 </option>
               ))}
             </select>
-            {!taxSlabSet() && <span className="mt-1 block text-xs text-white/60">Not confirmed yet, so {DEFAULT_TAX_SLAB}% is used.</span>}
+            {!taxSlabSet() && <span className="mt-1 block text-xs text-bf-ink/60">Not confirmed yet, so {DEFAULT_TAX_SLAB}% is used.</span>}
           </label>
           <PercentField label="Inflation (% a year)" value={inflation()} max={20} onSave={(v) => { setInflation(v); reload(); }} />
         </div>
       </section>
 
       <section className={CARD}>
-        <h2 className="font-semibold">Limits by category</h2>
-        <p className="mb-3 mt-1 text-sm text-white/60">Leave blank for no limit. These count everyone&apos;s spending, sisters included.</p>
+        <h2 className="font-extrabold">Limits by category</h2>
+        <p className="mb-3 mt-1 text-sm text-bf-ink/60">Leave blank for no limit. These count everyone&apos;s spending, sisters included.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {CATEGORIES.map((c) => (
             <AmountField
               key={c.id}
-              label={`${c.icon} ${c.label}`}
+              label={c.label}
               value={valueOf(settings, `limit:${c.id}`)}
               onSave={(v) => setSettings(setValue(`limit:${c.id}`, v))}
             />
@@ -132,6 +133,10 @@ export default function MoneySettingsPage() {
 
       <Backup onRestored={reload} />
       <DeleteAll onDeleted={reload} />
+      {/* The site-wide Log out button is hidden on a phone, where Money's add buttons and tab bar sit. */}
+      <button onClick={logout} className="w-full rounded-2xl bg-bf-s1 px-4 py-3 text-left font-extrabold text-bf-late lg:hidden">
+        Log out
+      </button>
     </MoneyShell>
   );
 }
@@ -144,7 +149,7 @@ function PercentField({ label, value, max, onSave }: { label: string; value: num
   useEffect(() => setText(String(value)), [value]);
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-white/70">{label}</span>
+      <span className="mb-1 block text-bf-ink/70">{label}</span>
       <input
         aria-label={label}
         inputMode="decimal"
@@ -161,7 +166,7 @@ function PercentField({ label, value, max, onSave }: { label: string; value: num
   );
 }
 
-const OUTLINE = "rounded-lg border border-white/15 px-4 py-2 text-sm text-white/80 hover:border-gold/40 hover:text-gold";
+const OUTLINE = "rounded-lg border border-bf-line px-4 py-2 text-sm text-bf-ink/80 hover:border-gold/40 hover:text-gold";
 
 function readText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -188,8 +193,8 @@ function Backup({ onRestored }: { onRestored: () => void }) {
   };
   return (
     <section className={CARD}>
-      <h2 className="font-semibold">Backup &amp; export</h2>
-      <p className="mb-3 mt-1 text-sm text-white/60">
+      <h2 className="font-extrabold">Backup &amp; export</h2>
+      <p className="mb-3 mt-1 text-sm text-bf-ink/60">
         A backup holds every transaction, family member, limit and learned category, and your savings holdings, monthly values, big expenses and monthly items. The CSV lists every transaction, for Excel or Google Sheets.
       </p>
       <div className="flex flex-wrap gap-2">
@@ -213,9 +218,9 @@ function Backup({ onRestored }: { onRestored: () => void }) {
           />
         </label>
       </div>
-      <p className="mt-2 text-xs text-white/40">Restoring adds to what&apos;s here; nothing is deleted.</p>
+      <p className="mt-2 text-xs text-bf-ink/40">Restoring adds to what&apos;s here; nothing is deleted.</p>
       {message && (
-        <p role="status" className="mt-3 text-sm text-white/70">
+        <p role="status" className="mt-3 text-sm text-bf-ink/70">
           {message}
         </p>
       )}
@@ -238,17 +243,17 @@ function DeleteAll({ onDeleted }: { onDeleted: () => void }) {
   };
   return (
     <section className={CARD}>
-      <h2 className="font-semibold text-red-300">Delete all data</h2>
-      <p className="mb-3 mt-1 text-sm text-white/60">
+      <h2 className="font-extrabold text-red-300">Delete all data</h2>
+      <p className="mb-3 mt-1 text-sm text-bf-ink/60">
         Removes every transaction, family member, limit, learned category and all your savings data (holdings, monthly values, big expenses, monthly items) from the Money app, on all your devices. This can&apos;t be undone.
       </p>
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-red-300">Delete everything?</span>
-          <button onClick={run} disabled={busy} className="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+          <button onClick={run} disabled={busy} className="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-bf-ink disabled:opacity-40">
             {busy ? "Deleting…" : "Yes, delete everything"}
           </button>
-          <button onClick={() => setConfirming(false)} disabled={busy} className="rounded-lg px-4 py-2 text-sm text-white/70 hover:text-white disabled:opacity-40">
+          <button onClick={() => setConfirming(false)} disabled={busy} className="rounded-lg px-4 py-2 text-sm text-bf-ink/70 hover:text-bf-ink disabled:opacity-40">
             Cancel
           </button>
         </div>
@@ -264,7 +269,7 @@ function DeleteAll({ onDeleted }: { onDeleted: () => void }) {
         </button>
       )}
       {message && (
-        <p role="status" className="mt-3 text-sm text-white/70">
+        <p role="status" className="mt-3 text-sm text-bf-ink/70">
           {message}
         </p>
       )}
@@ -278,7 +283,7 @@ function AmountField({ label, value, onSave }: { label: string; value: number | 
   useEffect(() => setText(value ? String(value) : ""), [value]);
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-white/70">{label}</span>
+      <span className="mb-1 block text-bf-ink/70">{label}</span>
       <input
         aria-label={label}
         inputMode="decimal"
@@ -312,7 +317,7 @@ function NamesField({ label, value, placeholder, onSave }: { label: string; valu
 
 function FamilyRow({ person, people, onChange }: { person: Person; people: Person[]; onChange: () => void }) {
   return (
-    <li className="space-y-2 rounded-2xl border border-white/5 bg-black/20 p-3">
+    <li className="space-y-2 rounded-xl bg-bf-s2 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2.5 font-medium">
           <Avatar person={person} people={people} />
@@ -324,7 +329,7 @@ function FamilyRow({ person, people, onChange }: { person: Person; people: Perso
             onChange();
           }}
           aria-label={`Remove ${person.name}`}
-          className="text-xs text-white/45 hover:text-red-400"
+          className="text-xs text-bf-ink/45 hover:text-red-400"
         >
           Remove
         </button>
@@ -354,7 +359,7 @@ function AddPerson({ onAdd }: { onAdd: () => void }) {
   return (
     <form onSubmit={add} className="mt-3 flex gap-2">
       <input aria-label="Name" placeholder="Name, e.g. Priya Sharma" value={name} onChange={(e) => setName(e.target.value)} className={`${FIELD} min-w-0 flex-1`} />
-      <button type="submit" disabled={!name.trim()} className="rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-ink disabled:opacity-40">
+      <button type="submit" disabled={!name.trim()} className="rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-bf-ontag disabled:opacity-40">
         Add
       </button>
     </form>

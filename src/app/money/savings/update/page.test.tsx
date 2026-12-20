@@ -78,7 +78,7 @@ describe("SavingsUpdatePage", () => {
   it("moves to earlier months but not past this one", () => {
     routeFetch();
     stubLocation(`?month=${prev}`);
-    const { bank } = seed();
+    seed();
     render(<UpdatePage />);
     expect(input("HDFC savings").value).toBe("1,78,700");
     expect((screen.getByLabelText("Next month") as HTMLButtonElement).disabled).toBe(false);

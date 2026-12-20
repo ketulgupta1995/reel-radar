@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { merge3 } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
-import { DEFAULT_DURATION, missingDailyTasks, repeatsOn, weekOf, weekday, type RepeatRule } from "@/lib/reminders";
+import { DEFAULT_DURATION, missingDailyTasks, repeatsOn, weekOf, type RepeatRule } from "@/lib/reminders";
 import { SETTINGS_DOC, loadTemplates, saveTemplate, type TemplateItem } from "@/lib/plannerSettings";
 import { copyMedia, deleteMedia, type MediaRef } from "@/lib/media";
 import type { CalEvent } from "@/lib/calendarIcs";
@@ -101,7 +101,6 @@ const DAILY_DOC = "planner-daily";
 const LOG_DOC = "planner-log";
 const MONTH_DOC = /^planner-(\d{4}-\d{2})$/;
 const BIN_DOC = "planner-bin"; // tasks the user deleted, kept BIN_DAYS so they can be put back
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const STORAGE_PREFIX = "reel-radar-";
 // The first month of the synced planner; the stats page pulls every month from here on.
 export const PLANNER_EPOCH = "2026-10";

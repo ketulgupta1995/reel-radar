@@ -28,18 +28,18 @@ export type CategoryId =
 // Keywords match the start of a word in the payee's name. Earlier categories win, so a
 // "Shri Devi Hospitality" is Food, not Health ("hospital"), and a "Bharati Vidyapeeth Medical
 // Foundation" is Health, not Education.
-export const CATEGORIES: { id: CategoryId; label: string; icon: string; keywords: string[] }[] = [
-  { id: "food", label: "Food & dining", icon: "🍽️", keywords: ["hotel", "restaurant", "cafe", "chai", "tea", "canteen", "caterers", "bhel", "panipuri", "gola", "soda", "swiggy", "zomato", "pizza", "bakery", "sweets", "hospitality", "dhaba", "kitchen", "foods", "juice", "biryani", "bakers", "chitale", "flavours", "street food", "vada", "misal", "momos", "dosa"] },
-  { id: "health", label: "Health", icon: "💊", keywords: ["medical", "medicos", "hospital", "pharma", "chemist", "clinic", "diagnostic", "doctor", "apollo", "netmeds", "ayurved", "dental", "pathology"] },
-  { id: "groceries", label: "Groceries", icon: "🛒", keywords: ["blinkit", "zepto", "bigbasket", "instamart", "bazaar", "dmart", "supermarket", "super market", "kirana", "traders", "provision", "dairy", "milk", "vegetable", "vegitable", "fruit", "bazar", "andiwale", "more retail", "mart"] },
-  { id: "shopping", label: "Shopping", icon: "🛍️", keywords: ["meesho", "amazon", "flipkart", "myntra", "ajio", "nykaa", "mall", "fashion", "craft", "artisan", "store", "decathlon", "jewel", "bangle", "garment", "cloth", "saree", "footwear", "shoe", "bag house", "bags", "cutlery", "sports", "shopee", "variety", "veriety", "electronics", "mobile"] },
-  { id: "transport", label: "Transport", icon: "🚗", keywords: ["auto", "petrol", "fuel", "uber", "ola", "rapido", "metro", "irctc", "railway", "parking", "fastag", "motors"] },
-  { id: "entertainment", label: "Entertainment", icon: "🎬", keywords: ["bookmyshow", "google play", "netflix", "spotify", "hotstar", "prime video", "pvr", "inox", "cinema", "youtube"] },
-  { id: "bills", label: "Bills & recharge", icon: "💡", keywords: ["recharge", "electricity", "airtel", "jio", "vodafone", "broadband", "insurance", "rent", "bill", "mahavitaran", "gas", "uidai", "municipal"] },
-  { id: "personal", label: "Personal care", icon: "💇", keywords: ["dry clean", "cleaners", "laundry", "salon", "parlour", "parlor", "spa", "beauty", "tailor"] },
-  { id: "education", label: "Education", icon: "📚", keywords: ["school", "college", "university", "vidyapeeth", "academy", "classes", "course", "books"] },
-  { id: "family", label: "Family & friends", icon: "👪", keywords: [] },
-  { id: "other", label: "Other", icon: "📦", keywords: [] },
+export const CATEGORIES: { id: CategoryId; label: string; keywords: string[] }[] = [
+  { id: "food", label: "Food & dining", keywords: ["hotel", "restaurant", "cafe", "chai", "tea", "canteen", "caterers", "bhel", "panipuri", "gola", "soda", "swiggy", "zomato", "pizza", "bakery", "sweets", "hospitality", "dhaba", "kitchen", "foods", "juice", "biryani", "bakers", "chitale", "flavours", "street food", "vada", "misal", "momos", "dosa"] },
+  { id: "health", label: "Health", keywords: ["medical", "medicos", "hospital", "pharma", "chemist", "clinic", "diagnostic", "doctor", "apollo", "netmeds", "ayurved", "dental", "pathology"] },
+  { id: "groceries", label: "Groceries", keywords: ["blinkit", "zepto", "bigbasket", "instamart", "bazaar", "dmart", "supermarket", "super market", "kirana", "traders", "provision", "dairy", "milk", "vegetable", "vegitable", "fruit", "bazar", "andiwale", "more retail", "mart"] },
+  { id: "shopping", label: "Shopping", keywords: ["meesho", "amazon", "flipkart", "myntra", "ajio", "nykaa", "mall", "fashion", "craft", "artisan", "store", "decathlon", "jewel", "bangle", "garment", "cloth", "saree", "footwear", "shoe", "bag house", "bags", "cutlery", "sports", "shopee", "variety", "veriety", "electronics", "mobile"] },
+  { id: "transport", label: "Transport", keywords: ["auto", "petrol", "fuel", "uber", "ola", "rapido", "metro", "irctc", "railway", "parking", "fastag", "motors"] },
+  { id: "entertainment", label: "Entertainment", keywords: ["bookmyshow", "google play", "netflix", "spotify", "hotstar", "prime video", "pvr", "inox", "cinema", "youtube"] },
+  { id: "bills", label: "Bills & recharge", keywords: ["recharge", "electricity", "airtel", "jio", "vodafone", "broadband", "insurance", "rent", "bill", "mahavitaran", "gas", "uidai", "municipal"] },
+  { id: "personal", label: "Personal care", keywords: ["dry clean", "cleaners", "laundry", "salon", "parlour", "parlor", "spa", "beauty", "tailor"] },
+  { id: "education", label: "Education", keywords: ["school", "college", "university", "vidyapeeth", "academy", "classes", "course", "books"] },
+  { id: "family", label: "Family & friends", keywords: [] },
+  { id: "other", label: "Other", keywords: [] },
 ];
 export const categoryOf = (id: CategoryId) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1];
 

@@ -63,13 +63,13 @@ export function RecordingPlayer({
     return (
       <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-gold/40 px-3 py-2 text-sm">
         <span>{error}</span>
-        <button onClick={() => setAttempt((n) => n + 1)} className="rounded-full border border-white/20 px-3 py-1 hover:border-gold/40">
+        <button onClick={() => setAttempt((n) => n + 1)} className="rounded-full border border-bf-ink/20 px-3 py-1 hover:border-gold/40">
           Try again
         </button>
       </div>
     );
   }
-  if (!sections) return <p className="text-sm text-white/60">Loading the recording…</p>;
+  if (!sections) return <p className="text-sm text-bf-ink/60">Loading the recording…</p>;
 
   const go = (i: number) => {
     if (i < 0 || i >= sections.length) return;
@@ -81,14 +81,14 @@ export function RecordingPlayer({
 
   return (
     <div className="space-y-4">
-      <label htmlFor="section" className="block text-xs font-semibold uppercase tracking-wider text-white/45">
+      <label htmlFor="section" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
         Section
       </label>
       <select
         id="section"
         value={index}
         onChange={(e) => go(Number(e.target.value))}
-        className="w-full rounded-xl border border-white/10 bg-panel px-3 py-2 text-sm text-white outline-none focus:border-gold/50"
+        className="w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
       >
         {sections.map((s, i) => (
           <option key={i} value={i}>
@@ -123,20 +123,20 @@ export function RecordingPlayer({
         <button
           onClick={() => go(index - 1)}
           disabled={index === 0}
-          className="rounded-xl border border-white/10 py-3 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-40"
+          className="rounded-xl border border-bf-line/60 py-3 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-40"
         >
           Previous section
         </button>
         <button
           onClick={() => go(index + 1)}
           disabled={index === sections.length - 1}
-          className="rounded-xl border border-white/10 py-3 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-40"
+          className="rounded-xl border border-bf-line/60 py-3 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-40"
         >
           Next section
         </button>
       </div>
       <div>
-        <span className="block text-xs font-semibold uppercase tracking-wider text-white/45">Speed</span>
+        <span className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Speed</span>
         <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Recording speed">
           {RATES.map((r) => (
             <button
@@ -144,7 +144,7 @@ export function RecordingPlayer({
               onClick={() => onRate(r)}
               aria-pressed={rate === r}
               className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                rate === r ? "border-gold/50 bg-gold/15 text-gold" : "border-white/10 text-white/70 hover:border-white/25"
+                rate === r ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
               }`}
             >
               {r}×

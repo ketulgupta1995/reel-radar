@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Todo, getTodayDate, shiftDate } from "@/lib/todos";
 import {
   clampStart,
@@ -13,7 +13,6 @@ import {
   layoutBlocks,
   parseLength,
   snap,
-  useBlockResize,
 } from "./planner";
 
 const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({
@@ -25,12 +24,6 @@ const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({
   duration: 60,
   ...extra,
 });
-
-// jsdom has no PointerEvent; a MouseEvent with the pointer type carries clientY just as well.
-const pointer = (target: EventTarget, type: string, clientY: number) =>
-  act(() => {
-    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
-  });
 
 afterEach(() => vi.useRealTimers());
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { loadSettings, valueOf } from "@/lib/money";
 import { MAX_NAME, MAX_NOTE } from "@/lib/savingsLimits";
@@ -25,8 +25,9 @@ import { getTodayDate } from "@/lib/todos";
 import { CARD, FIELD, MoneyShell, inr } from "../../shared";
 import { formatAmount, parseAmount } from "../amount";
 import { FdEventRow, YearlyTag, expenseMeta } from "../ExpenseParts";
-import { HERO_BG, Label, longDate } from "../parts";
+import { Label, longDate } from "../parts";
 import { RecurringForm } from "../Recurring";
+import { MoneyIcon } from "../../MoneyIcon";
 
 const DUE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -61,13 +62,13 @@ export default function ExpensesPage() {
   return (
     <MoneyShell active="savings" wide={false}>
       <div className="flex items-center gap-2">
-        <Link href="/money/savings" aria-label="Back to savings" className="flex h-11 w-9 items-center text-xl text-gold">
-          ←
+        <Link href="/money/savings" aria-label="Back to savings" className="flex h-11 w-9 items-center text-gold">
+          <MoneyIcon name="back" size={24} />
         </Link>
-        <h1 className="text-xl font-bold sm:text-3xl">Coming up</h1>
+        <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Coming up</h1>
       </div>
 
-      <section aria-label="Totals" data-testid="expense-totals" className={`grid grid-cols-2 gap-3 rounded-3xl border border-white/10 ${HERO_BG} p-5`}>
+      <section aria-label="Totals" data-testid="expense-totals" className={`grid grid-cols-2 gap-3 rounded-2xl bg-bf-s1 p-5`}>
         <div>
           <Label>Due in 12 months</Label>
           <p className="mt-1.5 text-2xl font-bold tabular-nums" data-testid="due12">
@@ -81,7 +82,7 @@ export default function ExpensesPage() {
           </p>
         </div>
         {total !== undefined && (doc.expenses.length > 0 || taxSlabSet()) && (
-          <p className="col-span-2 text-xs tabular-nums text-white/60" data-testid="free-line">
+          <p className="col-span-2 text-xs tabular-nums text-bf-ink/60" data-testid="free-line">
             Free savings after these: <span className="text-emerald-300">{inr(Math.round(freeSavings(total, due, tax)))}</span>
             <span className="block">
               {inr(total)} saved − {inr(due)} due − {inr(Math.round(tax))} tax on this year&apos;s interest
@@ -104,7 +105,7 @@ export default function ExpensesPage() {
       {events.length > 0 && (
         <>
           <Label>FDs</Label>
-          <ul className={`${CARD} divide-y divide-white/[.07] !py-1`} data-testid="fd-events">
+          <ul className={`${CARD} divide-y divide-bf-line/60 !py-1`} data-testid="fd-events">
             {events.map((ev) => (
               <FdEventRow key={`${ev.kind}:${ev.holdingId}:${ev.date}`} event={ev} />
             ))}
@@ -112,14 +113,14 @@ export default function ExpensesPage() {
         </>
       )}
 
-      <div role="group" aria-label="What to add" className="grid grid-cols-2 rounded-xl border border-white/10 bg-ink p-1 text-[13px]">
+      <div role="group" aria-label="What to add" className="grid grid-cols-2 rounded-xl border border-bf-line/60 bg-bf-bg p-1 text-[13px]">
         {(["big", "monthly"] as const).map((k) => (
           <button
             key={k}
             type="button"
             aria-pressed={adding === k}
             onClick={() => setAdding(k)}
-            className={`min-h-11 rounded-lg ${adding === k ? "bg-gold/15 font-semibold text-gold" : "text-white/65"}`}
+            className={`min-h-11 rounded-lg ${adding === k ? "bg-gold/15 font-semibold text-gold" : "text-bf-ink/65"}`}
           >
             {k === "big" ? "Big expense" : "Every month"}
           </button>
@@ -128,7 +129,7 @@ export default function ExpensesPage() {
       {adding === "big" ? (
         <ExpenseForm key="add" month={month} onSaved={reload} />
       ) : (
-        <div className="space-y-3 rounded-3xl border border-gold/35 bg-panel p-4">
+        <div className="space-y-3 rounded-2xl border border-gold/35 bg-bf-s1 p-4">
           <p className="font-bold">Add an every-month item</p>
           <RecurringForm key="add-monthly" month={month} recurring={doc.recurring} holdings={doc.holdings} plan={{ income, expenses: doc.expenses }} onSaved={reload} />
         </div>
@@ -137,7 +138,7 @@ export default function ExpensesPage() {
       {past.length > 0 && (
         <>
           <Label>Past expenses</Label>
-          <ul className={`${CARD} divide-y divide-white/[.07] !py-1`} data-testid="past-expenses">
+          <ul className={`${CARD} divide-y divide-bf-line/60 !py-1`} data-testid="past-expenses">
             {past.map((e) => (
               <PastRow key={e.id} e={e} onChanged={reload} />
             ))}
@@ -150,9 +151,9 @@ export default function ExpensesPage() {
 
 function ExpenseList({ rows, month, onPay, onChanged }: { rows: ExpenseRow[]; month: string; onPay: (id: string) => void; onChanged: () => void }) {
   const [editing, setEditing] = useState<string | null>(null);
-  if (rows.length === 0) return <p className={`${CARD} text-sm text-white/60`}>No big expenses yet. Add one below.</p>;
+  if (rows.length === 0) return <p className={`${CARD} text-sm text-bf-ink/60`}>No big expenses yet. Add one below.</p>;
   return (
-    <ul className={`${CARD} divide-y divide-white/[.07] !py-1`} data-testid="expense-list">
+    <ul className={`${CARD} divide-y divide-bf-line/60 !py-1`} data-testid="expense-list">
       {rows.map((e) =>
         editing === e.id ? (
           <li key={e.id} className="py-3">
@@ -160,11 +161,11 @@ function ExpenseList({ rows, month, onPay, onChanged }: { rows: ExpenseRow[]; mo
           </li>
         ) : (
           <li key={e.id} className="flex items-center gap-2.5 py-3 text-sm">
-            <button onClick={() => setEditing(e.id)} aria-label={`Edit ${e.name}`} className={`min-h-11 min-w-0 flex-1 text-left ${e.beyond ? "text-white/60" : ""}`}>
+            <button onClick={() => setEditing(e.id)} aria-label={`Edit ${e.name}`} className={`min-h-11 min-w-0 flex-1 text-left ${e.beyond ? "text-bf-ink/60" : ""}`}>
               <span className="block">
                 {e.name} {e.yearly && <YearlyTag />}
               </span>
-              <span className="mt-0.5 block text-xs tabular-nums text-white/60">{expenseMeta(e)}</span>
+              <span className="mt-0.5 block text-xs tabular-nums text-bf-ink/60">{expenseMeta(e)}</span>
             </button>
             <span className="tabular-nums">{inr(e.amount)}</span>
             <button onClick={() => onPay(e.id)} aria-label={`Mark ${e.name} paid`} className="min-h-11 rounded-xl border border-emerald-300/45 px-3 text-[13px] text-emerald-300">
@@ -214,28 +215,28 @@ function ExpenseForm({ month, expense, onSaved, onCancel }: { month: string; exp
   };
 
   const field = (label: string, node: React.ReactNode) => (
-    <label className="block text-xs text-white/60">
+    <label className="block text-xs text-bf-ink/60">
       {label}
-      <span className="mt-1 block text-sm text-white">{node}</span>
+      <span className="mt-1 block text-sm text-bf-ink">{node}</span>
     </label>
   );
 
   return (
-    <section aria-label={expense ? `Edit ${expense.name}` : "Add an expense"} className={expense ? "space-y-3" : "space-y-3 rounded-3xl border border-gold/35 bg-panel p-4"}>
+    <section aria-label={expense ? `Edit ${expense.name}` : "Add an expense"} className={expense ? "space-y-3" : "space-y-3 rounded-2xl border border-gold/35 bg-bf-s1 p-4"}>
       <p className="font-bold">{expense ? "Edit expense" : "Add an expense"}</p>
       {field("Name", <input id={`${id}-name`} value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} className={`${FIELD} w-full`} placeholder="e.g. Home repairs" />)}
       <div className="grid grid-cols-2 gap-2.5">
         {field("Amount (₹)", <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${FIELD} w-full text-right tabular-nums`} />)}
         {field("Due month", <input type="month" value={due} onChange={(e) => setDue(e.target.value)} className={`${FIELD} w-full`} />)}
       </div>
-      <div role="group" aria-label="How often" className="grid grid-cols-2 rounded-xl border border-white/10 bg-ink p-1 text-[13px]">
+      <div role="group" aria-label="How often" className="grid grid-cols-2 rounded-xl border border-bf-line/60 bg-bf-bg p-1 text-[13px]">
         {([false, true] as const).map((y) => (
           <button
             key={String(y)}
             type="button"
             aria-pressed={yearly === y}
             onClick={() => setYearly(y)}
-            className={`min-h-11 rounded-lg ${yearly === y ? "bg-gold/15 font-semibold text-gold" : "text-white/65"}`}
+            className={`min-h-11 rounded-lg ${yearly === y ? "bg-gold/15 font-semibold text-gold" : "text-bf-ink/65"}`}
           >
             {y ? "Every year" : "One-time"}
           </button>
@@ -243,7 +244,7 @@ function ExpenseForm({ month, expense, onSaved, onCancel }: { month: string; exp
       </div>
       {field("Note (optional)", <input value={note} maxLength={MAX_NOTE} onChange={(e) => setNote(e.target.value)} className={`${FIELD} w-full`} />)}
       {value && months !== null && (
-        <p className="text-xs tabular-nums text-white/60" data-testid="save-hint">
+        <p className="text-xs tabular-nums text-bf-ink/60" data-testid="save-hint">
           Save {inr(Math.round(value / months))}/month for {months} month{months === 1 ? "" : "s"}.
         </p>
       )}
@@ -252,12 +253,12 @@ function ExpenseForm({ month, expense, onSaved, onCancel }: { month: string; exp
           {error}
         </p>
       )}
-      <button onClick={submit} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-bold text-ink">
+      <button onClick={submit} className="min-h-11 w-full rounded-xl bg-gold px-4 py-2 text-sm font-bold text-bf-ontag">
         {expense ? "Save" : "Add"}
       </button>
       {expense && !confirming && (
         <div className="flex gap-2">
-          <button onClick={onCancel} className="min-h-11 flex-1 rounded-xl border border-white/15 px-4 text-sm text-white/80">
+          <button onClick={onCancel} className="min-h-11 flex-1 rounded-xl border border-bf-line px-4 text-sm text-bf-ink/80">
             Cancel
           </button>
           <button onClick={() => setConfirming(true)} className="min-h-11 flex-1 rounded-xl border border-red-400/40 px-4 text-sm text-red-300">
@@ -274,11 +275,11 @@ function ExpenseForm({ month, expense, onSaved, onCancel }: { month: string; exp
                 deleteExpense(expense.id);
                 onSaved();
               }}
-              className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-white"
+              className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-bf-ink"
             >
               Delete for good
             </button>
-            <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-white/15 px-4 text-white/80">
+            <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-bf-line px-4 text-bf-ink/80">
               Keep it
             </button>
           </div>
@@ -291,7 +292,7 @@ function ExpenseForm({ month, expense, onSaved, onCancel }: { month: string; exp
 function PastRow({ e, onChanged }: { e: BigExpense; onChanged: () => void }) {
   const [confirming, setConfirming] = useState(false);
   return (
-    <li className="py-3 text-sm text-white/60">
+    <li className="py-3 text-sm text-bf-ink/60">
       <div className="flex items-center gap-2.5">
         <span className="flex-1">{e.name}</span>
         <span className="text-xs tabular-nums">paid {longDate(e.paidOn!)}</span>
@@ -306,11 +307,11 @@ function PastRow({ e, onChanged }: { e: BigExpense; onChanged: () => void }) {
                 deleteExpense(e.id);
                 onChanged();
               }}
-              className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-white"
+              className="min-h-11 flex-1 rounded-xl bg-red-500 px-4 font-semibold text-bf-ink"
             >
               Delete for good
             </button>
-            <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-white/15 px-4 text-white/80">
+            <button onClick={() => setConfirming(false)} className="min-h-11 flex-1 rounded-xl border border-bf-line px-4 text-bf-ink/80">
               Keep it
             </button>
           </div>
@@ -323,7 +324,7 @@ function PastRow({ e, onChanged }: { e: BigExpense; onChanged: () => void }) {
               onChanged();
             }}
             aria-label={`Mark ${e.name} not paid`}
-            className="min-h-11 rounded-xl border border-white/15 px-3 text-[13px] text-white/80"
+            className="min-h-11 rounded-xl border border-bf-line px-3 text-[13px] text-bf-ink/80"
           >
             Not paid
           </button>
