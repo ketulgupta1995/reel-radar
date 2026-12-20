@@ -64,10 +64,12 @@ describe("Books page", () => {
         <BooksPage />
       </BooksLayout>,
     );
-    // the laptop rail and the phone's top row each carry the switcher; one tab, so no phone tab bar
+    // the laptop rail and the phone's top row each carry the switcher; two tabs, so a phone gets the tab bar too
     expect(screen.getAllByRole("link", { name: "Books" }).map((l) => l.getAttribute("href"))).toEqual(["/books", "/books"]);
-    expect(screen.getByRole("link", { name: "Library" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+    const library = screen.getAllByRole("link", { name: /Library/ });
+    expect(library.every((l) => l.getAttribute("aria-current") === "page")).toBe(true);
+    expect(screen.getAllByRole("link", { name: /Stats/ }).every((l) => l.getAttribute("href") === "/books/stats")).toBe(true);
+    expect(screen.getByRole("navigation", { name: "Tabs" })).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Switch app" })[0]);
     expect(screen.getByRole("link", { name: "🎬 Reel Radar" }).getAttribute("href")).toBe("/reel-radar");
   });
@@ -512,7 +514,8 @@ describe("A library shared between devices", () => {
     expect(screen.getByText("Remove it from every device?")).toBeTruthy();
     fireEvent.click(screen.getByText("Yes, remove"));
     await screen.findByText("Your library is empty");
-    expect(screen.getByText("Removed from your library on every device.")).toBeTruthy();
+    // The online copy is deleted too, so the message can land a moment after the list empties.
+    expect(await screen.findByText("Removed from your library on every device.")).toBeTruthy();
     expect(loadLibrary()).toEqual([]);
   });
 

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { trackListening } from "@/lib/listenClock";
 import { commitPosition } from "@/lib/booksDoc";
+import { sendToPlanner } from "@/lib/booksPlanner";
 import { Section, formatDuration, loadSections } from "@/lib/librivox";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { RATES } from "@/lib/player";
@@ -57,6 +59,12 @@ export function RecordingPlayer({
     }
   }, [rate, index, sections]);
 
+  // Count the time played into the listening stats; each section gets its own <audio> element.
+  useEffect(() => {
+    const el = audio.current;
+    return el ? trackListening(el) : undefined;
+  }, [index, sections]);
+
   useWakeLock(playing);
 
   if (error) {
@@ -108,6 +116,7 @@ export function RecordingPlayer({
         onPause={() => {
           setPlaying(false);
           commitPosition();
+          void sendToPlanner();
         }}
         onEnded={() => {
           carryOn.current = true;

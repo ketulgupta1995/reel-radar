@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, activeGoals, setGoalArchived, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
+import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, ensureLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, activeGoals, setGoalArchived, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
 import { SYNC_EVENT, syncKeys } from "./sync";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -545,5 +545,27 @@ describe("countdown events", () => {
     act(() => void saveEvent({ name: "Mom", date: "2026-12-25" }));
     expect(seen.at(-1)).toEqual(["Goa", "Mom"]);
     act(() => window.dispatchEvent(new Event(SYNC_EVENT)));
+  });
+});
+
+describe("ensureLogItem", () => {
+  const LISTENING = { id: "books-listening", label: "Listening", kind: "number" as const, unit: "min" };
+
+  it("adds the item once, at the end, and brings it back after it was removed", () => {
+    expect(ensureLogItem(LISTENING)).toBeNull();
+    const added = activeLogItems().at(-1)!;
+    expect(added).toMatchObject(LISTENING);
+    const count = activeLogItems().length;
+    expect(ensureLogItem(LISTENING)).toBeNull();
+    expect(activeLogItems()).toHaveLength(count);
+    removeLogItem("books-listening");
+    expect(activeLogItems().some((i) => i.id === "books-listening")).toBe(false);
+    expect(ensureLogItem(LISTENING)).toBeNull();
+    expect(activeLogItems().find((i) => i.id === "books-listening")?.removed).toBeUndefined();
+  });
+
+  it("says when the day log is full", () => {
+    for (let i = activeLogItems().length; i < MAX_LOG_ITEMS; i++) expect(addLogItem(`Item ${i}`, "tick")).toBeNull();
+    expect(ensureLogItem(LISTENING)).toMatch(/day log is full/);
   });
 });

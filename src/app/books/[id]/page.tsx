@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { RecordingPlayer } from "./RecordingPlayer";
 import { BookFileError, loadPosition, openBook, savePosition } from "@/lib/books";
+import { sendToPlanner } from "@/lib/booksPlanner";
 import { RecordingChoice, commitPosition, loadRecording, pushPosition, setBookSizes, setFinished, setRecording, syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { Recording, formatDuration, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
@@ -91,8 +92,12 @@ export default function BookPage() {
     if (savedChapter.current !== null && savedChapter.current !== chapter) commitPosition();
     savedChapter.current = chapter;
   }, [id, book, chapter, state.key, state.index]);
+  const wasPlaying = useRef(false);
   useEffect(() => {
     if (state.status !== "playing") commitPosition();
+    // When listening stops, today's minutes go to the Planner (only if linked on this device).
+    if (wasPlaying.current && state.status !== "playing") void sendToPlanner();
+    wasPlaying.current = state.status === "playing";
   }, [state.status]);
   useEffect(() => {
     const onHide = () => {
@@ -183,7 +188,7 @@ export default function BookPage() {
   return (
     <main>
 
-      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-32 pt-3 lg:px-8 lg:pt-7">
+      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-32 pt-3 max-lg:pb-52 lg:px-8 lg:pt-7">
         <BackLink href="/books">Library</BackLink>
         {loadState === "loading" && (
           <p className="text-sm text-bf-ink/60" aria-live="polite">
@@ -409,7 +414,7 @@ export default function BookPage() {
       </div>
 
       {book && mode === "speech" && (
-        <div className="fixed inset-x-0 bottom-0 z-40 lg:left-[220px] border-t border-bf-line/60 bg-bf-s1/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 max-lg:bottom-[70px] max-lg:pb-3 lg:left-[220px]">
           <div className="mx-auto grid max-w-3xl grid-cols-[1fr_2fr_1fr] gap-2">
             <button
               onClick={() => player.jump(state.index - 1)}

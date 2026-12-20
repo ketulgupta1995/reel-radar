@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey } from "./booksDoc";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
 const META = `reel-radar-sync:${BOOKS_DOC}`;
@@ -193,6 +193,38 @@ describe("books saved before syncing existed", () => {
     expect(loadLibrary()).toEqual([]);
     expect(localStorage.getItem("books-library-v1")).toBeNull();
     expect(dirty()).toBe(false);
+  });
+});
+
+describe("listening time", () => {
+  it("adds up per day on this device without queueing a push, and keeps it through other changes", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 20, 10) });
+    addListening(30);
+    addListening(15.5);
+    addListening(0);
+    addListening(-4);
+    addListening(Number.NaN);
+    expect(loadListening()).toEqual({ "2026-12-20": 45.5 });
+    expect(dirty()).toBe(false);
+    addEntry(entry("a")); // a later write of the library keeps the time
+    vi.setSystemTime(new Date(2026, 11, 21, 9));
+    addListening(60);
+    expect(loadListening()).toEqual({ "2026-12-20": 45.5, "2026-12-21": 60 });
+    expect(localStorage.getItem("books-device-v1")).toMatch(/^[a-z0-9]+$/);
+  });
+
+  it("merges each device's count by its larger value, so two devices on one day add up", () => {
+    expect(mergeListening({ d1: { phone: 100, laptop: 20 } }, { d1: { phone: 60, laptop: 50 }, d2: { phone: 5 } })).toEqual({
+      d1: { phone: 100, laptop: 50 },
+      d2: { phone: 5 },
+    });
+    expect(mergeListening(undefined, { d1: { x: -1, y: "a" as unknown as number } })).toEqual({});
+    expect(mergeBooks({ items: [], listening: { d: { a: 1 } } }, { items: [] })).toEqual({ items: [], listening: { d: { a: 1 } } });
+    expect(mergeBooks({ items: [] }, { items: [] })).toEqual({ items: [] });
+  });
+
+  it("names days by the local calendar", () => {
+    expect(dayKey(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 });
 

@@ -3,7 +3,8 @@ import { IDBFactory } from "fake-indexeddb";
 import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books";
-import { loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
+import { dayKey, loadListening, loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
+import { loadDayLog } from "@/lib/todos";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
 import { requests, routeFetch } from "@/test/pages";
@@ -48,8 +49,25 @@ class FakeAudio {
   onended: (() => void) | null = null;
   onerror: (() => void) | null = null;
   played: { text: string; rate: number }[] = [];
-  pause = vi.fn();
-  play = vi.fn(async () => void this.played.push({ text: this.src.replace("blob:", ""), rate: this.playbackRate }));
+  currentTime = 0;
+  paused = true;
+  listeners = new Map<string, Set<() => void>>();
+  addEventListener(e: string, fn: () => void) {
+    this.listeners.set(e, (this.listeners.get(e) ?? new Set()).add(fn));
+  }
+  removeEventListener(e: string, fn: () => void) {
+    this.listeners.get(e)?.delete(fn);
+  }
+  emit(e: string) {
+    this.listeners.get(e)?.forEach((fn) => fn());
+  }
+  pause = vi.fn(() => {
+    this.paused = true;
+  });
+  play = vi.fn(async () => {
+    this.paused = false;
+    this.played.push({ text: this.src.replace("blob:", ""), rate: this.playbackRate });
+  });
   constructor() {
     FakeAudio.last = this;
   }
@@ -356,6 +374,22 @@ describe("Player", () => {
     render(<BookPage />);
     await screen.findByRole("heading", { name: "The Station Clock" });
     await waitFor(() => expect(loadShelf().reading[0].entry.sizes).toEqual([3, 3]));
+  });
+
+  it("counts the time played, and sends today's minutes to the Planner when you pause, if linked", async () => {
+    localStorage.setItem("books-planner-link-v1", "1");
+    await openUploaded();
+    await press("Play");
+    act(() => {
+      for (let t = 1; t <= 90; t++) {
+        FakeAudio.last.currentTime = t;
+        FakeAudio.last.emit("timeupdate");
+      }
+    });
+    await press("Pause");
+    act(() => FakeAudio.last.emit("pause"));
+    expect(Object.values(loadListening())).toEqual([90]);
+    await waitFor(() => expect(loadDayLog(dayKey(new Date())).counts?.["books-listening"]).toBe(2));
   });
 
   it("saves the position after every sentence and resumes from it", async () => {

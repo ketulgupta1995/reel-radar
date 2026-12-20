@@ -352,6 +352,17 @@ export function addLogItem(label: string, kind: LogItemDef["kind"]): string | nu
   return null;
 }
 
+// Make sure an item with this id is in the list (another app fills it in, like Books' listening minutes):
+// added at the end, or brought back if it was removed. Returns why it couldn't, or null.
+export function ensureLogItem(def: Pick<LogItemDef, "id" | "label" | "kind" | "unit">): string | null {
+  const have = allLogItems().find((i) => i.id === def.id);
+  if (have && !have.removed) return null;
+  if (activeLogItems().length >= MAX_LOG_ITEMS) return `The Planner's day log is full (${MAX_LOG_ITEMS} items). Remove one there first.`;
+  const order = Math.max(-1, ...allLogItems().map((i) => i.order)) + 1;
+  storeLogItems([withoutUndefined(have ? { ...have, order, removed: undefined } : { ...def, order })]);
+  return null;
+}
+
 const withoutUndefined = (i: LogItemDef): LogItemDef => Object.fromEntries(Object.entries(i).filter(([, v]) => v !== undefined)) as LogItemDef;
 
 export function renameLogItem(id: string, label: string): string | null {

@@ -39,7 +39,10 @@ type Item = {
   finished?: { done: boolean; at: number };
   updatedAt: number;
 };
-export type BooksDoc = { items: Item[] };
+// Seconds listened per local day ("YYYY-MM-DD"), per device: each device only adds to its own count,
+// so a merge takes the larger of each and two devices listening on one day add up.
+export type Listening = Record<string, Record<string, number>>;
+export type BooksDoc = { items: Item[]; listening?: Listening };
 
 export const BOOKS_DOC = "books";
 const STORAGE_KEY = "reel-radar-books";
@@ -85,7 +88,8 @@ function readDoc(): BooksDoc {
     return migrated;
   }
   const doc = parse<Partial<BooksDoc>>(raw, {});
-  return { items: Array.isArray(doc.items) ? doc.items : [] };
+  const listening = doc.listening && typeof doc.listening === "object" ? doc.listening : undefined;
+  return { items: Array.isArray(doc.items) ? doc.items : [], ...(listening && { listening }) };
 }
 
 const writeDoc = (doc: BooksDoc) => localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
@@ -115,11 +119,52 @@ const both = (local: Item, server: Item): Item => {
   return withRecording(winner, (server.recordingAt ?? 0) > (local.recordingAt ?? 0) ? server : local);
 };
 
-export const mergeBooks = (local: BooksDoc, server: BooksDoc, base?: BooksDoc): BooksDoc => ({
-  items: merge3(local.items || [], server.items || [], base?.items, (i) => i.entry.id, both),
-});
+export function mergeListening(a: Listening = {}, b: Listening = {}): Listening {
+  const out: Listening = {};
+  for (const day of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const devices: Record<string, number> = {};
+    for (const [device, s] of [...Object.entries(a[day] ?? {}), ...Object.entries(b[day] ?? {})]) {
+      if (typeof s === "number" && Number.isFinite(s) && s > 0) devices[device] = Math.max(devices[device] ?? 0, s);
+    }
+    if (Object.keys(devices).length) out[day] = devices;
+  }
+  return out;
+}
+
+export const mergeBooks = (local: BooksDoc, server: BooksDoc, base?: BooksDoc): BooksDoc => {
+  const items = merge3(local.items || [], server.items || [], base?.items, (i) => i.entry.id, both);
+  const listening = mergeListening(local.listening, server.listening);
+  return Object.keys(listening).length ? { items, listening } : { items };
+};
 
 registerDocs((key) => (key === BOOKS_DOC ? { read: readDoc, write: writeDoc, merge: mergeBooks, empty: emptyDoc, flushDelay: 5000 } : undefined));
+
+// ---------------- Listening time ----------------
+
+const DEVICE_KEY = "books-device-v1";
+function deviceId(): string {
+  let id = localStorage.getItem(DEVICE_KEY);
+  if (!id) localStorage.setItem(DEVICE_KEY, (id = Math.random().toString(36).slice(2, 10)));
+  return id;
+}
+
+const p2 = (n: number) => String(n).padStart(2, "0");
+export const dayKey = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+
+/** Count seconds of listening today on this device. Saved here at once; it is queued for syncing with the
+ * next commitPosition(), so time never causes a push of its own. */
+export function addListening(seconds: number): void {
+  if (!(seconds > 0) || !Number.isFinite(seconds)) return;
+  const doc = readDoc();
+  const day = dayKey(new Date());
+  const device = deviceId();
+  const listening = { ...doc.listening, [day]: { ...doc.listening?.[day], [device]: (doc.listening?.[day]?.[device] ?? 0) + seconds } };
+  writeDoc({ ...doc, listening });
+}
+
+/** Seconds listened per day, all devices together. */
+export const loadListening = (): Record<string, number> =>
+  Object.fromEntries(Object.entries(readDoc().listening ?? {}).map(([day, devices]) => [day, Object.values(devices).reduce((a, b) => a + b, 0)]));
 
 /** Your library, newest first. */
 export const loadLibrary = (): BookEntry[] =>
@@ -133,7 +178,7 @@ export const removedIds = (): string[] => readDoc().items.filter((i) => i.remove
 
 export function addEntry(entry: BookEntry): void {
   const doc = readDoc();
-  writeDoc({ items: [{ entry, updatedAt: Date.now() }, ...doc.items.filter((i) => i.entry.id !== entry.id)] });
+  writeDoc({ ...doc, items: [{ entry, updatedAt: Date.now() }, ...doc.items.filter((i) => i.entry.id !== entry.id)] });
   markDirty(BOOKS_DOC);
 }
 
@@ -142,7 +187,7 @@ export function setFileParts(id: string, parts: number): void {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.entry.fileParts === parts) return;
-  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, entry: { ...i.entry, fileParts: parts } } : i)) });
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, entry: { ...i.entry, fileParts: parts } } : i)) });
   markDirty(BOOKS_DOC);
 }
 
@@ -151,7 +196,7 @@ export function setBookSizes(id: string, sizes: number[]): void {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed || (item.entry.sizes && item.entry.sizes.join() === sizes.join())) return;
-  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, entry: { ...i.entry, sizes } } : i)) });
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, entry: { ...i.entry, sizes } } : i)) });
   markDirty(BOOKS_DOC);
 }
 
@@ -160,7 +205,7 @@ export function setFinished(id: string, done: boolean): void {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed || (item.finished?.done ?? false) === done) return;
-  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, finished: { done, at: Date.now() } } : i)) });
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, finished: { done, at: Date.now() } } : i)) });
   markDirty(BOOKS_DOC);
 }
 
@@ -181,7 +226,7 @@ export function removeEntry(id: string): void {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed) return;
-  writeDoc({ items: doc.items.map((i) => (i === item ? { entry: i.entry, removed: true, updatedAt: Date.now() } : i)) });
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { entry: i.entry, removed: true, updatedAt: Date.now() } : i)) });
   markDirty(BOOKS_DOC);
 }
 
@@ -201,7 +246,7 @@ export function setRecording(id: string, recording: RecordingChoice | null): voi
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed) return;
-  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, recording, recordingAt: Date.now() } : i)) });
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, recording, recordingAt: Date.now() } : i)) });
   markDirty(BOOKS_DOC);
 }
 
@@ -212,7 +257,7 @@ export function savePosition(id: string, chapter: number, sentence: number): voi
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed || (item.position?.chapter === chapter && item.position.sentence === sentence)) return;
-  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, position: { chapter, sentence }, updatedAt: Date.now() } : i)) });
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, position: { chapter, sentence }, updatedAt: Date.now() } : i)) });
   pending = true;
 }
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { DEFAULT_DIALOGUE, DEFAULT_VOICE, loadVoicePrefs, saveVoicePrefs, VoicePrefs } from "./books";
 import { quoteStarts, splitDialogue } from "./dialogue";
+import { trackListening } from "./listenClock";
 import { loadModelFiles, loadPhonon, Progress } from "./neuralVoices";
 import { chunkSentence, initialPlayer, playerReducer } from "./player";
 import { ModelFiles, PHONON_VOICES } from "./voiceTest";
@@ -57,7 +58,9 @@ export function usePlayer(sentences: string[]) {
     if (!ok) return;
     const audio = new Audio();
     audioRef.current = audio;
+    const stopClock = trackListening(audio);
     return () => {
+      stopClock();
       audio.pause();
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     };
