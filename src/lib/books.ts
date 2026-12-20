@@ -1,9 +1,11 @@
 "use client";
 
-// Books on this device: the EPUB files live in IndexedDB and never leave the browser (the library list
-// and your places are the synced doc in lib/booksDoc.ts). A book's id is the start of its file's SHA-256, so the same file is the
+// Books on this device: the files live in IndexedDB, and a copy of each is stored online in pieces
+// (api/books/files, lib/bookParts.ts) so every device can fetch it (the library list and your places are
+// the synced doc in lib/booksDoc.ts). A book's id is the start of its file's SHA-256, so the same file is the
 // same book (uploading it twice adds it once, and later syncs can match it across devices).
-import { BookEntry, BookSource, addEntry, loadLibrary, removeEntry, removedIds } from "./booksDoc";
+import { BookEntry, BookSource, addEntry, loadLibrary, removeEntry, removedIds, setFileParts } from "./booksDoc";
+import { PART_BYTES, fileUrl, partUrl, partsOf } from "./bookParts";
 import { PHONON_VOICES } from "./voiceTest";
 import { EpubError, ParsedBook, parseEpub } from "./epub";
 import { PdfError, PdfOptions, isPdf, parsePdf } from "./pdf";
@@ -90,17 +92,87 @@ export async function addUpload(file: File, read?: ReadHooks): Promise<AddResult
   return addBook(await file.arrayBuffer(), "upload", undefined, file.name, read);
 }
 
-// The parsed text of a book kept on this device, or null when its file isn't here.
-export async function openBook(id: string): Promise<ParsedBook | null> {
+export type FileProgress = (done: number, total: number) => void; // pieces
+
+/** A problem storing or fetching a book's online copy; the message is for the reader. */
+export class BookFileError extends Error {}
+
+// Store this device's copy of a book's file online, one piece at a time, then note it in the synced doc
+// so other devices know they can fetch it. Throws with a message to show when a piece fails.
+export async function uploadBookFile(id: string, onProgress?: FileProgress): Promise<void> {
   const bytes = await files<ArrayBuffer | undefined>("readonly", (s) => s.get(id));
-  if (!bytes) return null;
+  if (!bytes) throw new BookFileError("The file isn't on this device.");
+  const of = partsOf(bytes.byteLength);
+  for (let n = 0; n < of; n++) {
+    const body = bytes.slice(n * PART_BYTES, (n + 1) * PART_BYTES);
+    const res = await fetch(`${partUrl(id, n)}?of=${of}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body }).catch(() => null);
+    if (!res?.ok) throw new BookFileError("Couldn't save the book online. It will try again next time.");
+    onProgress?.(n + 1, of);
+  }
+  // Removed while it was being stored: what was stored goes again, so no unused pieces are left online.
+  if (removedIds().includes(id)) await fetch(fileUrl(id), { method: "DELETE" }).catch(() => null);
+  else setFileParts(id, of);
+}
+
+// Fetch a book's file from online storage and keep it on this device. It must hash to the book's own
+// hash, so a damaged or wrong copy is never kept. Throws with a message to show.
+export async function fetchBookFile(entry: BookEntry, onProgress?: FileProgress): Promise<ArrayBuffer> {
+  const of = entry.fileParts;
+  if (!of) throw new BookFileError("This book's file isn't stored online.");
+  const pieces: ArrayBuffer[] = [];
+  for (let n = 0; n < of; n++) {
+    const res = await fetch(partUrl(entry.id, n)).catch(() => null);
+    if (!res?.ok) throw new BookFileError("Couldn't download the book. Check your connection and try again.");
+    pieces.push(await res.arrayBuffer());
+    onProgress?.(n + 1, of);
+  }
+  const bytes = await new Blob(pieces).arrayBuffer();
+  if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== entry.hash) throw new BookFileError("The stored copy of this book is damaged.");
+  await files("readwrite", (s) => s.put(bytes, entry.id));
+  return bytes;
+}
+
+// Store online every book on this device that isn't yet, one at a time. Resolves to the number stored;
+// a failure stops the round (the next call tries again). Only one round runs at once.
+let storing: Promise<number> | null = null;
+export function storeMissingFiles(onBook?: (entry: BookEntry) => void): Promise<number> {
+  storing ??= (async () => {
+    const here = await localIds();
+    let stored = 0;
+    try {
+      for (const entry of loadLibrary()) {
+        if (entry.fileParts || !here.has(entry.id)) continue;
+        onBook?.(entry);
+        await uploadBookFile(entry.id);
+        stored++;
+      }
+    } catch {
+      // Offline or the server failed: the rest wait for the next round.
+    }
+    return stored;
+  })().finally(() => (storing = null));
+  return storing;
+}
+
+// The parsed text of a book. Its file comes from this device, or is fetched from online storage when it
+// has been stored there (`onFetch` follows the download); null when neither has it.
+export async function openBook(id: string, onFetch?: FileProgress): Promise<ParsedBook | null> {
+  let bytes = await files<ArrayBuffer | undefined>("readonly", (s) => s.get(id));
+  if (!bytes) {
+    const entry = loadLibrary().find((b) => b.id === id);
+    if (!entry?.fileParts) return null;
+    bytes = await fetchBookFile(entry, onFetch);
+  }
   return isPdf(bytes) ? parsePdf(bytes) : parseEpub(bytes);
 }
 
 /** Take a book out of the library on every device, and delete its file from this one. */
 export async function removeBook(id: string): Promise<void> {
+  const online = loadLibrary().find((b) => b.id === id)?.fileParts;
   removeEntry(id);
   await files("readwrite", (s) => s.delete(id));
+  // The online copy goes too; if that fails, the pieces are only unused space.
+  if (online) await fetch(fileUrl(id), { method: "DELETE" }).catch(() => null);
 }
 
 /** Delete the files of books that were removed on another device. */

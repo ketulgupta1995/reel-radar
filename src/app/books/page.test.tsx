@@ -86,6 +86,24 @@ describe("Books page", () => {
     expect(loadLibrary()).toHaveLength(1);
   });
 
+  it("saves an uploaded book online in the background, so other devices can open it", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const fetch = routeFetch({
+      "/api/books/files/*": async () => {
+        await held;
+        return { ok: true };
+      },
+    });
+    render(<BooksPage />);
+    upload(await epubFile());
+    expect(await screen.findByText("Saving “The Station Clock” online, so your other devices can open it…")).toBeTruthy();
+    release();
+    await waitFor(() => expect(loadLibrary()[0].fileParts).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByText(/online, so your other devices/)).toBeNull());
+    expect(fetch.mock.calls.filter(([u, init]) => String(u).startsWith("/api/books/files/") && init?.method === "PUT")).toHaveLength(loadLibrary()[0].fileParts!);
+  });
+
   it("shows a plain message for a copy-protected file and adds nothing", async () => {
     render(<BooksPage />);
     upload(await epubFile({ rights: true }));
@@ -352,6 +370,15 @@ describe("A library shared between devices", () => {
     await screen.findByText("The file isn't on this device.");
     expect(screen.getByText("Add the file on this device")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /From The Laptop/ })).toBeNull();
+  });
+
+  it("lists a book stored online as a link that downloads it when opened", async () => {
+    serverWith([{ entry: entry("abc", { title: "From The Laptop", fileParts: 2 }), updatedAt: 5 }]);
+    render(<BooksPage />);
+    await screen.findByText("Stored online: downloads when you open it.");
+    expect(screen.getByRole("link", { name: /From The Laptop/ }).getAttribute("href")).toBe("/books/abc");
+    expect(screen.queryByText("Add the file on this device")).toBeNull();
+    expect(screen.queryByText("The file isn't on this device.")).toBeNull();
   });
 
   it("restores the file and keeps your place when you add the same file", async () => {

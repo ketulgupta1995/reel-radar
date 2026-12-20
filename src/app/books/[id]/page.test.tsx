@@ -2,7 +2,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addUpload, loadPosition, loadVoicePrefs, savePosition } from "@/lib/books";
+import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books";
 import { loadRecording, setRecording } from "@/lib/booksDoc";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
@@ -80,6 +80,13 @@ beforeEach(() => {
   URL.createObjectURL = (b: Blob) => `blob:${(b as Blob & { said?: string }).said ?? ""}`;
   URL.revokeObjectURL = () => {};
 });
+
+// What another device has: the book in the library, without its file.
+async function dropFile(id: string) {
+  const db = await new Promise<IDBDatabase>((resolve) => (indexedDB.open("books", 1).onsuccess = (e) => resolve((e.target as IDBOpenDBRequest).result)));
+  await new Promise((r) => (db.transaction("files", "readwrite").objectStore("files").delete(id).onsuccess = r));
+  db.close();
+}
 
 async function openUploaded(options?: Parameters<typeof epubFile>[0]) {
   const { entry } = await addUpload(await epubFile(options));
@@ -196,6 +203,41 @@ describe("Book page", () => {
     nav.params.id = "0123456789abcdef";
     render(<BookPage />);
     await waitFor(() => expect(screen.getByText(/isn't on this device/)).toBeTruthy());
+  });
+
+  it("opens a book stored online on a device without its file", async () => {
+    const pieces = new Map<string, ArrayBuffer>();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    routeFetch({
+      "/api/books/files/*": async (url: URL, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          pieces.set(url.pathname, init.body as ArrayBuffer);
+          return { ok: true };
+        }
+        await held;
+        return new Response(pieces.get(url.pathname));
+      },
+    });
+    const { entry } = await addUpload(await epubFile());
+    await uploadBookFile(entry.id);
+    await dropFile(entry.id);
+    nav.params.id = entry.id;
+    render(<BookPage />);
+    expect(await screen.findByText("Opening…")).toBeTruthy(); // the first piece is still on its way
+    release();
+    await screen.findByRole("heading", { name: "The Station Clock" });
+    expect(screen.queryByText(/Downloading the book/)).toBeNull();
+  });
+
+  it("says why a book stored online couldn't be downloaded", async () => {
+    routeFetch({ "/api/books/files/*": (_url: URL, init?: RequestInit) => (init?.method === "PUT" ? { ok: true } : new Response(null, { status: 500 })) });
+    const { entry } = await addUpload(await epubFile());
+    await uploadBookFile(entry.id);
+    await dropFile(entry.id);
+    nav.params.id = entry.id;
+    render(<BookPage />);
+    expect(await screen.findByText("Couldn't download the book. Check your connection and try again.")).toBeTruthy();
   });
 
   it("treats an unreadable file as missing", async () => {

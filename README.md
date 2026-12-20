@@ -106,7 +106,8 @@ Data is synced as separate docs, so a change only moves the doc it touches:
 | `money-YYYY-MM` | One month of Money transactions (encrypted) |
 | `money-settings` | Money people, limits/income/goal, tax slab and inflation, learned payee categories, and the months with data (encrypted) |
 | `money-savings` | Money savings: categories, holdings, monthly snapshots, big expenses, recurring items and paid ticks (encrypted) |
-| `books` | The Books library (title, author, source, a fingerprint of each file), your place in each book and any LibriVox recording you chose. Never the files themselves. A removed book stays as a marker so other devices delete their copy |
+| `books` | The Books library (title, author, source, a fingerprint of each file), your place in each book and any LibriVox recording you chose. A removed book stays as a marker so other devices delete their copy |
+| `bookfile-<id>-<n>` | A book's file, in pieces of up to 1.5 MB, so every device can open it. Stored once per book; another device downloads it the first time it opens the book |
 | `piano-YYYY-MM` | One month of Piano practice records (drill rounds, song runs, manual entries) |
 | `piano-settings` | Piano unlocks, slow limits, song progress, the months with data, milestones reached, and the index of imported songs |
 | `piano-song-<id>` | One imported song (compact notes, up to 200 KB), never edited; a deleted song becomes a `{removed: true}` marker |
@@ -195,6 +196,7 @@ src/
 │       ├── media/[id]/      GET / PUT (raw file, ≤1.5 MB) / DELETE  Photos, voice notes and files for lists and tasks
 │       ├── books/gutenberg/[id]/ GET  A Project Gutenberg book's no-illustrations EPUB (≤ 4.4 MB)
 │       ├── books/librivox/  GET   LibriVox recordings for a title, or one recording's sections
+│       ├── books/files/[id]/[part]  GET/PUT  One piece of a book's file stored online; books/files/[id] DELETE removes them all
 │       ├── piano/noobnotes/ GET   ?url=  A noobnotes.net song page's title and note lines
 │       ├── push/            GET key / POST / DELETE  This device's reminder subscription
 │       ├── push/send/       POST (scheduler secret, no session)  Send the reminders that are due

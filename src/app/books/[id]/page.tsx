@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { RecordingPlayer } from "./RecordingPlayer";
-import { loadPosition, openBook, savePosition } from "@/lib/books";
+import { BookFileError, loadPosition, openBook, savePosition } from "@/lib/books";
 import { RecordingChoice, commitPosition, loadRecording, pushPosition, setRecording, syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { Recording, formatDuration, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
@@ -32,6 +32,8 @@ export default function BookPage() {
   const { id } = useParams<{ id: string }>();
   const [book, setBook] = useState<ParsedBook | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "missing" | "ready">("loading");
+  const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null); // the file coming from online storage
+  const [openError, setOpenError] = useState("");
   const [chapter, setChapter] = useState(0);
   const sentences = book?.chapters[chapter]?.sentences ?? [];
   const player = usePlayer(sentences);
@@ -48,8 +50,12 @@ export default function BookPage() {
   latest.current = { chapter, status: player.state.status, index: player.state.index };
 
   useEffect(() => {
-    openBook(id).then(
+    const onFetch = (done: number, total: number) => setFetching({ done, total });
+    // Not on this device and not known online yet: the library may not have synced here, so sync and look again.
+    const open = async () => (await openBook(id, onFetch)) ?? (await syncBooks().catch(() => undefined), openBook(id, onFetch));
+    open().then(
       (b) => {
+        setFetching(null);
         const saved = loadPosition(id);
         const at = b && saved && saved.chapter < b.chapters.length ? saved : undefined;
         start.current = { index: at?.sentence ?? 0, play: false };
@@ -61,7 +67,11 @@ export default function BookPage() {
         setMode(chosen && savedMode(id) === "recording" ? "recording" : "speech");
         void syncBooks();
       },
-      () => setLoadState("missing")
+      (err) => {
+        setFetching(null);
+        setOpenError(err instanceof BookFileError ? err.message : "");
+        setLoadState("missing");
+      }
     );
   }, [id]);
 
@@ -169,9 +179,15 @@ export default function BookPage() {
 
       <div className="mx-auto max-w-3xl space-y-5 px-4 pb-32 pt-3 lg:px-8 lg:pt-7">
         <BackLink href="/books">Library</BackLink>
-        {loadState === "loading" && <p className="text-sm text-bf-ink/60">Opening…</p>}
+        {loadState === "loading" && (
+          <p className="text-sm text-bf-ink/60" aria-live="polite">
+            {fetching ? `Downloading the book: ${Math.round((fetching.done / fetching.total) * 100)}%` : "Opening…"}
+          </p>
+        )}
         {loadState === "missing" && (
-          <p className="text-sm text-bf-ink/80">This book isn&apos;t on this device. Go back to the library and upload the file again.</p>
+          <p className="text-sm text-bf-ink/80">
+            {openError || "This book isn't on this device or stored online. Go back to the library and upload the file again."}
+          </p>
         )}
         {book && (
           <>

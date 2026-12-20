@@ -1,7 +1,8 @@
 "use client";
 
 // The synced part of Books: your library and where you stopped in each book, as one doc ("books").
-// The EPUB files are not in it; they stay on each device (lib/books.ts).
+// The files are not in it: each device keeps its own copy (lib/books.ts), and a copy is stored online
+// in pieces (`fileParts` of them, api/books/files) so other devices can fetch it.
 //
 // A removed book stays in the doc as a marker, so other devices can delete their copy of the file, and
 // so an older position from another device can't bring the book back.
@@ -19,6 +20,7 @@ export type BookEntry = {
   hash: string;
   addedAt: number;
   format?: "pdf"; // absent for an EPUB, so entries made before PDFs were supported are still right
+  fileParts?: number; // the file is stored online in this many pieces; absent until it has been uploaded
 };
 export type Position = { chapter: number; sentence: number; updatedAt: number };
 
@@ -91,8 +93,14 @@ const withRecording = (item: Item, from: Item): Item => {
   return from.recordingAt === undefined ? rest : { ...rest, recording: from.recording, recordingAt: from.recordingAt };
 };
 
+// Once a file is online it stays known as online, whichever copy of the entry wins.
+const withParts = (item: Item, other: Item): Item => {
+  const parts = Math.max(item.entry.fileParts ?? 0, other.entry.fileParts ?? 0);
+  return parts && parts !== item.entry.fileParts ? { ...item, entry: { ...item.entry, fileParts: parts } } : item;
+};
+
 const both = (local: Item, server: Item): Item => {
-  const winner = server.updatedAt > local.updatedAt ? server : local;
+  const winner = withParts(server.updatedAt > local.updatedAt ? server : local, server.updatedAt > local.updatedAt ? local : server);
   if (local.removed || server.removed) return { entry: winner.entry, removed: true, updatedAt: winner.updatedAt };
   return withRecording(winner, (server.recordingAt ?? 0) > (local.recordingAt ?? 0) ? server : local);
 };
@@ -116,6 +124,15 @@ export const removedIds = (): string[] => readDoc().items.filter((i) => i.remove
 export function addEntry(entry: BookEntry): void {
   const doc = readDoc();
   writeDoc({ items: [{ entry, updatedAt: Date.now() }, ...doc.items.filter((i) => i.entry.id !== entry.id)] });
+  markDirty(BOOKS_DOC);
+}
+
+/** Note that a book's file is now stored online, in `parts` pieces. */
+export function setFileParts(id: string, parts: number): void {
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id);
+  if (!item || item.entry.fileParts === parts) return;
+  writeDoc({ items: doc.items.map((i) => (i === item ? { ...i, entry: { ...i.entry, fileParts: parts } } : i)) });
   markDirty(BOOKS_DOC);
 }
 

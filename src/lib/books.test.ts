@@ -1,9 +1,35 @@
 // @vitest-environment jsdom
 import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
-import { MAX_EPUB_BYTES, addBook, addUpload, errorText, loadLibrary, loadPosition, loadVoicePrefs, localIds, openBook, purgeRemoved, removeBook, savePosition, saveVoicePrefs } from "./books";
+import {
+  BookFileError,
+  MAX_EPUB_BYTES,
+  addBook,
+  addUpload,
+  errorText,
+  fetchBookFile,
+  loadLibrary,
+  loadPosition,
+  loadVoicePrefs,
+  localIds,
+  openBook,
+  purgeRemoved,
+  removeBook,
+  savePosition,
+  saveVoicePrefs,
+  storeMissingFiles,
+  uploadBookFile,
+} from "./books";
+import { routeFetch } from "@/test/pages";
+
+// Small pieces, so a test book is stored online in several.
+vi.mock("./bookParts", async (original) => ({
+  ...(await original<typeof import("./bookParts")>()),
+  PART_BYTES: 1000,
+  partsOf: (bytes: number) => Math.max(1, Math.ceil(bytes / 1000)),
+}));
 import { removeEntry } from "./booksDoc";
 import { EpubError } from "./epub";
 
@@ -160,5 +186,160 @@ describe("voice choice", () => {
     expect(loadVoicePrefs()).toEqual(fallback);
     localStorage.setItem("books-voice-v1", '{"voiceURI":"English India","rate":1.25}');
     expect(loadVoicePrefs()).toEqual({ ...fallback, rate: 1.25 });
+  });
+});
+
+// A fake /api/books/files: PUT keeps a piece, GET serves it, DELETE drops a book's pieces.
+function fileServer(fail: (url: URL, init?: RequestInit) => boolean = () => false) {
+  const pieces = new Map<string, ArrayBuffer>();
+  const fn = routeFetch({
+    "/api/books/files/*": async (url: URL, init?: RequestInit) => {
+      if (fail(url, init)) return new Response(null, { status: 500 });
+      const path = url.pathname;
+      if (init?.method === "PUT") {
+        pieces.set(path, init.body as ArrayBuffer);
+        return { ok: true };
+      }
+      if (init?.method === "DELETE") {
+        for (const k of [...pieces.keys()]) if (k.startsWith(`${path}/`)) pieces.delete(k);
+        return { ok: true };
+      }
+      const piece = pieces.get(path);
+      return piece ? new Response(piece) : new Response(null, { status: 404 });
+    },
+  });
+  return { fn, pieces };
+}
+
+describe("books stored online", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("stores a book's file in pieces and notes how many in the library", async () => {
+    const { pieces } = fileServer();
+    const { entry } = await addUpload(await epubFile());
+    const progress: number[] = [];
+    await uploadBookFile(entry.id, (done) => progress.push(done));
+    const of = loadLibrary()[0].fileParts!;
+    expect(of).toBeGreaterThan(1);
+    expect(progress).toEqual(Array.from({ length: of }, (_, i) => i + 1));
+    expect([...pieces.keys()]).toEqual(Array.from({ length: of }, (_, n) => `/api/books/files/${entry.id}/${n}`));
+  });
+
+  it("opens a book on another device by fetching its pieces, and keeps the file there", async () => {
+    const { fn } = fileServer();
+    const { entry } = await addUpload(await epubFile());
+    await uploadBookFile(entry.id);
+    await removeFileOnly(entry.id);
+    expect((await localIds()).has(entry.id)).toBe(false);
+
+    const seen: [number, number][] = [];
+    const book = await openBook(entry.id, (done, total) => seen.push([done, total]));
+    expect(book?.title).toBe("The Station Clock");
+    expect(seen.at(-1)).toEqual([loadLibrary()[0].fileParts, loadLibrary()[0].fileParts]);
+    expect((await localIds()).has(entry.id)).toBe(true);
+    const gets = fn.mock.calls.filter(([, init]) => !init?.method).length;
+    await openBook(entry.id); // now it opens from the device
+    expect(fn.mock.calls.filter(([, init]) => !init?.method).length).toBe(gets);
+  });
+
+  it("refuses a damaged copy and keeps nothing, and says when it can't download", async () => {
+    const { pieces } = fileServer();
+    const { entry } = await addUpload(await epubFile());
+    await uploadBookFile(entry.id);
+    await removeFileOnly(entry.id);
+    pieces.set(`/api/books/files/${entry.id}/0`, new Uint8Array([9, 9, 9]).buffer);
+    await expect(openBook(entry.id)).rejects.toThrow(new BookFileError("The stored copy of this book is damaged."));
+    expect((await localIds()).has(entry.id)).toBe(false);
+
+    fileServer(() => true);
+    await expect(fetchBookFile(loadLibrary()[0])).rejects.toThrow("Couldn't download the book");
+    await expect(fetchBookFile({ ...loadLibrary()[0], fileParts: undefined })).rejects.toThrow("isn't stored online");
+    vi.stubGlobal("fetch", async () => Promise.reject(new Error("offline")));
+    await expect(fetchBookFile(loadLibrary()[0])).rejects.toBeInstanceOf(BookFileError);
+  });
+
+  it("finds nothing to open when the file is neither here nor online", async () => {
+    const { entry } = await addUpload(await epubFile());
+    await removeFileOnly(entry.id);
+    expect(await openBook(entry.id)).toBeNull();
+  });
+
+  it("stores every book on this device that isn't online yet, one round at a time", async () => {
+    const { fn } = fileServer();
+    const a = await addUpload(await epubFile());
+    const b = await addUpload(await epubFile({ title: "Second Book" }));
+    await uploadBookFile(a.entry.id);
+    const named: string[] = [];
+    const round = storeMissingFiles((e) => named.push(e.title));
+    expect(storeMissingFiles()).toBe(round); // one round at a time
+    expect(await round).toBe(1);
+    expect(named).toEqual(["Second Book"]);
+    expect(loadLibrary().every((e) => e.fileParts)).toBe(true);
+    const puts = fn.mock.calls.length;
+    expect(await storeMissingFiles()).toBe(0);
+    expect(fn.mock.calls.length).toBe(puts);
+    expect(b.entry.id).not.toBe(a.entry.id);
+  });
+
+  it("stops a round when a piece fails, and tries again next time", async () => {
+    let down = true;
+    fileServer(() => down);
+    await addUpload(await epubFile());
+    expect(await storeMissingFiles()).toBe(0);
+    expect(loadLibrary()[0].fileParts).toBeUndefined();
+    vi.stubGlobal("fetch", async () => Promise.reject(new Error("offline")));
+    await expect(uploadBookFile(loadLibrary()[0].id)).rejects.toThrow("Couldn't save the book online");
+    down = false;
+    fileServer(() => down);
+    expect(await storeMissingFiles()).toBe(1);
+  });
+
+  it("deletes what it stored when the book is removed while it is being stored", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const { pieces } = fileServer();
+    const store = routeFetch({
+      "/api/books/files/*": async (url: URL, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          await held;
+          pieces.set(url.pathname, init.body as ArrayBuffer);
+          return { ok: true };
+        }
+        for (const k of [...pieces.keys()]) if (k.startsWith(`${url.pathname}/`)) pieces.delete(k);
+        return { ok: true };
+      },
+    });
+    const { entry } = await addUpload(await epubFile());
+    const storing = uploadBookFile(entry.id);
+    await removeBook(entry.id);
+    release();
+    await storing;
+    expect(pieces.size).toBe(0);
+    expect(store.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true);
+  });
+
+  it("can't store a book whose file isn't on this device", async () => {
+    fileServer();
+    const { entry } = await addUpload(await epubFile());
+    await removeFileOnly(entry.id);
+    await expect(uploadBookFile(entry.id)).rejects.toThrow("The file isn't on this device.");
+    expect(await storeMissingFiles()).toBe(0);
+  });
+
+  it("deletes the online copy when a stored book is removed, and asks nothing for one that isn't", async () => {
+    const { fn, pieces } = fileServer();
+    const stored = await addUpload(await epubFile());
+    await uploadBookFile(stored.entry.id);
+    const local = await addUpload(await epubFile({ title: "Second Book" }));
+    await removeBook(local.entry.id);
+    expect(fn.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    await removeBook(stored.entry.id);
+    expect(pieces.size).toBe(0);
+    vi.stubGlobal("fetch", async () => Promise.reject(new Error("offline")));
+    const again = await addUpload(await epubFile({ title: "Third Book" }));
+    fileServer();
+    await uploadBookFile(again.entry.id);
+    vi.stubGlobal("fetch", async () => Promise.reject(new Error("offline")));
+    await expect(removeBook(again.entry.id)).resolves.toBeUndefined(); // offline: the pieces just stay
   });
 });

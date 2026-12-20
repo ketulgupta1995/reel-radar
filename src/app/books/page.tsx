@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook } from "@/lib/books";
+import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
 import { syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { downloadFound, foundFromEntry, searchCatalogue, sourceName } from "@/lib/catalogue";
 import type { Found } from "@/lib/sources";
@@ -27,17 +27,31 @@ export default function BooksPage() {
   const [removing, setRemoving] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const reader = useRef<AbortController | null>(null);
+  const [storing, setStoring] = useState(""); // the title being stored online
 
   const refresh = useCallback(() => {
     setBooks(loadLibrary());
     localIds().then(setHere, () => setHere(new Set()));
   }, []);
 
+  // Store online any book on this device that isn't yet, so every device can open it.
+  const storeOnline = useCallback(() => {
+    void storeMissingFiles((entry) => setStoring(entry.title)).then((stored) => {
+      setStoring("");
+      if (stored) refresh();
+    });
+  }, [refresh]);
+
   // Read after mount, so the first render matches the prerendered page. Then pick up other devices' changes.
   useEffect(() => {
     refresh();
-    void syncBooks().then(() => purgeRemoved()).then(refresh);
-  }, [refresh]);
+    void syncBooks()
+      .then(() => purgeRemoved())
+      .then(() => {
+        refresh();
+        storeOnline();
+      });
+  }, [refresh, storeOnline]);
   useBooksSync(() => void purgeRemoved().then(refresh));
 
   // Leaving the page stops a PDF that is still being read.
@@ -53,6 +67,7 @@ export default function BooksPage() {
       const result = await addUpload(file, { signal: stop.signal, onProgress: (done, total) => setProgress({ done, total }) });
       setMessage(added(result, expectedId));
       refresh();
+      storeOnline();
     } catch (err) {
       if (!stop.signal.aborted) setMessage(errorText(err));
     }
@@ -87,6 +102,7 @@ export default function BooksPage() {
     try {
       setMessage(added(await addBook(await downloadFound(found), found.source, found.sourceId)));
       refresh();
+      storeOnline();
     } catch (err) {
       setMessage(errorText(err));
     }
@@ -130,6 +146,11 @@ export default function BooksPage() {
             Try natural voices
           </a>
         </div>
+        {storing && (
+          <p className="text-xs text-bf-ink/55" aria-live="polite">
+            Saving “{storing}” online, so your other devices can open it…
+          </p>
+        )}
         {progress && (
           <div className="space-y-1">
             <progress aria-label="Reading the PDF" value={progress.done} max={progress.total} className="h-2 w-full accent-gold" />
@@ -208,17 +229,19 @@ export default function BooksPage() {
           <ul className="space-y-2" aria-label="Your library">
             {books.map((b) => {
               const onDevice = here?.has(b.id) ?? true;
+              const online = !onDevice && !!b.fileParts; // opens here by downloading the stored copy
               const source = foundFromEntry(b);
               return (
                 <li key={b.id} className="rounded-2xl bg-bf-s1 px-4 py-3">
                   <div className="flex items-center justify-between gap-3">
-                    {onDevice ? (
+                    {onDevice || online ? (
                       <a href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
                         <span className="block font-semibold">
                           {b.title}
                           {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
                         </span>
                         <span className="block text-sm text-bf-ink/60">{b.author}</span>
+                        {online && <span className="block text-xs text-bf-ink/45">Stored online: downloads when you open it.</span>}
                       </a>
                     ) : (
                       <div className="min-w-0 flex-1">
@@ -231,6 +254,7 @@ export default function BooksPage() {
                       </div>
                     )}
                     {!onDevice &&
+                      !online &&
                       (source ? (
                         <button
                           onClick={() => add(source)}

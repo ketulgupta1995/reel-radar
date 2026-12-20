@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setRecording, syncBooks } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setFileParts, setRecording, syncBooks } from "./booksDoc";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
 const META = `reel-radar-sync:${BOOKS_DOC}`;
@@ -45,6 +45,18 @@ describe("library and positions", () => {
     addEntry(entry("b", { addedAt: 200 }));
     expect(loadLibrary().map((b) => b.id)).toEqual(["b", "a"]);
     expect(dirty()).toBe(true);
+  });
+
+  it("notes a book's file stored online, once, and queues it for syncing", () => {
+    addEntry(entry("a"));
+    localStorage.removeItem("reel-radar-sync:books");
+    setFileParts("a", 4);
+    expect(loadLibrary()[0].fileParts).toBe(4);
+    expect(dirty()).toBe(true);
+    localStorage.removeItem("reel-radar-sync:books");
+    setFileParts("a", 4);
+    setFileParts("missing", 2);
+    expect(dirty()).toBe(false);
   });
 
   it("removes a book from the library but remembers that it was removed", () => {
@@ -153,6 +165,17 @@ describe("books saved before syncing existed", () => {
 
 describe("mergeBooks", () => {
   const doc = (...items: ReturnType<typeof item>[]) => ({ items });
+
+  it("keeps a file known as stored online whichever copy of the book wins", () => {
+    const stored = { entry: entry("a", { fileParts: 3 }), updatedAt: 10 };
+    const moved = item("a", 30, { position: { chapter: 2, sentence: 5 } });
+    for (const merged of [mergeBooks(doc(stored), doc(moved)), mergeBooks(doc(moved), doc(stored))]) {
+      expect(merged.items[0]).toMatchObject({ entry: { fileParts: 3 }, position: { chapter: 2, sentence: 5 }, updatedAt: 30 });
+    }
+    const later = { entry: entry("a", { fileParts: 3 }), updatedAt: 40 };
+    expect(mergeBooks(doc(later), doc(moved)).items[0].entry.fileParts).toBe(3);
+    expect(mergeBooks(doc(item("a", 1)), doc(item("a", 2))).items[0].entry.fileParts).toBeUndefined();
+  });
 
   it("keeps the newest change to a book, so the latest position wins", () => {
     const local = doc(item("a", 10, { position: { chapter: 1, sentence: 1 } }));
