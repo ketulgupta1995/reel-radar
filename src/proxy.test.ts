@@ -42,6 +42,29 @@ describe("proxy", () => {
     expect(location.search).toBe("");
   });
 
+  it("serves the voice test's Phonon files from the pinned CDN package, with the header its workers need", async () => {
+    const token = await createSession(SECRET);
+    for (const file of ["worker.js", "wasm-threads/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.js", "wasm/phonon_tts_simd_bg.wasm"]) {
+      const res = await proxy(req(`/vendor/phonon-tts/${file}`, token));
+      expect(res.headers.get("x-middleware-rewrite")).toBe(`https://cdn.jsdelivr.net/npm/phonon-tts@0.10.0/${file}`);
+      expect(res.headers.get("Cross-Origin-Embedder-Policy")).toBe("credentialless");
+    }
+  });
+
+  it("refuses Phonon paths that could reach another CDN file, and needs a session", async () => {
+    const token = await createSession(SECRET);
+    // An encoded ".." is resolved by the URL parser, so it leaves the Phonon path and is never rewritten.
+    for (const path of ["%2e%2e/evil@1/x.js", "%2E%2E/x.js"]) {
+      expect((await proxy(req(`/vendor/phonon-tts/${path}`, token))).headers.get("x-middleware-rewrite"), path).toBeNull();
+    }
+    for (const path of ["x.html", "a/.hidden.js", ".js", "dir/", "evil@1/x.js"]) {
+      const res = await proxy(req(`/vendor/phonon-tts/${path}`, token));
+      expect(res.status, path).toBe(404);
+      expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    }
+    expect((await proxy(req("/vendor/phonon-tts/worker.js"))).status).toBe(307);
+  });
+
   it("rejects every session when AUTH_SECRET is missing", async () => {
     const token = await createSession(SECRET);
     vi.stubEnv("AUTH_SECRET", "");

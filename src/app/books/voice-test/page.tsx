@@ -2,28 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BackLink } from "@/components/AppFrame";
-import { deleteModels, loadKokoro, loadPiper, Progress, Speaker, storageUsed } from "@/lib/neuralVoices";
+import { deleteModels, loadModelFiles, loadPhonon, Progress, saveModelFiles, Speaker, storageUsed } from "@/lib/neuralVoices";
 import { splitSentences } from "@/lib/sentences";
 import { useWakeLock } from "@/lib/useWakeLock";
-import { Engine, GpuInfo, gpuName, judge, KOKORO_SETUPS, KOKORO_VOICES, PIPER_VOICES, SAMPLE_TEXT, seconds, Timing, Verdict } from "@/lib/voiceTest";
+import { GpuInfo, gpuName, judge, ModelFiles, sortModelFiles, PHONON_SETUPS, PHONON_VOICES, PhononDevice, SAMPLE_TEXT, seconds, Timing, Verdict } from "@/lib/voiceTest";
 
 type Run = { label: string; verdict: Verdict };
-type GpuAdapter = { info?: { vendor?: string; architecture?: string; description?: string }; features: Set<string> };
+type GpuAdapter = { info?: { vendor?: string; architecture?: string; description?: string } };
 type Status = "idle" | "loading" | "reading" | "done";
 
 const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
 const SELECT = "w-full rounded-lg border border-bf-line/60 bg-bf-s2 px-3 py-2 text-sm text-bf-ink";
-const chip = (on: boolean) =>
-  `rounded-full border px-3 py-1.5 text-sm font-extrabold ${on ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-line/60 text-bf-ink/70"}`;
 const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 
-// A test bench for voices that run on the phone itself: download one, read a few sentences, and see
-// whether it makes speech faster than it is spoken. Nothing here touches the books or their places.
+// A test bench for Phonon, a voice that runs on the phone itself: download it, read a few sentences, and
+// see whether it makes speech faster than it is spoken. Nothing here touches the books or their places.
 export default function VoiceTestPage() {
-  const [engine, setEngine] = useState<Engine>("piper");
-  const [kokoroSetup, setKokoroSetup] = useState<string>(KOKORO_SETUPS[0].id);
-  const [kokoroVoice, setKokoroVoice] = useState(KOKORO_VOICES[0].id);
-  const [piperVoice, setPiperVoice] = useState(PIPER_VOICES[0].id);
+  const [phononVoice, setPhononVoice] = useState(PHONON_VOICES[1].id);
+  const [phononDevice, setPhononDevice] = useState<PhononDevice>("cpu");
+  const [own, setOwn] = useState<ModelFiles<Blob> | null>(null); // model files picked on this phone
+  const [useOwn, setUseOwn] = useState(false);
+  const [fileNote, setFileNote] = useState("");
   const [text, setText] = useState(SAMPLE_TEXT);
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -43,17 +42,17 @@ export default function VoiceTestPage() {
     const webgpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<GpuAdapter | null> } }).gpu;
     void webgpu
       ?.requestAdapter()
-      .then((a) => a && setGpu({ name: gpuName(a.info), f16: a.features.has("shader-f16") }))
+      .then((a) => a && setGpu({ name: gpuName(a.info) }))
       .catch(() => {});
     void storageUsed().then(setUsed);
+    void loadModelFiles().then((files) => {
+      setOwn(files);
+      setUseOwn(!!files);
+    });
     return () => stopRef.current();
   }, []);
 
-  const setup = KOKORO_SETUPS.find((s) => s.id === kokoroSetup) ?? KOKORO_SETUPS[0];
-  const label =
-    engine === "kokoro"
-      ? `Kokoro · ${KOKORO_VOICES.find((v) => v.id === kokoroVoice)?.label} · ${setup.label.split(" (")[0]}`
-      : `Piper · ${PIPER_VOICES.find((v) => v.id === piperVoice)?.label.split(", about")[0]}`;
+  const label = `${useOwn ? "Your model files" : "Phonon 31M"} · ${PHONON_VOICES.find((v) => v.id === phononVoice)?.label}`;
   const busy = status === "loading" || status === "reading";
 
   async function start() {
@@ -70,11 +69,11 @@ export default function VoiceTestPage() {
     setRows([]);
     setProgress(null);
     try {
-      const key = engine === "kokoro" ? `kokoro:${setup.id}:${kokoroVoice}` : `piper:${piperVoice}`;
+      const key = `${useOwn ? "own" : "31m"}:${phononDevice}:${phononVoice}`;
       let speaker = speakers.current.get(key);
       if (!speaker) {
         setStatus("loading");
-        speaker = engine === "kokoro" ? await loadKokoro(setup, kokoroVoice, setProgress) : await loadPiper(piperVoice, setProgress);
+        speaker = await loadPhonon(phononDevice, phononVoice, setProgress, useOwn ? own : null);
         speakers.current.set(key, speaker);
       }
       if (stopped) return;
@@ -99,7 +98,7 @@ export default function VoiceTestPage() {
         setRows([...done]);
       }
       const verdict = judge(done);
-      if (verdict) setRuns((r) => [{ label, verdict }, ...r]);
+      if (verdict) setRuns((r) => [{ label: `${label} · ${speaker.info}`, verdict }, ...r]);
       setStatus("done");
       void storageUsed().then(setUsed);
     } catch (err) {
@@ -121,9 +120,23 @@ export default function VoiceTestPage() {
     splitSentences(text.trim()).forEach((s) => speechSynthesis.speak(new SpeechSynthesisUtterance(s)));
   }
 
+  async function pickFiles(list: FileList | null) {
+    const sorted = sortModelFiles(Array.from(list ?? []));
+    if (!sorted.files) return setFileNote(`Still needed: ${sorted.missing.join(", ")}. Pick all the files together.`);
+    await saveModelFiles(sorted.files);
+    for (const key of [...speakers.current.keys()]) if (key.startsWith("own:")) speakers.current.delete(key);
+    setOwn(sorted.files);
+    setUseOwn(true);
+    setFileNote(`Saved on this phone: ${mb(sorted.files.weights.size)} model${sorted.files.voice ? " and its voice" : ""}.`);
+    setUsed(await storageUsed());
+  }
+
   async function clearModels() {
     await deleteModels();
     speakers.current.clear();
+    setOwn(null);
+    setUseOwn(false);
+    setFileNote("");
     setUsed(await storageUsed());
   }
 
@@ -135,11 +148,11 @@ export default function VoiceTestPage() {
       <div className="space-y-2">
         <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Voice test</h1>
         <p className="text-sm text-bf-ink/70">
-          Try natural voices that run on this phone. The first try downloads the voice from Hugging Face, so use Wi-Fi; after that it works offline.
+          Try Phonon, a natural voice that runs on this phone. The first try downloads it from Hugging Face (about 65 MB), so use Wi-Fi; after that it works offline.
         </p>
         <p className="text-xs text-bf-ink/55">
           {env.cores} cores · fast mode {env.threads ? "on" : "off"}
-          {gpu ? ` · graphics chip: ${gpu.name}, half precision ${gpu.f16 ? "yes" : "no"}` : " · no graphics chip access"}
+          {gpu ? ` · graphics chip: ${gpu.name}` : " · no graphics chip access"}
           {used !== null ? ` · this app stores ${mb(used)}` : ""}
         </p>
         {!env.threads && (
@@ -150,44 +163,37 @@ export default function VoiceTestPage() {
       </div>
 
       <section className="space-y-4 rounded-2xl bg-bf-s1 p-4">
-        <div className="flex gap-2" role="group" aria-label="Voice engine">
-          <button className={chip(engine === "piper")} aria-pressed={engine === "piper"} onClick={() => setEngine("piper")} disabled={busy}>
-            Piper (lighter)
-          </button>
-          <button className={chip(engine === "kokoro")} aria-pressed={engine === "kokoro"} onClick={() => setEngine("kokoro")} disabled={busy}>
-            Kokoro (more natural)
-          </button>
+        <div className="space-y-1">
+          <label htmlFor="phonon-model" className={LABEL}>Model</label>
+          <select id="phonon-model" className={SELECT} value={useOwn ? "own" : "31m"} onChange={(e) => setUseOwn(e.target.value === "own")} disabled={busy}>
+            <option value="31m">Phonon 31M (downloads itself, about 65 MB)</option>
+            <option value="own" disabled={!own}>
+              {own ? `Your model files (${mb(own.weights.size)})` : "Your model files (pick them below first)"}
+            </option>
+          </select>
         </div>
-
-        {engine === "piper" ? (
-          <div className="space-y-1">
-            <label htmlFor="piper-voice" className={LABEL}>Voice</label>
-            <select id="piper-voice" className={SELECT} value={piperVoice} onChange={(e) => setPiperVoice(e.target.value)} disabled={busy}>
-              {PIPER_VOICES.map((v) => (
-                <option key={v.id} value={v.id}>{v.label}</option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <>
-            <div className="space-y-1">
-              <label htmlFor="kokoro-voice" className={LABEL}>Voice</label>
-              <select id="kokoro-voice" className={SELECT} value={kokoroVoice} onChange={(e) => setKokoroVoice(e.target.value)} disabled={busy}>
-                {KOKORO_VOICES.map((v) => (
-                  <option key={v.id} value={v.id}>{v.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="kokoro-setup" className={LABEL}>Run on</label>
-              <select id="kokoro-setup" className={SELECT} value={kokoroSetup} onChange={(e) => setKokoroSetup(e.target.value)} disabled={busy}>
-                {KOKORO_SETUPS.map((s) => (
-                  <option key={s.id} value={s.id} disabled={s.device === "webgpu" && (!gpu || (s.f16 && !gpu.f16))}>{s.label}</option>
-                ))}
-              </select>
-            </div>
-          </>
-        )}
+        <div className="space-y-1">
+          <label htmlFor="phonon-voice" className={LABEL}>Voice</label>
+          <select id="phonon-voice" className={SELECT} value={phononVoice} onChange={(e) => setPhononVoice(e.target.value)} disabled={busy}>
+            {PHONON_VOICES.map((v) => (
+              <option key={v.id} value={v.id}>{v.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="phonon-setup" className={LABEL}>Run on</label>
+          <select
+            id="phonon-setup"
+            className={SELECT}
+            value={phononDevice}
+            onChange={(e) => setPhononDevice(e.target.value as PhononDevice)}
+            disabled={busy}
+          >
+            {PHONON_SETUPS.map((s) => (
+              <option key={s.id} value={s.id} disabled={s.id === "webgpu" && !gpu}>{s.label}</option>
+            ))}
+          </select>
+        </div>
 
         <div className="space-y-1">
           <label htmlFor="sample" className={LABEL}>Text to read</label>
@@ -258,6 +264,19 @@ export default function VoiceTestPage() {
           </ul>
         </section>
       )}
+
+      <section className="space-y-2 rounded-2xl bg-bf-s1 p-4">
+        <h2 className={LABEL}>Use model files from this phone</h2>
+        <p className="text-sm text-bf-ink/70">
+          For Phonon models that need a Hugging Face sign-in (13.3M, 6.8M): accept the terms on the model&apos;s page, download model.q8.gguf,
+          config.json, tokenizer.json and default-voice.safetensors, then pick all four here. They stay on this phone.
+        </p>
+        <label htmlFor="model-files" className="inline-block cursor-pointer rounded-lg bg-bf-s2 px-3 py-2 text-sm font-extrabold">
+          Pick model files
+        </label>
+        <input id="model-files" type="file" multiple className="sr-only" disabled={busy} onChange={(e) => void pickFiles(e.target.files)} />
+        {fileNote && <p className="text-sm" aria-live="polite">{fileNote}</p>}
+      </section>
 
       <section className="space-y-2 rounded-2xl bg-bf-s1 p-4">
         <h2 className={LABEL}>Space on this phone</h2>

@@ -1,37 +1,29 @@
 // The on-device voice test (/books/voice-test): which voices to try and how to judge the timings (pure).
-// The models run in the browser and download from Hugging Face, never from our own server.
+// The model runs in the browser and downloads from Hugging Face, never from our own server. (Kokoro and
+// Piper were tried here first and dropped: Kokoro was far too slow on the owner's phone.)
 
-export type Engine = "kokoro" | "piper";
 export type VoiceOption = { id: string; label: string };
 
-export const KOKORO_VOICES: VoiceOption[] = [
-  { id: "af_heart", label: "Heart (US, female)" },
-  { id: "af_bella", label: "Bella (US, female)" },
-  { id: "bf_emma", label: "Emma (UK, female)" },
-  { id: "am_michael", label: "Michael (US, male)" },
-  { id: "am_fenrir", label: "Fenrir (US, male)" },
-  { id: "bm_george", label: "George (UK, male)" },
+// Phonon (Gradium, 31M parameters, Apache 2.0): one 65 MB model; each voice is a small extra file from
+// the gradium/phonon-voices catalogue ("" = the model's own default voice).
+export const PHONON_VOICES: VoiceOption[] = [
+  { id: "", label: "Default (US, female)" },
+  { id: "vjFyp2BcCyTlUmYb", label: "Everly (US, female, soft)" },
+  { id: "bXwrkHhURL1VFJdG", label: "Hadley (US, female, kind)" },
+  { id: "0zLApsZfVLLNaEGl", label: "Trevor (US, male)" },
+  { id: "6PWnV0Nq4wu7RVBT", label: "Maeve (UK, female)" },
+  { id: "gDT1nz7Ie36ZhL-C", label: "Imogen (UK, female)" },
+  { id: "YyKcxPG7iIgS3jsK", label: "Hugh (UK, male)" },
 ];
-
-// Kokoro is one model with every voice; how it runs decides the download. The graphics chip versions
-// marked `f16` need half-precision support ("shader-f16"), which is often what makes a phone's chip fast.
-export const KOKORO_SETUPS = [
-  { id: "wasm-q8", device: "wasm", dtype: "q8", f16: false, label: "Phone processor, small model (about 92 MB)" },
-  { id: "webgpu-q8", device: "webgpu", dtype: "q8", f16: false, label: "Graphics chip, small model (about 92 MB)" },
-  { id: "webgpu-q4f16", device: "webgpu", dtype: "q4f16", f16: true, label: "Graphics chip, compact half precision (about 155 MB)" },
-  { id: "webgpu-fp16", device: "webgpu", dtype: "fp16", f16: true, label: "Graphics chip, half precision (about 163 MB)" },
-  { id: "webgpu-fp32", device: "webgpu", dtype: "fp32", f16: false, label: "Graphics chip, full model (about 326 MB)" },
+// Phonon starts workers from its own address, which browsers allow only from this site, so `proxy.ts`
+// serves its package at PHONON_PATH from PHONON_CDN (one pinned version).
+export const PHONON_PATH = "/vendor/phonon-tts/";
+export const PHONON_CDN = "https://cdn.jsdelivr.net/npm/phonon-tts@0.10.0/";
+export const PHONON_SETUPS = [
+  { id: "cpu", label: "Phone processor (about 65 MB)" },
+  { id: "webgpu", label: "Graphics chip (about 65 MB)" },
 ] as const;
-export type KokoroSetup = (typeof KOKORO_SETUPS)[number];
-
-// Piper downloads one model per voice.
-export const PIPER_VOICES: VoiceOption[] = [
-  { id: "en_US-hfc_female-medium", label: "HFC (US, female), about 63 MB" },
-  { id: "en_US-lessac-medium", label: "Lessac (US, female), about 63 MB" },
-  { id: "en_GB-alba-medium", label: "Alba (UK, female), about 63 MB" },
-  { id: "en_GB-cori-high", label: "Cori (UK, female), higher quality, about 114 MB" },
-  { id: "en_US-ryan-high", label: "Ryan (US, male), higher quality, about 114 MB" },
-];
+export type PhononDevice = (typeof PHONON_SETUPS)[number]["id"];
 
 export const SAMPLE_TEXT =
   "It was a bright cold day in late autumn, and the market was already crowded when Meera arrived. " +
@@ -79,6 +71,22 @@ export function judge(rows: Timing[]): Verdict | null {
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 // What the browser says about the graphics chip (read in the page after the first render).
-export type GpuInfo = { name: string; f16: boolean } | null;
+export type GpuInfo = { name: string } | null;
 export const gpuName = (info: { vendor?: string; architecture?: string; description?: string } | undefined) =>
   [info?.vendor, info?.architecture].filter(Boolean).join(" ") || info?.description || "unknown chip";
+
+// A Phonon model the owner downloaded (the December 2026 13.3M and 6.8M English models are gated on
+// Hugging Face, so the page can't fetch them) and picked on the phone. Sorted by file name; a phone may
+// save a second copy as "config (1).json", so names are matched loosely.
+export type ModelFiles<F> = { weights: F; config: F; tokenizer: F; voice?: F };
+export type Sorted<F> = { files: ModelFiles<F> | null; missing: string[] };
+
+export function sortModelFiles<F extends { name: string }>(picked: F[]): Sorted<F> {
+  const find = (re: RegExp) => picked.find((f) => re.test(f.name.toLowerCase()));
+  const weights = find(/\.gguf$/);
+  const config = find(/^config\b.*\.json$/);
+  const tokenizer = find(/^tokenizer\b.*\.json$/);
+  const voice = find(/\.safetensors$/);
+  const missing = [!weights && "model.q8.gguf", !config && "config.json", !tokenizer && "tokenizer.json"].filter(Boolean) as string[];
+  return { files: weights && config && tokenizer ? { weights, config, tokenizer, ...(voice ? { voice } : {}) } : null, missing };
+}

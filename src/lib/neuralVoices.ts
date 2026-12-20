@@ -1,17 +1,15 @@
 "use client";
 
-// On-device voices for the voice test (/books/voice-test). The libraries are loaded from public CDNs
-// when the test starts and the models from Hugging Face, so nothing is bundled into the app or served
-// by Vercel. Browsers keep the models (Kokoro in Cache Storage, Piper in the origin file system).
-import type { KokoroSetup } from "./voiceTest";
+// On-device speech for the voice test (/books/voice-test): Phonon (phonon-tts). Its package comes from
+// jsDelivr through this site's address (`proxy.ts`, PHONON_PATH) and its model from Hugging Face, so
+// nothing is bundled into the app. The browser keeps the model in Cache Storage.
+import { PHONON_PATH, type ModelFiles, type PhononDevice } from "./voiceTest";
 
-const KOKORO_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
-const KOKORO_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
-// Piper's default wasm files are onnxruntime-web 1.18.0, so its import is pinned to the same version.
-const PIPER_URL = "https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5?deps=onnxruntime-web@1.18.0";
+const PHONON_VOICE_URL = "https://huggingface.co/gradium/phonon-voices/resolve/main/voices";
 
 export type Progress = { loaded: number; total: number };
-export type Speaker = { make(text: string): Promise<Blob> };
+// `info` says how it runs: the device, and on the processor how many threads.
+export type Speaker = { make(text: string): Promise<Blob>; info: string };
 
 // A variable URL kept away from the bundler, which would otherwise try to resolve it at build time.
 type Importer = (url: string) => Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -29,31 +27,88 @@ function tally(onProgress: (p: Progress) => void) {
   };
 }
 
-// `load` is only replaced in tests.
-export async function loadKokoro(setup: KokoroSetup, voice: string, onProgress: (p: Progress) => void, load = importUrl): Promise<Speaker> {
-  const { KokoroTTS } = await load(KOKORO_URL);
-  const add = tally(onProgress);
-  const tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, {
-    dtype: setup.dtype,
-    device: setup.device,
-    progress_callback: (e: { status: string; file?: string; loaded?: number; total?: number }) => {
-      if (e.status === "progress" && e.file) add(e.file, e.loaded ?? 0, e.total ?? 0);
-    },
-  });
-  return { make: async (text) => (await tts.generate(text, { voice })).toBlob() };
+type PhononTTS = {
+  device: string;
+  threads: number;
+  voices: string[];
+  addVoice(name: string, url: string): Promise<void>;
+  synthWav(text: string, opts: { voice?: string }): Promise<Blob>;
+};
+const phonons = new Map<string, Promise<PhononTTS>>(); // one model per device and source, shared by its voices
+
+// With `own`, the model comes from files picked on this phone (blob URLs, never cached again by the
+// library); without, it is Phonon 31M from Hugging Face. `load` is only replaced in tests.
+export async function loadPhonon(
+  device: PhononDevice,
+  voiceId: string,
+  onProgress: (p: Progress) => void,
+  own?: ModelFiles<Blob> | null,
+  load = importUrl
+): Promise<Speaker> {
+  const key = `${device}:${own ? "own" : "31m"}`;
+  let ready = phonons.get(key);
+  if (!ready) {
+    const add = tally(onProgress);
+    const url = (b: Blob) => URL.createObjectURL(b);
+    const model = own && {
+      weights: { q8: url(own.weights) },
+      config: url(own.config),
+      tokenizer: url(own.tokenizer),
+      ...(own.voice ? { voices: { default: url(own.voice) } } : {}),
+    };
+    ready = load(new URL(`${PHONON_PATH}index.js`, location.href).href).then(({ PhononTTS }) =>
+      PhononTTS.load({
+        lang: "en",
+        device,
+        ...(model ? { model, cache: false } : {}),
+        onProgress: (e: { file: string; loaded: number; total: number }) => add(e.file, e.loaded, e.total),
+      })
+    );
+    phonons.set(key, ready);
+    ready.catch(() => phonons.delete(key)); // a failed load is tried afresh next time
+  }
+  const tts = await ready;
+  if (voiceId && !tts.voices.includes(voiceId)) await tts.addVoice(voiceId, `${PHONON_VOICE_URL}/${voiceId}.safetensors`);
+  const info = tts.device === "webgpu" ? "graphics chip" : `processor, ${tts.threads} thread${tts.threads === 1 ? "" : "s"}`;
+  return { info, make: (text) => tts.synthWav(text, voiceId ? { voice: voiceId } : {}) };
 }
 
-export async function loadPiper(voiceId: string, onProgress: (p: Progress) => void, load = importUrl): Promise<Speaker> {
-  const piper = await load(PIPER_URL);
-  const add = tally(onProgress);
-  piper.TtsSession._instance = null; // the library keeps one session; a new voice needs a new one
-  const session = await piper.TtsSession.create({ voiceId, progress: (p: Progress & { url: string }) => add(p.url, p.loaded, p.total) });
-  return { make: (text) => session.predict(text) };
+// Picked model files are kept in Cache Storage under made-up same-site addresses, so the next visit
+// finds them without picking again.
+const FILES_CACHE = "voice-test-files";
+const PARTS = ["weights", "config", "tokenizer", "voice"] as const;
+const fileUrl = (part: string) => `/voice-test-files/${part}`;
+
+export async function saveModelFiles(files: ModelFiles<Blob>) {
+  const cache = await caches.open(FILES_CACHE);
+  for (const part of PARTS) {
+    const blob = files[part];
+    if (blob) await cache.put(fileUrl(part), new Response(blob));
+    else await cache.delete(fileUrl(part));
+  }
+  for (const key of [...phonons.keys()]) if (key.endsWith(":own")) phonons.delete(key); // new files, new model
 }
 
-// Frees the space the models take on this device.
+export async function loadModelFiles(): Promise<ModelFiles<Blob> | null> {
+  try {
+    const cache = await caches.open(FILES_CACHE);
+    const read = async (part: string) => (await cache.match(fileUrl(part)))?.blob();
+    const [weights, config, tokenizer, voice] = await Promise.all(PARTS.map(read));
+    return weights && config && tokenizer ? { weights, config, tokenizer, ...(voice ? { voice } : {}) } : null;
+  } catch {
+    return null; // no Cache Storage here
+  }
+}
+
+// Frees the space voices take on this device: Phonon's cache, plus what the earlier Kokoro and Piper
+// tests left behind (Kokoro's Cache Storage, Piper's folder in the origin file system).
 export async function deleteModels() {
-  if ("caches" in window) await caches.delete("transformers-cache");
+  phonons.clear();
+  if ("caches" in window) {
+    await caches.delete("phonon-tts-v1"); // phonon-tts's CACHE_NAME
+    await caches.delete(FILES_CACHE);
+    await caches.delete("transformers-cache");
+  }
   try {
     await (await navigator.storage.getDirectory()).removeEntry("piper", { recursive: true });
   } catch {

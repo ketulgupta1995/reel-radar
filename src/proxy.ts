@@ -1,11 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
+import { PHONON_CDN, PHONON_PATH } from "@/lib/voiceTest";
+
+const PHONON_FILE = /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.(?:js|wasm)$/i;
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (pathname === "/login" || pathname.startsWith("/api/auth/")) return NextResponse.next();
 
-  if (await verifySession(req.cookies.get(SESSION_COOKIE)?.value, process.env.AUTH_SECRET)) return NextResponse.next();
+  if (await verifySession(req.cookies.get(SESSION_COOKIE)?.value, process.env.AUTH_SECRET)) {
+    // The voice test's Phonon package is served from here (see PHONON_CDN): it starts workers, which a
+    // browser loads only from this site, and only with this header on a cross-origin isolated page.
+    if (pathname.startsWith(PHONON_PATH)) {
+      // Only plain .js and .wasm names inside the package, so no path (an encoded "..") can reach
+      // another package on the CDN through this site's address.
+      const file = pathname.slice(PHONON_PATH.length);
+      if (!PHONON_FILE.test(file)) return new NextResponse(null, { status: 404 });
+      const res = NextResponse.rewrite(PHONON_CDN + file);
+      res.headers.set("Cross-Origin-Embedder-Policy", "credentialless");
+      return res;
+    }
+    return NextResponse.next();
+  }
 
   if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
