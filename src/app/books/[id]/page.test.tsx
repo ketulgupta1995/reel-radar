@@ -436,6 +436,52 @@ describe("Player", () => {
     expect(screen.getByRole("button", { name: "0.75×" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("reads quoted speech in the dialogue voice (Hugh by default) and the rest in the narrator's", async () => {
+    await openUploaded({ chapters: [["", ["“Just one loaf,” she said, smiling.", "He nodded."]]] });
+    expect((screen.getByLabelText("Dialogue voice") as HTMLSelectElement).value).toBe("YyKcxPG7iIgS3jsK");
+    await press("Play");
+    expect(said()).toEqual(["Just one loaf,"]);
+    expect(voice.made.slice(0, 3).map((m) => [m.text, m.voice])).toEqual([
+      ["Just one loaf,", "YyKcxPG7iIgS3jsK"],
+      ["she said, smiling.", "vjFyp2BcCyTlUmYb"],
+      ["He nodded.", "vjFyp2BcCyTlUmYb"],
+    ]);
+    await finishSpeaking();
+    expect(said()).toEqual(["Just one loaf,", "she said, smiling."]);
+    expect(sentence("“Just one loaf,” she said, smiling.").getAttribute("aria-current")).toBe("true"); // one sentence, two voices
+    await finishSpeaking();
+    expect(said().at(-1)).toBe("He nodded.");
+  });
+
+  it("keeps a speech that runs over several sentences in the dialogue voice", async () => {
+    await openUploaded({ chapters: [["", ["“I went home.", "Then I slept.” She laughed."]]] });
+    await press("Play");
+    expect(voice.made.map((m) => [m.text, m.voice === "YyKcxPG7iIgS3jsK" ? "dialogue" : "narrator"])).toEqual([
+      ["I went home.", "dialogue"],
+      ["Then I slept.", "dialogue"],
+      ["She laughed.", "narrator"],
+    ]);
+  });
+
+  it("reads everything in one voice when the dialogue voice is off or the same, and remembers it", async () => {
+    const { unmount } = await openUploaded({ chapters: [["", ["“Wait,” he said."]]] });
+    fireEvent.change(screen.getByLabelText("Dialogue voice"), { target: { value: "vjFyp2BcCyTlUmYb" } });
+    await press("Play");
+    expect(voice.made.map((m) => m.text)).toEqual(["“Wait,” he said."]);
+    await press("Pause");
+    fireEvent.change(screen.getByLabelText("Dialogue voice"), { target: { value: "" } });
+    expect(loadVoicePrefs().dialogue).toBeNull();
+    unmount();
+
+    render(<BookPage />);
+    await screen.findByRole("heading", { name: "The Station Clock" });
+    expect((screen.getByLabelText("Dialogue voice") as HTMLSelectElement).value).toBe("");
+    await waitFor(() => expect(document.querySelector('[aria-current="true"]')).not.toBeNull());
+    voice.made = [];
+    await press("Play");
+    expect(voice.made[0]).toMatchObject({ text: "“Wait,” he said.", voice: "vjFyp2BcCyTlUmYb" });
+  });
+
   it("uses the model files picked on this phone when chosen, and points to the voice test to add them", async () => {
     const { unmount } = await openUploaded();
     const own = screen.getByRole("option", { name: "Your model files (add them in Voice test)" }) as HTMLOptionElement;

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { loadVoicePrefs, saveVoicePrefs, VoicePrefs } from "./books";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { DEFAULT_DIALOGUE, DEFAULT_VOICE, loadVoicePrefs, saveVoicePrefs, VoicePrefs } from "./books";
+import { quoteStarts, splitDialogue } from "./dialogue";
 import { loadModelFiles, loadPhonon, Progress } from "./neuralVoices";
 import { chunkSentence, initialPlayer, playerReducer } from "./player";
 import { ModelFiles, PHONON_VOICES } from "./voiceTest";
@@ -13,7 +14,8 @@ const RETRY_DELAY_MS = 500;
 const AHEAD = 3;
 
 // Reads a chapter aloud one sentence at a time with Phonon, a voice model that runs on this device
-// (lib/neuralVoices.ts). Each piece of a sentence (chunkSentence) becomes a WAV clip, played by one
+// (lib/neuralVoices.ts). A sentence is split into narration and quoted speech (lib/dialogue.ts) when a
+// dialogue voice is chosen, then into pieces (chunkSentence); each piece becomes a WAV clip in its voice, played by one
 // <audio> element, which keeps going with the screen locked and changes speed without changing pitch.
 // Clips for the next sentences are made while one plays. Pausing stops the clip, and playing again
 // starts that sentence over (its clip is kept, so at once).
@@ -21,7 +23,7 @@ export function usePlayer(sentences: string[]) {
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
-  const [prefs, setPrefs] = useState<VoicePrefs>({ model: "31m", voice: PHONON_VOICES[1].id, rate: 1 });
+  const [prefs, setPrefs] = useState<VoicePrefs>({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1 });
   const [own, setOwn] = useState<ModelFiles<Blob> | null>(null); // model files picked on this phone
   const [loading, setLoading] = useState<Progress | null>(null); // while the model downloads
   const [waiting, setWaiting] = useState(false); // playing, but this sentence's clip isn't made yet
@@ -33,6 +35,10 @@ export function usePlayer(sentences: string[]) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const urlRef = useRef("");
   const clips = useRef(new Map<string, Promise<Blob>>());
+  // Whether each sentence starts inside a speech that began in an earlier one.
+  const starts = useMemo(() => quoteStarts(sentences), [sentences]);
+  const startsRef = useRef(starts);
+  startsRef.current = starts;
   stateRef.current = state;
   sentencesRef.current = sentences;
   prefsRef.current = prefs;
@@ -62,13 +68,24 @@ export function usePlayer(sentences: string[]) {
     if (audioRef.current) audioRef.current.playbackRate = prefs.rate;
   }, [prefs.rate]);
 
+  // The pieces of sentence `index` with the voice for each: narration in the main voice, quoted speech
+  // in the dialogue voice (when one is chosen and differs).
+  const piecesOf = useCallback((index: number): { text: string; voice: string }[] => {
+    const { voice, dialogue } = prefsRef.current;
+    const text = sentencesRef.current[index] ?? "";
+    const parts = dialogue && dialogue !== voice ? splitDialogue(text, startsRef.current[index] ?? null).parts : [];
+    const spoken = parts.length ? parts : [{ text, quoted: false }];
+    return spoken.flatMap((p) => chunkSentence(p.text).map((t) => ({ text: t, voice: p.quoted ? dialogue! : voice })));
+  }, []);
+
   // The clip for piece `part` of sentence `index` of the loaded chapter, made once and shared.
   const clip = useCallback((index: number, part: number): Promise<Blob> => {
-    const { voice } = prefsRef.current;
-    const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${voice}`;
+    const { voice: main, dialogue } = prefsRef.current;
+    const piece = piecesOf(index)[part] ?? { text: "", voice: main };
+    const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${main}|${dialogue}`;
     let made = clips.current.get(key);
     if (!made) {
-      const text = chunkSentence(sentencesRef.current[index] ?? "")[part] ?? "";
+      const { text, voice } = piece;
       const files = modelRef.current === "own" ? ownRef.current : null;
       made = loadPhonon("cpu", voice, setLoading, files).then((speaker) => {
         setLoading(null);
@@ -78,7 +95,7 @@ export function usePlayer(sentences: string[]) {
       clips.current.set(key, made);
     }
     return made;
-  }, []);
+  }, [piecesOf]);
 
   // Starts making the rest of this sentence and the next few, and forgets clips from other chapters,
   // voices or sentences already behind.
@@ -91,10 +108,10 @@ export function usePlayer(sentences: string[]) {
       }
       const last = Math.min(sentencesRef.current.length - 1, index + AHEAD);
       for (let i = index; i <= last; i++) {
-        chunkSentence(sentencesRef.current[i] ?? "").forEach((_, part) => void clip(i, part).catch(() => {}));
+        piecesOf(i).forEach((_, part) => void clip(i, part).catch(() => {}));
       }
     },
-    [clip]
+    [clip, piecesOf]
   );
 
   useEffect(() => {
@@ -104,7 +121,7 @@ export function usePlayer(sentences: string[]) {
     if (state.status !== "playing") return setWaiting(false);
 
     const { runId, index } = state;
-    const parts = chunkSentence(sentencesRef.current[index]).length;
+    const parts = piecesOf(index).length;
     const timers: ReturnType<typeof setTimeout>[] = [];
     let stopped = false;
     const current = () => !stopped && stateRef.current.runId === runId;

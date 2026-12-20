@@ -271,7 +271,7 @@ export default function BookPage() {
                     )}
                   </div>
                 )}
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="voice-model" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
                       Model
@@ -298,6 +298,24 @@ export default function BookPage() {
                       onChange={(e) => player.choose({ voice: e.target.value })}
                       className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
                     >
+                      {player.voices.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="dialogue-voice" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
+                      Dialogue voice
+                    </label>
+                    <select
+                      id="dialogue-voice"
+                      value={player.prefs.dialogue ?? ""}
+                      onChange={(e) => player.choose({ dialogue: e.target.value || null })}
+                      className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
+                    >
+                      <option value="">Same as the narrator</option>
                       {player.voices.map((v) => (
                         <option key={v.id} value={v.id}>
                           {v.label}

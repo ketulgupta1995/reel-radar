@@ -144,17 +144,19 @@ describe("removing books", () => {
 });
 
 describe("voice choice", () => {
-  it("defaults to Phonon 31M with Everly at normal speed, and remembers what you pick", () => {
-    expect(loadVoicePrefs()).toEqual({ model: "31m", voice: "vjFyp2BcCyTlUmYb", rate: 1 });
-    saveVoicePrefs({ model: "own", voice: "", rate: 1.5 });
-    expect(loadVoicePrefs()).toEqual({ model: "own", voice: "", rate: 1.5 });
+  it("defaults to Phonon 31M with Everly, Hugh for dialogue, at normal speed, and remembers what you pick", () => {
+    expect(loadVoicePrefs()).toEqual({ model: "31m", voice: "vjFyp2BcCyTlUmYb", dialogue: "YyKcxPG7iIgS3jsK", rate: 1 });
+    saveVoicePrefs({ model: "own", voice: "", dialogue: null, rate: 1.5 });
+    expect(loadVoicePrefs()).toEqual({ model: "own", voice: "", dialogue: null, rate: 1.5 });
+    saveVoicePrefs({ model: "31m", voice: "", dialogue: "6PWnV0Nq4wu7RVBT", rate: 1 });
+    expect(loadVoicePrefs().dialogue).toBe("6PWnV0Nq4wu7RVBT");
   });
 
   it("ignores damaged saved choices, unknown voices and an old phone voice", () => {
-    const fallback = { model: "31m", voice: "vjFyp2BcCyTlUmYb", rate: 1 };
+    const fallback = { model: "31m", voice: "vjFyp2BcCyTlUmYb", dialogue: "YyKcxPG7iIgS3jsK", rate: 1 };
     localStorage.setItem("books-voice-v1", "{oops");
     expect(loadVoicePrefs()).toEqual(fallback);
-    localStorage.setItem("books-voice-v1", '{"model":"cloud","voice":"nobody","rate":"fast"}');
+    localStorage.setItem("books-voice-v1", '{"model":"cloud","voice":"nobody","dialogue":"ghost","rate":"fast"}');
     expect(loadVoicePrefs()).toEqual(fallback);
     localStorage.setItem("books-voice-v1", '{"voiceURI":"English India","rate":1.25}');
     expect(loadVoicePrefs()).toEqual({ ...fallback, rate: 1.25 });

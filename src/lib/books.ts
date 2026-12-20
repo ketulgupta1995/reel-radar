@@ -114,18 +114,23 @@ export async function purgeRemoved(): Promise<void> {
 export const errorText = (err: unknown) => (err instanceof EpubError || err instanceof PdfError || err instanceof Error ? err.message : "That file couldn't be added.");
 
 // The voice and speed you chose, kept on this device. `model` is Phonon 31M ("31m") or the model files
-// picked on this phone ("own"). Older copies held a phone voice (`voiceURI`), which is ignored now.
+// picked on this phone ("own"). `dialogue` reads quoted speech in a second voice (null = the same voice).
+// Older copies held a phone voice (`voiceURI`), which is ignored now, and no `dialogue`, which gets the
+// default.
 export type VoiceModel = "31m" | "own";
-export type VoicePrefs = { model: VoiceModel; voice: string; rate: number };
+export type VoicePrefs = { model: VoiceModel; voice: string; dialogue: string | null; rate: number };
 export const DEFAULT_VOICE = PHONON_VOICES[1].id; // Everly
-const defaultPrefs = (): VoicePrefs => ({ model: "31m", voice: DEFAULT_VOICE, rate: 1 });
+export const DEFAULT_DIALOGUE = PHONON_VOICES[6].id; // Hugh
+const defaultPrefs = (): VoicePrefs => ({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1 });
+const isVoice = (id: unknown): id is string => PHONON_VOICES.some((v) => v.id === id);
 
 export function loadVoicePrefs(): VoicePrefs {
   try {
     const p = JSON.parse(localStorage.getItem("books-voice-v1") || "{}");
     return {
       model: p?.model === "own" ? "own" : "31m",
-      voice: PHONON_VOICES.some((v) => v.id === p?.voice) ? p.voice : DEFAULT_VOICE,
+      voice: isVoice(p?.voice) ? p.voice : DEFAULT_VOICE,
+      dialogue: p?.dialogue === null ? null : isVoice(p?.dialogue) ? p.dialogue : DEFAULT_DIALOGUE,
       rate: typeof p?.rate === "number" ? p.rate : 1,
     };
   } catch {
