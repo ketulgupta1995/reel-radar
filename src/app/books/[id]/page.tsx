@@ -9,6 +9,11 @@ import { RecordingChoice, commitPosition, loadRecording, pushPosition, setBookSi
 import { Recording, formatDuration, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
 import { usePlayer } from "@/lib/usePlayer";
+import { BookView, DEFAULT_READING, ReadingPrefs, SPACINGS, Spacing, TEXT_SIZES, loadReadingPrefs, loadView, readingClass, saveReadingPrefs, saveView } from "@/lib/readingPrefs";
+
+const chip = (on: boolean) =>
+  `rounded-full border px-3 py-1.5 text-sm transition disabled:opacity-40 ${on ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"}`;
+const SETTLE_MS = 700; // how long scrolling must stop before the sentence on screen becomes your place
 import { useWakeLock } from "@/lib/useWakeLock";
 import { RATES } from "@/lib/player";
 import { BackLink } from "@/components/AppFrame";
@@ -47,6 +52,15 @@ export default function BookPage() {
   const [recording, setChosen] = useState<RecordingChoice | null>(null);
   const [mode, setMode] = useState<"speech" | "recording">("speech");
   const [finder, setFinder] = useState<{ state: "loading" | "ready"; found: Recording[]; error: string } | null>(null);
+  // Listen (voice settings) or Read (a calmer page for reading along), per device; read after mount.
+  const [view, setViewState] = useState<BookView>("listen");
+  const [reading, setReading] = useState<ReadingPrefs>(DEFAULT_READING);
+  const [doneNote, setDoneNote] = useState("");
+  const textRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    setViewState(loadView());
+    setReading(loadReadingPrefs());
+  }, []);
   const latest = useRef({ chapter, status: player.state.status, index: player.state.index });
   latest.current = { chapter, status: player.state.status, index: player.state.index };
 
@@ -141,9 +155,59 @@ export default function BookPage() {
   }, [id, state.status]);
 
   // Braces matter: some browsers return a Promise from scrollIntoView, and an effect must return nothing or a function.
+  // In the reading view the page only follows the voice while it plays: there, your scrolling moves your place.
   useEffect(() => {
+    if (view === "read" && state.status !== "playing") return;
     currentRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-  }, [state.index, state.key]);
+  }, [state.index, state.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (view === "read") currentRef.current?.scrollIntoView?.({ block: "center" });
+  }, [view, book]);
+
+  // Reading view: when you stop scrolling, the first sentence in the middle band of the screen becomes
+  // your place (saved and synced like any other), so Play starts where you are reading.
+  useEffect(() => {
+    const text = textRef.current;
+    if (view !== "read" || !text || typeof IntersectionObserver === "undefined") return;
+    const visible = new Set<number>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const i = Number((e.target as HTMLElement).dataset.i);
+          if (e.isIntersecting) visible.add(i);
+          else visible.delete(i);
+        }
+      },
+      { rootMargin: "-40% 0px -45% 0px" }
+    );
+    text.querySelectorAll("[data-i]").forEach((el) => io.observe(el));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const now = latest.current;
+        if (now.status === "playing" || !visible.size) return;
+        const top = Math.min(...visible);
+        if (top !== now.index) player.jump(top);
+      }, SETTLE_MS);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      io.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [view, book, chapter, sentences.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setView = (next: BookView) => {
+    setViewState(next);
+    saveView(next);
+  };
+  const choose = (change: Partial<ReadingPrefs>) => {
+    const next = { ...reading, ...change };
+    setReading(next);
+    saveReadingPrefs(next);
+  };
 
   const playing = state.status === "playing";
   useWakeLock(playing);
@@ -211,66 +275,77 @@ export default function BookPage() {
                 </p>
               )}
             </div>
-            <section aria-label="Recording" className="space-y-3 rounded-2xl bg-bf-s1 p-3">
-              {recording ? (
-                <>
-                  <p className="text-sm">
-                    <span className="text-bf-ink/55">Recording: </span>
-                    {recording.title}
-                  </p>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Listen with">
-                    {(["speech", "recording"] as const).map((m) => (
-                      <button
-                        key={m}
-                        onClick={() => switchTo(m)}
-                        aria-pressed={mode === m}
-                        className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                          mode === m ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
-                        }`}
-                      >
-                        {m === "speech" ? "Read aloud" : "The recording"}
+            {mode === "speech" && (
+              <div className="flex gap-2" role="group" aria-label="View">
+                {(["listen", "read"] as const).map((v) => (
+                  <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={chip(view === v)}>
+                    {v === "listen" ? "Listen" : "Read"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(mode === "recording" || view === "listen") && (
+              <section aria-label="Recording" className="space-y-3 rounded-2xl bg-bf-s1 p-3">
+                {recording ? (
+                  <>
+                    <p className="text-sm">
+                      <span className="text-bf-ink/55">Recording: </span>
+                      {recording.title}
+                    </p>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Listen with">
+                      {(["speech", "recording"] as const).map((m) => (
+                        <button
+                          key={m}
+                          onClick={() => switchTo(m)}
+                          aria-pressed={mode === m}
+                          className={`rounded-full border px-3 py-1.5 text-sm transition ${
+                            mode === m ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
+                          }`}
+                        >
+                          {m === "speech" ? "Read aloud" : "The recording"}
+                        </button>
+                      ))}
+                      <button onClick={find} className="rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/70 hover:border-bf-ink/25">
+                        Change recording
                       </button>
-                    ))}
-                    <button onClick={find} className="rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/70 hover:border-bf-ink/25">
-                      Change recording
-                    </button>
-                    <button onClick={clear} className="rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/70 hover:border-bf-ink/25">
-                      Remove recording
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <button onClick={find} className="rounded-full border border-bf-line px-4 py-1.5 text-sm font-semibold transition hover:border-gold/40">
-                  Find a recording
-                </button>
-              )}
-              {finder && (
-                <div className="space-y-2" aria-label="Recordings found">
-                  {finder.state === "loading" && <p className="text-sm text-bf-ink/60">Looking for recordings…</p>}
-                  {finder.error && <p className="text-sm text-bf-ink/80">{finder.error}</p>}
-                  {finder.state === "ready" && !finder.error && !finder.found.length && (
-                    <p className="text-sm text-bf-ink/65">No recordings found for this book. LibriVox only records public-domain books.</p>
-                  )}
-                  {finder.found.map((r) => (
-                    <div key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-bf-line/60 px-3 py-2">
-                      <div className="min-w-0 text-sm">
-                        <span className="block font-semibold">{r.title}</span>
-                        <span className="block text-bf-ink/60">
-                          {r.readers.join(", ") || "Volunteer readers"} · {formatDuration(r.seconds)} · {r.sectionCount} sections
-                        </span>
-                      </div>
-                      <button
-                        onClick={() => pick(r)}
-                        aria-label={`Choose ${r.title}, read by ${r.readers.join(", ") || "volunteers"}`}
-                        className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag hover:bg-amber-300"
-                      >
-                        Choose
+                      <button onClick={clear} className="rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/70 hover:border-bf-ink/25">
+                        Remove recording
                       </button>
                     </div>
-                  ))}
-                </div>
-              )}
-            </section>
+                  </>
+                ) : (
+                  <button onClick={find} className="rounded-full border border-bf-line px-4 py-1.5 text-sm font-semibold transition hover:border-gold/40">
+                    Find a recording
+                  </button>
+                )}
+                {finder && (
+                  <div className="space-y-2" aria-label="Recordings found">
+                    {finder.state === "loading" && <p className="text-sm text-bf-ink/60">Looking for recordings…</p>}
+                    {finder.error && <p className="text-sm text-bf-ink/80">{finder.error}</p>}
+                    {finder.state === "ready" && !finder.error && !finder.found.length && (
+                      <p className="text-sm text-bf-ink/65">No recordings found for this book. LibriVox only records public-domain books.</p>
+                    )}
+                    {finder.found.map((r) => (
+                      <div key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-bf-line/60 px-3 py-2">
+                        <div className="min-w-0 text-sm">
+                          <span className="block font-semibold">{r.title}</span>
+                          <span className="block text-bf-ink/60">
+                            {r.readers.join(", ") || "Volunteer readers"} · {formatDuration(r.seconds)} · {r.sectionCount} sections
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => pick(r)}
+                          aria-label={`Choose ${r.title}, read by ${r.readers.join(", ") || "volunteers"}`}
+                          className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag hover:bg-amber-300"
+                        >
+                          Choose
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
             {mode === "recording" && recording && (
               <RecordingPlayer recordingId={recording.id} section={chapter} onSection={onSection} rate={player.prefs.rate} onRate={(rate) => player.choose({ rate })} />
             )}
@@ -298,80 +373,106 @@ export default function BookPage() {
                     )}
                   </div>
                 )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="voice-model" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
-                      Model
-                    </label>
-                    <select
-                      id="voice-model"
-                      value={player.model}
-                      onChange={(e) => player.choose({ model: e.target.value === "own" ? "own" : "31m" })}
-                      className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
-                    >
-                      <option value="31m">Phonon 31M</option>
-                      <option value="own" disabled={!player.hasOwn}>
-                        {player.hasOwn ? "Your model files" : "Your model files (add them in Voice test)"}
-                      </option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="voice" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
-                      Voice
-                    </label>
-                    <select
-                      id="voice"
-                      value={player.prefs.voice}
-                      onChange={(e) => player.choose({ voice: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
-                    >
-                      {player.voices.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.label}
+                {view === "listen" && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="voice-model" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
+                        Model
+                      </label>
+                      <select
+                        id="voice-model"
+                        value={player.model}
+                        onChange={(e) => player.choose({ model: e.target.value === "own" ? "own" : "31m" })}
+                        className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
+                      >
+                        <option value="31m">Phonon 31M</option>
+                        <option value="own" disabled={!player.hasOwn}>
+                          {player.hasOwn ? "Your model files" : "Your model files (add them in Voice test)"}
                         </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="dialogue-voice" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
-                      Dialogue voice
-                    </label>
-                    <select
-                      id="dialogue-voice"
-                      value={player.prefs.dialogue ?? ""}
-                      onChange={(e) => player.choose({ dialogue: e.target.value || null })}
-                      className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
-                    >
-                      <option value="">Same as the narrator</option>
-                      {player.voices.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <span className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Speed</span>
-                    <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Speed">
-                      {RATES.map((r) => (
-                        <button
-                          key={r}
-                          onClick={() => player.choose({ rate: r })}
-                          aria-pressed={player.prefs.rate === r}
-                          className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                            player.prefs.rate === r ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
-                          }`}
-                        >
-                          {r}×
-                        </button>
-                      ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="voice" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
+                        Voice
+                      </label>
+                      <select
+                        id="voice"
+                        value={player.prefs.voice}
+                        onChange={(e) => player.choose({ voice: e.target.value })}
+                        className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
+                      >
+                        {player.voices.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="dialogue-voice" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
+                        Dialogue voice
+                      </label>
+                      <select
+                        id="dialogue-voice"
+                        value={player.prefs.dialogue ?? ""}
+                        onChange={(e) => player.choose({ dialogue: e.target.value || null })}
+                        className="mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
+                      >
+                        <option value="">Same as the narrator</option>
+                        {player.voices.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <span className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Speed</span>
+                      <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Speed">
+                        {RATES.map((r) => (
+                          <button
+                            key={r}
+                            onClick={() => player.choose({ rate: r })}
+                            aria-pressed={player.prefs.rate === r}
+                            className={`rounded-full border px-3 py-1.5 text-sm transition ${
+                              player.prefs.rate === r ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
+                            }`}
+                          >
+                            {r}×
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
-                {/* A plain link, so the voice test loads fresh with its own headers. */}
-                <a href="/books/voice-test" className="inline-block text-xs text-bf-ink/60 underline">
-                  Add your model files or compare voices
-                </a>
+                )}
+                {view === "listen" && (
+                  // A plain link, so the voice test loads fresh with its own headers.
+                  <a href="/books/voice-test" className="inline-block text-xs text-bf-ink/60 underline">
+                    Add your model files or compare voices
+                  </a>
+                )}
+                {view === "read" && (
+                  <section aria-label="Reading settings" className="flex flex-wrap items-center gap-2 text-sm">
+                    <button onClick={() => choose({ size: reading.size - 1 })} disabled={reading.size === 0} aria-label="Smaller text" className={chip(false)}>
+                      A−
+                    </button>
+                    <button onClick={() => choose({ size: reading.size + 1 })} disabled={reading.size === TEXT_SIZES.length - 1} aria-label="Larger text" className={chip(false)}>
+                      A+
+                    </button>
+                    <span className="mx-1 h-5 w-px bg-bf-line/60" aria-hidden />
+                    {(Object.keys(SPACINGS) as Spacing[]).map((sp) => (
+                      <button key={sp} onClick={() => choose({ spacing: sp })} aria-pressed={reading.spacing === sp} className={chip(reading.spacing === sp)}>
+                        {sp === "compact" ? "Compact" : sp === "normal" ? "Normal" : "Airy"}
+                      </button>
+                    ))}
+                    <span className="mx-1 h-5 w-px bg-bf-line/60" aria-hidden />
+                    {(["serif", "sans"] as const).map((f) => (
+                      <button key={f} onClick={() => choose({ font: f })} aria-pressed={reading.font === f} className={chip(reading.font === f)}>
+                        {f === "serif" ? "Serif" : "Sans"}
+                      </button>
+                    ))}
+                  </section>
+                )}
                 <label htmlFor="chapter" className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">
                   Chapter
                 </label>
@@ -390,16 +491,19 @@ export default function BookPage() {
                     </option>
                   ))}
                 </select>
-                <p className="font-serif text-lg leading-relaxed text-bf-ink/90" aria-label="Chapter text">
+                <p ref={textRef} className={`${view === "read" ? readingClass(reading) : "font-serif text-lg leading-relaxed"} text-bf-ink/90`} aria-label="Chapter text">
                   {sentences.map((s, i) => {
                     const current = i === state.index && state.key === String(chapter);
                     return (
                       <span key={i}>
                         <button
                           ref={current ? currentRef : undefined}
+                          data-i={i}
                           onClick={() => player.jump(i)}
                           aria-current={current ? "true" : undefined}
-                          className={`rounded px-0.5 text-left transition ${current ? "bg-gold text-bf-ontag" : "hover:bg-bf-ink/10"}`}
+                          className={`rounded px-0.5 text-left transition ${
+                            !current ? "hover:bg-bf-ink/10" : view === "read" && !playing ? "bg-gold/15 underline decoration-gold/60 underline-offset-4" : "bg-gold text-bf-ontag"
+                          }`}
                         >
                           {s}
                         </button>{" "}
@@ -407,6 +511,36 @@ export default function BookPage() {
                     );
                   })}
                 </p>
+                {view === "read" &&
+                  (chapter + 1 < book.chapters.length ? (
+                    <button
+                      onClick={() => {
+                        start.current = { index: 0, play: false };
+                        setChapter(chapter + 1);
+                        window.scrollTo?.({ top: 0 });
+                      }}
+                      className="w-full rounded-2xl bg-bf-s2 px-4 py-3 text-sm font-extrabold"
+                    >
+                      Next chapter: {book.chapters[chapter + 1].title}
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <button
+                        onClick={() => {
+                          setFinished(id, true);
+                          setDoneNote("Marked as finished. Well done!");
+                        }}
+                        className="w-full rounded-2xl bg-gold px-4 py-3 text-sm font-black text-bf-ontag"
+                      >
+                        Mark as finished
+                      </button>
+                      {doneNote && (
+                        <p className="text-sm" aria-live="polite">
+                          {doneNote}
+                        </p>
+                      )}
+                    </div>
+                  ))}
               </>
             )}
           </>

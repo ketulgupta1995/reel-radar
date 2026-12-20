@@ -640,6 +640,119 @@ describe("Player", () => {
   });
 });
 
+describe("Reading view", () => {
+  // An IntersectionObserver a test drives: show(i) says sentence i is in the middle band of the screen.
+  let io: { cb: (e: { target: Element; isIntersecting: boolean }[]) => void; els: Element[] } | null = null;
+  beforeEach(() => {
+    io = null;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        els: Element[] = [];
+        constructor(public cb: (e: { target: Element; isIntersecting: boolean }[]) => void) {
+          io = this;
+        }
+        observe(el: Element) {
+          this.els.push(el);
+        }
+        disconnect() {}
+      }
+    );
+  });
+  const band = (shown: number[]) =>
+    act(() => io!.cb(io!.els.map((target) => ({ target, isIntersecting: shown.includes(Number((target as HTMLElement).dataset.i)) }))));
+  const scrollStops = async () => {
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 750));
+    });
+  };
+
+  it("switches to a calmer page without the voice settings, and remembers the view", async () => {
+    const { unmount } = await openUploaded();
+    expect(screen.getByLabelText("Voice")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Read" }));
+    expect(screen.getByRole("button", { name: "Read" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByLabelText("Voice")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Recording" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Reading settings" })).toBeTruthy();
+    expect(screen.getByLabelText("Chapter text").className).toContain("text-lg leading-relaxed font-serif");
+    unmount();
+
+    render(<BookPage />);
+    await screen.findByRole("heading", { name: "The Station Clock" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Read" }).getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "Listen" }));
+    expect(screen.getByLabelText("Voice")).toBeTruthy();
+  });
+
+  it("changes text size, spacing and font, and remembers them", async () => {
+    await openUploaded();
+    fireEvent.click(screen.getByRole("button", { name: "Read" }));
+    const smaller = screen.getByRole("button", { name: "Smaller text" }) as HTMLButtonElement;
+    const larger = screen.getByRole("button", { name: "Larger text" }) as HTMLButtonElement;
+    fireEvent.click(smaller);
+    expect(smaller.disabled).toBe(true);
+    for (let i = 0; i < 3; i++) fireEvent.click(larger);
+    expect(larger.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Airy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sans" }));
+    expect(screen.getByLabelText("Chapter text").className).toContain("text-2xl leading-loose font-bfd");
+    expect(screen.getByRole("button", { name: "Airy" }).getAttribute("aria-pressed")).toBe("true");
+    expect(JSON.parse(localStorage.getItem("books-reading-v1")!)).toEqual({ size: 3, spacing: "airy", font: "sans" });
+    fireEvent.click(screen.getByRole("button", { name: "Compact" }));
+    fireEvent.click(screen.getByRole("button", { name: "Serif" }));
+    expect(screen.getByLabelText("Chapter text").className).toContain("leading-normal font-serif");
+  });
+
+  it("makes the sentence you stop scrolling at your place, so Play starts there", async () => {
+    const { id } = await openUploaded();
+    fireEvent.click(screen.getByRole("button", { name: "Read" }));
+    band([2]);
+    await scrollStops();
+    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+    await waitFor(() => expect(loadPosition(id)).toMatchObject({ chapter: 0, sentence: 2 }));
+    await press("Play");
+    expect(said()).toEqual(["Nobody argued."]);
+
+    band([0, 1]); // while the voice reads, scrolling doesn't move the place
+    await scrollStops();
+    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+    await press("Pause");
+    band([]);
+    await scrollStops(); // nothing in the band: the place stays
+    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+    band([2]);
+    await scrollStops(); // already there
+    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+    band([0]);
+    act(() => io!.cb([{ target: io!.els[0], isIntersecting: false }]));
+    await scrollStops();
+    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("goes on to the next chapter at the end of one, and marks the book finished at the end of the last", async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    const { id } = await openUploaded();
+    fireEvent.click(screen.getByRole("button", { name: "Read" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next chapter: Chapter Two" }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    await waitFor(() => expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("1"));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as finished" }));
+    expect(screen.getByText("Marked as finished. Well done!")).toBeTruthy();
+    expect(loadShelf().finished.map((b) => b.entry.id)).toEqual([id]);
+  });
+
+  it("does without an IntersectionObserver", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    await openUploaded();
+    fireEvent.click(screen.getByRole("button", { name: "Read" }));
+    await scrollStops();
+    expect(sentence("Chapter One").getAttribute("aria-current")).toBe("true");
+  });
+});
+
 describe("Keeping the screen on", () => {
   const sentinel = () => ({ release: vi.fn(() => Promise.resolve()) });
   afterEach(() => {
