@@ -10,7 +10,7 @@ import { useEffect, useRef } from "react";
 import { SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "./sync";
 import { merge3 } from "./syncDocs";
 
-export type BookSource = "upload" | "standard-ebooks" | "gutenberg";
+export type BookSource = "upload" | "standard-ebooks" | "gutenberg" | "article"; // article: a web page, sourceId "article:<address>"
 export type BookEntry = {
   id: string;
   title: string;

@@ -11,6 +11,9 @@ import { routeFetch } from "@/test/pages";
 import { bytesResponse, resultsPage, textResponse } from "@/test/standardEbooks";
 import { addUpload, loadLibrary, loadPosition, savePosition } from "@/lib/books";
 import { addEntry, removeEntry, setFinished } from "@/lib/booksDoc";
+import { addArticle } from "@/lib/articles";
+
+const ARTICLE = `<html><head><title>The Clock Tower</title></head><body><article><h1>The Clock Tower</h1><p>The clock in the square has run fast for as long as anyone can remember, and nobody minds very much.</p><p>Last week the council voted to repair it at last, and the baker was not pleased about it at all.</p></article></body></html>`;
 
 // parsePdf is the real one unless a test holds it part way, to look at the page while a PDF is being read.
 const reading = vi.hoisted(() => ({ hold: null as null | ((opts: { onProgress?: (d: number, t: number) => void; signal?: AbortSignal }) => Promise<void>) }));
@@ -104,6 +107,38 @@ describe("Books page", () => {
     await waitFor(() => expect(loadLibrary()[0].fileParts).toBeGreaterThan(0));
     await waitFor(() => expect(screen.queryByText(/online, so your other devices/)).toBeNull());
     expect(fetch.mock.calls.filter(([u, init]) => String(u).startsWith("/api/books/files/") && init?.method === "PUT")).toHaveLength(loadLibrary()[0].fileParts!);
+  });
+
+  it("adds a web article from a pasted link and keeps it like a book", async () => {
+    const fetch = routeFetch({ "/api/books/article": { html: ARTICLE, url: "https://news.example/clock" } });
+    render(<BooksPage />);
+    const box = screen.getByLabelText("Link to a web article");
+    fireEvent.change(box, { target: { value: "https://news.example/clock" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add article" }));
+    expect(await screen.findByText(/^Added “The Clock Tower/)).toBeTruthy();
+    expect((box as HTMLInputElement).value).toBe("");
+    expect(loadLibrary()[0]).toMatchObject({ source: "article", sourceId: "article:https://news.example/clock" });
+    expect(fetch.mock.calls.some(([u]) => String(u).startsWith("/api/books/article?url="))).toBe(true);
+    expect(await screen.findByRole("link", { name: /The Clock Tower/ })).toBeTruthy();
+  });
+
+  it("says why an article couldn't be added", async () => {
+    routeFetch({ "/api/books/article": () => new Response(JSON.stringify({ error: "That link isn't a web page." }), { status: 415 }) });
+    render(<BooksPage />);
+    fireEvent.change(screen.getByLabelText("Link to a web article"), { target: { value: "https://news.example/file.pdf" } });
+    fireEvent.submit(screen.getByLabelText("Link to a web article"));
+    expect(await screen.findByText("That link isn't a web page.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Link to a web article"), { target: { value: "   " } });
+    fireEvent.submit(screen.getByLabelText("Link to a web article"));
+    expect(loadLibrary()).toEqual([]);
+  });
+
+  it("adds a link shared from the Planner, and clears it from the address", async () => {
+    routeFetch({ "/api/books/article": { html: ARTICLE, url: "https://news.example/clock" } });
+    window.history.replaceState(null, "", `/books?article=${encodeURIComponent("https://news.example/clock")}`);
+    render(<BooksPage />);
+    expect(await screen.findByText(/^Added “The Clock Tower/)).toBeTruthy();
+    expect(window.location.search).toBe("");
   });
 
   it("shows a plain message for a copy-protected file and adds nothing", async () => {
@@ -401,6 +436,19 @@ describe("A library shared between devices", () => {
     expect(screen.getByRole("link", { name: /From The Laptop/ }).getAttribute("href")).toBe("/books/abc");
     expect(screen.queryByText("Add the file on this device")).toBeNull();
     expect(screen.queryByText("The file isn't on this device.")).toBeNull();
+  });
+
+  it("fetches an article again on a device without its file", async () => {
+    routeFetch({ "/api/books/article": { html: ARTICLE, url: "https://news.example/clock" } });
+    const { entry: made } = await addArticle("https://news.example/clock");
+    savePosition(made.id, 0, 2);
+    const db = await new Promise<IDBDatabase>((r) => (indexedDB.open("books", 1).onsuccess = (e) => r((e.target as IDBOpenDBRequest).result)));
+    await new Promise((r) => (db.transaction("files", "readwrite").objectStore("files").delete(made.id).onsuccess = r));
+    db.close();
+    render(<BooksPage />);
+    fireEvent.click(await screen.findByRole("button", { name: `Fetch ${made.title} again` }));
+    expect(await screen.findByText(`Added the file for “${made.title}”. Your place is kept.`)).toBeTruthy();
+    expect(loadPosition(made.id)).toMatchObject({ sentence: 2 });
   });
 
   it("restores the file and keeps your place when you add the same file", async () => {

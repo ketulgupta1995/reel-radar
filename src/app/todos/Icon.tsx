@@ -20,6 +20,8 @@ const PATHS = {
     </g>
   ),
   flame: <path d="M12 2.5c.6 3.2-1.5 4.8-3 6.4-1.5 1.7-2.5 3.5-2.5 5.7A5.5 5.5 0 0 0 12 20a5.5 5.5 0 0 0 5.5-5.4c0-2.4-1.2-4.2-2.6-5.6-.2 1.4-.9 2.4-2 2.9.4-3.4-.2-6.6-.9-9.4z" fill="currentColor" stroke="none" />,
+  // Books (the share sheet's "Read aloud in Books"): an open book.
+  book: <path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />,
   // A deadline: an hourglass.
   due: <path d="M6 3h12M6 21h12M7 3v4a5 5 0 0 0 10 0V3M7 21v-4a5 5 0 0 1 10 0v4" />,
   // A priority: a flag on a pole.

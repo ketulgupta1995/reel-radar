@@ -523,6 +523,18 @@ describe("links into the planner", () => {
     expect(loadItems(list.id)[0]).toMatchObject({ text: "Funny reel", link: "https://instagram.com/reel/abc" });
   });
 
+  it("offers to read a shared web link aloud in Books, and not for shared text without one", async () => {
+    share("Long read https://example.com/story");
+    const { unmount } = open();
+    const books = await sheet().findByRole("link", { name: "Read aloud in Books" });
+    expect(books.getAttribute("href")).toBe(`/books?article=${encodeURIComponent("https://example.com/story")}`);
+    unmount();
+    share("Just a thought");
+    open();
+    await sheet().findByRole("button", { name: "Tomorrow" });
+    expect(sheet().queryByRole("link", { name: "Read aloud in Books" })).toBeNull();
+  });
+
   it("sends a share to tomorrow, then the box goes back to the day shown", async () => {
     share("Read article https://example.com/a");
     open();

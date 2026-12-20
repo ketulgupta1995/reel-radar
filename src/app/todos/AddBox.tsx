@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fromSpeech, parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
+import { articleUrlIn } from "@/lib/articleUrl";
 import { addTodo, DEFAULT_DURATION, getTodayDate, normalizeRepeat, repeatsOn, shiftDate, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
 import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/lists";
 import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
@@ -186,7 +187,8 @@ export function AddBox({
 const PLACE = "flex w-full items-center gap-2 rounded-xl bg-bf-s1 px-3 py-3 text-left text-sm font-bold text-bf-ink";
 
 // What another app shared, and the places it can go: the day shown, tomorrow, a picked day, a goal or a list.
-// Picking one only chooses the add box's destination; the text stays in the box to edit before Add.
+// Picking one only chooses the add box's destination; the text stays in the box to edit before Add. A shared
+// web link can instead go to Books, to be read aloud (a full page load to /books?article=).
 function ShareSheet({
   text,
   date,
@@ -204,6 +206,7 @@ function ShareSheet({
 }) {
   const tomorrow = shiftDate(getTodayDate(), 1);
   const day = (d: string): Destination => (d === date ? { kind: "day" } : { kind: "day", date: d });
+  const link = articleUrlIn(text);
   return (
     <div role="dialog" aria-label="Where should this go?" className="fixed inset-0 z-50 flex">
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/45" />
@@ -217,6 +220,12 @@ function ShareSheet({
         <p data-testid="shared-text" className="mt-1 line-clamp-3 break-words font-bfm text-[13px] text-bf-muted">
           {text}
         </p>
+        {link && (
+          <a href={`/books?article=${encodeURIComponent(link)}`} className={`${PLACE} mt-3`}>
+            <Icon name="book" className="text-bf-muted" />
+            Read aloud in Books
+          </a>
+        )}
         <div className="mt-3 flex flex-col gap-1.5">
           <button type="button" onClick={() => onChoose({ kind: "day" })} className={PLACE}>
             <Icon name="calendar" className="text-bf-muted" />

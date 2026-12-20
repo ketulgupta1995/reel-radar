@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
 import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { addArticle } from "@/lib/articles";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
 import { downloadFound, foundFromEntry, searchCatalogue, sourceName } from "@/lib/catalogue";
 import type { Found } from "@/lib/sources";
@@ -30,6 +31,8 @@ export default function BooksPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const reader = useRef<AbortController | null>(null);
   const [storing, setStoring] = useState(""); // the title being stored online
+  const [link, setLink] = useState(""); // an article's address, typed or pasted
+  const [fetchingArticle, setFetchingArticle] = useState("");
 
   const refresh = useCallback(() => {
     setBooks(loadLibrary());
@@ -112,6 +115,34 @@ export default function BooksPage() {
     setAdding("");
   }
 
+  // Fetch a web article and add it like a book (also for an article whose file isn't on this device).
+  const article = useCallback(
+    async (url: string) => {
+      setFetchingArticle(url);
+      setMessage("");
+      try {
+        setMessage(added(await addArticle(url)));
+        setLink("");
+        refresh();
+        storeOnline();
+      } catch (err) {
+        setMessage(errorText(err));
+      }
+      setFetchingArticle("");
+    },
+    [refresh, storeOnline]
+  );
+
+  // A link shared from another app (the Planner's "Read aloud in Books") arrives as ?article=; the
+  // address is cleared at once, so a reload doesn't add it again.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const shared = q.get("article");
+    if (!shared) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void article(shared);
+  }, [article]);
+
   async function remove(id: string) {
     setRemoving("");
     await removeBook(id);
@@ -162,6 +193,32 @@ export default function BooksPage() {
             </p>
           </div>
         )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (link.trim()) void article(link.trim());
+          }}
+          className="flex gap-2"
+        >
+          <label htmlFor="article-link" className="sr-only">
+            Link to a web article
+          </label>
+          <input
+            id="article-link"
+            type="url"
+            inputMode="url"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            placeholder="Paste a link to an article"
+            className="min-w-0 flex-1 rounded-xl border border-bf-line/60 bg-bf-ink/[.06] px-3 py-2 text-sm text-bf-ink outline-none placeholder:text-bf-ink/35 focus:border-gold/50"
+          />
+          <button
+            disabled={!!fetchingArticle || !link.trim()}
+            className="rounded-xl border border-bf-line px-4 py-2 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-50"
+          >
+            {fetchingArticle ? "Fetching…" : "Add article"}
+          </button>
+        </form>
         <form onSubmit={search} className="flex gap-2" role="search">
           <label htmlFor="book-search" className="sr-only">
             Search for a book
@@ -277,7 +334,16 @@ export default function BooksPage() {
                             )}
                             {!onDevice &&
                               !online &&
-                              (source ? (
+                              (b.source === "article" && b.sourceId ? (
+                                <button
+                                  onClick={() => void article(b.sourceId!.replace(/^article:/, ""))}
+                                  disabled={!!fetchingArticle}
+                                  aria-label={`Fetch ${b.title} again`}
+                                  className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
+                                >
+                                  {fetchingArticle ? "Fetching…" : "Fetch again"}
+                                </button>
+                              ) : source ? (
                                 <button
                                   onClick={() => add(source)}
                                   disabled={!!adding}
