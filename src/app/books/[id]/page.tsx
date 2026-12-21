@@ -25,6 +25,7 @@ import { exportName, marksMarkdown } from "@/lib/bookMarks";
 import { Recording, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
 import { usePlayer } from "@/lib/usePlayer";
+import { skipPlace } from "@/lib/player";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
 import { MarksList } from "./MarksList";
 import { PlayerBar } from "./PlayerBar";
@@ -33,9 +34,11 @@ import { DisplaySettings, Finder, ListenMode, RecordingSection, VoiceSettings } 
 import { Sleep, label, summary } from "./ui";
 
 const SETTLE_MS = 700; // how long your scrolling must stop before "Play from here" is offered
+const SKIP_STEP = 3; // sentences moved by Previous/Next on the lock screen, car or keys
 const COMMIT_EVERY_MS = 3 * 60_000; // while playing, the place is queued for syncing this often
-const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"]); // Space plays or pauses
 import { useWakeLock } from "@/lib/useWakeLock";
+import { useMediaControls } from "@/lib/useMediaControls";
 import { BackLink } from "@/components/AppFrame";
 
 const MODE_KEY = "books-mode-v1";
@@ -293,6 +296,9 @@ export default function BookPage() {
 
   const playing = state.status === "playing";
   useWakeLock(playing);
+  // The lock screen, car and media keys control the voice (a recording's own player has its own).
+  const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "" } : null;
+  useMediaControls(nowPlaying, playing, { play: player.play, pause: player.pause, back: () => skip(-SKIP_STEP), next: () => skip(SKIP_STEP) });
 
   const switchTo = (next: ListenMode) => {
     if (next === mode || !book) return;
@@ -309,6 +315,39 @@ export default function BookPage() {
     start.current = { index: 0, play: false };
     setChapter(index);
   }, []);
+  // Moves the place `step` sentences, into the previous or next chapter when it runs past this one;
+  // playing carries on from there.
+  const skip = (step: number) => {
+    if (!book) return;
+    const now = latest.current;
+    const to = skipPlace({ chapter: now.chapter, sentence: now.index }, step, book.chapters.map((c) => c.sentences.length));
+    if (to.chapter === now.chapter) return player.jump(to.sentence);
+    start.current = { index: to.sentence, play: now.status === "playing" };
+    setChapter(to.chapter);
+  };
+  // On a laptop: Space plays or pauses, ← and → move one skip step. Not while typing in a field, not
+  // with a modifier (the browser's shortcuts), and Space on a button or link still presses it.
+  const keys = useRef({ playing: false, play: player.play, pause: player.pause, skip });
+  keys.current = { playing: state.status === "playing", play: player.play, pause: player.pause, skip };
+  useEffect(() => {
+    if (!book || mode !== "speech") return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || el?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      const k = keys.current;
+      if (e.key === " ") {
+        if (el?.closest?.("button, a, summary")) return;
+        e.preventDefault();
+        if (k.playing) k.pause();
+        else k.play();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        k.skip(e.key === "ArrowLeft" ? -SKIP_STEP : SKIP_STEP);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [book, mode]);
   const goToChapter = (next: number) => {
     if (!book || next < 0 || next >= book.chapters.length) return;
     start.current = { index: 0, play: false };

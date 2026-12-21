@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PlayerAction, PlayerState, chunkSentence, initialPlayer, playerReducer } from "./player";
+import { PlayerAction, PlayerState, chunkSentence, initialPlayer, playerReducer, skipPlace } from "./player";
 
 const run = (state: PlayerState, ...actions: PlayerAction[]) => actions.reduce(playerReducer, state);
 const loaded = (index = 0, play = false) => run(initialPlayer(), { type: "LOAD", key: "0", count: 3, index, play });
@@ -87,5 +87,30 @@ describe("chunkSentence", () => {
     expect(words.every((c) => c.length <= 50 && !c.endsWith(" "))).toBe(true);
     expect(words.join(" ")).toBe("word ".repeat(100).trim());
     expect(chunkSentence("x".repeat(250), 100).map((c) => c.length)).toEqual([100, 100, 50]);
+  });
+});
+
+describe("skipPlace", () => {
+  const sizes = [3, 5, 0, 4]; // chapter 2 has no sentences
+
+  it("moves within a chapter", () => {
+    expect(skipPlace({ chapter: 1, sentence: 1 }, 3, sizes)).toEqual({ chapter: 1, sentence: 4 });
+    expect(skipPlace({ chapter: 1, sentence: 4 }, -3, sizes)).toEqual({ chapter: 1, sentence: 1 });
+  });
+
+  it("goes back into the end of the previous chapter, minus the rest of the step", () => {
+    expect(skipPlace({ chapter: 1, sentence: 1 }, -3, sizes)).toEqual({ chapter: 0, sentence: 1 });
+    expect(skipPlace({ chapter: 1, sentence: 0 }, -1, sizes)).toEqual({ chapter: 0, sentence: 2 });
+  });
+
+  it("goes on into the next chapter, skipping chapters with no sentences", () => {
+    expect(skipPlace({ chapter: 0, sentence: 2 }, 3, sizes)).toEqual({ chapter: 1, sentence: 2 });
+    expect(skipPlace({ chapter: 1, sentence: 4 }, 2, sizes)).toEqual({ chapter: 3, sentence: 1 });
+    expect(skipPlace({ chapter: 3, sentence: 0 }, -2, sizes)).toEqual({ chapter: 1, sentence: 3 });
+  });
+
+  it("stops at the start and end of the book", () => {
+    expect(skipPlace({ chapter: 0, sentence: 1 }, -3, sizes)).toEqual({ chapter: 0, sentence: 0 });
+    expect(skipPlace({ chapter: 3, sentence: 2 }, 3, sizes)).toEqual({ chapter: 3, sentence: 3 });
   });
 });

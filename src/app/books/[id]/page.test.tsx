@@ -1325,3 +1325,104 @@ describe("LibriVox recordings", () => {
     expect(screen.getByLabelText("Chapter text")).toBeTruthy();
   });
 });
+
+describe("Lock screen, car and media keys", () => {
+  // The browser's media session: what it shows, and the buttons a test can press as the lock screen would.
+  let session: { metadata: unknown; playbackState: string; handlers: Map<string, ((d?: object) => void) | null>; setActionHandler: (a: string, fn: ((d?: object) => void) | null) => void };
+  beforeEach(() => {
+    session = { metadata: null, playbackState: "none", handlers: new Map(), setActionHandler: (a, fn) => void session.handlers.set(a, fn) };
+    Object.defineProperty(navigator, "mediaSession", { value: session, configurable: true });
+    vi.stubGlobal(
+      "MediaMetadata",
+      class {
+        constructor(init: object) {
+          Object.assign(this, init);
+        }
+      }
+    );
+  });
+  afterEach(() => {
+    delete (navigator as { mediaSession?: unknown }).mediaSession;
+  });
+  const lockScreen = (action: string) =>
+    act(async () => {
+      session.handlers.get(action)?.();
+      await tick();
+    });
+  const current = () => document.querySelector('[aria-current="true"]')?.textContent;
+
+  it("shows the book and its chapter, and plays and pauses from the lock screen", async () => {
+    await openUploaded();
+    expect(session.metadata).toMatchObject({ title: "The Station Clock", artist: "A. Writer", album: "Chapter One" });
+    await lockScreen("play");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(session.playbackState).toBe("playing");
+    await lockScreen("pause");
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+    expect(session.playbackState).toBe("paused");
+  });
+
+  it("moves 3 sentences back or forward with Previous and Next, into the next or previous chapter", async () => {
+    await openUploaded();
+    fireEvent.click(sentence("Mr. Rao kept the clock fast."));
+    await lockScreen("nexttrack");
+    expect(current()).toBe("The rain began at the far end.");
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy(); // paused stays paused
+    expect(session.metadata).toMatchObject({ album: "Chapter Two" });
+    await lockScreen("previoustrack");
+    expect(current()).toBe("Mr. Rao kept the clock fast.");
+    await lockScreen("seekforward");
+    expect(current()).toBe("The rain began at the far end.");
+    await lockScreen("seekbackward");
+    expect(current()).toBe("Mr. Rao kept the clock fast.");
+  });
+
+  it("keeps playing across a chapter when Next is pressed while playing", async () => {
+    await openUploaded();
+    await press("Play");
+    await lockScreen("nexttrack");
+    await waitFor(() => expect(said().at(-1)).toBe("Chapter Two"));
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+
+  it("plays and pauses with Space and moves 3 sentences with the arrow keys, but not while typing", async () => {
+    await openUploaded();
+    const key = (key: string, target: Element = document.body, extra = {}) =>
+      act(async () => {
+        fireEvent.keyDown(target, { key, ...extra });
+        await tick();
+      });
+    await key(" ");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await key(" ");
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+    fireEvent.click(sentence("Mr. Rao kept the clock fast."));
+    await key("ArrowRight");
+    expect(current()).toBe("The rain began at the far end.");
+    await key("ArrowLeft");
+    expect(current()).toBe("Mr. Rao kept the clock fast.");
+    // Not in a field, nor with a modifier (the browser's own shortcuts), nor Space on a button (it presses the button).
+    const field = document.body.appendChild(document.createElement("input"));
+    await key(" ", field);
+    await key("ArrowRight", field);
+    await key("ArrowRight", screen.getByLabelText("Playback speed"));
+    await key("ArrowRight", document.body, { altKey: true });
+    await key(" ", screen.getByRole("button", { name: "Next sentence" }));
+    field.remove();
+    expect(current()).toBe("Mr. Rao kept the clock fast.");
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+  });
+
+  it("works where the browser has no seek buttons or no MediaMetadata", async () => {
+    session.setActionHandler = (a, fn) => {
+      if (a.startsWith("seek")) throw new TypeError(`${a} is not supported`);
+      session.handlers.set(a, fn);
+    };
+    vi.stubGlobal("MediaMetadata", undefined);
+    await openUploaded();
+    expect(session.metadata).toBeNull();
+    expect(session.handlers.has("seekforward")).toBe(false);
+    await lockScreen("play");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+});

@@ -53,6 +53,27 @@ export function playerReducer(state: PlayerState, action: PlayerAction): PlayerS
   }
 }
 
+export type Place = { chapter: number; sentence: number };
+
+// The place `step` sentences on (negative = back), crossing into the next or previous chapter and
+// stopping at the book's first and last sentence. `sizes` = sentences per chapter.
+export function skipPlace(place: Place, step: number, sizes: number[]): Place {
+  let { chapter, sentence } = place;
+  let left = Math.abs(step);
+  const dir = Math.sign(step);
+  while (left > 0) {
+    const room = dir > 0 ? sizes[chapter] - 1 - sentence : sentence;
+    if (room >= left) return { chapter, sentence: sentence + dir * left };
+    let next = chapter + dir;
+    while (next >= 0 && next < sizes.length && !sizes[next]) next += dir;
+    if (next < 0 || next >= sizes.length) return { chapter, sentence: sentence + dir * room };
+    left -= room + 1;
+    chapter = next;
+    sentence = dir > 0 ? 0 : sizes[next] - 1;
+  }
+  return { chapter, sentence };
+}
+
 // Long sentences are read in pieces: a piece's clip has to be made before it plays, so shorter ones
 // start sooner. (The limit dates from the phone's speech engine, which failed on 4,500 characters.)
 export const SPEAK_LIMIT = 1000;
