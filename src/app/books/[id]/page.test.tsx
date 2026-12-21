@@ -1024,6 +1024,36 @@ describe("Keeping the screen on", () => {
     delete navigator.wakeLock;
   });
 
+  it("Car mode: keeps the screen on while open, four large controls, Mark this leaves a pause mark and keeps playing", async () => {
+    const locks: ReturnType<typeof sentinel>[] = [];
+    const request = vi.fn(async () => locks[locks.push(sentinel()) - 1]);
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+    const { id } = await openUploaded();
+    await press("Car mode");
+    const car = screen.getByRole("dialog", { name: "Car mode" });
+    await waitFor(() => expect(request).toHaveBeenCalledWith("screen"));
+    const tap = (name: string) =>
+      act(async () => {
+        fireEvent.click(within(car).getByRole("button", { name }));
+        await tick();
+      });
+    await tap("Play");
+    await finishSpeaking();
+    await tap("Mark this");
+    expect(within(car).getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(within(car).getByRole("status").textContent).toContain("Marked");
+    expect(loadMarks(id)).toEqual([]);
+    expect(screen.getByRole("button", { name: "Marks, 1 to sort" })).toBeTruthy();
+    await tap("Back 3 sentences");
+    expect(sentence("Chapter One").getAttribute("aria-current")).toBe("true");
+    await tap("Forward 3 sentences");
+    await tap("Pause");
+    expect(within(car).getByRole("button", { name: "Play" })).toBeTruthy();
+    await tap("Exit");
+    expect(screen.queryByRole("dialog", { name: "Car mode" })).toBeNull();
+    await waitFor(() => expect(locks.at(-1)!.release).toHaveBeenCalled());
+  });
+
   it("holds a screen lock only while playing, and asks again when the page comes back", async () => {
     const locks: ReturnType<typeof sentinel>[] = [];
     const request = vi.fn(async () => locks[locks.push(sentinel()) - 1]);

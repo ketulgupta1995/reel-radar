@@ -31,6 +31,7 @@ import { skipPlace } from "@/lib/player";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
 import { MarksList } from "./MarksList";
 import { MarksScreen } from "./MarksScreen";
+import { CarMode } from "./CarMode";
 import { MoreControls, PlayerBar } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
 import { DisplaySettings, Finder, ListenMode, RecordingSection, VoiceSettings } from "./Settings";
@@ -87,6 +88,7 @@ export default function BookPage() {
   const [marks, setMarks] = useState<Mark[]>([]);
   const [pauses, setPauses] = useState<Mark[]>([]); // pause marks to sort
   const [marksOpen, setMarksOpen] = useState(false); // the Marks screen over the reader
+  const [carOpen, setCarOpen] = useState(false); // Car mode, full screen
   const [moreOpen, setMoreOpen] = useState(false); // the ⋯ panel above the player bar
   const [step, setStep] = useState(3); // the skip step, per device (read in an effect)
   const [done, setDone] = useState<{ said: string; undo?: () => void } | null>(null); // "Bookmarked · Undo"
@@ -314,7 +316,7 @@ export default function BookPage() {
   };
 
   const playing = state.status === "playing";
-  useWakeLock(playing);
+  useWakeLock(playing || carOpen); // Car mode keeps the screen on while open
   // The lock screen, car and media keys control the voice (a recording's own player has its own).
   const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "" } : null;
   useMediaControls(nowPlaying, playing, { play: player.play, pause: () => (markPause.current(), player.pause()), back: () => skip(-step), next: () => skip(step) });
@@ -503,6 +505,11 @@ export default function BookPage() {
       <div className="mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 lg:px-8 lg:pt-7">
         <div className="flex items-center justify-between">
           <BackLink href="/books">Library</BackLink>
+          {book && mode === "speech" && (
+            <button onClick={() => setCarOpen(true)} className="ml-auto mr-2 rounded-lg bg-bf-s2 px-3 py-1.5 text-sm font-extrabold">
+              Car mode
+            </button>
+          )}
           {book && (
             <button
               onClick={() => setMarksOpen(true)}
@@ -514,6 +521,20 @@ export default function BookPage() {
             </button>
           )}
         </div>
+        {book && carOpen && (
+          <CarMode
+            title={book.title}
+            sentence={sentences[state.index] ?? ""}
+            playing={playing}
+            step={step}
+            onPlay={player.play}
+            onPause={player.pause}
+            onBack={() => skip(-step)}
+            onForward={() => skip(step)}
+            onMark={() => markPause.current()}
+            onExit={() => setCarOpen(false)}
+          />
+        )}
         {book && marksOpen && (
           <MarksScreen
             book={book}
