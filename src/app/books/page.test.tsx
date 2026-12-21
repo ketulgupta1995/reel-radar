@@ -281,8 +281,10 @@ describe("Books page", () => {
     render(<BooksPage />);
     const card = await screen.findByRole("region", { name: "Continue" });
     expect(card.textContent).toContain("New Read");
-    expect(within(card).getByRole("link", { name: "Listen" }).getAttribute("href")).toBe(`/books/${b.id}?listen=1`);
-    expect(within(card).getByRole("link", { name: "Read" }).getAttribute("href")).toBe(`/books/${b.id}`);
+    expect(within(card).getByRole("link", { name: "Play from my place" }).getAttribute("href")).toBe(`/books/${b.id}?listen=1`);
+    expect(within(card).getByRole("link", { name: "Open" }).getAttribute("href")).toBe(`/books/${b.id}`);
+    expect(card.textContent).toContain("About under a minute left at 1×");
+    expect(card.textContent).not.toContain("Ready offline"); // no voice downloaded here
     const sort = screen.getByRole("link", { name: /3 marks to sort/ });
     expect(sort.getAttribute("href")).toBe(`/books/${a.id}?marks=1`);
     expect(sort.textContent).toContain("Most in Old Read");
@@ -292,6 +294,48 @@ describe("Books page", () => {
     fireEvent.click(within(articles).getByRole("button", { name: "Remove A Web Page" }));
     expect(within(articles).getByText("Yes, remove")).toBeTruthy();
     fireEvent.click(within(articles).getByText("Cancel"));
+  });
+
+  it("says the Continue book is ready offline when its file and the voice are on this device", async () => {
+    const { entry } = await addUpload(await epubFile({ title: "Kept Here" }));
+    savePosition(entry.id, 0, 1);
+    localStorage.setItem("books-voice-v1", JSON.stringify({ rate: 2 }));
+    const keys = vi.fn(async () => [new Request("https://x/model")]);
+    vi.stubGlobal("caches", { has: async (name: string) => name === "phonon-tts-v1", open: async () => ({ keys, match: async () => undefined }) });
+    render(<BooksPage />);
+    const card = await screen.findByRole("region", { name: "Continue" });
+    await waitFor(() => expect(card.textContent).toContain("Ready offline"));
+    expect(card.textContent).toContain("at 2×");
+    vi.unstubAllGlobals();
+  });
+
+  it("queues unfinished articles for Play all, with times, in an order you can change", async () => {
+    const page = (title: string) =>
+      `<html><head><title>${title}</title></head><body><article><h1>${title}</h1><p>The clock in the square has run fast for as long as anyone can remember, and nobody minds.</p><p>Last week the council voted to repair it at last, and the baker was not pleased.</p></article></body></html>`;
+    routeFetch({ "/api/books/article": (url: string) => ({ html: page(new URL(url, "http://x").searchParams.get("url")!.endsWith("1") ? "First Piece" : "Second Piece"), url: "https://news.example/a" }) });
+    const { entry: one } = await addArticle("https://news.example/1");
+    await new Promise((r) => setTimeout(r, 5));
+    const { entry: two } = await addArticle("https://news.example/2");
+    const { entry: done } = await addUpload(await epubFile({ title: "Read Already" }));
+    addEntry({ ...done, id: "abcdef0123456789", title: "Done Piece", source: "article", sourceId: "article:https://news.example/3", addedAt: 0 });
+    setFinished("abcdef0123456789", true);
+    render(<BooksPage />);
+    const list = await screen.findByRole("list", { name: "Your articles" });
+    const titles = () => within(list).getAllByRole("listitem").map((li) => li.textContent);
+    await waitFor(() => expect(titles()[0]).toMatch(/^1First Piece/));
+    expect(titles()[1]).toMatch(/^2Second Piece/);
+    expect(titles()[2]).toMatch(/Done Piece/);
+    expect(titles()[0]).toContain("Not started · under a minute");
+    expect(screen.getByRole("link", { name: "Play all" }).getAttribute("href")).toBe(`/books/${one.id}?queue=1`);
+    expect(screen.getByRole("heading", { name: /Articles · 2 to hear/ })).toBeTruthy();
+    expect((within(list).getByRole("button", { name: "Move First Piece up" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(list).getByRole("button", { name: "Move Second Piece up" }));
+    expect(titles()[0]).toMatch(/^1Second Piece/);
+    expect(screen.getByRole("link", { name: "Play all" }).getAttribute("href")).toBe(`/books/${two.id}?queue=1`);
+    fireEvent.click(within(list).getByRole("button", { name: "Move Second Piece down" }));
+    expect(titles()[0]).toMatch(/^1First Piece/);
+    expect(JSON.parse(localStorage.getItem("books-article-queue-v1")!)).toEqual([one.id, two.id]);
+    expect(within(list).queryByRole("button", { name: "Move Done Piece up" })).toBeNull();
   });
 
   it("lists the books already saved on this device, newest first", async () => {
@@ -481,18 +525,20 @@ describe("A library shared between devices", () => {
     serverWith([{ entry: entry("abc", { title: "From The Laptop" }), updatedAt: 5 }]);
     render(<BooksPage />);
     await screen.findByText("From The Laptop");
-    await screen.findByText("The file isn't on this device.");
+    await screen.findByRole("img", { name: "Not on this device" });
     expect(screen.getByText("Add the file on this device")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /From The Laptop/ })).toBeNull();
+    expect(screen.getByLabelText("What the badges mean").textContent).toBe(" Not on this device: add the file from ⋯");
   });
 
   it("lists a book stored online as a link that downloads it when opened", async () => {
     serverWith([{ entry: entry("abc", { title: "From The Laptop", fileParts: 2 }), updatedAt: 5 }]);
     render(<BooksPage />);
-    await screen.findByText("Stored online: downloads when you open it.");
+    await screen.findByRole("img", { name: "Stored online" });
+    expect(screen.getByLabelText("What the badges mean").textContent).toBe(" Stored online: downloads when you open it");
     expect(screen.getByRole("link", { name: /From The Laptop/ }).getAttribute("href")).toBe("/books/abc");
     expect(screen.queryByText("Add the file on this device")).toBeNull();
-    expect(screen.queryByText("The file isn't on this device.")).toBeNull();
+    expect(screen.queryByRole("img", { name: "Not on this device" })).toBeNull();
   });
 
   it("fetches an article again on a device without its file", async () => {
@@ -518,7 +564,7 @@ describe("A library shared between devices", () => {
     db.close();
 
     render(<BooksPage />);
-    await screen.findByText("The file isn't on this device.");
+    await screen.findByRole("img", { name: "Not on this device" });
     fireEvent.change(screen.getByLabelText(`Add the file for ${made.title}`), { target: { files: [await epubFile()] } });
     await screen.findByText(`Added the file for “${made.title}”. Your place is kept.`);
     await waitFor(() => expect(screen.getByRole("link", { name: new RegExp(made.title) })).toBeTruthy());
@@ -528,7 +574,7 @@ describe("A library shared between devices", () => {
   it("says when the file added is a different edition, which becomes a new book", async () => {
     serverWith([{ entry: entry("abc", { title: "Old Edition" }), updatedAt: 5 }]);
     render(<BooksPage />);
-    await screen.findByText("The file isn't on this device.");
+    await screen.findByRole("img", { name: "Not on this device" });
     fireEvent.change(screen.getByLabelText("Add the file for Old Edition"), { target: { files: [await epubFile()] } });
     await screen.findByText(/different edition/);
     expect(loadLibrary()).toHaveLength(2);
@@ -545,7 +591,7 @@ describe("A library shared between devices", () => {
     it("shows a PDF from another device with its badge, and asks for its file", async () => {
       serverWith([{ entry: entry("abc", { title: "From The Laptop", format: "pdf" }), updatedAt: 5 }]);
       render(<BooksPage />);
-      await screen.findByText("The file isn't on this device.");
+      await screen.findByRole("img", { name: "Not on this device" });
       expect(within(screen.getByLabelText("Your library")).getByText("PDF")).toBeTruthy();
       expect(screen.getByText("Add the file on this device")).toBeTruthy();
       expect(screen.queryByRole("link", { name: /From The Laptop/ })).toBeNull();
@@ -557,7 +603,7 @@ describe("A library shared between devices", () => {
       await dropFile(made.id);
 
       render(<BooksPage />);
-      await screen.findByText("The file isn't on this device.");
+      await screen.findByRole("img", { name: "Not on this device" });
       fireEvent.change(screen.getByLabelText(`Add the file for ${made.title}`), { target: { files: [station()] } });
       await screen.findByText(`Added the file for “${made.title}”. Your place is kept.`);
       await waitFor(() => expect(screen.getByRole("link", { name: new RegExp(made.title) })).toBeTruthy());
@@ -569,7 +615,7 @@ describe("A library shared between devices", () => {
     it("says when the PDF added is a different edition, which becomes a new book without the old place", async () => {
       serverWith([{ entry: entry("abc", { title: "Old Edition", format: "pdf" }), position: { chapter: 3, sentence: 9 }, updatedAt: 5 }]);
       render(<BooksPage />);
-      await screen.findByText("The file isn't on this device.");
+      await screen.findByRole("img", { name: "Not on this device" });
       fireEvent.change(screen.getByLabelText("Add the file for Old Edition"), { target: { files: [station()] } });
       await screen.findByText(/different edition/);
       expect(loadLibrary()).toHaveLength(2);

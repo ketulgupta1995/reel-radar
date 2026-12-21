@@ -22,3 +22,19 @@ export function marksMarkdown(book: { title: string; author: string; chapters: {
 
 /** A file name for the export: the title in plain letters. */
 export const exportName = (title: string) => `${title.replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/ /g, "-").slice(0, 60) || "book"}-notes.md`;
+
+/** Every book's highlights (and notes) as one Markdown file, a section per book. */
+export function highlightsMarkdown(books: { title: string; author: string; marks: Mark[] }[]): string {
+  const lines = ["# Highlights", ""];
+  for (const b of books) {
+    if (!b.marks.length) continue;
+    lines.push(`## ${b.title}`, `*${b.author}*`, "");
+    for (const m of b.marks) {
+      lines.push(`> ${m.text}`);
+      if (m.note) lines.push("", m.note);
+      lines.push("");
+    }
+  }
+  if (lines.length === 2) lines.push("No highlights yet.", "");
+  return lines.join("\n");
+}

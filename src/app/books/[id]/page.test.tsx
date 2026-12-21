@@ -8,6 +8,7 @@ import { loadDayLog } from "@/lib/todos";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
 import { requests, routeFetch } from "@/test/pages";
+import { FakeAudio, resetVoice, voice } from "@/test/bookPlayer";
 
 const nav = vi.hoisted(() => ({ params: { id: "" } as Record<string, string> }));
 vi.mock("next/navigation", () => ({ useParams: () => nav.params }));
@@ -18,68 +19,8 @@ import BookPage from "./page";
 configure({ asyncUtilTimeout: 5000 });
 vi.setConfig({ testTimeout: 20_000 });
 
-// A fake Phonon: `made` lists the text it was asked to turn into audio (including sentences made ahead),
-// and a test can make it fail or hold the model's download. Each clip is a Blob whose text is known.
-const voice = vi.hoisted(() => ({
-  made: [] as { text: string; voice: string; own: unknown }[],
-  fail: null as null | ((text: string) => boolean),
-  download: null as null | ((onProgress: (p: { loaded: number; total: number }) => void) => Promise<void>),
-  files: null as null | object,
-}));
-vi.mock("@/lib/neuralVoices", () => ({
-  loadModelFiles: async () => voice.files,
-  saveModelFiles: async (files: unknown) => void (voice.files = files as typeof voice.files),
-  deleteModels: async () => void (voice.files = null),
-  forgetOwnModel: () => {},
-  loadPhonon: async (_device: string, voiceId: string, onProgress: (p: { loaded: number; total: number }) => void, own: unknown) => {
-    await voice.download?.(onProgress);
-    return {
-      info: "processor, 3 threads",
-      make: async (text: string) => {
-        voice.made.push({ text, voice: voiceId, own });
-        if (voice.fail?.(text)) throw new Error("model crashed");
-        return Object.assign(new Blob([text]), { said: text });
-      },
-    };
-  },
-}));
+vi.mock("@/lib/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
 
-// One <audio> element plays every clip; a test ends a clip by hand with finishSpeaking().
-class FakeAudio {
-  static last: FakeAudio;
-  src = "";
-  playbackRate = 1;
-  onended: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  played: { text: string; rate: number }[] = [];
-  currentTime = 0;
-  paused = true;
-  ended = false;
-  listeners = new Map<string, Set<() => void>>();
-  addEventListener(e: string, fn: () => void) {
-    this.listeners.set(e, (this.listeners.get(e) ?? new Set()).add(fn));
-  }
-  removeEventListener(e: string, fn: () => void) {
-    this.listeners.get(e)?.delete(fn);
-  }
-  emit(e: string) {
-    this.listeners.get(e)?.forEach((fn) => fn());
-  }
-  // Like a real element, pausing a playing clip fires "pause" and starting one fires "play".
-  pause = vi.fn(() => {
-    if (this.paused) return;
-    this.paused = true;
-    this.emit("pause");
-  });
-  play = vi.fn(async () => {
-    this.paused = false;
-    this.played.push({ text: this.src.replace("blob:", ""), rate: this.playbackRate });
-    this.emit("play");
-  });
-  constructor() {
-    FakeAudio.last = this;
-  }
-}
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const said = () => FakeAudio.last?.played.map((p) => p.text) ?? [];
 const made = () => voice.made.map((m) => m.text);
@@ -99,10 +40,7 @@ const queuedBooks = () => JSON.parse(localStorage.getItem("reel-radar-sync:books
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
   routeFetch();
-  voice.made = [];
-  voice.fail = null;
-  voice.download = null;
-  voice.files = null;
+  resetVoice();
   vi.stubGlobal("Audio", FakeAudio);
   vi.stubGlobal("scrollTo", vi.fn()); // a chapter change scrolls to the top; jsdom has no scrolling
   URL.createObjectURL = (b: Blob) => `blob:${(b as Blob & { said?: string }).said ?? ""}`;
@@ -368,7 +306,7 @@ describe("Player", () => {
     expect(loadMarks(id)).toHaveLength(2);
   });
 
-  it("has chapter and speed controls in the player bar", async () => {
+  it("has chapter and speed controls in ⋯, and the time left at your speed in the player bar", async () => {
     vi.stubGlobal("scrollTo", vi.fn());
     await openUploaded({ chapters: [["One", ["First."]], ["Two", ["Second."]]] });
     const prev = screen.getByRole("button", { name: "Previous chapter" }) as HTMLButtonElement;
@@ -379,8 +317,23 @@ describe("Player", () => {
     expect(next.disabled).toBe(true);
     fireEvent.click(prev);
     expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("0");
-    fireEvent.change(screen.getByLabelText("Playback speed"), { target: { value: "1.5" } });
+    const time = () => screen.getByLabelText("Time left").textContent;
+    expect(time()).toBe("under a minute left in chapter · book under a minute");
+    fireEvent.click(within(screen.getByRole("group", { name: "Playback speed" })).getByRole("button", { name: "1.5×" }));
     expect(loadVoicePrefs().rate).toBe(1.5);
+    expect(within(screen.getByRole("group", { name: "Playback speed" })).getByRole("button", { name: "1.5×" }).getAttribute("aria-pressed")).toBe("true");
+    // The speed sits beside the time left; there is no speed control in the bar itself.
+    expect(screen.getByLabelText("Time left").parentElement!.textContent).toContain("1.5×");
+    expect(screen.queryByRole("combobox", { name: "Playback speed" })).toBeNull();
+  });
+
+  it("shows the time left in the chapter and the book, faster at a higher speed", async () => {
+    const long = "This sentence is long enough to take a while to say out loud, word by word, by the voice. ";
+    await openUploaded({ chapters: [["One", Array.from({ length: 60 }, () => long.trim())], ["Two", Array.from({ length: 60 }, () => long.trim())]] });
+    // 60 sentences of 90 characters at 14 a second: about 6 minutes a chapter.
+    expect(screen.getByLabelText("Time left").textContent).toBe("6 min left in chapter · book 13 min");
+    fireEvent.click(within(screen.getByRole("group", { name: "Playback speed" })).getByRole("button", { name: "2×" }));
+    expect(screen.getByLabelText("Time left").textContent).toBe("3 min left in chapter · book 6 min");
   });
 
   it("carries on into the next chapter, then stops at the end of the book", async () => {
@@ -472,15 +425,16 @@ describe("Player", () => {
     await openUploaded();
     await press("Play");
     await press("Pause");
-    expect(screen.queryByRole("group", { name: "To sort" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Marks" })).toBeTruthy();
     await press("Play");
     await finishSpeaking();
     act(() => FakeAudio.last.pause()); // the lock screen, a headset button, Bluetooth dropping
     await press("Play");
     act(() => FakeAudio.last.pause()); // the same sentence again: still one mark
-    const toSort = screen.getByRole("group", { name: "To sort" });
+    expect(screen.getByText("1 to sort")).toBeTruthy(); // in ⋯'s Marks row
+    await press("Open Marks, 1 to sort");
+    const toSort = screen.getByRole("tabpanel", { name: "To sort" });
     expect(within(toSort).getAllByText("Mr. Rao kept the clock fast.")).toHaveLength(1);
-    expect(screen.getByText(/1 to sort/)).toBeTruthy();
   });
 
   it("queues the place every few minutes while playing", async () => {
@@ -952,20 +906,23 @@ describe("Highlights, notes, bookmarks and the dictionary", () => {
     fireEvent.click(within(screen.getByRole("region", { name: "Sentence actions" })).getByRole("button", { name: "Bookmark" }));
     expect(screen.getByRole("button", { name: "Remove bookmark" })).toBeTruthy();
 
-    const list = screen.getByRole("region", { name: "Notes and bookmarks", hidden: true });
-    expect(list.textContent).toContain("Why fast?");
-    expect(within(list).getAllByRole("button", { name: /^Go to/, hidden: true })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Close sentence actions" }));
     expect(JSON.parse(localStorage.getItem("reel-radar-sync:books")!).dirty).toBe(true);
     expect(loadMarks(id).map((m) => [m.kind, m.sentence, m.note])).toEqual([
       ["highlight", 1, "Why fast?"],
       ["bookmark", 2, undefined],
     ]);
 
-    fireEvent.click(within(list).getByRole("button", { name: "Go to: Mr. Rao kept the clock fast.", hidden: true }));
+    await press("Marks");
+    expect(screen.getByRole("tab", { name: "Bookmarks · 1" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "Highlights · 1" }));
+    expect(screen.getByRole("tabpanel", { name: "Highlights" }).textContent).toContain("Why fast?");
+    await press("Play from: Mr. Rao kept the clock fast.");
     expect(sentence("Mr. Rao kept the clock fast.").getAttribute("aria-current")).toBe("true");
-    fireEvent.click(within(list).getByRole("button", { name: "Remove bookmark: Nobody argued.", hidden: true }));
+    await press("Pause");
+    await press("Marks");
+    fireEvent.click(screen.getByRole("button", { name: "Remove bookmark: Nobody argued." }));
     expect(loadMarks(id).map((m) => m.kind)).toEqual(["highlight"]);
-    fireEvent.click(screen.getByRole("button", { name: "Close sentence actions" }));
     expect(screen.queryByRole("region", { name: "Sentence actions" })).toBeNull();
   });
 
@@ -976,16 +933,20 @@ describe("Highlights, notes, bookmarks and the dictionary", () => {
     fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
     fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "0" } });
     await waitFor(() => expect(sentence("Mr. Rao kept the clock fast.")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Go to: She closed her book.", hidden: true }));
+    await press("Marks");
+    fireEvent.click(screen.getByRole("tab", { name: "Highlights · 1" }));
+    await press("Play from: She closed her book.");
     await waitFor(() => expect(sentence("She closed her book.").getAttribute("aria-current")).toBe("true"));
+    await press("Pause");
+    await press("Marks");
 
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    await press("Copy");
+    await press("Copy notes");
     expect(writeText.mock.calls[0][0]).toContain("## Chapter Two\n\n> She closed her book.");
     expect(screen.getByText("Copied.")).toBeTruthy();
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: "Save as a file", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Save notes as a file" }));
     expect(click).toHaveBeenCalled();
     expect(screen.getByText("Saved.")).toBeTruthy();
     click.mockRestore();
@@ -1016,13 +977,23 @@ describe("Sleep timer", () => {
     await press("Play");
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "Date"] });
     try {
-      fireEvent.change(screen.getByLabelText("Sleep timer"), { target: { value: "15" } });
-      expect((screen.getByLabelText("Sleep timer") as HTMLSelectElement).value).toBe("15");
+      const timer = () => screen.getByRole("group", { name: "Sleep timer" });
+      fireEvent.click(within(timer()).getByRole("button", { name: "15m" }));
+      expect(screen.getByRole("status", { name: "Sleep timer running" }).textContent).toBe("15 min");
       act(() => void vi.advanceTimersByTime(60_000));
-      expect(screen.getByRole("option", { name: "14 min left" })).toBeTruthy();
-      act(() => void vi.advanceTimersByTime(14 * 60_000));
+      expect(within(timer()).getByRole("button", { name: "14 min left" }).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("status", { name: "Sleep timer running" }).textContent).toBe("14 min");
+      // Over the last 10 seconds the voice fades out and the pill counts seconds.
+      act(() => void vi.advanceTimersByTime(14 * 60_000 - 5_000));
+      expect(screen.getByRole("status", { name: "Sleep timer running" }).textContent).toBe("0:05 · fading");
+      const audio = FakeAudio.last;
+      expect(audio.volume).toBeGreaterThan(0.3);
+      expect(audio.volume).toBeLessThan(0.7);
+      act(() => void vi.advanceTimersByTime(5_000));
       expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
-      expect((screen.getByLabelText("Sleep timer") as HTMLSelectElement).value).toBe("");
+      expect(audio.volume).toBe(1);
+      expect(within(timer()).getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.queryByRole("status", { name: "Sleep timer running" })).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1030,14 +1001,15 @@ describe("Sleep timer", () => {
 
   it("stops at the end of the chapter instead of going on", async () => {
     await openUploaded();
-    fireEvent.change(screen.getByLabelText("Sleep timer"), { target: { value: "chapter" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Sleep timer" })).getByRole("button", { name: "Ch. end" }));
+    expect(screen.getByRole("status", { name: "Sleep timer running" }).textContent).toBe("Chapter end");
     const last = document.querySelectorAll("[data-i]").length - 1; // the last sentence of chapter one
     fireEvent.click(document.querySelector(`[data-i="${last}"]`)!);
     await press("Play");
     await finishSpeaking();
     await waitFor(() => expect((screen.getByLabelText("Chapter") as HTMLSelectElement).value).toBe("1"));
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
-    expect((screen.getByLabelText("Sleep timer") as HTMLSelectElement).value).toBe("");
+    expect(within(screen.getByRole("group", { name: "Sleep timer" })).getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
   });
 });
 
@@ -1048,7 +1020,7 @@ describe("Keeping the screen on", () => {
     delete navigator.wakeLock;
   });
 
-  it("Car mode: keeps the screen on while open, four large controls, Mark this leaves a pause mark and keeps playing", async () => {
+  it("Car mode: keeps the screen on while open, four large controls, Mark for later leaves a pause mark and keeps playing", async () => {
     const locks: ReturnType<typeof sentinel>[] = [];
     const request = vi.fn(async () => locks[locks.push(sentinel()) - 1]);
     Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
@@ -1056,16 +1028,17 @@ describe("Keeping the screen on", () => {
     await press("Car mode");
     const car = screen.getByRole("dialog", { name: "Car mode" });
     await waitFor(() => expect(request).toHaveBeenCalledWith("screen"));
-    const tap = (name: string) =>
+    const tap = (name: string | RegExp) =>
       act(async () => {
         fireEvent.click(within(car).getByRole("button", { name }));
         await tick();
       });
     await tap("Play");
     await finishSpeaking();
-    await tap("Mark this");
+    expect(car.textContent).toContain("Chapter One");
+    await tap(/^Mark for later/);
     expect(within(car).getByRole("button", { name: "Pause" })).toBeTruthy();
-    expect(within(car).getByRole("status").textContent).toContain("Marked");
+    expect(within(car).getByRole("status").textContent).toBe("Marked: 1 to sort in Marks");
     expect(loadMarks(id)).toEqual([]);
     expect(screen.getByRole("button", { name: "Marks, 1 to sort" })).toBeTruthy();
     await tap("Back 3 sentences");
@@ -1458,17 +1431,23 @@ describe("Lock screen, car and media keys", () => {
     const { id } = await openUploaded();
     await lockScreen("play");
     await lockScreen("pause");
-    fireEvent.click(screen.getByRole("button", { name: "Keep as bookmark: Chapter One" }));
-    expect(screen.queryByRole("group", { name: "To sort" })).toBeNull();
+    const sort = async () => {
+      await press("Marks, 1 to sort");
+      return screen.getByRole("tabpanel", { name: "To sort" });
+    };
+    fireEvent.click(within(await sort()).getByRole("button", { name: "Keep as bookmark: Chapter One" }));
+    expect(screen.getByRole("tab", { name: "To sort" })).toBeTruthy(); // no count left
     expect(loadMarks(id).map((m) => m.kind)).toEqual(["bookmark"]);
+    await press("‹ Back to the book");
     await lockScreen("play");
     await lockScreen("pause");
-    fireEvent.click(screen.getByRole("button", { name: "Keep as highlight: Chapter One" }));
+    fireEvent.click(within(await sort()).getByRole("button", { name: "Keep as highlight: Chapter One" }));
     expect(loadMarks(id).map((m) => m.kind)).toEqual(["bookmark", "highlight"]);
+    await press("‹ Back to the book");
     await lockScreen("play");
     await lockScreen("pause");
-    fireEvent.click(screen.getByRole("button", { name: "Delete pause mark: Chapter One" }));
-    expect(screen.queryByRole("group", { name: "To sort" })).toBeNull();
+    fireEvent.click(within(await sort()).getByRole("button", { name: "Let go of pause mark: Chapter One" }));
+    expect(screen.getByText(/Nothing to sort/)).toBeTruthy();
     expect(loadMarks(id)).toHaveLength(2);
   });
 
@@ -1515,7 +1494,7 @@ describe("Lock screen, car and media keys", () => {
     const field = document.body.appendChild(document.createElement("input"));
     await key(" ", field);
     await key("ArrowRight", field);
-    await key("ArrowRight", screen.getByLabelText("Playback speed"));
+    await key("ArrowRight", screen.getByLabelText("Chapter"));
     await key("ArrowRight", document.body, { altKey: true });
     await key(" ", screen.getByRole("button", { name: "Forward 3 sentences" }));
     field.remove();
@@ -1556,16 +1535,20 @@ describe("Marks screen", () => {
     await press("Play");
     act(() => FakeAudio.last.pause()); // a pause from outside
     await press("Marks, 1 to sort");
-    expect(screen.getByRole("tab", { name: "To sort (1)" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "To sort · 1" }).getAttribute("aria-selected")).toBe("true");
     expect(within(panel()).getByText("Nobody argued.")).toBeTruthy();
     tab("Bookmarks");
-    expect(within(panel()).getAllByRole("button", { name: /^Play from/ }).map((b) => b.textContent)).toEqual(["Nobody argued.", "Mr. Rao kept the clock fast."]);
+    expect(within(panel()).getAllByRole("button", { name: /^Play from/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Play from: Nobody argued.",
+      "Play from: Mr. Rao kept the clock fast.",
+    ]);
+    expect(panel().textContent).toContain("just now");
     tab("Highlights");
     expect(within(panel()).getAllByRole("button", { name: /^Play from/ })).toHaveLength(1);
     fireEvent.click(within(panel()).getByRole("button", { name: "Remove highlight: Nobody argued." }));
     expect(within(panel()).getByText("No highlights yet.")).toBeTruthy();
     tab("To sort");
-    fireEvent.click(within(panel()).getByRole("button", { name: "Delete pause mark: Nobody argued." }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Let go of pause mark: Nobody argued." }));
     expect(within(panel()).getByText(/Nothing to sort/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to the book" }));
     expect(screen.queryByRole("dialog", { name: "Marks" })).toBeNull();
@@ -1584,8 +1567,17 @@ describe("Marks screen", () => {
     act(() => FakeAudio.last.pause());
     await press("Marks, 1 to sort");
     await press("Play here: Nobody argued.");
-    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    // Sorting plays from two sentences before the mark, and the screen stays so you can decide.
+    const heard = screen.getByRole("article", { name: "Hearing: Nobody argued." });
+    await waitFor(() => expect(said().at(-1)).toBe("Chapter One"));
+    expect(heard.textContent).toContain("Playing");
+    expect(heard.textContent).toContain("Mr. Rao kept the clock fast.");
+    expect(heard.textContent).toContain("Playing from 2 sentences before your mark");
+    expect((within(heard).getByRole("button", { name: "Next mark ›" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("dialog", { name: "Marks" })).toBeTruthy();
     await press("Pause");
+    expect(heard.textContent).toContain("just now"); // still the card, now paused
+    await press("‹ Back to the book");
     await press("Marks, 1 to sort");
     expect(screen.getByRole("dialog", { name: "Marks" }).textContent).toContain("Your place · Chapter One");
     await press("Resume");
@@ -1611,7 +1603,7 @@ describe("Marks beside the text on a wide screen", () => {
     act(() => FakeAudio.last.pause()); // a pause from outside
     fireEvent.click(within(panel).getByRole("button", { name: "Keep as bookmark: Chapter One" }));
     expect(loadMarks(id).map((m) => m.kind)).toEqual(["bookmark"]);
-    fireEvent.click(within(panel).getByRole("tab", { name: "Bookmarks" }));
+    fireEvent.click(within(panel).getByRole("tab", { name: "Bookmarks · 1" }));
     await act(async () => {
       fireEvent.click(within(panel).getByRole("button", { name: "Play from: Chapter One" }));
       await tick();

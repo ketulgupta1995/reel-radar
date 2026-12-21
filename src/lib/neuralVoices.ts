@@ -121,6 +121,18 @@ export async function deleteModels() {
   }
 }
 
+/** Whether the voice can run here without internet: model files picked on this device, or Phonon's
+ * downloaded model in its cache (it is kept there after the first sentence read aloud). */
+export async function voiceOnDevice(): Promise<boolean> {
+  try {
+    if (await loadModelFiles()) return true;
+    if (!(await caches.has("phonon-tts-v1"))) return false;
+    return (await (await caches.open("phonon-tts-v1")).keys()).length > 0;
+  } catch {
+    return false; // no Cache Storage here
+  }
+}
+
 export async function storageUsed(): Promise<number | null> {
   try {
     return (await navigator.storage.estimate()).usage ?? null;

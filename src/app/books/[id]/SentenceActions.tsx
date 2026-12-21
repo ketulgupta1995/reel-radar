@@ -17,9 +17,10 @@ export function SentenceActions(props: {
   onHighlight: () => void;
   onBookmark: () => void;
   onSaveNote: (note: string) => void;
+  onSay?: (word: string) => void; // "Say it differently": opens Say it like with the word filled in
   onClose: () => void;
 }) {
-  const { text, highlight, bookmarked, onHighlight, onBookmark, onSaveNote, onClose } = props;
+  const { text, highlight, bookmarked, onHighlight, onBookmark, onSaveNote, onSay, onClose } = props;
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>({ open: false });
 
@@ -87,6 +88,11 @@ export function SentenceActions(props: {
               </button>
             ))}
           </div>
+          {lookup.word && onSay && (
+            <button onClick={() => onSay(lookup.word!)} className={chip(false)}>
+              Say “{lookup.word}” differently
+            </button>
+          )}
           {lookup.word && (
             <div aria-label="Meaning" aria-live="polite" className="max-h-40 overflow-y-auto text-sm">
               {lookup.state === "loading" && <p className="text-bf-ink/60">Looking up “{lookup.word}”…</p>}

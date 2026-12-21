@@ -16,9 +16,13 @@ import {
   loadMarks,
   loadPauseMarks,
   loadRecording,
+  loadSayings,
+  loadShelf,
   pushPosition,
   removeMark,
+  removeSaying,
   saveMark,
+  saveSaying,
   setBookSizes,
   setFinished,
   setRecording,
@@ -29,19 +33,29 @@ import { exportName, marksMarkdown } from "@/lib/bookMarks";
 import { Recording, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
 import { usePlayer } from "@/lib/usePlayer";
-import { skipPlace } from "@/lib/player";
+import { RATES, skipPlace } from "@/lib/player";
+import { articleQueue, nextInQueue } from "@/lib/articleQueue";
+import { artworkOf } from "@/lib/bookCovers";
+import { bookProgress } from "@/lib/bookProgress";
+import type { Saying } from "@/lib/sayings";
+import { bookTimeLeft, formatLeft } from "@/lib/timeLeft";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
-import { MarksList } from "./MarksList";
-import { MarksScreen, PANEL_KEY, useWide } from "./MarksScreen";
+import { MarksScreen, PANEL_KEY, SORT_CONTEXT, useWide } from "./MarksScreen";
+import { MiniPlayer, useMiniPlayer } from "./MiniPlayer";
 import { CarMode } from "./CarMode";
 import { MoreControls, PlayerBar } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
-import { DisplaySettings, Finder, ListenMode, RecordingSection, VoiceSettings } from "./Settings";
-import { SKIP_KEY, Sleep, loadSkipStep, summary } from "./ui";
+import { DisplaySettings, Finder, ListenMode, RecordingSection, SayItLike, VoiceSettings } from "./Settings";
+import { SKIP_KEY, Sleep, loadSkipStep, row } from "./ui";
 
 const SETTLE_MS = 700; // how long your scrolling must stop before "Play from here" is offered
 const COMMIT_EVERY_MS = 3 * 60_000; // while playing, the place is queued for syncing this often
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"]); // Space plays or pauses
+// After a break this long, Play starts CONTEXT_BACK sentences before your place, so you pick the thread up.
+export const BREAK_MS = 10 * 60_000;
+export const CONTEXT_BACK = 3;
+const FADE_MS = 10_000; // the sleep timer fades the voice out over its last seconds
+const HINT_KEY = "books-keys-hint-v1"; // "0" once the laptop's key hint is dismissed
 import { useWakeLock } from "@/lib/useWakeLock";
 import { useMediaControls } from "@/lib/useMediaControls";
 import { BackLink } from "@/components/AppFrame";
@@ -62,8 +76,21 @@ const saveMode = (id: string, mode: string) => {
   }
 };
 
+// "2 days ago", "an hour ago", "25 minutes ago".
+function agoText(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 60) return `${min} minutes ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return h === 1 ? "an hour ago" : `${h} hours ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
 export default function BookPage() {
-  const { id } = useParams<{ id: string }>();
+  const params = useParams<{ id: string }>();
+  // The book shown: the address's, until the article queue moves on to the next one in this page.
+  const [id, setId] = useState(params.id);
+  useEffect(() => setId(params.id), [params.id]);
   const [book, setBook] = useState<ParsedBook | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "missing" | "ready">("loading");
   const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null); // the file coming from online storage
@@ -73,7 +100,8 @@ export default function BookPage() {
   // A pause from outside the app leaves a pause mark on the sentence being read.
   const markPause = useRef(() => {});
   const [dialogue, setDialogueState] = useState(true); // this book's dialogue-voice switch (read in an effect)
-  const player = usePlayer(sentences, () => markPause.current(), dialogue);
+  const [sayings, setSayings] = useState<Saying[]>([]); // this book's "say it like" words (read in an effect)
+  const player = usePlayer(sentences, () => markPause.current(), dialogue, sayings);
   const { state } = player;
   // Where to start the chapter that is about to load, and whether to start speaking at once.
   const start = useRef({ index: 0, play: false });
@@ -103,6 +131,17 @@ export default function BookPage() {
   const [listenAsk, setListenAsk] = useState(false);
   const triedListen = useRef(false); // Car mode, full screen
   const [moreOpen, setMoreOpen] = useState(false); // the ⋯ panel above the player bar
+  const [voiceOpen, setVoiceOpen] = useState(false); // its Voice & recording fold
+  const [sayDraft, setSayDraft] = useState(""); // a word sent to Say it like from a word chip
+  const [sorting, setSorting] = useState<Mark | null>(null); // the pause mark being heard on the Marks screen
+  // Listening picked up after a break: from where, and how long ago you stopped ("Started 3 sentences back").
+  const [rewound, setRewound] = useState<{ from: number; chapter: number; ago: number } | null>(null);
+  const lastHeard = useRef<number | null>(null); // when you last stopped listening (on open: when the place was saved)
+  const [queueMode, setQueueMode] = useState(false); // opened by the library's Play all: articles follow one another
+  const queuePlay = useRef(false); // the next book opened by the queue starts playing
+  const openAt = useRef<{ chapter: number; sentence: number } | null>(null); // ?at=c:s (from Highlights)
+  const [hint, setHint] = useState(false); // the laptop's key hint (per device, read in an effect)
+  const [artwork, setArtwork] = useState<{ src: string; type: string } | undefined>(undefined);
   const [step, setStep] = useState(3); // the skip step, per device (read in an effect)
   const [done, setDone] = useState<{ said: string; undo?: () => void } | null>(null); // "Bookmarked · Undo"
   const [picked, setPicked] = useState<number | null>(null);
@@ -120,17 +159,28 @@ export default function BookPage() {
     setReading(loadReadingPrefs());
     setStep(loadSkipStep());
     setDialogueState(dialogueOn(id));
+    setSayings(loadSayings(id));
     setPanelShown(localStorage.getItem(PANEL_KEY) !== "0");
+    setHint(localStorage.getItem(HINT_KEY) !== "0");
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
-    // From the library: ?listen=1 (Continue's Listen) starts listening, ?marks=1 opens Marks.
+    setSorting(null);
+    setRewound(null);
+    // From the library: ?listen=1 (Continue's Play from my place) starts listening, ?marks=1 opens Marks,
+    // ?queue=1 (Play all) plays the article queue, ?at=c:s (Highlights) opens at a sentence and plays.
     const ask = new URLSearchParams(window.location.search);
     if (ask.has("listen")) setListenAsk(true);
+    if (ask.has("queue")) setQueueMode(true);
+    const at = ask.get("at")?.match(/^(\d+):(\d+)$/);
+    if (at) {
+      openAt.current = { chapter: Number(at[1]), sentence: Number(at[2]) };
+      setListenAsk(true);
+    }
     if (ask.has("marks")) {
       setMarksOpen(true);
       setPanelShown(true);
     }
-    if (ask.has("listen") || ask.has("marks")) window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (ask.has("listen") || ask.has("marks") || ask.has("at")) window.history.replaceState(window.history.state, "", window.location.pathname + (ask.has("queue") ? "?queue=1" : ""));
   }, [id]);
   const latest = useRef({ chapter, status: player.state.status, index: player.state.index });
   latest.current = { chapter, status: player.state.status, index: player.state.index };
@@ -150,8 +200,13 @@ export default function BookPage() {
       (b) => {
         setFetching(null);
         const saved = loadPosition(id);
-        const at = b && saved && saved.chapter < b.chapters.length ? saved : undefined;
-        start.current = { index: at?.sentence ?? 0, play: false };
+        const asked = openAt.current;
+        openAt.current = null;
+        const at = b && asked && asked.chapter < b.chapters.length ? asked : b && saved && saved.chapter < b.chapters.length ? saved : undefined;
+        // A place saved a while ago is a break: the first Play picks the thread up a few sentences back.
+        lastHeard.current = saved && !asked ? saved.updatedAt : null;
+        start.current = { index: at?.sentence ?? 0, play: queuePlay.current };
+        queuePlay.current = false;
         setChapter(at?.chapter ?? 0);
         setBook(b);
         setLoadState(b ? "ready" : "missing");
@@ -193,6 +248,7 @@ export default function BookPage() {
   }, [state.status]);
   const wasPlaying = useRef(false);
   useEffect(() => {
+    if (wasPlaying.current && state.status !== "playing") lastHeard.current = Date.now();
     if (state.status !== "playing") commitPosition();
     // When listening stops, today's minutes go to the Planner (only if linked on this device).
     if (wasPlaying.current && state.status !== "playing") void sendToPlanner();
@@ -216,6 +272,7 @@ export default function BookPage() {
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
     setDialogueState(dialogueOn(id));
+    setSayings(loadSayings(id));
     const chosen = loadRecording(id);
     setChosen(chosen);
     if (!chosen) setMode("speech");
@@ -238,8 +295,11 @@ export default function BookPage() {
       if (stop) setSleep(null);
       start.current = { index: 0, play: !stop };
       setChapter(chapter + 1);
-    } else setFinished(id, true);
-  }, [id, book, chapter, state.status, state.key]);
+    } else {
+      setFinished(id, true);
+      if (queueMode) playNext();
+    }
+  }, [id, book, chapter, state.status, state.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // Listening again to a finished book puts it back among the books being read.
   useEffect(() => {
     if (state.status === "playing") setFinished(id, false);
@@ -261,16 +321,28 @@ export default function BookPage() {
   }, [chapter]);
 
   // Sleep timer: pause when the time is up (and show the minutes left meanwhile).
+  // Over its last FADE_MS the voice fades out, and the countdown shows seconds.
   useEffect(() => {
     if (!sleep || !("until" in sleep)) return;
     const tick = setInterval(() => setClock((n) => n + 1), 30_000);
+    let fading: ReturnType<typeof setInterval> | undefined;
+    const fade = setTimeout(() => {
+      fading = setInterval(() => {
+        setClock((n) => n + 1);
+        player.setVolume((sleep.until - Date.now()) / FADE_MS);
+      }, 250);
+    }, Math.max(0, sleep.until - FADE_MS - Date.now()));
     const stop = setTimeout(() => {
       player.pause();
+      player.setVolume(1);
       setSleep(null);
     }, Math.max(0, sleep.until - Date.now()));
     return () => {
       clearInterval(tick);
+      clearTimeout(fade);
+      clearInterval(fading);
       clearTimeout(stop);
+      player.setVolume(1);
     };
   }, [sleep]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -340,11 +412,31 @@ export default function BookPage() {
   };
 
   const playing = state.status === "playing";
+  // Play, from wherever it is pressed (the bar, Space, the lock screen, Car mode, Resume): after a break of
+  // BREAK_MS it starts CONTEXT_BACK sentences before your place and says so, with "My exact place".
+  // Jumps to a chosen sentence (a mark, "Play from here") don't come through here.
+  const startPlaying = () => {
+    const now = latest.current;
+    const since = lastHeard.current;
+    lastHeard.current = null;
+    if (since !== null && Date.now() - since >= BREAK_MS && now.index > 0 && now.status !== "playing") {
+      player.jump(Math.max(0, now.index - CONTEXT_BACK));
+      setRewound({ from: now.index, chapter: now.chapter, ago: Date.now() - since });
+    }
+    player.play();
+  };
+  // The notice goes once your exact place is reached, or after a while.
+  useEffect(() => {
+    if (!rewound) return;
+    if (rewound.chapter !== chapter || state.index >= rewound.from) return setRewound(null);
+    const t = setTimeout(() => setRewound(null), 20_000);
+    return () => clearTimeout(t);
+  }, [rewound, chapter, state.index]);
   useEffect(() => {
     if (!listenAsk || triedListen.current || !book || state.key !== String(chapter)) return;
     triedListen.current = true;
     listenFrom.current = state.index;
-    player.play();
+    startPlaying();
   }, [listenAsk, book, state.key, chapter]); // eslint-disable-line react-hooks/exhaustive-deps
   // A sentence read to its end means sound is allowed: the big Play is done with.
   const listenFrom = useRef<number | null>(null);
@@ -352,9 +444,40 @@ export default function BookPage() {
     if (listenFrom.current !== null && state.index !== listenFrom.current) setListenAsk(false);
   }, [state.index]);
   useWakeLock(playing || carOpen); // Car mode keeps the screen on while open
+  // The cover (or the drawn tile) for the lock screen and the car display.
+  useEffect(() => {
+    if (!book) return;
+    let url = "";
+    let live = true;
+    void artworkOf(id, book.title).then((blob) => {
+      if (!blob || !live) return;
+      url = URL.createObjectURL(blob);
+      setArtwork({ src: url, type: blob.type || "image/png" });
+    });
+    return () => {
+      live = false;
+      setArtwork(undefined);
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id, book]);
   // The lock screen, car and media keys control the voice (a recording's own player has its own).
-  const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "" } : null;
-  useMediaControls(nowPlaying, playing, { play: player.play, pause: () => (markPause.current(), player.pause()), back: () => skip(-step), next: () => skip(step) });
+  const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "", artwork } : null;
+  useMediaControls(nowPlaying, playing, { play: startPlaying, pause: () => (markPause.current(), player.pause()), back: () => skip(-step), next: () => skip(step) });
+
+  // The article queue (Play all): the next unfinished article opens in this page and plays, so listening
+  // carries on with the screen locked.
+  const nextArticle = queueMode ? nextInQueue(articleQueue([...loadShelf().reading, ...loadShelf().finished]), id) : null;
+  const playNext = () => {
+    const next = nextInQueue(articleQueue([...loadShelf().reading, ...loadShelf().finished]), id);
+    if (!next) return setQueueMode(false);
+    queuePlay.current = true;
+    savedChapter.current = null;
+    setBook(null);
+    setLoadState("loading");
+    setChapter(0);
+    window.history.replaceState(null, "", `/books/${next.entry.id}?queue=1`);
+    setId(next.entry.id);
+  };
 
   const switchTo = (next: ListenMode) => {
     if (next === mode || !book) return;
@@ -383,30 +506,60 @@ export default function BookPage() {
   };
   // On a laptop: Space plays or pauses, ← and → move one skip step. Not while typing in a field, not
   // with a modifier (the browser's shortcuts), and Space on a button or link still presses it.
-  const keys = useRef({ playing: false, play: player.play, pause: player.pause, skip, step, markNow: (_kind: "bookmark" | "highlight") => {} });
-  keys.current = { playing: state.status === "playing", play: player.play, pause: player.pause, skip, step, markNow: (kind) => markNow(kind) };
+  // M leaves a pause mark without pausing, [ and ] change speed, P pops out the mini player.
+  const nudgeRate = (by: -1 | 1) => {
+    const at = RATES.indexOf(player.prefs.rate);
+    const next = RATES[Math.min(RATES.length - 1, Math.max(0, (at === -1 ? RATES.indexOf(1) : at) + by))];
+    player.choose({ rate: next });
+  };
+  const markLater = () => {
+    markPause.current();
+    setDone({ said: "Marked for later" });
+  };
+  const keys = useRef({ playing: false, play: startPlaying, pause: player.pause, skip, step, markNow: (_kind: "bookmark" | "highlight") => {}, markLater, nudgeRate, popOut: () => {} });
+  keys.current = {
+    playing: state.status === "playing",
+    play: startPlaying,
+    pause: player.pause,
+    skip,
+    step,
+    markNow: (kind) => markNow(kind),
+    markLater,
+    nudgeRate,
+    popOut: () => void mini.open(),
+  };
+  const onKey = useCallback((e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || el?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+    const k = keys.current;
+    if (e.key === " ") {
+      if (el?.closest?.("button, a, summary")) return;
+      e.preventDefault();
+      if (k.playing) k.pause();
+      else k.play();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      k.skip(e.key === "ArrowLeft" ? -k.step : k.step);
+    } else if (e.key === "b" || e.key === "h") {
+      e.preventDefault();
+      k.markNow(e.key === "b" ? "bookmark" : "highlight");
+    } else if (e.key === "m") {
+      e.preventDefault();
+      k.markLater();
+    } else if (e.key === "[" || e.key === "]") {
+      e.preventDefault();
+      k.nudgeRate(e.key === "[" ? -1 : 1);
+    } else if (e.key === "p") {
+      e.preventDefault();
+      k.popOut();
+    }
+  }, []);
+  const mini = useMiniPlayer(onKey);
   useEffect(() => {
     if (!book || mode !== "speech") return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || el?.closest?.("input, textarea, select, [contenteditable='true']")) return;
-      const k = keys.current;
-      if (e.key === " ") {
-        if (el?.closest?.("button, a, summary")) return;
-        e.preventDefault();
-        if (k.playing) k.pause();
-        else k.play();
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        k.skip(e.key === "ArrowLeft" ? -k.step : k.step);
-      } else if (e.key === "b" || e.key === "h") {
-        e.preventDefault();
-        k.markNow(e.key === "b" ? "bookmark" : "highlight");
-      }
-    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [book, mode]);
+  }, [book, mode, onKey]);
   const goToChapter = (next: number) => {
     if (!book || next < 0 || next >= book.chapters.length) return;
     start.current = { index: 0, play: false };
@@ -488,14 +641,41 @@ export default function BookPage() {
       setChapter(m.chapter);
     }
   };
+  // Hearing a pause mark to sort it: from SORT_CONTEXT sentences before, with the Marks screen kept open.
+  const hearPause = (m: Mark) => {
+    setSorting(m);
+    goToMark({ ...m, sentence: Math.max(0, m.sentence - SORT_CONTEXT) }, true);
+  };
   const keepPause = (m: Mark, kind: "bookmark" | "highlight") => {
     keepPauseMark(id, m, kind);
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
+    if (sorting?.id === m.id) setSorting(null);
   };
   const dropPause = (m: Mark) => {
     removeMark(id, "pause", m.chapter, m.sentence);
     setPauses(loadPauseMarks(id));
+    if (sorting?.id === m.id) setSorting(null);
+  };
+  // Say it like: add, remove and hear a word said your way.
+  const addSaying = (word: string, say: string) => {
+    const ok = saveSaying(id, word, say);
+    if (ok) {
+      setSayings(loadSayings(id));
+      setSayDraft("");
+    }
+    return ok;
+  };
+  const dropSaying = (word: string) => {
+    removeSaying(id, word);
+    setSayings(loadSayings(id));
+  };
+  const hear = (text: string) => void player.preview(text).catch(() => {});
+  const sayDifferently = (word: string) => {
+    setSayDraft(word);
+    setMoreOpen(true);
+    setVoiceOpen(true);
+    setPicked(null);
   };
   const forget = (m: Mark) => {
     removeMark(id, m.kind, m.chapter, m.sentence);
@@ -524,6 +704,17 @@ export default function BookPage() {
     setSleep(value === "" ? null : value === "chapter" ? { chapterEnd: true } : { until: Date.now() + Number(value) * 60_000, minutes: Number(value) });
   };
   const sleepLeft = sleep && "until" in sleep ? Math.max(1, Math.ceil((sleep.until - Date.now()) / 60_000)) : 0;
+  const sleepMs = sleep && "until" in sleep ? Math.max(0, sleep.until - Date.now()) : 0;
+  const sleepLabel = !sleep
+    ? null
+    : "chapterEnd" in sleep
+      ? "Chapter end"
+      : sleepMs <= FADE_MS
+        ? `0:${String(Math.ceil(sleepMs / 1000)).padStart(2, "0")} · fading`
+        : `${sleepLeft} min`;
+  // Time left at your speed, and how far through the book your place is.
+  const left = book ? bookTimeLeft(book.chapters, { chapter, sentence: state.index }, player.prefs.rate) : null;
+  const percent = book ? bookProgress(book.chapters.map((c) => c.sentences.length), { chapter, sentence: state.index })?.percent ?? 0 : 0;
 
   const recordingSection = (
     <RecordingSection recording={recording} mode={mode} finder={finder} onSwitch={switchTo} onFind={find} onClear={clear} onPick={pick} />
@@ -561,7 +752,7 @@ export default function BookPage() {
           <button
             onClick={() => {
               setListenAsk(false);
-              player.play();
+              startPlaying();
             }}
             aria-label="Start listening"
             className="fixed inset-x-6 top-1/3 z-30 rounded-3xl bg-gold py-8 text-3xl font-black text-bf-ontag shadow-lg lg:left-[260px]">
@@ -571,10 +762,11 @@ export default function BookPage() {
         {book && carOpen && (
           <CarMode
             title={book.title}
+            chapter={book.chapters[chapter]?.title ?? ""}
             sentence={sentences[state.index] ?? ""}
             playing={playing}
             step={step}
-            onPlay={player.play}
+            onPlay={startPlaying}
             onPause={player.pause}
             onBack={() => skip(-step)}
             onForward={() => skip(step)}
@@ -590,15 +782,24 @@ export default function BookPage() {
             marks={marks}
             pauses={pauses}
             exported={exported}
-            onBack={() => (wide ? showPanel(false) : setMarksOpen(false))}
+            playing={playing}
+            sorting={sorting}
+            onBack={() => {
+              setSorting(null);
+              if (wide) showPanel(false);
+              else setMarksOpen(false);
+            }}
             onResume={() => {
               setMarksOpen(false);
-              player.play();
+              setSorting(null);
+              startPlaying();
             }}
             onPlay={(m) => {
               setMarksOpen(false);
+              setSorting(null);
               goToMark(m, true);
             }}
+            onHear={hearPause}
             onKeep={keepPause}
             onDrop={dropPause}
             onRemove={forget}
@@ -723,14 +924,10 @@ export default function BookPage() {
 
       {book && mode === "speech" && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:left-[220px]">
-          <section aria-label="More" className={`mx-auto mb-3 max-h-[60vh] max-w-3xl space-y-3 overflow-y-auto border-b border-bf-line/60 pb-3 ${moreOpen ? "" : "hidden"}`}>
+          <section aria-label="More" className={`mx-auto mb-3 max-h-[64vh] max-w-3xl space-y-3.5 overflow-y-auto border-b border-bf-line/60 pb-3 ${moreOpen ? "" : "hidden"}`}>
             <MoreControls
-              chapters={book.chapters.map((c) => c.title)}
-              chapter={chapter}
-              onChapter={goToChapter}
-              sleep={sleep}
-              sleepLeft={sleepLeft}
-              onSleep={chooseSleep}
+              rate={player.prefs.rate}
+              onRate={(rate) => player.choose({ rate })}
               step={step}
               onStep={chooseStep}
               dialogue={dialogue}
@@ -738,24 +935,51 @@ export default function BookPage() {
                 setDialogue(id, on);
                 setDialogueState(on);
               }}
+              sleep={sleep}
+              sleepLeft={sleepLeft}
+              onSleep={chooseSleep}
+              chapters={book.chapters.map((c) => c.title)}
+              chapter={chapter}
+              onChapter={goToChapter}
             />
-
-                <div className="space-y-2">
-                  <details className="group">
-                    <summary className={summary}>Display</summary>
-                    <DisplaySettings reading={reading} choose={choose} />
-                  </details>
-
-                  <details className="group">
-                    <summary className={summary}>Voice &amp; recording</summary>
-                    <VoiceSettings player={player}>{recordingSection}</VoiceSettings>
-                  </details>
-
-                  <details className="group">
-                    <summary className={summary}>Notes &amp; bookmarks{marks.length ? ` (${marks.length})` : ""}{pauses.length ? ` · ${pauses.length} to sort` : ""}</summary>
-                    <MarksList book={book} marks={marks} pauses={pauses} onKeep={keepPause} onDrop={dropPause} exported={exported} onGo={goToMark} onRemove={forget} onSave={saveExport} onCopy={copyExport} />
-                  </details>
+            <div className="overflow-hidden rounded-2xl bg-bf-s2">
+              <button
+                onClick={() => {
+                  setMoreOpen(false);
+                  if (wide) showPanel(true);
+                  else setMarksOpen(true);
+                }}
+                aria-label={pauses.length ? `Open Marks, ${pauses.length} to sort` : "Open Marks"}
+                className={`${row} border-b border-bf-line/60`}
+              >
+                <span className="flex-1">Marks</span>
+                {pauses.length > 0 && <span className="text-[13px] font-bold text-gold">{pauses.length} to sort</span>}
+                <span aria-hidden className="text-bf-ink/55">
+                  ›
+                </span>
+              </button>
+              <details className="group border-b border-bf-line/60">
+                <summary className={`${row} cursor-pointer list-none`}>Display</summary>
+                <div className="px-3.5 pb-3">
+                  <DisplaySettings reading={reading} choose={choose} />
                 </div>
+              </details>
+              <details open={voiceOpen} onToggle={(e) => setVoiceOpen((e.currentTarget as HTMLDetailsElement).open)} className={`group ${mini.supported ? "border-b border-bf-line/60" : ""}`}>
+                <summary className={`${row} cursor-pointer list-none`}>Voice &amp; recording</summary>
+                <div className="px-3.5 pb-3">
+                  <VoiceSettings player={player}>
+                    <SayItLike title={book.title} sayings={sayings} draft={sayDraft} onAdd={addSaying} onRemove={dropSaying} onHear={hear} />
+                    {recordingSection}
+                  </VoiceSettings>
+                </div>
+              </details>
+              {mini.supported && (
+                <button onClick={() => void mini.open()} className={row}>
+                  <span className="flex-1">Pop out player</span>
+                  <span className="text-[13px] font-semibold text-bf-ink/60">{mini.win ? "Open" : "Small window on top"}</span>
+                </button>
+              )}
+            </div>
           </section>
           {done && (
             <p role="status" className="mx-auto mb-2 flex max-w-3xl items-center gap-3 text-sm">
@@ -776,6 +1000,7 @@ export default function BookPage() {
               onHighlight={() => toggleMark("highlight", picked)}
               onBookmark={() => toggleMark("bookmark", picked)}
               onSaveNote={(note) => saveNote(picked, note)}
+              onSay={sayDifferently}
               onClose={() => setPicked(null)}
             />
           )}
@@ -790,19 +1015,93 @@ export default function BookPage() {
               </button>
             </section>
           )}
+          {rewound && (
+            <section role="status" aria-label="Picked up after a break" className="mx-auto mb-3 flex max-w-3xl items-center gap-3 rounded-2xl bg-bf-s2 px-3.5 py-3">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gold" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7" />
+                <path d="M3 4v5h5" />
+              </svg>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold">Started {CONTEXT_BACK} sentences back</p>
+                <p className="text-[13px] text-bf-ink/65">You stopped here {agoText(rewound.ago)}</p>
+              </div>
+              <button
+                onClick={() => {
+                  player.jump(rewound.from);
+                  setRewound(null);
+                }}
+                className="h-10 shrink-0 rounded-lg px-2 text-[13px] font-extrabold text-gold"
+              >
+                My exact place
+              </button>
+            </section>
+          )}
+          {queueMode && nextArticle && (
+            <p className="mx-auto mb-2 max-w-3xl truncate text-xs text-bf-ink/60">Up next in your articles: {nextArticle.entry.title}</p>
+          )}
           <PlayerBar
             playing={playing}
-            onPlay={player.play}
+            onPlay={startPlaying}
             onPause={player.pause}
             step={step}
             onBack={() => skip(-step)}
             onForward={() => skip(step)}
-            rate={player.prefs.rate}
-            onRate={(rate) => player.choose({ rate })}
             onBookmark={() => markNow("bookmark")}
             moreOpen={moreOpen}
             onMore={() => setMoreOpen((o) => !o)}
+            left={left ? { chapter: formatLeft(left.chapter), book: formatLeft(left.book) } : null}
+            percent={percent}
+            rate={player.prefs.rate}
+            sleep={sleepLabel}
           />
+          {hint && (
+            <div aria-label="Keyboard shortcuts" className="mx-auto mt-2.5 hidden max-w-3xl flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-bf-ink/65 lg:flex">
+              {[
+                [["Space"], "play / pause"],
+                [["←", "→"], `back / forward ${step}`],
+                [["B"], "bookmark"],
+                [["H"], "highlight"],
+                [["M"], "mark for later"],
+                [["[", "]"], "slower / faster"],
+                ...(mini.supported ? [[["P"], "mini player"] as [string[], string]] : []),
+              ].map(([ks, what]) => (
+                <span key={what as string} className="flex items-center gap-1.5">
+                  {(ks as string[]).map((k) => (
+                    <kbd key={k} className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[5px] border border-b-2 border-bf-line px-1.5 font-bfm text-[11px] font-bold text-bf-ink">
+                      {k}
+                    </kbd>
+                  ))}
+                  {what as string}
+                </span>
+              ))}
+              <button
+                onClick={() => {
+                  setHint(false);
+                  localStorage.setItem(HINT_KEY, "0");
+                }}
+                className="ml-auto h-8 rounded-lg px-2.5 text-[13px] font-bold"
+              >
+                Got it
+              </button>
+            </div>
+          )}
+          {mini.win && (
+            <MiniPlayer
+              win={mini.win}
+              title={book.title}
+              detail={`${book.chapters[chapter]?.title ?? ""}${left ? ` · ${formatLeft(left.chapter)} left` : ""} · ${player.prefs.rate}×`}
+              sentence={sentences[state.index] ?? ""}
+              playing={playing}
+              step={step}
+              onPlay={startPlaying}
+              onPause={player.pause}
+              onBack={() => skip(-step)}
+              onForward={() => skip(step)}
+              onBookmark={() => markNow("bookmark")}
+              onMark={markLater}
+              onClose={mini.close}
+            />
+          )}
         </div>
       )}
     </main>

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue, loadSayings, saveSaying, removeSaying, mergeSayings } from "./booksDoc";
+import { MAX_SAYINGS } from "./sayings";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
 const META = `reel-radar-sync:${BOOKS_DOC}`;
@@ -452,5 +453,53 @@ describe("highlights, notes and bookmarks", () => {
     expect(merged.items[0].marks).toEqual([gone, mark("bookmark", 4, 25)]);
     // Neither copy has marks: none are added.
     expect(mergeBooks({ items: [item("a", 1, { position: { chapter: 0, sentence: 1 } })] }, { items: [item("a", 2)] }).items[0]).not.toHaveProperty("marks");
+  });
+});
+
+describe("say it like", () => {
+  it("keeps a book's words in the order added, changes one in any case, removes it, and syncs", () => {
+    addEntry(entry("s"));
+    localStorage.removeItem(META);
+    expect(saveSaying("s", " Rao ", " Rau ")).toBe(true);
+    expect(dirty()).toBe(true);
+    expect(saveSaying("s", "Ngozi", "en-GO-zee")).toBe(true);
+    expect(saveSaying("s", "rao", "Rah-o")).toBe(true);
+    expect(loadSayings("s")).toEqual([
+      { word: "Ngozi", say: "en-GO-zee" },
+      { word: "rao", say: "Rah-o" },
+    ]);
+    removeSaying("s", "NGOZI");
+    expect(loadSayings("s")).toEqual([{ word: "rao", say: "Rah-o" }]);
+    expect(saveSaying("s", "", "x")).toBe(false);
+    expect(saveSaying("missing", "a", "b")).toBe(false);
+    expect(loadSayings("missing")).toEqual([]);
+  });
+
+  it("refuses more than the limit, but still changes or removes one", () => {
+    addEntry(entry("f"));
+    for (let i = 0; i < MAX_SAYINGS; i++) saveSaying("f", `w${i}`, "x");
+    expect(saveSaying("f", "one more", "x")).toBe(false);
+    expect(saveSaying("f", "w1", "y")).toBe(true);
+    removeSaying("f", "w2");
+    expect(loadSayings("f")).toHaveLength(MAX_SAYINGS - 1);
+    expect(saveSaying("f", "one more", "x")).toBe(true);
+  });
+
+  it("has none for a removed book", () => {
+    addEntry(entry("r"));
+    saveSaying("r", "a", "b");
+    removeEntry("r");
+    expect(loadSayings("r")).toEqual([]);
+    expect(saveSaying("r", "a", "c")).toBe(false);
+  });
+
+  it("merges word by word, any case, the later change winning, removals included", () => {
+    const a = [{ word: "Rao", say: "Rau", at: 10 }, { word: "x", say: "y", at: 5 }];
+    const b = [{ word: "rao", say: "Rah", at: 20 }, { word: "X", say: "", at: 9, deleted: true as const }];
+    expect(mergeSayings(a, b)).toEqual([{ word: "rao", say: "Rah", at: 20 }, { word: "X", say: "", at: 9, deleted: true }]);
+    expect(mergeSayings()).toEqual([]);
+    const merged = mergeBooks({ items: [item("m", 1, { sayings: a })] }, { items: [item("m", 2, { sayings: b })] }).items[0];
+    expect(merged.sayings).toHaveLength(2);
+    expect(mergeBooks({ items: [item("m", 1)] }, { items: [item("m", 2)] }).items[0]).not.toHaveProperty("sayings");
   });
 });

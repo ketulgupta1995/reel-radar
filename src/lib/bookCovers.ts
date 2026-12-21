@@ -50,6 +50,34 @@ export async function coverOf(id: string): Promise<Blob | null> {
   }
 }
 
+/** A picture for the lock screen and the car display: the book's cover, else its tile drawn with the
+ * title (where the browser can draw off screen), else null. */
+export async function artworkOf(id: string, title: string): Promise<Blob | null> {
+  const cover = await coverOf(id);
+  if (cover) return cover;
+  try {
+    if (typeof OffscreenCanvas === "undefined") return null;
+    const canvas = new OffscreenCanvas(512, 512);
+    const g = canvas.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = `hsl(${tileHue(title)} 35% 30%)`;
+    g.fillRect(0, 0, 512, 512);
+    g.fillStyle = "rgba(255,255,255,0.92)";
+    g.font = "900 52px Archivo, system-ui, sans-serif";
+    const words = title.split(/\s+/);
+    const lines: string[] = [];
+    for (const w of words) {
+      const last = lines[lines.length - 1];
+      if (last !== undefined && g.measureText(`${last} ${w}`).width < 440) lines[lines.length - 1] = `${last} ${w}`;
+      else lines.push(w);
+    }
+    lines.slice(0, 5).forEach((line, i, shown) => g.fillText(line, 36, 512 - 40 - (shown.length - 1 - i) * 62));
+    return await canvas.convertToBlob({ type: "image/png" });
+  } catch {
+    return null;
+  }
+}
+
 /** A drawn tile's colour, the same for the same title. */
 export function tileHue(title: string): number {
   let h = 0;

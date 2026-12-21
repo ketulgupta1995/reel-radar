@@ -2,7 +2,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload } from "./books";
-import { coverOf, tileHue } from "./bookCovers";
+import { artworkOf, coverOf, tileHue } from "./bookCovers";
 import { MAX_COVER_BYTES, epubCover } from "./epub";
 import { makeEpub, epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
@@ -46,5 +46,53 @@ describe("coverOf", () => {
     expect(tileHue("Emma")).toBe(tileHue("Emma"));
     expect(tileHue("Emma")).not.toBe(tileHue("Persuasion"));
     expect(tileHue("x")).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("artworkOf", () => {
+  it("gives the cover when there is one", async () => {
+    const { entry } = await addUpload(await epubFile({ cover: { bytes: jpeg } }));
+    expect(await read(await artworkOf(entry.id, entry.title))).toEqual(jpeg);
+  });
+
+  it("draws a tile with the title where the browser can draw off screen, else gives none", async () => {
+    const { entry } = await addUpload(await epubFile());
+    expect(await artworkOf(entry.id, entry.title)).toBeNull(); // jsdom has no OffscreenCanvas
+    const drawn: string[] = [];
+    const g = {
+      fillStyle: "",
+      font: "",
+      fillRect: vi.fn(),
+      measureText: (t: string) => ({ width: t.length * 30 }),
+      fillText: (t: string) => void drawn.push(t),
+    };
+    const png = new Blob(["png"], { type: "image/png" });
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext = () => g;
+        convertToBlob = async () => png;
+      }
+    );
+    expect(await artworkOf(entry.id, "The Long Way Round the Station Clock Tower Again")).toBe(png);
+    expect(drawn.length).toBeGreaterThan(1);
+    expect(drawn.length).toBeLessThanOrEqual(5);
+    expect(g.fillStyle).toBe("rgba(255,255,255,0.92)");
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext = () => null;
+      }
+    );
+    expect(await artworkOf(entry.id, "x")).toBeNull();
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext = () => g;
+        convertToBlob = async () => Promise.reject(new Error("no"));
+      }
+    );
+    expect(await artworkOf(entry.id, "x")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

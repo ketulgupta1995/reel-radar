@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteModels, forgetOwnModel, loadModelFiles, loadPhonon, saveModelFiles, storageUsed } from "./neuralVoices";
+import { deleteModels, forgetOwnModel, loadModelFiles, loadPhonon, saveModelFiles, storageUsed, voiceOnDevice } from "./neuralVoices";
 
 beforeEach(async () => {
   await deleteModels(); // forgets models loaded by an earlier test
@@ -114,6 +114,7 @@ function fakeCaches() {
       put: async (url: string, res: Response) => void m.set(url, res),
       delete: async (url: string) => m.delete(url),
       match: async (url: string) => m.get(url),
+      keys: async () => [...m.keys()],
     };
   };
   return { stores, api: { open, delete: async (name: string) => stores.delete(name) } };
@@ -177,5 +178,26 @@ describe("storage", () => {
     expect(await storageUsed()).toBeNull();
     vi.stubGlobal("navigator", {});
     expect(await storageUsed()).toBeNull();
+  });
+});
+
+describe("voiceOnDevice", () => {
+  it("is true once Phonon has saved its model here or files were picked, false otherwise", async () => {
+    const { stores, api } = fakeCaches();
+    vi.stubGlobal("caches", { ...api, has: async (name: string) => stores.has(name) });
+    expect(await voiceOnDevice()).toBe(false);
+    const phonon = await api.open("phonon-tts-v1");
+    expect(await voiceOnDevice()).toBe(false); // an empty cache
+    await phonon.put("/model.q8.gguf", new Response("m"));
+    expect(await voiceOnDevice()).toBe(true);
+    stores.delete("phonon-tts-v1");
+    vi.stubGlobal("Response", class { constructor(private b: Blob) {} blob = async () => this.b; });
+    await saveModelFiles({ weights: new Blob(["w"]), config: new Blob(["c"]), tokenizer: new Blob(["t"]) });
+    expect(await voiceOnDevice()).toBe(true);
+  });
+
+  it("is false where there is no Cache Storage", async () => {
+    vi.stubGlobal("caches", undefined);
+    expect(await voiceOnDevice()).toBe(false);
   });
 });

@@ -1,9 +1,9 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import type { Saying } from "@/lib/sayings";
 import { deleteModels, forgetOwnModel, saveModelFiles } from "@/lib/neuralVoices";
 import { sortModelFiles } from "@/lib/voiceTest";
 import type { RecordingChoice } from "@/lib/booksDoc";
 import { Recording, formatDuration } from "@/lib/librivox";
-import { RATES } from "@/lib/player";
 import { ReadingPrefs, SPACINGS, Spacing, TEXT_SIZES, THEMES, Theme, WIDTHS, Width } from "@/lib/readingPrefs";
 import type { usePlayer } from "@/lib/usePlayer";
 import { chip, label, select } from "./ui";
@@ -55,7 +55,7 @@ export function DisplaySettings({ reading, choose }: { reading: ReadingPrefs; ch
   );
 }
 
-/** The reading voice: model, voice, dialogue voice and speed; then the recording section. */
+/** The reading voice: model, voice and dialogue voice (speed is with the listening controls); then what the page adds (say it like, the recording). */
 export function VoiceSettings({ player, children }: { player: ReturnType<typeof usePlayer>; children: ReactNode }) {
   return (
     <div className="mt-2 space-y-3">
@@ -105,16 +105,6 @@ export function VoiceSettings({ player, children }: { player: ReturnType<typeof 
               </option>
             ))}
           </select>
-        </div>
-        <div>
-          <span className={label}>Speed</span>
-          <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Speed">
-            {RATES.map((r) => (
-              <button key={r} onClick={() => player.choose({ rate: r })} aria-pressed={player.prefs.rate === r} className={chip(player.prefs.rate === r)}>
-                {r}×
-              </button>
-            ))}
-          </div>
         </div>
       </div>
       <ModelFiles player={player} />
@@ -236,5 +226,88 @@ function ModelFiles({ player }: { player: ReturnType<typeof usePlayer> }) {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * "Say it like" for one book: words the voice says your way (a name it gets wrong), each with a button to
+ * hear it, and a form to add one. `draft` fills the form (from a word chip's "Say it differently").
+ */
+export function SayItLike(props: {
+  title: string;
+  sayings: Saying[];
+  draft: string;
+  onAdd: (word: string, say: string) => boolean;
+  onRemove: (word: string) => void;
+  onHear: (text: string) => void;
+}) {
+  const { sayings, onAdd, onRemove, onHear } = props;
+  const [word, setWord] = useState(props.draft);
+  const [say, setSay] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (props.draft) setWord(props.draft);
+  }, [props.draft]);
+  const add = () => {
+    if (!onAdd(word, say)) return setNote(word.trim() && say.trim() ? "That list is full." : "Fill in both: the word and how to say it.");
+    setNote(`The voice now says “${word.trim()}” as “${say.trim()}”.`);
+    setWord("");
+    setSay("");
+  };
+  const Speaker = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 9v6h4l5 4V5L8 9z" />
+      <path d="M16 9a4 4 0 0 1 0 6" />
+    </svg>
+  );
+  const field = "h-11 w-full rounded-lg border border-bf-line/60 bg-bf-bg px-3 text-[15px] text-bf-ink outline-none focus:border-gold/60";
+  return (
+    <section aria-label="Say it like" className="space-y-3 rounded-2xl bg-bf-s1 p-3">
+      <div>
+        <span className={label}>Say it like · this book</span>
+        <p className="mt-1 text-[13px] text-bf-ink/65">The voice reads these words your way in {props.title}.</p>
+      </div>
+      {sayings.length > 0 && (
+        <ul className="divide-y divide-bf-line/60 rounded-xl bg-bf-s2 px-3" aria-label="Words said your way">
+          {sayings.map((s) => (
+            <li key={s.word} className="flex min-h-14 items-center gap-2.5">
+              <span className="w-24 truncate text-[15px] font-extrabold">{s.word}</span>
+              <span aria-hidden className="text-bf-ink/55">→</span>
+              <span className="min-w-0 flex-1 truncate font-bfm text-sm text-gold">{s.say}</span>
+              <button onClick={() => onHear(s.say)} aria-label={`Hear ${s.word}`} className="flex h-10 w-10 items-center justify-center rounded-lg bg-bf-s1">
+                <Speaker />
+              </button>
+              <button onClick={() => onRemove(s.word)} aria-label={`Stop saying ${s.word} differently`} className="h-10 rounded-lg px-2 text-[13px] font-bold text-bf-ink/65">
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="space-y-1">
+          <span className="block text-xs font-bold text-bf-ink/65">Word in the book</span>
+          <input value={word} onChange={(e) => setWord(e.target.value)} className={field} />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-bold text-bf-ink/65">Say it as</span>
+          <input value={say} onChange={(e) => setSay(e.target.value)} placeholder="e.g. BING-lee" className={field} />
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={() => say.trim() && onHear(say.trim())} disabled={!say.trim()} className="h-11 rounded-lg bg-bf-s2 px-3.5 text-sm font-extrabold disabled:opacity-50">
+          Hear it
+        </button>
+        <button onClick={add} className="h-11 rounded-2xl bg-gold px-4 text-sm font-black text-bf-ontag">
+          Add
+        </button>
+      </div>
+      {note && (
+        <p className="text-sm" aria-live="polite">
+          {note}
+        </p>
+      )}
+      <p className="text-xs text-bf-ink/60">Tip: tap a sentence, then Define, pick a word, and choose “Say it differently”.</p>
+    </section>
   );
 }

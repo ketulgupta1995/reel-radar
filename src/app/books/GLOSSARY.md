@@ -28,6 +28,14 @@ _Avoid_: Place, position
 How far one Back or Forward press moves your place, counted in sentences.
 _Avoid_: Seek, jump size
 
+**Time left**:
+How long the rest of the chapter and of the book take to hear at your speed; an estimate.
+_Avoid_: Remaining, duration
+
+**Pick-up**:
+After a break of 10 minutes or more, Play starts 3 sentences before your place, so you catch the thread; "My exact place" goes back.
+_Avoid_: Rewind, recap
+
 ### Marks
 
 **Mark**:
@@ -47,8 +55,12 @@ Your own words attached to a highlight.
 _Avoid_: Comment, annotation
 
 **Pause mark**:
-A sentence marked without looking, by a pause from outside the app (lock screen, car, headphones) or Car mode's mark button; it waits to be kept as a bookmark or highlight, or let go.
+A sentence marked without looking, by a pause from outside the app (lock screen, car, headphones), Car mode's or the mini player's Mark for later, or M on a laptop; it waits to be kept as a bookmark or highlight, or let go.
 _Avoid_: Auto-bookmark, draft bookmark
+
+**Sorting**:
+Going through pause marks on the Marks screen: each plays from 2 sentences before it, then is kept as a bookmark or highlight, or let go.
+_Avoid_: Reviewing, triage
 
 ### Listening
 
@@ -59,3 +71,15 @@ _Avoid_: Dual voice, second voice, separate voice
 **Car mode**:
 A screen of a few large controls for use while driving.
 _Avoid_: Drive mode, big-button mode
+
+**Mini player**:
+A small window that stays on top of other windows on a laptop, with the sentence and the main buttons.
+_Avoid_: Picture-in-picture, popup
+
+**Say it like**:
+Words the voice says your way in one book (a name it gets wrong, spelt as it should sound); the text on screen stays as written.
+_Avoid_: Pronunciation dictionary, lexicon
+
+**Article queue**:
+Your unfinished articles in the order Play all reads them, one after another.
+_Avoid_: Playlist, up next

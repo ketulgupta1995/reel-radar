@@ -7,6 +7,7 @@ import { trackListening } from "./listenClock";
 import { loadModelFiles, loadPhonon, Progress } from "./neuralVoices";
 import { chunkSentence, initialPlayer, playerReducer } from "./player";
 import { ModelFiles, PHONON_VOICES } from "./voiceTest";
+import { Saying, applySayings, sayingsKey } from "./sayings";
 
 // A sentence whose audio can't be made or played is tried again twice; after that playback stops.
 const MAX_RETRIES = 2;
@@ -22,7 +23,8 @@ const AHEAD = 3;
 // starts that sentence over (its clip is kept, so at once).
 // onOutsidePause: called when something outside the page paused playing (lock screen, headset, car, Bluetooth).
 // dialogueOn: this book's dialogue-voice switch; off reads every sentence in the narrator's voice.
-export function usePlayer(sentences: string[], onOutsidePause?: () => void, dialogueOn = true) {
+// sayings: this book's "say it like" words, applied to the text before it is made into audio.
+export function usePlayer(sentences: string[], onOutsidePause?: () => void, dialogueOn = true, sayings: Saying[] = []) {
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
@@ -38,6 +40,12 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const dialogueOnRef = useRef(dialogueOn);
   dialogueOnRef.current = dialogueOn;
+  const sayingsRef = useRef(sayings);
+  sayingsRef.current = sayings;
+  const sayKey = sayingsKey(sayings);
+  const sayKeyRef = useRef(sayKey);
+  sayKeyRef.current = sayKey;
+  const volume = useRef(1); // lowered by the sleep timer's fade; back to full on the next play
   const outside = useRef(onOutsidePause);
   outside.current = onOutsidePause;
   const selfPaused = useRef(false); // the next "pause" event comes from this hook, not from outside
@@ -103,7 +111,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   const piecesOf = useCallback((index: number): { text: string; voice: string }[] => {
     const { voice } = prefsRef.current;
     const dialogue = dialogueOnRef.current ? prefsRef.current.dialogue : null;
-    const text = sentencesRef.current[index] ?? "";
+    const text = applySayings(sentencesRef.current[index] ?? "", sayingsRef.current);
     const parts = dialogue && dialogue !== voice ? splitDialogue(text, startsRef.current[index] ?? null).parts : [];
     const spoken = parts.length ? parts : [{ text, quoted: false }];
     return spoken.flatMap((p) => chunkSentence(p.text).map((t) => ({ text: t, voice: p.quoted ? dialogue! : voice })));
@@ -114,7 +122,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
     const { voice: main } = prefsRef.current;
     const dialogue = dialogueOnRef.current ? prefsRef.current.dialogue : null;
     const piece = piecesOf(index)[part] ?? { text: "", voice: main };
-    const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${main}|${dialogue}`;
+    const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${main}|${dialogue}|${sayKeyRef.current}`;
     let made = clips.current.get(key);
     if (!made) {
       const { text, voice } = piece;
@@ -186,6 +194,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
         urlRef.current = URL.createObjectURL(blob);
         audio.src = urlRef.current;
         audio.playbackRate = prefsRef.current.rate;
+        audio.volume = volume.current;
         audio.onended = () => {
           if (!current()) return;
           if (++part < parts) return void playPart();
@@ -209,7 +218,26 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
 
   const play = useCallback(() => {
     failures.current = 0;
+    volume.current = 1;
+    if (audioRef.current) audioRef.current.volume = 1;
     dispatch({ type: "PLAY" });
+  }, []);
+  // The sleep timer fades the voice out over its last seconds (0 = silent, 1 = full).
+  const setVolume = useCallback((v: number) => {
+    volume.current = Math.min(1, Math.max(0, v));
+    if (audioRef.current) audioRef.current.volume = volume.current;
+  }, []);
+  // Says `text` once in the narrator's voice on its own <audio>, without touching the book's place
+  // (Voice settings' "Hear it" for a saying).
+  const preview = useCallback(async (text: string) => {
+    if (typeof Audio !== "function") return;
+    const files = modelRef.current === "own" ? ownRef.current : null;
+    const speaker = await loadPhonon("cpu", prefsRef.current.voice, setLoading, files);
+    setLoading(null);
+    const blob = await speaker.make(text);
+    const a = new Audio(URL.createObjectURL(blob));
+    a.playbackRate = prefsRef.current.rate;
+    await a.play();
   }, []);
   const pause = useCallback(() => dispatch({ type: "PAUSE" }), []);
   const jump = useCallback((index: number) => dispatch({ type: "JUMP", index }), []);
@@ -226,5 +254,5 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   // After model files are picked or deleted in Voice settings.
   const reloadOwn = useCallback(async () => setOwn(await loadModelFiles()), []);
 
-  return { state, supported, error, loading, waiting: waiting && state.status === "playing", prefs, model, hasOwn: !!own, voices: PHONON_VOICES, choose, play, pause, jump, load, reloadOwn };
+  return { state, supported, error, loading, waiting: waiting && state.status === "playing", prefs, model, hasOwn: !!own, voices: PHONON_VOICES, choose, play, pause, jump, load, reloadOwn, setVolume, preview };
 }

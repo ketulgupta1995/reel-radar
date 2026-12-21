@@ -1,11 +1,15 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
+import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, loadVoicePrefs, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
 import { ShelfBook, loadPauseMarks, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
-import { coverOf, tileHue } from "@/lib/bookCovers";
+import { coverOf } from "@/lib/bookCovers";
+import { BookCover } from "./BookCover";
 import { addArticle } from "@/lib/articles";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
+import { articleQueue, moveInQueue } from "@/lib/articleQueue";
+import { voiceOnDevice } from "@/lib/neuralVoices";
+import { formatLeft, sizesTimeLeft } from "@/lib/timeLeft";
 import { NothingFound, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/catalogue";
 import type { Found } from "@/lib/sources";
 
@@ -33,43 +37,56 @@ function Cover({ src, title, className }: { src?: string; title: string; classNa
   return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} bg-bf-s2 object-cover`} />;
 }
 
-/** A book's cover on the shelf: the EPUB's own picture from this device, else a tile drawn from the title. */
-function BookCover({ title, src }: { id: string; title: string; src?: string }) {
-  if (src) {
-    // eslint-disable-next-line @next/next/no-img-element -- a blob URL of the cover read from the file on this device
-    return <img src={src} alt="" className="aspect-[2/3] w-full rounded-lg bg-bf-s2 object-cover" />;
-  }
-  return (
-    <span
-      aria-hidden
-      data-tile
-      data-title={title}
-      className="flex aspect-[2/3] w-full items-end overflow-hidden rounded-lg p-2 text-left text-[13px] font-black leading-tight text-white/90 before:line-clamp-4 before:content-[attr(data-title)]"
-      style={{ background: `hsl(${tileHue(title)} 35% 30%)` }}
-    />
-  );
-}
+// Badges on a cover: stored online only (opens by downloading), or the file isn't on this device.
+const CloudIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z" />
+  </svg>
+);
+const MissingIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeDasharray="3 3" aria-hidden="true">
+    <circle cx="12" cy="12" r="8" />
+  </svg>
+);
+const CheckIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
+);
+const badge = "absolute bottom-1.5 left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-bf-bg/85 text-bf-ink";
 
-/** The book read last: cover, progress, and Listen (opens and starts listening) or Read. */
-function ContinueCard({ book: { entry: b, position }, cover }: { book: ShelfBook; cover?: string }) {
+/** The book read last: cover, progress and time left, Play from my place (opens and plays) or Open, and whether it plays offline. */
+function ContinueCard({ book: { entry: b, position }, cover, rate, offline }: { book: ShelfBook; cover?: string; rate: number; offline: boolean }) {
   const progress = position ? bookProgress(b.sizes, position) : null;
+  const left = position ? sizesTimeLeft(b.sizes, position, rate) : null;
   return (
     <section aria-label="Continue" className="flex gap-4 rounded-2xl bg-bf-s1 p-4">
       <div className="w-20 shrink-0">
-        <BookCover id={b.id} title={b.title} src={cover} />
+        <BookCover title={b.title} src={cover} />
       </div>
       <div className="min-w-0 flex-1">
         <span className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Continue</span>
         <p className="truncate text-lg font-black leading-tight">{b.title}</p>
         <p className="truncate text-sm text-bf-ink/60">{b.author}</p>
         {progress && <p className="text-xs text-bf-ink/55">{progressLabel(progress)}</p>}
-        <div className="mt-3 flex gap-2">
+        {left && (
+          <p className="font-bfm text-[11px] text-bf-ink/60">
+            About {formatLeft(left.book)} left at {rate}×
+          </p>
+        )}
+        {offline && (
+          <p className="mt-1 flex items-center gap-1 text-xs font-bold text-gold">
+            <CheckIcon />
+            Ready offline
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
           {/* Plain links, so the book page loads fresh with its own headers. */}
-          <a href={`/books/${b.id}?listen=1`} className="rounded-2xl bg-gold px-4 py-2 text-sm font-black text-bf-ontag">
-            Listen
+          <a href={`/books/${b.id}?listen=1`} className="inline-flex h-11 items-center rounded-2xl bg-gold px-4 text-sm font-black text-bf-ontag">
+            Play from my place
           </a>
-          <a href={`/books/${b.id}`} className="rounded-lg bg-bf-s2 px-4 py-2 text-sm font-extrabold">
-            Read
+          <a href={`/books/${b.id}`} className="inline-flex h-11 items-center rounded-lg bg-bf-s2 px-4 text-sm font-extrabold">
+            Open
           </a>
         </div>
       </div>
@@ -99,6 +116,13 @@ export default function BooksPage() {
   const [menu, setMenu] = useState(""); // the book whose ⋯ menu is open
   const [covers, setCovers] = useState<Record<string, string>>({}); // blob URLs of covers read on this device
   const asked = useRef(new Set<string>());
+  const [rate, setRate] = useState(1); // the voice's speed, for times left (read in an effect)
+  const [voiceHere, setVoiceHere] = useState(false); // the voice is downloaded on this device
+  const [, setQueueOrder] = useState(0); // bumped when the article queue is rearranged
+  useEffect(() => {
+    setRate(loadVoicePrefs().rate);
+    void voiceOnDevice().then(setVoiceHere);
+  }, []);
   useEffect(() => {
     for (const id of here ?? []) {
       if (asked.current.has(id)) continue;
@@ -295,7 +319,19 @@ export default function BooksPage() {
     const pct = finishedAt !== undefined ? 100 : (progress?.percent ?? 0);
     const text = (
       <>
-        <BookCover id={b.id} title={b.title} src={covers[b.id]} />
+        <span className="relative block">
+          <BookCover title={b.title} src={covers[b.id]} />
+          {online && (
+            <span role="img" aria-label="Stored online" className={badge}>
+              <CloudIcon />
+            </span>
+          )}
+          {!onDevice && !online && (
+            <span role="img" aria-label="Not on this device" className={badge}>
+              <MissingIcon />
+            </span>
+          )}
+        </span>
         <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-bf-s2" aria-hidden>
           <span className="block h-full bg-gold" style={{ width: `${pct}%` }} />
         </span>
@@ -305,8 +341,6 @@ export default function BooksPage() {
         </span>
         <span className="block truncate text-xs text-bf-ink/60">{b.author}</span>
         <span className="block text-[11px] text-bf-ink/55">{status}</span>
-        {online && <span className="block text-[11px] text-bf-ink/45">Stored online: downloads when you open it.</span>}
-        {!onDevice && !online && <span className="block text-[11px] text-bf-ink/45">The file isn&apos;t on this device.</span>}
       </>
     );
     return (
@@ -398,6 +432,18 @@ export default function BooksPage() {
   const articles = [...shelf.reading, ...shelf.finished].filter((b) => !isBook(b));
   // The book read most recently that isn't finished and has a place.
   const continueBook = shelf.reading.find((b) => isBook(b) && b.position && (here?.has(b.entry.id) || b.entry.fileParts));
+  // Unfinished articles in queue order (Play all reads them back to back), then finished ones.
+  const queue = articleQueue(articles); // queueOrder re-renders after a move
+  const doneArticles = articles.filter((a) => a.finishedAt !== undefined);
+  const articleLeft = (a: ShelfBook) => sizesTimeLeft(a.entry.sizes, a.position ?? { chapter: 0, sentence: 0 }, rate)?.book ?? null;
+  const queueLeft = queue.reduce((t, a) => t + (articleLeft(a) ?? 0), 0);
+  // One legend for the cover badges, under the shelves, when any shows.
+  const badges = { online: false, missing: false };
+  for (const { entry: b } of [...shelf.reading, ...shelf.finished].filter(isBook)) {
+    const onDevice = here?.has(b.id) ?? true;
+    if (!onDevice && b.fileParts) badges.online = true;
+    else if (!onDevice) badges.missing = true;
+  }
 
   const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
 
@@ -589,7 +635,9 @@ export default function BooksPage() {
                     <span className="block text-xs font-normal text-bf-ink/60">Most in {toSort.top.title}</span>
                   </a>
                 )}
-                {continueBook && <ContinueCard book={continueBook} cover={covers[continueBook.entry.id]} />}
+                {continueBook && (
+                  <ContinueCard book={continueBook} cover={covers[continueBook.entry.id]} rate={rate} offline={voiceHere && !!here?.has(continueBook.entry.id)} />
+                )}
                 {(
                 [
                   ["Reading", shelf.reading.filter(isBook)],
@@ -605,49 +653,91 @@ export default function BooksPage() {
                     </ul>
                   </section>
                 ))}
+                {(badges.online || badges.missing) && (
+                  <p aria-label="What the badges mean" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-bf-ink/60">
+                    {badges.online && (
+                      <span className="flex items-center gap-1.5">
+                        <CloudIcon /> Stored online: downloads when you open it
+                      </span>
+                    )}
+                    {badges.missing && (
+                      <span className="flex items-center gap-1.5">
+                        <MissingIcon /> Not on this device: add the file from ⋯
+                      </span>
+                    )}
+                  </p>
+                )}
                 {articles.length > 0 && (
                   <section className="space-y-2" aria-label="Articles">
-                    <h2 className={LABEL}>Articles</h2>
-                    <ul className="divide-y divide-bf-line/60 rounded-2xl bg-bf-s1 px-4" aria-label="Your articles">
-                      {articles.map(({ entry: a, position, finishedAt }) => (
-                        <li key={a.id} className="flex items-center gap-3 py-2.5">
-                          {here && !here.has(a.id) && !a.fileParts && a.sourceId ? (
-                            <>
-                              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{a.title}</span>
-                              <button
-                                onClick={() => void article(a.sourceId!.replace(/^article:/, ""))}
-                                disabled={!!fetchingArticle}
-                                aria-label={`Fetch ${a.title} again`}
-                                className="rounded-full bg-gold px-3 py-1 text-sm font-semibold text-bf-ontag disabled:opacity-50"
-                              >
-                                {fetchingArticle ? "Fetching…" : "Fetch again"}
-                              </button>
-                            </>
-                          ) : (
-                            <a href={`/books/${a.id}`} className="min-w-0 flex-1 transition hover:text-gold">
-                              <span className="block truncate text-sm font-semibold">{a.title}</span>
-                              <span className="block text-xs text-bf-ink/55">
-                                {finishedAt !== undefined ? "Finished" : position ? progressLabel(bookProgress(a.sizes, position)) : "Not started"}
+                    <div className="flex items-center gap-3">
+                      <h2 className={LABEL}>Articles{queue.length > 0 && queueLeft > 0 ? ` · ${queue.length} to hear · ${formatLeft(queueLeft)}` : ""}</h2>
+                      {queue.length > 0 && (
+                        <a href={`/books/${queue[0].entry.id}?queue=1`} className="ml-auto inline-flex h-10 items-center rounded-2xl bg-gold px-4 text-sm font-black text-bf-ontag">
+                          Play all
+                        </a>
+                      )}
+                    </div>
+                    <ol className="divide-y divide-bf-line/60 rounded-2xl bg-bf-s1 px-4" aria-label="Your articles">
+                      {[...queue, ...doneArticles].map((item, i) => {
+                        const { entry: a, position, finishedAt } = item;
+                        const queued = i < queue.length;
+                        const left = queued ? articleLeft(item) : null;
+                        const move = (by: -1 | 1) => {
+                          moveInQueue(queue, a.id, by);
+                          setQueueOrder((n) => n + 1);
+                        };
+                        return (
+                          <li key={a.id} className="flex items-center gap-3 py-2.5">
+                            <span className="w-5 shrink-0 font-bfm text-[13px] font-bold text-bf-ink/45">{queued ? i + 1 : ""}</span>
+                            {here && !here.has(a.id) && !a.fileParts && a.sourceId ? (
+                              <>
+                                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{a.title}</span>
+                                <button
+                                  onClick={() => void article(a.sourceId!.replace(/^article:/, ""))}
+                                  disabled={!!fetchingArticle}
+                                  aria-label={`Fetch ${a.title} again`}
+                                  className="rounded-full bg-gold px-3 py-1 text-sm font-semibold text-bf-ontag disabled:opacity-50"
+                                >
+                                  {fetchingArticle ? "Fetching…" : "Fetch again"}
+                                </button>
+                              </>
+                            ) : (
+                              <a href={`/books/${a.id}`} className="min-w-0 flex-1 transition hover:text-gold">
+                                <span className="block truncate text-sm font-semibold">{a.title}</span>
+                                <span className="block text-xs text-bf-ink/55">
+                                  {finishedAt !== undefined ? "Finished" : position ? progressLabel(bookProgress(a.sizes, position)) : "Not started"}
+                                  {left !== null && ` · ${formatLeft(left)}`}
+                                </span>
+                              </a>
+                            )}
+                            {queued && queue.length > 1 && (
+                              <span className="flex shrink-0 gap-1">
+                                <button onClick={() => move(-1)} disabled={i === 0} aria-label={`Move ${a.title} up`} className="h-9 w-9 rounded-lg bg-bf-s2 font-black disabled:opacity-30">
+                                  ↑
+                                </button>
+                                <button onClick={() => move(1)} disabled={i === queue.length - 1} aria-label={`Move ${a.title} down`} className="h-9 w-9 rounded-lg bg-bf-s2 font-black disabled:opacity-30">
+                                  ↓
+                                </button>
                               </span>
-                            </a>
-                          )}
-                          {removing === a.id ? (
-                            <>
-                              <button onClick={() => remove(a.id)} className="rounded-full bg-red-400/90 px-3 py-1 text-sm font-semibold text-bf-ontag">
-                                Yes, remove
+                            )}
+                            {removing === a.id ? (
+                              <>
+                                <button onClick={() => remove(a.id)} className="rounded-full bg-red-400/90 px-3 py-1 text-sm font-semibold text-bf-ontag">
+                                  Yes, remove
+                                </button>
+                                <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-sm text-bf-ink/80">
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button onClick={() => setRemoving(a.id)} aria-label={`Remove ${a.title}`} className="text-sm text-bf-ink/60">
+                                Remove
                               </button>
-                              <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-sm text-bf-ink/80">
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <button onClick={() => setRemoving(a.id)} aria-label={`Remove ${a.title}`} className="text-sm text-bf-ink/60">
-                              Remove
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
                   </section>
                 )}
               </>

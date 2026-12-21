@@ -9,6 +9,7 @@
 import { useEffect, useRef } from "react";
 import { SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "./sync";
 import { merge3 } from "./syncDocs";
+import { MAX_SAYINGS, Saying, cleanSaying } from "./sayings";
 
 export type BookSource = "upload" | "standard-ebooks" | "gutenberg" | "article"; // article: a web page, sourceId "article:<address>"
 export type BookEntry = {
@@ -49,8 +50,12 @@ type Item = {
   // choice wins, apart from `updatedAt`). Absent: on for books, off for articles (dialogueOn).
   dialogue?: { on: boolean; at: number };
   marks?: Mark[]; // merged mark by mark, apart from `updatedAt`
+  // "Say it like" words for this book, merged word by word (lower case) like marks: the later `at` wins,
+  // and a removal is a `deleted` marker.
+  sayings?: StoredSaying[];
   updatedAt: number;
 };
+export type StoredSaying = Saying & { at: number; deleted?: true };
 // Seconds listened per local day ("YYYY-MM-DD"), per device: each device only adds to its own count,
 // so a merge takes the larger of each and two devices listening on one day add up.
 export type Listening = Record<string, Record<string, number>>;
@@ -141,10 +146,22 @@ export function mergeMarks(a: Mark[] = [], b: Mark[] = []): Mark[] {
   return [...out.values()];
 }
 
+/** Both copies' sayings, word by word (any case), the later change winning. */
+export function mergeSayings(a: StoredSaying[] = [], b: StoredSaying[] = []): StoredSaying[] {
+  const out = new Map<string, StoredSaying>();
+  for (const s of [...a, ...b]) {
+    const key = s.word.toLowerCase();
+    const had = out.get(key);
+    if (!had || s.at > had.at) out.set(key, s);
+  }
+  return [...out.values()];
+}
+
 const withMarks = (item: Item, local: Item, server: Item): Item => {
-  const { marks: _marks, ...rest } = item;
+  const { marks: _marks, sayings: _sayings, ...rest } = item;
   const marks = mergeMarks(local.marks, server.marks);
-  return marks.length ? { ...rest, marks } : rest;
+  const sayings = mergeSayings(local.sayings, server.sayings);
+  return { ...rest, ...(marks.length ? { marks } : {}), ...(sayings.length ? { sayings } : {}) };
 };
 
 const both = (local: Item, server: Item): Item => {
@@ -351,6 +368,35 @@ export function removeMark(id: string, kind: MarkKind, chapter: number, sentence
 export function keepPauseMark(id: string, pause: Mark, kind: "bookmark" | "highlight"): void {
   saveMark(id, { kind, chapter: pause.chapter, sentence: pause.sentence, text: pause.text });
   removeMark(id, "pause", pause.chapter, pause.sentence);
+}
+
+// ---------------- Say it like ----------------
+
+/** A book's "say it like" words, in the order they were added. */
+export const loadSayings = (id: string): Saying[] => {
+  const item = readDoc().items.find((i) => i.entry.id === id);
+  return (item && !item.removed ? (item.sayings ?? []) : []).filter((s) => !s.deleted).sort((a, b) => a.at - b.at).map(({ word, say }) => ({ word, say }));
+};
+
+function putSaying(id: string, saying: StoredSaying): boolean {
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id);
+  if (!item || item.removed) return false;
+  const others = (item.sayings ?? []).filter((s) => s.word.toLowerCase() !== saying.word.toLowerCase());
+  if (!saying.deleted && others.filter((s) => !s.deleted).length >= MAX_SAYINGS) return false;
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, sayings: [...others, saying] } : i)) });
+  markDirty(BOOKS_DOC);
+  return true;
+}
+
+/** Add or change how the voice says a word in this book. False when the word or saying is empty, or the list is full. */
+export function saveSaying(id: string, word: string, say: string): boolean {
+  const clean = cleanSaying(word, say);
+  return !!clean && putSaying(id, { ...clean, at: Date.now() });
+}
+
+export function removeSaying(id: string, word: string): void {
+  putSaying(id, { word: word.trim(), say: "", at: Date.now(), deleted: true });
 }
 
 let pending = false; // a position changed here that hasn't been queued for syncing yet

@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 
 // The lock screen, the notification, a car or headset and a laptop's media keys: what they show while a
 // book is open, and what their buttons do. Browsers without a media session (or an action) are left alone.
-export type NowPlaying = { title: string; artist: string; album: string };
+// artwork: a picture of the cover (a blob URL), shown on the lock screen and the car display.
+export type NowPlaying = { title: string; artist: string; album: string; artwork?: { src: string; type: string } };
 // back and next move the place one skip step; seek buttons (where a device shows them) do the same.
 export type MediaControls = { play: () => void; pause: () => void; back: () => void; next: () => void };
 
@@ -40,11 +41,12 @@ export function useMediaControls(now: NowPlaying | null, playing: boolean, contr
   useEffect(() => {
     const ms = session();
     if (!ms || !now || typeof MediaMetadata === "undefined") return;
-    ms.metadata = new MediaMetadata(now);
+    const { artwork, ...text } = now;
+    ms.metadata = new MediaMetadata({ ...text, ...(artwork && { artwork: [{ src: artwork.src, sizes: "512x512", type: artwork.type }] }) });
     return () => {
       ms.metadata = null;
     };
-  }, [now?.title, now?.artist, now?.album]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [now?.title, now?.artist, now?.album, now?.artwork?.src]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const ms = session();
