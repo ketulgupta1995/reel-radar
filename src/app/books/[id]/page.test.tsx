@@ -100,6 +100,7 @@ beforeEach(() => {
   voice.download = null;
   voice.files = null;
   vi.stubGlobal("Audio", FakeAudio);
+  vi.stubGlobal("scrollTo", vi.fn()); // a chapter change scrolls to the top; jsdom has no scrolling
   URL.createObjectURL = (b: Blob) => `blob:${(b as Blob & { said?: string }).said ?? ""}`;
   URL.revokeObjectURL = () => {};
 });
@@ -330,15 +331,37 @@ describe("Player", () => {
     expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
   });
 
-  it("jumps with a tap, and with Back and Next, without reading while paused", async () => {
+  it("jumps with a tap, and Back and Forward one skip step (chosen in ⋯, kept per device), without reading while paused", async () => {
     await openUploaded();
     fireEvent.click(sentence("Nobody argued."));
     expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
     expect(said()).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Previous sentence" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("button", { name: "More" }).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(within(screen.getByRole("group", { name: "Skip step" })).getByRole("button", { name: "1" }));
+    expect(localStorage.getItem("books-skip-v1")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Back 1 sentences" }));
     expect(sentence("Mr. Rao kept the clock fast.").getAttribute("aria-current")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Next sentence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forward 1 sentences" }));
     expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+    expect(said()).toEqual([]);
+  });
+
+  it("bookmarks the sentence being read in one tap, B and H mark it from the keyboard, and Undo takes it back", async () => {
+    const { id } = await openUploaded();
+    fireEvent.click(sentence("Nobody argued."));
+    fireEvent.click(screen.getByRole("button", { name: "Bookmark this sentence" }));
+    expect(screen.getByRole("status").textContent).toContain("Bookmarked");
+    expect(loadMarks(id).map((m) => [m.kind, m.sentence])).toEqual([["bookmark", 2]]);
+    fireEvent.click(screen.getByRole("button", { name: "Bookmark this sentence" }));
+    expect(screen.getByRole("status").textContent).toBe("Already bookmarked");
+    fireEvent.keyDown(document.body, { key: "h" });
+    expect(screen.getByRole("status").textContent).toContain("Highlighted");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(loadMarks(id).map((m) => m.kind)).toEqual(["bookmark"]);
+    fireEvent.click(sentence("Mr. Rao kept the clock fast."));
+    fireEvent.keyDown(document.body, { key: "b" });
+    expect(loadMarks(id)).toHaveLength(2);
   });
 
   it("has chapter and speed controls in the player bar", async () => {
@@ -1440,7 +1463,7 @@ describe("Lock screen, car and media keys", () => {
     await key("ArrowRight", field);
     await key("ArrowRight", screen.getByLabelText("Playback speed"));
     await key("ArrowRight", document.body, { altKey: true });
-    await key(" ", screen.getByRole("button", { name: "Next sentence" }));
+    await key(" ", screen.getByRole("button", { name: "Forward 3 sentences" }));
     field.remove();
     expect(current()).toBe("Mr. Rao kept the clock fast.");
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();

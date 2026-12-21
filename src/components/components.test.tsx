@@ -129,6 +129,28 @@ describe("AppFrame", () => {
     expect(screen.getAllByRole("link", { name: "Tonight" }).every((l) => !l.hasAttribute("aria-current"))).toBe(true);
   });
 
+  it("shows the tab bar only on the tabs' own pages with barOnTabs", () => {
+    const two: FrameTab[] = [
+      { href: "/books", label: "Library", icon: "book" },
+      { href: "/books/stats", label: "Stats", icon: "log" },
+    ];
+    pathname.value = "/books/stats";
+    const { unmount } = render(
+      <AppFrame app="books" label="Books" tabs={two} barOnTabs>
+        <p>Stats</p>
+      </AppFrame>,
+    );
+    expect(screen.getByRole("navigation", { name: "Tabs" })).toBeTruthy();
+    unmount();
+    pathname.value = "/books/abc123";
+    render(
+      <AppFrame app="books" label="Books" tabs={two} barOnTabs>
+        <p>A book</p>
+      </AppFrame>,
+    );
+    expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+  });
+
   it("steps aside when hidden, and has no tab bar for a single tab", () => {
     pathname.value = "/piano";
     const { unmount } = render(

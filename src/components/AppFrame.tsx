@@ -56,6 +56,7 @@ export function AppFrame({
   tabs,
   status,
   hidden = false,
+  barOnTabs = false,
   railFooter,
   aside,
   children,
@@ -65,13 +66,14 @@ export function AppFrame({
   tabs: FrameTab[];
   status?: ReactNode; // a small line at the end of the top row (on a laptop the row holds only it), rendered once
   hidden?: boolean; // the rail and tab bar step aside (a full-screen piano stage)
+  barOnTabs?: boolean; // a phone's tab bar shows only on the tabs' own pages (Books: none on a book)
   railFooter?: ReactNode; // at the foot of the laptop rail (Reel Radar's Rate your history)
   aside?: ReactNode; // a third, 420 px column from lg (Reel Radar's title panel)
   children: ReactNode;
 }) {
   const path = usePathname() ?? tabs[0]?.href ?? "/";
   const active = activeOf(tabs, path);
-  const bar = tabs.length > 1 && !hidden;
+  const bar = tabs.length > 1 && !hidden && (!barOnTabs || tabs.some((t) => t.href === path));
   return (
     <div className={`lg:grid lg:min-h-screen ${aside ? "lg:grid-cols-[220px_minmax(0,1fr)_420px]" : "lg:grid-cols-[220px_minmax(0,1fr)]"}`}>
       <nav hidden={hidden} aria-label={label} className="hidden border-r border-bf-line/60 bg-bf-s1 px-3.5 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-1">

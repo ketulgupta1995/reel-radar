@@ -31,13 +31,12 @@ import { skipPlace } from "@/lib/player";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
 import { MarksList } from "./MarksList";
 import { MarksScreen } from "./MarksScreen";
-import { PlayerBar } from "./PlayerBar";
+import { MoreControls, PlayerBar } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
 import { DisplaySettings, Finder, ListenMode, RecordingSection, VoiceSettings } from "./Settings";
-import { Sleep, label, summary } from "./ui";
+import { SKIP_KEY, Sleep, loadSkipStep, summary } from "./ui";
 
 const SETTLE_MS = 700; // how long your scrolling must stop before "Play from here" is offered
-const SKIP_STEP = 3; // sentences moved by Previous/Next on the lock screen, car or keys
 const COMMIT_EVERY_MS = 3 * 60_000; // while playing, the place is queued for syncing this often
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"]); // Space plays or pauses
 import { useWakeLock } from "@/lib/useWakeLock";
@@ -88,6 +87,9 @@ export default function BookPage() {
   const [marks, setMarks] = useState<Mark[]>([]);
   const [pauses, setPauses] = useState<Mark[]>([]); // pause marks to sort
   const [marksOpen, setMarksOpen] = useState(false); // the Marks screen over the reader
+  const [moreOpen, setMoreOpen] = useState(false); // the ⋯ panel above the player bar
+  const [step, setStep] = useState(3); // the skip step, per device (read in an effect)
+  const [done, setDone] = useState<{ said: string; undo?: () => void } | null>(null); // "Bookmarked · Undo"
   const [picked, setPicked] = useState<number | null>(null);
   const [exported, setExported] = useState("");
   const [sleep, setSleep] = useState<Sleep>(null);
@@ -101,6 +103,7 @@ export default function BookPage() {
   offerRef.current = offer;
   useEffect(() => {
     setReading(loadReadingPrefs());
+    setStep(loadSkipStep());
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
   }, [id]);
@@ -314,7 +317,7 @@ export default function BookPage() {
   useWakeLock(playing);
   // The lock screen, car and media keys control the voice (a recording's own player has its own).
   const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "" } : null;
-  useMediaControls(nowPlaying, playing, { play: player.play, pause: () => (markPause.current(), player.pause()), back: () => skip(-SKIP_STEP), next: () => skip(SKIP_STEP) });
+  useMediaControls(nowPlaying, playing, { play: player.play, pause: () => (markPause.current(), player.pause()), back: () => skip(-step), next: () => skip(step) });
 
   const switchTo = (next: ListenMode) => {
     if (next === mode || !book) return;
@@ -343,8 +346,8 @@ export default function BookPage() {
   };
   // On a laptop: Space plays or pauses, ← and → move one skip step. Not while typing in a field, not
   // with a modifier (the browser's shortcuts), and Space on a button or link still presses it.
-  const keys = useRef({ playing: false, play: player.play, pause: player.pause, skip });
-  keys.current = { playing: state.status === "playing", play: player.play, pause: player.pause, skip };
+  const keys = useRef({ playing: false, play: player.play, pause: player.pause, skip, step, markNow: (_kind: "bookmark" | "highlight") => {} });
+  keys.current = { playing: state.status === "playing", play: player.play, pause: player.pause, skip, step, markNow: (kind) => markNow(kind) };
   useEffect(() => {
     if (!book || mode !== "speech") return;
     const onKey = (e: KeyboardEvent) => {
@@ -358,7 +361,10 @@ export default function BookPage() {
         else k.play();
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
-        k.skip(e.key === "ArrowLeft" ? -SKIP_STEP : SKIP_STEP);
+        k.skip(e.key === "ArrowLeft" ? -k.step : k.step);
+      } else if (e.key === "b" || e.key === "h") {
+        e.preventDefault();
+        k.markNow(e.key === "b" ? "bookmark" : "highlight");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -402,6 +408,33 @@ export default function BookPage() {
     if (markAt(kind, i)) removeMark(id, kind, chapter, i);
     else saveMark(id, { kind, chapter, sentence: i, text: sentences[i] });
     setMarks(loadMarks(id));
+  };
+  // One tap (🔖, or B / H on a laptop): mark the sentence being read, with Undo.
+  const markNow = (kind: "bookmark" | "highlight") => {
+    const i = state.index;
+    if (sentences[i] === undefined) return;
+    const name = kind === "bookmark" ? "Bookmarked" : "Highlighted";
+    if (markAt(kind, i)) return setDone({ said: `Already ${name.toLowerCase()}` });
+    saveMark(id, { kind, chapter, sentence: i, text: sentences[i] });
+    setMarks(loadMarks(id));
+    const at = chapter;
+    setDone({
+      said: name,
+      undo: () => {
+        removeMark(id, kind, at, i);
+        setMarks(loadMarks(id));
+        setDone(null);
+      },
+    });
+  };
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setDone(null), 5000);
+    return () => clearTimeout(t);
+  }, [done]);
+  const chooseStep = (n: number) => {
+    setStep(n);
+    localStorage.setItem(SKIP_KEY, String(n));
   };
   const saveNote = (i: number, note: string) => {
     saveMark(id, { kind: "highlight", chapter, sentence: i, text: sentences[i], note });
@@ -467,7 +500,7 @@ export default function BookPage() {
 
   return (
     <main>
-      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 max-lg:pb-64 lg:px-8 lg:pt-7">
+      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 lg:px-8 lg:pt-7">
         <div className="flex items-center justify-between">
           <BackLink href="/books">Library</BackLink>
           {book && (
@@ -557,42 +590,6 @@ export default function BookPage() {
                     )}
                   </div>
                 )}
-
-                <div className="space-y-2">
-                  <details className="group">
-                    <summary className={summary}>Display</summary>
-                    <DisplaySettings reading={reading} choose={choose} />
-                  </details>
-
-                  <details className="group">
-                    <summary className={summary}>Voice &amp; recording</summary>
-                    <VoiceSettings player={player}>{recordingSection}</VoiceSettings>
-                  </details>
-
-                  <details className="group">
-                    <summary className={summary}>Notes &amp; bookmarks{marks.length ? ` (${marks.length})` : ""}{pauses.length ? ` · ${pauses.length} to sort` : ""}</summary>
-                    <MarksList book={book} marks={marks} pauses={pauses} onKeep={keepPause} onDrop={dropPause} exported={exported} onGo={goToMark} onRemove={forget} onSave={saveExport} onCopy={copyExport} />
-                  </details>
-                </div>
-
-                <label htmlFor="chapter" className={label}>
-                  Chapter
-                </label>
-                <select
-                  id="chapter"
-                  value={chapter}
-                  onChange={(e) => {
-                    start.current = { index: 0, play: false };
-                    setChapter(Number(e.target.value));
-                  }}
-                  className="w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
-                >
-                  {book.chapters.map((c, i) => (
-                    <option key={i} value={i}>
-                      {c.title}
-                    </option>
-                  ))}
-                </select>
                 <div className={`mx-auto rounded-2xl px-4 py-5 sm:px-6 ${pageClass(reading)}`}>
                   <p ref={textRef} className={readingClass(reading)} aria-label="Chapter text">
                     {sentences.map((s, i) => {
@@ -656,7 +653,46 @@ export default function BookPage() {
       </div>
 
       {book && mode === "speech" && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 max-lg:bottom-[70px] max-lg:pb-3 lg:left-[220px]">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:left-[220px]">
+          <section aria-label="More" className={`mx-auto mb-3 max-h-[60vh] max-w-3xl space-y-3 overflow-y-auto border-b border-bf-line/60 pb-3 ${moreOpen ? "" : "hidden"}`}>
+            <MoreControls
+              chapters={book.chapters.map((c) => c.title)}
+              chapter={chapter}
+              onChapter={goToChapter}
+              sleep={sleep}
+              sleepLeft={sleepLeft}
+              onSleep={chooseSleep}
+              step={step}
+              onStep={chooseStep}
+            />
+
+                <div className="space-y-2">
+                  <details className="group">
+                    <summary className={summary}>Display</summary>
+                    <DisplaySettings reading={reading} choose={choose} />
+                  </details>
+
+                  <details className="group">
+                    <summary className={summary}>Voice &amp; recording</summary>
+                    <VoiceSettings player={player}>{recordingSection}</VoiceSettings>
+                  </details>
+
+                  <details className="group">
+                    <summary className={summary}>Notes &amp; bookmarks{marks.length ? ` (${marks.length})` : ""}{pauses.length ? ` · ${pauses.length} to sort` : ""}</summary>
+                    <MarksList book={book} marks={marks} pauses={pauses} onKeep={keepPause} onDrop={dropPause} exported={exported} onGo={goToMark} onRemove={forget} onSave={saveExport} onCopy={copyExport} />
+                  </details>
+                </div>
+          </section>
+          {done && (
+            <p role="status" className="mx-auto mb-2 flex max-w-3xl items-center gap-3 text-sm">
+              {done.said}
+              {done.undo && (
+                <button onClick={done.undo} className="font-bold text-gold">
+                  Undo
+                </button>
+              )}
+            </p>
+          )}
           {picked !== null && pickedText !== undefined && (
             <SentenceActions
               key={`${chapter}:${picked}`}
@@ -684,17 +720,14 @@ export default function BookPage() {
             playing={playing}
             onPlay={player.play}
             onPause={player.pause}
-            onBack={() => player.jump(state.index - 1)}
-            onNext={() => player.jump(state.index + 1)}
+            step={step}
+            onBack={() => skip(-step)}
+            onForward={() => skip(step)}
             rate={player.prefs.rate}
             onRate={(rate) => player.choose({ rate })}
-            sleep={sleep}
-            sleepLeft={sleepLeft}
-            onSleep={chooseSleep}
-            canPrevChapter={chapter > 0}
-            canNextChapter={chapter + 1 < book.chapters.length}
-            onPrevChapter={() => goToChapter(chapter - 1)}
-            onNextChapter={() => goToChapter(chapter + 1)}
+            onBookmark={() => markNow("bookmark")}
+            moreOpen={moreOpen}
+            onMore={() => setMoreOpen((o) => !o)}
           />
         </div>
       )}
