@@ -174,7 +174,7 @@ src/
 ├── proxy.ts                      # Auth gate: pages redirect to /login, APIs return 401
 ├── app/
 │   ├── layout.tsx, globals.css   # Root layout + Tailwind base
-│   ├── page.tsx                  # Home: app launcher (cards from lib/apps.ts)
+│   ├── page.tsx                  # Home: app launcher (cards from lib/apps.ts, plus a "Continue where you left off" card for the last book read, ContinueReading.tsx)
 │   ├── reel-radar/               # Reel Radar: Tonight (page.tsx), find/, library/, stats/, rate/, person/[id]/,
 │   │                             #   the shell (tabs, title sheet), movies.tsx (state provider)
 │   ├── todos/                    # Daily Planner: one page, four tabs (Today, Calendar, Plans, Stats), a Settings panel behind the header gear, and their parts

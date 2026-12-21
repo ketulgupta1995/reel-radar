@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { APPS } from "@/lib/apps";
+import { routeFetch } from "@/test/pages";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
@@ -10,7 +11,15 @@ import Layout, { metadata } from "./layout";
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", routeFetch());
 });
+
+const book = (id: string, title: string, extra: object) => ({
+  entry: { id, title, author: "Jane Austen", source: "upload", hash: id, addedAt: 1, sizes: [10, 10] },
+  updatedAt: 1,
+  ...extra,
+});
+const seedBooks = (items: object[]) => localStorage.setItem("reel-radar-books", JSON.stringify({ items }));
 
 describe("Home", () => {
   it("links to every registered app", () => {
@@ -19,6 +28,28 @@ describe("Home", () => {
       const link = screen.getByText(app.name).closest("a")!;
       expect(link.getAttribute("href")).toBe(app.href);
     }
+  });
+});
+
+describe("Continue reading", () => {
+  it("offers the book read most recently, with its place", async () => {
+    seedBooks([
+      book("aaaa", "Emma", { position: { chapter: 0, sentence: 5 }, updatedAt: 10 }),
+      book("bbbb", "Persuasion", { position: { chapter: 1, sentence: 5 }, updatedAt: 20 }),
+      book("cccc", "Not started yet", { updatedAt: 30 }),
+      book("dddd", "Done", { position: { chapter: 1, sentence: 9 }, finished: { done: true, at: 40 }, updatedAt: 40 }),
+    ]);
+    render(<Home />);
+    const card = await screen.findByRole("link", { name: "Continue reading Persuasion" });
+    expect(card.getAttribute("href")).toBe("/books/bbbb");
+    expect(card.textContent).toContain("Jane Austen · Chapter 2 of 2 · 75%");
+  });
+
+  it("shows nothing when no book has been started", async () => {
+    seedBooks([book("cccc", "Not started yet", {}), book("eeee", "Gone", { position: { chapter: 0, sentence: 1 }, removed: true })]);
+    render(<Home />);
+    await screen.findByText(APPS[0].name);
+    expect(screen.queryByText("Continue where you left off")).toBeNull();
   });
 });
 

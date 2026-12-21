@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FrameIcon, FrameIconSvg } from "@/components/AppFrame";
 import { bfFonts } from "@/components/bfFonts";
 import { APPS, AppId } from "@/lib/apps";
+import { ContinueReading } from "./ContinueReading";
 
 // Each app's icon (kept here: a server page can't read plain values out of a "use client" module).
 const APP_ICON: Record<AppId, FrameIcon> = { "reel-radar": "film", planner: "checklist", money: "wallet", books: "book", piano: "keys" };
@@ -15,6 +16,8 @@ export default function Home() {
           <span className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-muted">My apps</span>
           <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">What are we doing today?</h1>
         </div>
+
+        <ContinueReading />
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:mt-10 lg:gap-4">
           {APPS.map((app) => (
