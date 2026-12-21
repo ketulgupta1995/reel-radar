@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books";
-import { dayKey, loadListening, loadMarks, loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
+import { dayKey, dialogueOn, loadListening, loadMarks, loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
 import { loadDayLog } from "@/lib/todos";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
@@ -91,6 +91,7 @@ const press = (name: string) =>
     await tick();
   });
 const sentence = (text: string) => screen.getByRole("button", { name: text });
+const queuedBooks = () => JSON.parse(localStorage.getItem("reel-radar-sync:books") ?? "{}").dirty === true;
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -656,6 +657,18 @@ describe("Player", () => {
     expect(sentence("“Just one loaf,” she said, smiling.").getAttribute("aria-current")).toBe("true"); // one sentence, two voices
     await finishSpeaking();
     expect(said().at(-1)).toBe("He nodded.");
+  });
+
+  it("turns the dialogue voice off for this book only, from the ⋯ panel, and keeps it with the book", async () => {
+    const { id } = await openUploaded({ chapters: [["", ["“Wait,” he said.", "“Stop,” she said."]]] });
+    const sw = screen.getByRole("group", { name: "Dialogue voice for this book" });
+    expect(within(sw).getByRole("button", { name: "On" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(sw).getByRole("button", { name: "Off" }));
+    expect(dialogueOn(id)).toBe(false);
+    expect(queuedBooks()).toBe(true);
+    await press("Play");
+    expect(voice.made[0]).toMatchObject({ text: "“Wait,” he said.", voice: "vjFyp2BcCyTlUmYb" });
+    expect(loadVoicePrefs().dialogue).toBe("YyKcxPG7iIgS3jsK"); // the voice for quotes stays one setting
   });
 
   it("keeps a speech that runs over several sentences in the dialogue voice", async () => {

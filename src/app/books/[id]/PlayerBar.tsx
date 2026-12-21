@@ -63,6 +63,8 @@ export function MoreControls(props: {
   onSleep: (value: string) => void;
   step: number;
   onStep: (step: number) => void;
+  dialogue: boolean;
+  onDialogue: (on: boolean) => void;
 }) {
   const { chapter, chapters, sleep } = props;
   const small = "whitespace-nowrap rounded-lg bg-bf-s2 px-3 py-2 text-[13px] font-extrabold disabled:opacity-40";
@@ -110,6 +112,14 @@ export function MoreControls(props: {
           {SKIP_STEPS.map((n) => (
             <button key={n} onClick={() => props.onStep(n)} aria-pressed={props.step === n} className={chip(props.step === n)}>
               {n}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label="Dialogue voice for this book" className="flex items-center gap-1.5">
+          <span className="text-[13px] text-bf-ink/60">Dialogue voice</span>
+          {[true, false].map((on) => (
+            <button key={String(on)} onClick={() => props.onDialogue(on)} aria-pressed={props.dialogue === on} className={chip(props.dialogue === on)}>
+              {on ? "On" : "Off"}
             </button>
           ))}
         </div>

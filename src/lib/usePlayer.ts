@@ -21,7 +21,8 @@ const AHEAD = 3;
 // Clips for the next sentences are made while one plays. Pausing stops the clip, and playing again
 // starts that sentence over (its clip is kept, so at once).
 // onOutsidePause: called when something outside the page paused playing (lock screen, headset, car, Bluetooth).
-export function usePlayer(sentences: string[], onOutsidePause?: () => void) {
+// dialogueOn: this book's dialogue-voice switch; off reads every sentence in the narrator's voice.
+export function usePlayer(sentences: string[], onOutsidePause?: () => void, dialogueOn = true) {
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
@@ -35,6 +36,8 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void) {
   const ownRef = useRef(own);
   const failures = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const dialogueOnRef = useRef(dialogueOn);
+  dialogueOnRef.current = dialogueOn;
   const outside = useRef(onOutsidePause);
   outside.current = onOutsidePause;
   const selfPaused = useRef(false); // the next "pause" event comes from this hook, not from outside
@@ -98,7 +101,8 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void) {
   // The pieces of sentence `index` with the voice for each: narration in the main voice, quoted speech
   // in the dialogue voice (when one is chosen and differs).
   const piecesOf = useCallback((index: number): { text: string; voice: string }[] => {
-    const { voice, dialogue } = prefsRef.current;
+    const { voice } = prefsRef.current;
+    const dialogue = dialogueOnRef.current ? prefsRef.current.dialogue : null;
     const text = sentencesRef.current[index] ?? "";
     const parts = dialogue && dialogue !== voice ? splitDialogue(text, startsRef.current[index] ?? null).parts : [];
     const spoken = parts.length ? parts : [{ text, quoted: false }];
@@ -107,7 +111,8 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void) {
 
   // The clip for piece `part` of sentence `index` of the loaded chapter, made once and shared.
   const clip = useCallback((index: number, part: number): Promise<Blob> => {
-    const { voice: main, dialogue } = prefsRef.current;
+    const { voice: main } = prefsRef.current;
+    const dialogue = dialogueOnRef.current ? prefsRef.current.dialogue : null;
     const piece = piecesOf(index)[part] ?? { text: "", voice: main };
     const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${main}|${dialogue}`;
     let made = clips.current.get(key);

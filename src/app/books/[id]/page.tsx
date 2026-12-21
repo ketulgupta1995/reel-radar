@@ -10,6 +10,8 @@ import {
   MarkKind,
   RecordingChoice,
   commitPosition,
+  dialogueOn,
+  setDialogue,
   keepPauseMark,
   loadMarks,
   loadPauseMarks,
@@ -70,7 +72,8 @@ export default function BookPage() {
   const sentences = book?.chapters[chapter]?.sentences ?? [];
   // A pause from outside the app leaves a pause mark on the sentence being read.
   const markPause = useRef(() => {});
-  const player = usePlayer(sentences, () => markPause.current());
+  const [dialogue, setDialogueState] = useState(true); // this book's dialogue-voice switch (read in an effect)
+  const player = usePlayer(sentences, () => markPause.current(), dialogue);
   const { state } = player;
   // Where to start the chapter that is about to load, and whether to start speaking at once.
   const start = useRef({ index: 0, play: false });
@@ -112,6 +115,7 @@ export default function BookPage() {
   useEffect(() => {
     setReading(loadReadingPrefs());
     setStep(loadSkipStep());
+    setDialogueState(dialogueOn(id));
     setPanelShown(localStorage.getItem(PANEL_KEY) !== "0");
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
@@ -199,6 +203,7 @@ export default function BookPage() {
   useBooksSync(() => {
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
+    setDialogueState(dialogueOn(id));
     const chosen = loadRecording(id);
     setChosen(chosen);
     if (!chosen) setMode("speech");
@@ -694,6 +699,11 @@ export default function BookPage() {
               onSleep={chooseSleep}
               step={step}
               onStep={chooseStep}
+              dialogue={dialogue}
+              onDialogue={(on) => {
+                setDialogue(id, on);
+                setDialogueState(on);
+              }}
             />
 
                 <div className="space-y-2">

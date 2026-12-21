@@ -45,6 +45,9 @@ type Item = {
   // Whether the book was read to the end, and when that last changed (decided apart from `updatedAt`, so
   // finishing on one device and an older place saved on another keep the finish).
   finished?: { done: boolean; at: number };
+  // Whether quoted speech is read in the dialogue voice for this book, and when that was chosen (the later
+  // choice wins, apart from `updatedAt`). Absent: on for books, off for articles (dialogueOn).
+  dialogue?: { on: boolean; at: number };
   marks?: Mark[]; // merged mark by mark, apart from `updatedAt`
   updatedAt: number;
 };
@@ -119,7 +122,9 @@ const withParts = (item: Item, other: Item): Item => {
   const withSizes = sizes && !entry.sizes ? { ...entry, sizes } : entry;
   const finished = (other.finished?.at ?? 0) > (item.finished?.at ?? 0) ? other.finished : item.finished;
   const out = withSizes === item.entry ? item : { ...item, entry: withSizes };
-  return finished === item.finished ? out : { ...out, finished };
+  const withFinish = finished === item.finished ? out : { ...out, finished };
+  const dialogue = (other.dialogue?.at ?? 0) > (item.dialogue?.at ?? 0) ? other.dialogue : item.dialogue;
+  return dialogue === item.dialogue ? withFinish : { ...withFinish, dialogue };
 };
 
 export const PAUSE_KEEP_MS = 7 * 24 * 3600_000;
@@ -235,6 +240,20 @@ export function setFinished(id: string, done: boolean): void {
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed || (item.finished?.done ?? false) === done) return;
   writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, finished: { done, at: Date.now() } } : i)) });
+  markDirty(BOOKS_DOC);
+}
+
+/** Whether this book reads quoted speech in the dialogue voice: the book's own choice, else on for books and off for articles. */
+export function dialogueOn(id: string): boolean {
+  const item = readDoc().items.find((i) => i.entry.id === id);
+  return item?.dialogue?.on ?? item?.entry.source !== "article";
+}
+
+export function setDialogue(id: string, on: boolean): void {
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id);
+  if (!item || item.removed) return;
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, dialogue: { on, at: Date.now() } } : i)) });
   markDirty(BOOKS_DOC);
 }
 

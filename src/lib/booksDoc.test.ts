@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue } from "./booksDoc";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
 const META = `reel-radar-sync:${BOOKS_DOC}`;
@@ -379,6 +379,20 @@ describe("two devices", () => {
       expect(loadLibrary()).toEqual([]);
       expect(removedIds()).toEqual(["a"]);
     });
+  });
+});
+
+describe("dialogue voice per book", () => {
+  it("is on for books and off for articles until chosen, and the later choice wins a merge", () => {
+    addEntry(entry("b"));
+    addEntry({ ...entry("a"), source: "article", sourceId: "article:https://example.com/x" });
+    expect([dialogueOn("b"), dialogueOn("a"), dialogueOn("missing")]).toEqual([true, false, true]);
+    setDialogue("b", false);
+    setDialogue("missing", false);
+    expect(dialogueOn("b")).toBe(false);
+    const merged = mergeBooks({ items: [item("x", 50, { dialogue: { on: false, at: 30 } })] }, { items: [item("x", 60, { dialogue: { on: true, at: 20 } })] });
+    expect(merged.items[0].dialogue).toEqual({ on: false, at: 30 });
+    expect(mergeBooks({ items: [item("x", 50)] }, { items: [item("x", 40, { dialogue: { on: false, at: 5 } })] }).items[0].dialogue).toEqual({ on: false, at: 5 });
   });
 });
 
