@@ -10,7 +10,9 @@ import {
   MarkKind,
   RecordingChoice,
   commitPosition,
+  keepPauseMark,
   loadMarks,
+  loadPauseMarks,
   loadRecording,
   pushPosition,
   removeMark,
@@ -65,7 +67,9 @@ export default function BookPage() {
   const [openError, setOpenError] = useState("");
   const [chapter, setChapter] = useState(0);
   const sentences = book?.chapters[chapter]?.sentences ?? [];
-  const player = usePlayer(sentences);
+  // A pause from outside the app leaves a pause mark on the sentence being read.
+  const markPause = useRef(() => {});
+  const player = usePlayer(sentences, () => markPause.current());
   const { state } = player;
   // Where to start the chapter that is about to load, and whether to start speaking at once.
   const start = useRef({ index: 0, play: false });
@@ -81,6 +85,7 @@ export default function BookPage() {
   const textRef = useRef<HTMLParagraphElement>(null);
   // Highlights, notes and bookmarks (synced), and the sentence tapped last, whose actions show above the player.
   const [marks, setMarks] = useState<Mark[]>([]);
+  const [pauses, setPauses] = useState<Mark[]>([]); // pause marks to sort
   const [picked, setPicked] = useState<number | null>(null);
   const [exported, setExported] = useState("");
   const [sleep, setSleep] = useState<Sleep>(null);
@@ -95,9 +100,17 @@ export default function BookPage() {
   useEffect(() => {
     setReading(loadReadingPrefs());
     setMarks(loadMarks(id));
+    setPauses(loadPauseMarks(id));
   }, [id]);
   const latest = useRef({ chapter, status: player.state.status, index: player.state.index });
   latest.current = { chapter, status: player.state.status, index: player.state.index };
+  markPause.current = () => {
+    const { chapter: c, index } = latest.current;
+    const text = book?.chapters[c]?.sentences[index];
+    if (text === undefined) return;
+    saveMark(id, { kind: "pause", chapter: c, sentence: index, text });
+    setPauses(loadPauseMarks(id));
+  };
 
   useEffect(() => {
     const onFetch = (done: number, total: number) => setFetching({ done, total });
@@ -171,6 +184,7 @@ export default function BookPage() {
   // Another device moved on: follow it, unless this one is playing.
   useBooksSync(() => {
     setMarks(loadMarks(id));
+    setPauses(loadPauseMarks(id));
     const chosen = loadRecording(id);
     setChosen(chosen);
     if (!chosen) setMode("speech");
@@ -298,7 +312,7 @@ export default function BookPage() {
   useWakeLock(playing);
   // The lock screen, car and media keys control the voice (a recording's own player has its own).
   const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "" } : null;
-  useMediaControls(nowPlaying, playing, { play: player.play, pause: player.pause, back: () => skip(-SKIP_STEP), next: () => skip(SKIP_STEP) });
+  useMediaControls(nowPlaying, playing, { play: player.play, pause: () => (markPause.current(), player.pause()), back: () => skip(-SKIP_STEP), next: () => skip(SKIP_STEP) });
 
   const switchTo = (next: ListenMode) => {
     if (next === mode || !book) return;
@@ -398,6 +412,15 @@ export default function BookPage() {
       start.current = { index: m.sentence, play: false };
       setChapter(m.chapter);
     }
+  };
+  const keepPause = (m: Mark, kind: "bookmark" | "highlight") => {
+    keepPauseMark(id, m, kind);
+    setMarks(loadMarks(id));
+    setPauses(loadPauseMarks(id));
+  };
+  const dropPause = (m: Mark) => {
+    removeMark(id, "pause", m.chapter, m.sentence);
+    setPauses(loadPauseMarks(id));
   };
   const forget = (m: Mark) => {
     removeMark(id, m.kind, m.chapter, m.sentence);
@@ -507,8 +530,8 @@ export default function BookPage() {
                   </details>
 
                   <details className="group">
-                    <summary className={summary}>Notes &amp; bookmarks{marks.length ? ` (${marks.length})` : ""}</summary>
-                    <MarksList book={book} marks={marks} exported={exported} onGo={goToMark} onRemove={forget} onSave={saveExport} onCopy={copyExport} />
+                    <summary className={summary}>Notes &amp; bookmarks{marks.length ? ` (${marks.length})` : ""}{pauses.length ? ` · ${pauses.length} to sort` : ""}</summary>
+                    <MarksList book={book} marks={marks} pauses={pauses} onKeep={keepPause} onDrop={dropPause} exported={exported} onGo={goToMark} onRemove={forget} onSave={saveExport} onCopy={copyExport} />
                   </details>
                 </div>
 

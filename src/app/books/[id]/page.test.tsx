@@ -441,6 +441,21 @@ describe("Player", () => {
     expect(said().slice(before)).toEqual(["Mr. Rao kept the clock fast."]); // the sentence starts over
   });
 
+  it("leaves one pause mark on the sentence for a pause from outside, none for your own Pause", async () => {
+    await openUploaded();
+    await press("Play");
+    await press("Pause");
+    expect(screen.queryByRole("group", { name: "To sort" })).toBeNull();
+    await press("Play");
+    await finishSpeaking();
+    act(() => FakeAudio.last.pause()); // the lock screen, a headset button, Bluetooth dropping
+    await press("Play");
+    act(() => FakeAudio.last.pause()); // the same sentence again: still one mark
+    const toSort = screen.getByRole("group", { name: "To sort" });
+    expect(within(toSort).getAllByText("Mr. Rao kept the clock fast.")).toHaveLength(1);
+    expect(screen.getByText(/1 to sort/)).toBeTruthy();
+  });
+
   it("queues the place every few minutes while playing", async () => {
     const every = vi.spyOn(globalThis, "setInterval");
     try {
@@ -1360,6 +1375,24 @@ describe("Lock screen, car and media keys", () => {
     await lockScreen("pause");
     expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
     expect(session.playbackState).toBe("paused");
+  });
+
+  it("marks a lock-screen pause, which can be kept as a bookmark or a highlight, or deleted", async () => {
+    const { id } = await openUploaded();
+    await lockScreen("play");
+    await lockScreen("pause");
+    fireEvent.click(screen.getByRole("button", { name: "Keep as bookmark: Chapter One" }));
+    expect(screen.queryByRole("group", { name: "To sort" })).toBeNull();
+    expect(loadMarks(id).map((m) => m.kind)).toEqual(["bookmark"]);
+    await lockScreen("play");
+    await lockScreen("pause");
+    fireEvent.click(screen.getByRole("button", { name: "Keep as highlight: Chapter One" }));
+    expect(loadMarks(id).map((m) => m.kind)).toEqual(["bookmark", "highlight"]);
+    await lockScreen("play");
+    await lockScreen("pause");
+    fireEvent.click(screen.getByRole("button", { name: "Delete pause mark: Chapter One" }));
+    expect(screen.queryByRole("group", { name: "To sort" })).toBeNull();
+    expect(loadMarks(id)).toHaveLength(2);
   });
 
   it("moves 3 sentences back or forward with Previous and Next, into the next or previous chapter", async () => {

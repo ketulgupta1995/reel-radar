@@ -29,7 +29,9 @@ export type RecordingChoice = { id: string; title: string }; // the LibriVox rec
 // A highlight (with an optional note) or a bookmark on one sentence. The id is made from the kind and the
 // place, so marking the same sentence on two devices is one mark. Removing one keeps a marker
 // (`deleted`, no text), so an older copy from another device can't bring it back; the later `at` wins.
-export type MarkKind = "highlight" | "bookmark";
+// A pause mark ("pause") is left where a pause from outside the app happened (lock screen, car, headset),
+// one per sentence, to be kept as a bookmark or highlight or deleted; unsorted ones go after PAUSE_KEEP_MS.
+export type MarkKind = "highlight" | "bookmark" | "pause";
 export type Mark = { id: string; kind: MarkKind; chapter: number; sentence: number; text: string; note?: string; at: number; deleted?: true };
 export const markId = (kind: MarkKind, chapter: number, sentence: number) => `${kind}:${chapter}:${sentence}`;
 // `recordingAt` is when the recording was chosen (or cleared, when `recording` is null). It is kept apart
@@ -120,10 +122,14 @@ const withParts = (item: Item, other: Item): Item => {
   return finished === item.finished ? out : { ...out, finished };
 };
 
-/** Both copies' marks, the later change of each one winning. */
+export const PAUSE_KEEP_MS = 7 * 24 * 3600_000;
+const stale = (m: Mark, now = Date.now()) => m.kind === "pause" && m.at < now - PAUSE_KEEP_MS;
+
+/** Both copies' marks, the later change of each one winning. Pause marks older than 7 days are dropped. */
 export function mergeMarks(a: Mark[] = [], b: Mark[] = []): Mark[] {
   const out = new Map<string, Mark>();
   for (const m of [...a, ...b]) {
+    if (stale(m)) continue;
     const had = out.get(m.id);
     if (!had || m.at > had.at) out.set(m.id, m);
   }
@@ -275,13 +281,22 @@ export function setRecording(id: string, recording: RecordingChoice | null): voi
 
 // ---------------- Highlights, notes and bookmarks ----------------
 
-/** A book's highlights and bookmarks, in reading order (a bookmark before a highlight on the same sentence). */
-export const loadMarks = (id: string): Mark[] => {
+const liveMarks = (id: string): Mark[] => {
   const item = readDoc().items.find((i) => i.entry.id === id);
-  return (item && !item.removed ? (item.marks ?? []) : [])
-    .filter((m) => !m.deleted)
-    .sort((a, b) => a.chapter - b.chapter || a.sentence - b.sentence || (a.kind === b.kind ? 0 : a.kind === "bookmark" ? -1 : 1));
+  return (item && !item.removed ? (item.marks ?? []) : []).filter((m) => !m.deleted);
 };
+
+/** A book's highlights and bookmarks, in reading order (a bookmark before a highlight on the same sentence). */
+export const loadMarks = (id: string): Mark[] =>
+  liveMarks(id)
+    .filter((m) => m.kind !== "pause")
+    .sort((a, b) => a.chapter - b.chapter || a.sentence - b.sentence || (a.kind === b.kind ? 0 : a.kind === "bookmark" ? -1 : 1));
+
+/** A book's pause marks still to sort (7 days at most), newest first. */
+export const loadPauseMarks = (id: string): Mark[] =>
+  liveMarks(id)
+    .filter((m) => m.kind === "pause" && !stale(m))
+    .sort((a, b) => b.at - a.at);
 
 const MAX_MARK_TEXT = 500; // the sentence is kept with the mark, so the list and the export work without the file
 const MAX_NOTE = 2000;
@@ -290,7 +305,7 @@ function putMark(id: string, mark: Mark): void {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed) return;
-  const marks = [...(item.marks ?? []).filter((m) => m.id !== mark.id), mark];
+  const marks = [...(item.marks ?? []).filter((m) => m.id !== mark.id && !stale(m)), mark];
   writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, marks } : i)) });
   markDirty(BOOKS_DOC);
 }
@@ -311,6 +326,12 @@ export function saveMark(id: string, mark: { kind: MarkKind; chapter: number; se
 
 export function removeMark(id: string, kind: MarkKind, chapter: number, sentence: number): void {
   putMark(id, { id: markId(kind, chapter, sentence), kind, chapter, sentence, text: "", at: Date.now(), deleted: true });
+}
+
+/** Keeps a pause mark as a bookmark or a highlight; the pause mark goes. */
+export function keepPauseMark(id: string, pause: Mark, kind: "bookmark" | "highlight"): void {
+  saveMark(id, { kind, chapter: pause.chapter, sentence: pause.sentence, text: pause.text });
+  removeMark(id, "pause", pause.chapter, pause.sentence);
 }
 
 let pending = false; // a position changed here that hasn't been queued for syncing yet

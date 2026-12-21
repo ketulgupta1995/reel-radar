@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS } from "./booksDoc";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
 const META = `reel-radar-sync:${BOOKS_DOC}`;
@@ -404,6 +404,27 @@ describe("highlights, notes and bookmarks", () => {
     expect(loadMarks("missing")).toEqual([]);
     saveMark("missing", { kind: "bookmark", chapter: 0, sentence: 0, text: "x" });
     expect(loadMarks("missing")).toEqual([]);
+  });
+
+  it("keeps one pause mark per sentence, apart from the other marks, for 7 days", () => {
+    addEntry(entry("p"));
+    const now = Date.now();
+    const spy = vi.spyOn(Date, "now").mockReturnValue(now - PAUSE_KEEP_MS - 1);
+    saveMark("p", { kind: "pause", chapter: 0, sentence: 1, text: "Old." });
+    spy.mockReturnValue(now - 10);
+    saveMark("p", { kind: "pause", chapter: 0, sentence: 2, text: "Two." });
+    spy.mockReturnValue(now);
+    saveMark("p", { kind: "pause", chapter: 0, sentence: 2, text: "Two." }); // same sentence: one mark
+    expect(loadPauseMarks("p").map((m) => [m.sentence, m.at])).toEqual([[2, now]]);
+    expect(loadMarks("p")).toEqual([]);
+    keepPauseMark("p", loadPauseMarks("p")[0], "bookmark");
+    expect(loadPauseMarks("p")).toEqual([]);
+    expect(loadMarks("p").map((m) => [m.kind, m.sentence])).toEqual([["bookmark", 2]]);
+    // The old one was dropped on that write.
+    expect(JSON.stringify(localStorage.getItem("reel-radar-books"))).not.toContain("Old.");
+    const old = { id: markId("pause", 0, 3), kind: "pause" as const, chapter: 0, sentence: 3, text: "x", at: now - PAUSE_KEEP_MS - 1 };
+    expect(mergeMarks([old], [])).toEqual([]);
+    spy.mockRestore();
   });
 
   it("merges mark by mark, the later change winning, and a removal staying removed", () => {

@@ -20,7 +20,8 @@ const AHEAD = 3;
 // <audio> element, which keeps going with the screen locked and changes speed without changing pitch.
 // Clips for the next sentences are made while one plays. Pausing stops the clip, and playing again
 // starts that sentence over (its clip is kept, so at once).
-export function usePlayer(sentences: string[]) {
+// onOutsidePause: called when something outside the page paused playing (lock screen, headset, car, Bluetooth).
+export function usePlayer(sentences: string[], onOutsidePause?: () => void) {
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
@@ -34,6 +35,8 @@ export function usePlayer(sentences: string[]) {
   const ownRef = useRef(own);
   const failures = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const outside = useRef(onOutsidePause);
+  outside.current = onOutsidePause;
   const selfPaused = useRef(false); // the next "pause" event comes from this hook, not from outside
   const urlRef = useRef("");
   const clips = useRef(new Map<string, Promise<Blob>>());
@@ -65,7 +68,9 @@ export function usePlayer(sentences: string[]) {
     // Our own pauses (selfPaused) and the pause every clip fires as it ends are not that.
     const onPause = () => {
       if (selfPaused.current) return void (selfPaused.current = false);
-      if (!audio.ended && stateRef.current.status === "playing") dispatch({ type: "PAUSE" });
+      if (audio.ended || stateRef.current.status !== "playing") return;
+      outside.current?.();
+      dispatch({ type: "PAUSE" });
     };
     const onPlay = () => {
       if (stateRef.current.status === "playing") return;
