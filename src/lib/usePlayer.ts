@@ -34,6 +34,7 @@ export function usePlayer(sentences: string[]) {
   const ownRef = useRef(own);
   const failures = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const selfPaused = useRef(false); // the next "pause" event comes from this hook, not from outside
   const urlRef = useRef("");
   const clips = useRef(new Map<string, Promise<Blob>>());
   // Whether each sentence starts inside a speech that began in an earlier one.
@@ -59,7 +60,25 @@ export function usePlayer(sentences: string[]) {
     const audio = new Audio();
     audioRef.current = audio;
     const stopClock = trackListening(audio);
+    // Something outside the page paused or resumed the clip: the lock screen, a headset or car button,
+    // Bluetooth dropping, a call. Follow it, so the place is saved on a pause and Pause/Play stay right.
+    // Our own pauses (selfPaused) and the pause every clip fires as it ends are not that.
+    const onPause = () => {
+      if (selfPaused.current) return void (selfPaused.current = false);
+      if (!audio.ended && stateRef.current.status === "playing") dispatch({ type: "PAUSE" });
+    };
+    const onPlay = () => {
+      if (stateRef.current.status === "playing") return;
+      selfPaused.current = true;
+      audio.pause(); // the sentence starts over from its kept clip, as Play does
+      failures.current = 0;
+      dispatch({ type: "PLAY" });
+    };
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("play", onPlay);
     return () => {
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("play", onPlay);
       stopClock();
       audio.pause();
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -120,7 +139,10 @@ export function usePlayer(sentences: string[]) {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.pause();
+    if (!audio.paused) {
+      selfPaused.current = true;
+      audio.pause();
+    }
     if (state.status !== "playing") return setWaiting(false);
 
     const { runId, index } = state;

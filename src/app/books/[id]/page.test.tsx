@@ -51,6 +51,7 @@ class FakeAudio {
   played: { text: string; rate: number }[] = [];
   currentTime = 0;
   paused = true;
+  ended = false;
   listeners = new Map<string, Set<() => void>>();
   addEventListener(e: string, fn: () => void) {
     this.listeners.set(e, (this.listeners.get(e) ?? new Set()).add(fn));
@@ -61,12 +62,16 @@ class FakeAudio {
   emit(e: string) {
     this.listeners.get(e)?.forEach((fn) => fn());
   }
+  // Like a real element, pausing a playing clip fires "pause" and starting one fires "play".
   pause = vi.fn(() => {
+    if (this.paused) return;
     this.paused = true;
+    this.emit("pause");
   });
   play = vi.fn(async () => {
     this.paused = false;
     this.played.push({ text: this.src.replace("blob:", ""), rate: this.playbackRate });
+    this.emit("play");
   });
   constructor() {
     FakeAudio.last = this;
@@ -407,6 +412,50 @@ describe("Player", () => {
     await waitFor(() => expect(loadDayLog(dayKey(new Date())).counts?.["books-listening"]).toBe(2));
   });
 
+  // Whether the books doc is waiting to be pushed; cleared by hand so a test sees the next change queue it.
+  const queued = () => JSON.parse(localStorage.getItem("reel-radar-sync:books") ?? "{}").dirty === true;
+  const unqueue = () => localStorage.setItem("reel-radar-sync:books", JSON.stringify({ ...JSON.parse(localStorage.getItem("reel-radar-sync:books") ?? "{}"), dirty: false }));
+
+  it("follows a pause or play from outside the page, and queues the place on that pause", async () => {
+    const { id } = await openUploaded();
+    await press("Play");
+    await finishSpeaking();
+    expect(loadPosition(id)).toMatchObject({ chapter: 0, sentence: 1 });
+    // A clip ending pauses the element too: that is no pause of yours.
+    FakeAudio.last.ended = true;
+    act(() => FakeAudio.last.pause());
+    FakeAudio.last.ended = false;
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await act(async () => void (await FakeAudio.last.play()));
+    unqueue();
+    act(() => FakeAudio.last.pause()); // the lock screen, a headset button, Bluetooth dropping
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+    expect(queued()).toBe(true);
+    const before = said().length;
+    FakeAudio.last.paused = false; // the lock screen's play button
+    await act(async () => {
+      FakeAudio.last.emit("play");
+      await tick();
+    });
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(said().slice(before)).toEqual(["Mr. Rao kept the clock fast."]); // the sentence starts over
+  });
+
+  it("queues the place every few minutes while playing", async () => {
+    const every = vi.spyOn(globalThis, "setInterval");
+    try {
+      await openUploaded();
+      await press("Play");
+      await finishSpeaking();
+      const [commit] = every.mock.calls.find(([, ms]) => ms === 180_000)!;
+      unqueue();
+      act(() => (commit as () => void)());
+      expect(queued()).toBe(true);
+    } finally {
+      every.mockRestore();
+    }
+  });
+
   it("saves the position after every sentence and resumes from it", async () => {
     const { id, unmount } = await openUploaded();
     fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "1" } });
@@ -715,29 +764,96 @@ describe("Reading view", () => {
     expect(screen.getByLabelText("Chapter text").className).toContain("leading-normal font-serif");
   });
 
-  it("makes the sentence you stop scrolling at your place, so Play starts there", async () => {
+  // You scroll: a wheel, finger or key moves the page, then it stops.
+  const youScroll = async (input: Event = new Event("wheel")) => {
+    act(() => void window.dispatchEvent(input));
+    await scrollStops();
+  };
+  const offered = () => screen.queryByRole("region", { name: "Scrolled away from your place" });
+
+  it("offers the sentence you scroll to as Play from here, without moving your place", async () => {
     const { id } = await openUploaded();
     band([2]);
-    await scrollStops();
-    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
-    await waitFor(() => expect(loadPosition(id)).toMatchObject({ chapter: 0, sentence: 2 }));
-    await press("Play");
+    await youScroll();
+    expect(within(offered()!).getByText("Nobody argued.")).toBeTruthy();
+    expect(sentence("Chapter One").getAttribute("aria-current")).toBe("true");
+    expect(loadPosition(id)).toMatchObject({ chapter: 0, sentence: 0 });
+    await press("Play from here");
     expect(said()).toEqual(["Nobody argued."]);
+    expect(offered()).toBeNull();
+    await waitFor(() => expect(loadPosition(id)).toMatchObject({ chapter: 0, sentence: 2 }));
+  });
 
-    band([0, 1]); // while the voice reads, scrolling doesn't move the place
-    await scrollStops();
-    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
-    await press("Pause");
-    band([]);
-    await scrollStops(); // nothing in the band: the place stays
-    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+  it("offers nothing when the page scrolls by itself, so opening a book never moves the place", async () => {
+    const { id } = await openUploaded();
     band([2]);
-    await scrollStops(); // already there
-    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
-    band([0]);
-    act(() => io!.cb([{ target: io!.els[0], isIntersecting: false }]));
-    await scrollStops();
-    expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true");
+    await scrollStops(); // the page scrolling by itself
+    expect(offered()).toBeNull();
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" })));
+    await scrollStops(); // a key that doesn't scroll
+    expect(offered()).toBeNull();
+    expect(sentence("Chapter One").getAttribute("aria-current")).toBe("true");
+    expect(loadPosition(id)).toMatchObject({ chapter: 0, sentence: 0 });
+    await youScroll(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    expect(offered()).not.toBeNull();
+  });
+
+  it("offers nothing while your place is on screen or nothing is in the band", async () => {
+    await openUploaded();
+    band([0, 1]);
+    await youScroll();
+    expect(offered()).toBeNull();
+    band([]);
+    await youScroll();
+    expect(offered()).toBeNull();
+    band([1]);
+    act(() => io!.cb([{ target: io!.els[1], isIntersecting: false }]));
+    await youScroll();
+    expect(offered()).toBeNull();
+  });
+
+  it("goes back to your place, and drops the offer when your place reaches it or the chapter changes", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await openUploaded();
+      band([2]);
+      await youScroll();
+      scroll.mockClear();
+      await press("Back to my place");
+      expect(offered()).toBeNull();
+      expect(scroll).toHaveBeenCalledTimes(1);
+      await youScroll();
+      fireEvent.click(sentence("Nobody argued."));
+      await waitFor(() => expect(offered()).toBeNull());
+      band([0]);
+      await youScroll();
+      expect(offered()).not.toBeNull();
+      fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "1" } });
+      await waitFor(() => expect(offered()).toBeNull());
+    } finally {
+      // @ts-expect-error jsdom has no scrollIntoView
+      delete Element.prototype.scrollIntoView;
+    }
+  });
+
+  it("stops following the voice while Play from here is offered", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await openUploaded();
+      await press("Play");
+      band([2]);
+      await youScroll();
+      expect(offered()).not.toBeNull();
+      scroll.mockClear();
+      await finishSpeaking();
+      expect(said()).toEqual(["Chapter One", "Mr. Rao kept the clock fast."]);
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      // @ts-expect-error jsdom has no scrollIntoView
+      delete Element.prototype.scrollIntoView;
+    }
   });
 
   it("goes on to the next chapter at the end of one, and marks the book finished at the end of the last", async () => {

@@ -30,7 +30,9 @@ import { DEFAULT_READING, ReadingPrefs, SPACINGS, Spacing, TEXT_SIZES, THEMES, T
 
 const chip = (on: boolean) =>
   `rounded-full border px-3 py-1.5 text-sm transition disabled:opacity-40 ${on ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"}`;
-const SETTLE_MS = 700; // how long scrolling must stop before the sentence on screen becomes your place
+const SETTLE_MS = 700; // how long your scrolling must stop before "Play from here" is offered
+const COMMIT_EVERY_MS = 3 * 60_000; // while playing, the place is queued for syncing this often
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 const label = "block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
 const select = "mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50";
 const summary = "cursor-pointer select-none rounded-xl bg-bf-s1 px-3 py-2 text-sm font-semibold";
@@ -90,7 +92,11 @@ export default function BookPage() {
   const sleepRef = useRef<Sleep>(null);
   sleepRef.current = sleep;
   const [, setClock] = useState(0); // re-renders the sleep countdown
-  const fromScroll = useRef(false); // the place just moved because you scrolled: don't scroll back to it
+  // After you scroll away from your place, the sentence you stopped at is offered ("Play from here"); your
+  // place itself stays. While it is offered the page stops following the voice, so it doesn't pull you back.
+  const [offer, setOffer] = useState<number | null>(null);
+  const offerRef = useRef<number | null>(null);
+  offerRef.current = offer;
   useEffect(() => {
     setReading(loadReadingPrefs());
     setMarks(loadMarks(id));
@@ -140,6 +146,13 @@ export default function BookPage() {
     if (savedChapter.current !== null && savedChapter.current !== chapter) commitPosition();
     savedChapter.current = chapter;
   }, [id, book, chapter, state.key, state.index]);
+  // While the voice reads, the place is also queued every few minutes: a long listen with the phone locked
+  // can end without a pause or a page exit this page ever hears about (the browser closing the tab).
+  useEffect(() => {
+    if (state.status !== "playing") return;
+    const every = setInterval(commitPosition, COMMIT_EVERY_MS);
+    return () => clearInterval(every);
+  }, [state.status]);
   const wasPlaying = useRef(false);
   useEffect(() => {
     if (state.status !== "playing") commitPosition();
@@ -193,13 +206,10 @@ export default function BookPage() {
   }, [id, state.status]);
 
   // Braces matter: some browsers return a Promise from scrollIntoView, and an effect must return nothing or a function.
-  // The page follows the voice, and your place when you move it with a button or a tap, but not when you
-  // moved it by scrolling (that would pull the page back under your finger).
+  // The page follows the voice, and your place when you move it with a button or a tap, but not while
+  // "Play from here" is offered (that would pull the page back under your finger).
   useEffect(() => {
-    if (fromScroll.current) {
-      fromScroll.current = false;
-      return;
-    }
+    if (offerRef.current !== null) return;
     currentRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   }, [state.index, state.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -226,9 +236,11 @@ export default function BookPage() {
     };
   }, [sleep]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // When you stop scrolling, the first sentence in the middle band of the screen becomes your place (saved
-  // and synced like any other), so Play starts where you are reading. Not while the voice plays.
+  // When you stop scrolling, the first sentence in the middle band of the screen is offered as "Play from
+  // here", unless your place is already in that band. Only your own scrolling counts (a wheel, a finger,
+  // a scrolling key), never the page scrolling itself to the voice or to your place as it opens.
   useEffect(() => {
+    setOffer(null);
     const text = textRef.current;
     if (!text || typeof IntersectionObserver === "undefined") return;
     const visible = new Set<number>();
@@ -243,25 +255,45 @@ export default function BookPage() {
       { rootMargin: "-40% 0px -45% 0px" }
     );
     text.querySelectorAll("[data-i]").forEach((el) => io.observe(el));
+    let yours = false; // the scrolling under way was started by you
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const onInput = (e: Event) => {
+      if (e.type !== "keydown" || SCROLL_KEYS.has((e as KeyboardEvent).key)) yours = true;
+    };
     const onScroll = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
+        if (!yours) return;
+        yours = false;
         const now = latest.current;
-        if (now.status === "playing" || !visible.size) return;
-        const top = Math.min(...visible);
-        if (top === now.index) return;
-        fromScroll.current = true;
-        player.jump(top);
+        if (!visible.size) return;
+        setOffer(visible.has(now.index) ? null : Math.min(...visible));
       }, SETTLE_MS);
     };
+    const inputs = ["wheel", "touchmove", "keydown"];
+    inputs.forEach((t) => window.addEventListener(t, onInput, { passive: true }));
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       io.disconnect();
       clearTimeout(timer);
+      inputs.forEach((t) => window.removeEventListener(t, onInput));
       window.removeEventListener("scroll", onScroll);
     };
   }, [book, chapter, sentences.length, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Your place moved (a tap, a button, the voice reaching it): an offer for that sentence is done with.
+  useEffect(() => {
+    if (offerRef.current === state.index) setOffer(null);
+  }, [state.index]);
+  const playFromOffer = () => {
+    if (offer === null) return;
+    setOffer(null);
+    player.jump(offer);
+    player.play();
+  };
+  const backToPlace = () => {
+    setOffer(null);
+    currentRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  };
 
   const choose = (change: Partial<ReadingPrefs>) => {
     const next = { ...reading, ...change };
@@ -805,6 +837,17 @@ export default function BookPage() {
                   )}
                 </div>
               )}
+            </section>
+          )}
+          {offer !== null && sentences[offer] !== undefined && (
+            <section aria-label="Scrolled away from your place" className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-2 border-b border-bf-line/60 pb-3">
+              <p className="min-w-0 flex-1 truncate text-xs text-bf-ink/60">{sentences[offer]}</p>
+              <button onClick={playFromOffer} className="rounded-lg bg-gold px-3 py-2 text-sm font-black text-bf-ontag transition hover:bg-amber-300">
+                Play from here
+              </button>
+              <button onClick={backToPlace} className="rounded-lg bg-bf-s2 px-3 py-2 text-sm font-extrabold">
+                Back to my place
+              </button>
             </section>
           )}
           <div className="mx-auto grid max-w-3xl grid-cols-[1fr_2fr_1fr] gap-2">
