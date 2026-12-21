@@ -16,6 +16,7 @@ import {
   renameLogItem,
   renameTag,
   setLogTarget,
+  setLogItemKind,
   setWaterGoal,
   useLogItems,
   useTags,
@@ -363,10 +364,10 @@ function Tags({ onMessage }: { onMessage: (text: string) => void }) {
 function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
   const items = useLogItems();
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<LogItemDef["kind"]>("tick");
+  const [kind, setKind] = useState<Track>("tick");
   const add = (e: React.FormEvent) => {
     e.preventDefault();
-    const problem = addLogItem(name, kind);
+    const problem = kind === "min" ? addLogItem(name, "number", "min") : addLogItem(name, kind);
     if (problem) onMessage(problem);
     else setName("");
   };
@@ -408,16 +409,19 @@ function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
       </ul>
       <form onSubmit={add} className="mt-2.5 flex flex-wrap gap-1.5">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New item" aria-label="New log item" className={`${FIELD} flex-1 basis-32`} />
-        <select value={kind} onChange={(e) => setKind(e.target.value as LogItemDef["kind"])} aria-label="Kind of item" className={FIELD}>
-          <option value="tick">Tick</option>
-          <option value="number">Number</option>
+        <select value={kind} onChange={(e) => setKind(e.target.value as Track)} aria-label="Kind of item" className={FIELD}>
+          {TRACKS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
         <button type="submit" disabled={items.length >= MAX_LOG_ITEMS} className={PRIMARY}>
           Add
         </button>
       </form>
       <p className={NOTE}>
-        Tick items are done or not each day; number items take a count, such as steps. A target turns an item into a habit: chosen days or times a week for a tick, at least or at most a day for a number. A day only counts towards the streak when it meets the target. A removed item leaves Today but keeps its history in Stats.
+        Tick items are done or not each day; minutes and number items take a count, such as steps. Tap an item&apos;s target to change it, or to switch the item between a tick, minutes and a number (days logged the old way stay in the log but stop counting). A target turns an item into a habit: chosen days or times a week for a tick, at least or at most a day for a number. A day only counts towards the streak when it meets the target. A removed item leaves Today but keeps its history in Stats.
       </p>
     </section>
   );
@@ -462,31 +466,61 @@ function WaterGoal({ onMessage }: { onMessage: (text: string) => void }) {
 
 const DAY_LETTER = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// Pick an item's target: for a tick, chosen weekdays or N times a week; for a number, at least or at most
-// N a day, optionally on chosen weekdays.
+// How an item is tracked, as the add form and the editor offer it: minutes are a number in "min".
+type Track = "tick" | "min" | "number";
+const TRACKS: [Track, string][] = [
+  ["tick", "Tick"],
+  ["min", "Minutes"],
+  ["number", "Number"],
+];
+const trackOf = (item: LogItemDef): Track => (item.kind === "tick" ? "tick" : item.unit === "min" ? "min" : "number");
+
+// Pick how an item is tracked (tick, minutes or a number with its unit) and its target: for a tick, chosen
+// weekdays or N times a week; for a number, at least or at most N a day, optionally on chosen weekdays.
 function TargetEditor({ item, onDone, onMessage }: { item: LogItemDef; onDone: () => void; onMessage: (text: string) => void }) {
   const t = item.target;
   type Kind = "none" | LogTarget["kind"];
+  const [track, setTrack] = useState<Track>(trackOf(item));
+  const [unit, setUnit] = useState(item.kind === "number" && item.unit !== "min" ? (item.unit ?? "") : "");
   const [kind, setKind] = useState<Kind>(t?.kind ?? "none");
   const [n, setN] = useState(t && t.n !== undefined ? String(t.n) : "");
   const [days, setDays] = useState<number[]>(t && t.kind !== "week" ? (t.days ?? []) : []);
-  const options: [Kind, string][] =
-    item.kind === "tick"
-      ? [["none", "No target"], ["daily", "On chosen days"], ["week", "Times a week"]]
-      : [["none", "No target"], ["daily", "At least, a day"], ["atMost", "At most, a day"]];
-  const needsN = kind === "week" || (item.kind === "number" && kind !== "none");
+  const isTick = track === "tick";
+  const options: [Kind, string][] = isTick
+    ? [["none", "No target"], ["daily", "On chosen days"], ["week", "Times a week"]]
+    : [["none", "No target"], ["daily", "At least, a day"], ["atMost", "At most, a day"]];
+  const needsN = kind === "week" || (!isTick && kind !== "none");
   const showDays = kind === "atMost" || kind === "daily";
+  const shownUnit = track === "min" ? "min" : track === "number" ? unit.trim() : "";
+  const changeTrack = (next: Track) => {
+    setTrack(next);
+    // Keep the target's kind where the new track has it (a daily target fits both).
+    if ((next === "tick" && kind === "atMost") || (next !== "tick" && kind === "week")) setKind("none");
+  };
   const save = () => {
     const count = parseInt(n, 10);
     const target: LogTarget | undefined =
       kind === "none" ? undefined : kind === "week" ? { kind, n: count } : { kind, ...(needsN ? { n: count } : {}), ...(days.length ? { days } : {}) } as LogTarget;
-    const problem = setLogTarget(item.id, target);
+    const problem = (track !== trackOf(item) || (track === "number" && (item.unit ?? "") !== unit.trim()) ? setLogItemKind(item.id, isTick ? "tick" : "number", shownUnit) : null) ?? setLogTarget(item.id, target);
     if (problem) onMessage(problem);
     else onDone();
   };
   const toggle = (d: number) => setDays((now) => (now.includes(d) ? now.filter((x) => x !== d) : [...now, d]));
   return (
     <div role="group" aria-label={`Target for ${item.label}`} className="ml-[54px] flex flex-col gap-1.5 rounded-lg bg-bf-s2 p-2">
+      {!item.from && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-bold text-bf-muted">Track as</span>
+          <select value={track} onChange={(e) => changeTrack(e.target.value as Track)} aria-label={`How to track ${item.label}`} className={`${FIELD} bg-bf-s1`}>
+            {TRACKS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {track === "number" && <input value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={12} placeholder="unit, e.g. pages" aria-label={`Unit for ${item.label}`} className={`${FIELD} w-32 bg-bf-s1`} />}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <select value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label={`Kind of target for ${item.label}`} className={`${FIELD} bg-bf-s1`}>
           {options.map(([value, label]) => (
@@ -507,7 +541,7 @@ function TargetEditor({ item, onDone, onMessage }: { item: LogItemDef; onDone: (
             className={`${FIELD} w-24 bg-bf-s1`}
           />
         )}
-        {needsN && item.unit && kind !== "week" && <span className="text-xs text-bf-muted">{item.unit}</span>}
+        {needsN && shownUnit && kind !== "week" && <span className="text-xs text-bf-muted">{shownUnit}</span>}
       </div>
       {showDays && (
         <div role="group" aria-label={`Days for ${item.label}`} className="flex flex-wrap gap-1">

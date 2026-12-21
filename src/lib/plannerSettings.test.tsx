@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, ensureLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, activeGoals, setGoalArchived, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
+import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setLogItemKind, linkLogItem, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, ensureLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, activeGoals, setGoalArchived, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
 import { SYNC_EVENT, syncKeys } from "./sync";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -352,6 +352,35 @@ describe("day log items", () => {
     expect(back.removed).toBeUndefined();
     expect(labels().at(-1)).toBe("yoga"); // back at the end
     removeLogItem("gone");
+  });
+
+  it("adds a minutes or a counted item with its unit", () => {
+    expect(addLogItem("Reading", "number", " min ")).toBeNull();
+    expect(addLogItem("Floss", "tick", "min")).toBeNull(); // a tick has no unit
+    expect(activeLogItems().slice(-2)).toMatchObject([{ label: "Reading", kind: "number", unit: "min" }, { label: "Floss", kind: "tick" }]);
+    expect(activeLogItems().at(-1)!.unit).toBeUndefined();
+  });
+
+  it("switches an item between a tick and a number, dropping a target that no longer fits", () => {
+    setLogTarget("yoga", { kind: "daily", days: [1, 3] });
+    expect(setLogItemKind("yoga", "number", "min")).toBeNull();
+    expect(allLogItems().find((i) => i.id === "yoga")).toEqual(expect.objectContaining({ kind: "number", unit: "min" }));
+    expect(allLogItems().find((i) => i.id === "yoga")!.target).toBeUndefined();
+    setLogTarget("yoga", { kind: "daily", n: 20 });
+    expect(setLogItemKind("yoga", "number", "min")).toBeNull(); // no change keeps the target
+    expect(allLogItems().find((i) => i.id === "yoga")!.target).toEqual({ kind: "daily", n: 20 });
+    expect(setLogItemKind("yoga", "number", "pages")).toBeNull(); // a new unit keeps a number's target
+    expect(allLogItems().find((i) => i.id === "yoga")).toMatchObject({ unit: "pages", target: { kind: "daily", n: 20 } });
+    expect(setLogItemKind("yoga", "tick", "min")).toBeNull();
+    const back = allLogItems().find((i) => i.id === "yoga")!;
+    expect(back.kind).toBe("tick");
+    expect(back.unit).toBeUndefined();
+    expect(back.target).toBeUndefined();
+    expect(setLogItemKind("gone", "tick")).toBe("That item is gone");
+    // An item another app fills in stays minutes.
+    linkLogItem("med1", "piano", 10);
+    expect(setLogItemKind("med1", "tick")).toMatch(/Unlink it there first/);
+    expect(allLogItems().find((i) => i.id === "med1")!.kind).toBe("number");
   });
 
   it("merges by item with the newer edit winning, and keeps them from a doc that predates them", () => {

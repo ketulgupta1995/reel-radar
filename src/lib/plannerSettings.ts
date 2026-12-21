@@ -343,15 +343,32 @@ function storeLogItems(changed: LogItemDef[]): void {
 
 // Add an item at the end of the list. A removed item of the same name and kind comes back. Returns why
 // it couldn't, or null when it worked.
-export function addLogItem(label: string, kind: LogItemDef["kind"]): string | null {
+export function addLogItem(label: string, kind: LogItemDef["kind"], unit?: string): string | null {
   const name = cleanLabel(label);
   if (!name) return "Give the item a name";
   const active = activeLogItems();
   if (active.some((i) => sameLabel(i.label, name))) return `There's already a ${name} item`;
   if (active.length >= MAX_LOG_ITEMS) return `You can have up to ${MAX_LOG_ITEMS} items. Remove one first.`;
   const order = Math.max(-1, ...allLogItems().map((i) => i.order)) + 1;
+  const u = kind === "number" ? cleanUnit(unit) : undefined;
   const old = allLogItems().find((i) => i.removed && i.kind === kind && sameLabel(i.label, name));
-  storeLogItems([old ? { ...old, label: name, order, removed: undefined } : { id: crypto.randomUUID(), label: name, kind, order }].map(withoutUndefined));
+  storeLogItems([old ? { ...old, label: name, order, removed: undefined, ...(u ? { unit: u } : {}) } : { id: crypto.randomUUID(), label: name, kind, order, unit: u }].map(withoutUndefined));
+  return null;
+}
+
+const cleanUnit = (unit: string | undefined) => unit?.trim().slice(0, 12) || undefined;
+
+// Change how an item is tracked: a tick, or a number with an optional unit ("min" for minutes). The old
+// kind's values stay in the log but stop counting, and the old target goes (the editor saves a new one
+// with it). An item another app fills in keeps its kind. Returns why it couldn't, or null when it worked.
+export function setLogItemKind(id: string, kind: LogItemDef["kind"], unit?: string): string | null {
+  const item = allLogItems().find((i) => i.id === id);
+  if (!item) return "That item is gone";
+  const u = kind === "number" ? cleanUnit(unit) : undefined;
+  if (item.kind === kind && item.unit === u) return null;
+  if (item.from) return "Another app fills this in, so it stays minutes. Unlink it there first.";
+  const { target, unit: _u, ...rest } = item;
+  storeLogItems([withoutUndefined({ ...rest, kind, unit: u, target: item.kind === kind ? target : undefined })]);
   return null;
 }
 

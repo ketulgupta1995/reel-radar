@@ -754,9 +754,14 @@ describe("settings", () => {
     fireEvent.change(screen.getByLabelText("Kind of item"), { target: { value: "number" } });
     fireEvent.submit(screen.getByLabelText("New log item"));
     expect(await screen.findByLabelText("Rename Pushups")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("New log item"), { target: { value: "Reading" } });
+    fireEvent.change(screen.getByLabelText("Kind of item"), { target: { value: "min" } });
+    fireEvent.submit(screen.getByLabelText("New log item"));
+    expect(await screen.findByLabelText("Rename Reading")).toBeTruthy();
+    expect(allLogItems().find((i) => i.label === "Reading")).toMatchObject({ kind: "number", unit: "min" });
     expect((screen.getByLabelText("New log item") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Move Bath up") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Move Pushups down") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Move Reading down") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText("Move Brush up"));
     fireEvent.click(await screen.findByLabelText("Move Bath down"));
     fireEvent.click(screen.getByLabelText("Move Bath down"));
@@ -822,6 +827,35 @@ describe("settings", () => {
     fireEvent.click(screen.getByText("Target: Mon Wed"));
     fireEvent.click(screen.getByText("Cancel"));
     expect(screen.getByText("Target: Mon Wed")).toBeTruthy();
+
+    // Switching how an item is tracked: Yoga from a tick to minutes with a daily target, Walk's unit, and back.
+    const item = (name: string) => allLogItems().find((i) => i.label === name)!;
+    fireEvent.click(screen.getByLabelText("Target for Yoga"));
+    expect(screen.queryByLabelText("Unit for Yoga")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Kind of target for Yoga"), { target: { value: "week" } });
+    fireEvent.change(screen.getByLabelText("How to track Yoga"), { target: { value: "min" } });
+    expect((screen.getByLabelText("Kind of target for Yoga") as HTMLSelectElement).value).toBe("none"); // no "times a week" for a number
+    fireEvent.change(screen.getByLabelText("Kind of target for Yoga"), { target: { value: "daily" } });
+    expect(within(screen.getByRole("group", { name: "Target for Yoga" })).getByText("min")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Amount for Yoga"), { target: { value: "20" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByText("Target: 20 min a day")).toBeTruthy();
+    expect(item("Yoga")).toMatchObject({ kind: "number", unit: "min", target: { kind: "daily", n: 20 } });
+    fireEvent.click(screen.getByText("Target: 8,000 steps a day"));
+    fireEvent.change(screen.getByLabelText("Unit for Walk"), { target: { value: "km" } });
+    fireEvent.change(screen.getByLabelText("Amount for Walk"), { target: { value: "5" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByText("Target: 5 km a day")).toBeTruthy();
+    fireEvent.click(screen.getByText("Target: 20 min a day"));
+    fireEvent.change(screen.getByLabelText("How to track Yoga"), { target: { value: "tick" } });
+    expect((screen.getByLabelText("Kind of target for Yoga") as HTMLSelectElement).value).toBe("daily"); // a daily target fits both
+    fireEvent.change(screen.getByLabelText("How to track Yoga"), { target: { value: "number" } });
+    fireEvent.change(screen.getByLabelText("Kind of target for Yoga"), { target: { value: "atMost" } });
+    fireEvent.change(screen.getByLabelText("How to track Yoga"), { target: { value: "tick" } });
+    expect((screen.getByLabelText("Kind of target for Yoga") as HTMLSelectElement).value).toBe("none");
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(item("Yoga").kind).toBe("tick"));
+    expect(item("Yoga").target).toBeUndefined();
 
     // The water goal, in litres.
     const goal = screen.getByLabelText("Water goal in litres") as HTMLInputElement;
