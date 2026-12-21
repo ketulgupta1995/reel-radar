@@ -9,6 +9,7 @@ type Options = {
   rights?: boolean; // adds META-INF/rights.xml
   noContainer?: boolean;
   extra?: Record<string, string>;
+  cover?: { bytes: Uint8Array; type?: string; epub2?: boolean }; // a cover image, marked the EPUB 3 way unless epub2
 };
 
 const DEFAULT_CHAPTERS: [string, string[]][] = [
@@ -32,11 +33,15 @@ export async function makeEpub(options: Options = {}): Promise<Uint8Array> {
   if (options.encryption) put("META-INF/encryption.xml", options.encryption);
   if (options.rights) put("META-INF/rights.xml", "<rights/>");
 
-  const items = chapters.map((_, i) => `<item id="c${i}" href="text/ch${i}.xhtml" media-type="application/xhtml+xml"/>`).join("");
+  const cover = options.cover;
+  if (cover) zip.file("OEBPS/images/cover.img", cover.bytes, { date: new Date(0), createFolders: false });
+  const coverItem = cover ? `<item id="cov" href="images/cover.img" media-type="${cover.type ?? "image/jpeg"}"${cover.epub2 ? "" : ' properties="cover-image"'}/>` : "";
+  const coverMeta = cover?.epub2 ? `<meta name="cover" content="cov"/>` : "";
+  const items = coverItem + chapters.map((_, i) => `<item id="c${i}" href="text/ch${i}.xhtml" media-type="application/xhtml+xml"/>`).join("");
   const refs = chapters.map((_, i) => `<itemref idref="c${i}"/>`).join("");
   put(
     "OEBPS/content.opf",
-    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator></metadata><manifest>${items}<item id="css" href="style.css" media-type="text/css"/></manifest><spine>${refs}<itemref idref="missing"/></spine></package>`
+    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator>${coverMeta}</metadata><manifest>${items}<item id="css" href="style.css" media-type="text/css"/></manifest><spine>${refs}<itemref idref="missing"/></spine></package>`
   );
   chapters.forEach(([heading, paragraphs], i) => {
     const body = (heading ? `<h2>${heading}</h2>` : "") + paragraphs.map((p) => `<p>${p}</p>`).join("");

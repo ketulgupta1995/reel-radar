@@ -252,6 +252,22 @@ describe("Books page", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows each book's own cover or a drawn tile, with a ⋯ menu for its actions", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:cover");
+    await addUpload(await epubFile({ title: "With Cover", cover: { bytes: new Uint8Array([0xff, 0xd8, 0xff]) } }));
+    await addUpload(await epubFile({ title: "Plain", chapters: [["One", ["Other words."]]] }));
+    const { container } = render(<BooksPage />);
+    const list = await screen.findByLabelText("Your library");
+    await waitFor(() => expect(container.querySelector('img[src="blob:cover"]')).not.toBeNull());
+    expect(container.querySelector('[data-title="Plain"]')).not.toBeNull();
+    expect(container.querySelector('[data-title="With Cover"]')).toBeNull();
+    const more = within(list).getByRole("button", { name: "More for Plain" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(within(screen.getByRole("menu", { name: "Actions for Plain" })).getByRole("button", { name: "Remove Plain" })).toBeTruthy();
+  });
+
   it("lists the books already saved on this device, newest first", async () => {
     await addUpload(await epubFile({ title: "First Book" }));
     await new Promise((r) => setTimeout(r, 5));

@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
 import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { coverOf, tileHue } from "@/lib/bookCovers";
 import { addArticle } from "@/lib/articles";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
 import { NothingFound, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/catalogue";
@@ -32,6 +33,23 @@ function Cover({ src, title, className }: { src?: string; title: string; classNa
   return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} bg-bf-s2 object-cover`} />;
 }
 
+/** A book's cover on the shelf: the EPUB's own picture from this device, else a tile drawn from the title. */
+function BookCover({ title, src }: { id: string; title: string; src?: string }) {
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element -- a blob URL of the cover read from the file on this device
+    return <img src={src} alt="" className="aspect-[2/3] w-full rounded-lg bg-bf-s2 object-cover" />;
+  }
+  return (
+    <span
+      aria-hidden
+      data-tile
+      data-title={title}
+      className="flex aspect-[2/3] w-full items-end overflow-hidden rounded-lg p-2 text-left text-[13px] font-black leading-tight text-white/90 before:line-clamp-4 before:content-[attr(data-title)]"
+      style={{ background: `hsl(${tileHue(title)} 35% 30%)` }}
+    />
+  );
+}
+
 const BUTTON = "shrink-0 rounded-full bg-gold px-4 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50";
 
 export default function BooksPage() {
@@ -49,7 +67,17 @@ export default function BooksPage() {
   const [removing, setRemoving] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const reader = useRef<AbortController | null>(null);
-  const [storing, setStoring] = useState(""); // the title being stored online
+  const [storing, setStoring] = useState("");
+  const [menu, setMenu] = useState(""); // the book whose ⋯ menu is open
+  const [covers, setCovers] = useState<Record<string, string>>({}); // blob URLs of covers read on this device
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const id of here ?? []) {
+      if (asked.current.has(id)) continue;
+      asked.current.add(id);
+      void coverOf(id).then((blob) => blob && setCovers((c) => ({ ...c, [id]: URL.createObjectURL(blob) })));
+    }
+  }, [here]); // the title being stored online
   const [link, setLink] = useState(""); // an article's address, typed or pasted
   const [fetchingArticle, setFetchingArticle] = useState("");
   const [addOpen, setAddOpen] = useState(false); // the + Add panel: upload a file or paste an article link
@@ -221,40 +249,53 @@ export default function BooksPage() {
     );
 
   const row = ({ entry: b, position, finishedAt }: ShelfBook) => {
+    const progress = position && finishedAt === undefined ? bookProgress(b.sizes, position) : null;
     const status =
       finishedAt !== undefined
         ? `Finished ${new Date(finishedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
-        : position
-        ? progressLabel(bookProgress(b.sizes, position))
+        : progress
+        ? progressLabel(progress)
         : "Not started";
     const onDevice = here?.has(b.id) ?? true;
     const online = !onDevice && !!b.fileParts; // opens here by downloading the stored copy
     const source = foundFromEntry(b);
+    const pct = finishedAt !== undefined ? 100 : (progress?.percent ?? 0);
+    const text = (
+      <>
+        <BookCover id={b.id} title={b.title} src={covers[b.id]} />
+        <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-bf-s2" aria-hidden>
+          <span className="block h-full bg-gold" style={{ width: `${pct}%` }} />
+        </span>
+        <span className="mt-1.5 line-clamp-2 block text-[13px] font-semibold leading-tight">
+          {b.title}
+          {b.format === "pdf" && <span className="ml-1 rounded border border-bf-ink/20 px-1 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
+        </span>
+        <span className="block truncate text-xs text-bf-ink/60">{b.author}</span>
+        <span className="block text-[11px] text-bf-ink/55">{status}</span>
+        {online && <span className="block text-[11px] text-bf-ink/45">Stored online: downloads when you open it.</span>}
+        {!onDevice && !online && <span className="block text-[11px] text-bf-ink/45">The file isn&apos;t on this device.</span>}
+      </>
+    );
     return (
-      <li key={b.id} className="rounded-2xl bg-bf-s1 px-4 py-3">
-        <div className="flex items-center justify-between gap-3">
-          {onDevice || online ? (
-            <a href={`/books/${b.id}`} className="min-w-0 flex-1 transition hover:text-gold">
-              <span className="block font-semibold">
-                {b.title}
-                {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
-              </span>
-              <span className="block text-sm text-bf-ink/60">{b.author}</span>
-              <span className="block text-xs text-bf-ink/55">{status}</span>
-              {online && <span className="block text-xs text-bf-ink/45">Stored online: downloads when you open it.</span>}
-            </a>
-          ) : (
-            <div className="min-w-0 flex-1">
-              <span className="block font-semibold">
-                {b.title}
-                {b.format === "pdf" && <span className="ml-2 rounded border border-bf-ink/20 px-1.5 py-0.5 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
-              </span>
-              <span className="block text-sm text-bf-ink/60">{b.author}</span>
-              <span className="block text-xs text-bf-ink/55">{status}</span>
-              <span className="block text-xs text-bf-ink/45">The file isn&apos;t on this device.</span>
-            </div>
-          )}
-          {!onDevice &&
+      <li key={b.id} className="relative min-w-0">
+        {onDevice || online ? (
+          <a href={`/books/${b.id}`} className="block transition hover:text-gold">
+            {text}
+          </a>
+        ) : (
+          <div>{text}</div>
+        )}
+        <button
+          onClick={() => setMenu(menu === b.id ? "" : b.id)}
+          aria-label={`More for ${b.title}`}
+          aria-expanded={menu === b.id}
+          className="absolute right-1 top-1 rounded-full bg-bf-bg/80 px-2 py-0.5 text-sm font-black"
+        >
+          ⋯
+        </button>
+        {/* Kept in the page and hidden by class while closed, so its file input stays ready. */}
+        <div role="menu" aria-label={`Actions for ${b.title}`} className={`mt-2 flex flex-col items-start gap-2 ${menu === b.id || removing === b.id ? "" : "hidden"}`}>
+            {!onDevice &&
             !online &&
             (b.source === "article" && b.sourceId ? (
               <button
@@ -295,18 +336,18 @@ export default function BooksPage() {
                 />
               </>
             ))}
-          {removing !== b.id && (
-            <button
-              onClick={() => setRemoving(b.id)}
-              aria-label={`Remove ${b.title}`}
-              className="shrink-0 rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/65 transition hover:border-bf-ink/30 hover:text-bf-ink"
-            >
-              Remove
-            </button>
-          )}
-        </div>
+            {removing !== b.id && (
+              <button
+                onClick={() => setRemoving(b.id)}
+                aria-label={`Remove ${b.title}`}
+                className="shrink-0 rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/65 transition hover:border-bf-ink/30 hover:text-bf-ink"
+              >
+                Remove
+              </button>
+            )}
+          </div>
         {removing === b.id && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="text-bf-ink/75">Remove it from every device?</span>
             <button onClick={() => remove(b.id)} className="rounded-full bg-red-400/90 px-3 py-1 font-semibold text-bf-ontag">
               Yes, remove
@@ -513,7 +554,7 @@ export default function BooksPage() {
                 .map(([name, list]) => (
                   <section key={name} className="space-y-2" aria-label={name}>
                     <h2 className={LABEL}>{name}</h2>
-                    <ul className="space-y-2" aria-label={name === "Reading" ? "Your library" : "Finished books"}>
+                    <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5" aria-label={name === "Reading" ? "Your library" : "Finished books"}>
                       {list.map(row)}
                     </ul>
                   </section>

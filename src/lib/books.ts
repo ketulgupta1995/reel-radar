@@ -157,6 +157,9 @@ export function storeMissingFiles(onBook?: (entry: BookEntry) => void): Promise<
 
 // The parsed text of a book. Its file comes from this device, or is fetched from online storage when it
 // has been stored there (`onFetch` follows the download); null when neither has it.
+/** The book's file as kept on this device, or undefined. */
+export const fileOnDevice = (id: string) => files<ArrayBuffer | undefined>("readonly", (s) => s.get(id));
+
 export async function openBook(id: string, onFetch?: FileProgress): Promise<ParsedBook | null> {
   let bytes = await files<ArrayBuffer | undefined>("readonly", (s) => s.get(id));
   if (!bytes) {

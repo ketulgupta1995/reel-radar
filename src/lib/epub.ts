@@ -86,3 +86,30 @@ export async function parseEpub(bytes: ArrayBuffer | Uint8Array): Promise<Parsed
     chapters,
   };
 }
+
+const COVER_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"]; // no SVG: the file is untrusted
+export const MAX_COVER_BYTES = 2_000_000;
+
+/** The EPUB's cover image (EPUB 3 `cover-image`, else EPUB 2 `<meta name="cover">`), or null. */
+export async function epubCover(bytes: ArrayBuffer | Uint8Array): Promise<Blob | null> {
+  try {
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(bytes);
+    const container = await zip.file("META-INF/container.xml")?.async("string");
+    const opfPath = container && tags(xml(container), "rootfile")[0]?.getAttribute("full-path");
+    const opfText = opfPath && (await zip.file(opfPath)?.async("string"));
+    if (!opfPath || !opfText) return null;
+    const opf = xml(opfText);
+    const items = tags(opf, "item");
+    const metaId = tags(opf, "meta").find((m) => m.getAttribute("name") === "cover")?.getAttribute("content");
+    const item = items.find((i) => (i.getAttribute("properties") ?? "").split(/\s+/).includes("cover-image")) ?? items.find((i) => i.getAttribute("id") === metaId);
+    const type = item?.getAttribute("media-type") ?? "";
+    const href = item?.getAttribute("href");
+    const file = href && COVER_TYPES.includes(type) ? zip.file(resolve(opfPath, href)) : null;
+    if (!file) return null;
+    const data = await file.async("uint8array");
+    return data.byteLength && data.byteLength <= MAX_COVER_BYTES ? new Blob([data as BlobPart], { type }) : null;
+  } catch {
+    return null;
+  }
+}
