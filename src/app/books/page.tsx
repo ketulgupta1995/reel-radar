@@ -335,10 +335,6 @@ export default function BooksPage() {
           >
             {busy ? "Adding…" : "+ Add"}
           </button>
-          {/* Plain links (here and to each book), so those pages load fresh with their own headers: multi-core mode for the voice. */}
-          <a href="/books/voice-test" className="rounded-lg bg-bf-s2 px-3 py-2 text-sm font-extrabold">
-            Try natural voices
-          </a>
         </div>
         <input
           id="upload-epub"

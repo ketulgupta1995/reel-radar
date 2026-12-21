@@ -223,5 +223,8 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
     saveVoicePrefs(next);
   }, []);
 
-  return { state, supported, error, loading, waiting: waiting && state.status === "playing", prefs, model, hasOwn: !!own, voices: PHONON_VOICES, choose, play, pause, jump, load };
+  // After model files are picked or deleted in Voice settings.
+  const reloadOwn = useCallback(async () => setOwn(await loadModelFiles()), []);
+
+  return { state, supported, error, loading, waiting: waiting && state.status === "playing", prefs, model, hasOwn: !!own, voices: PHONON_VOICES, choose, play, pause, jump, load, reloadOwn };
 }

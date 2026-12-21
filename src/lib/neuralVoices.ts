@@ -1,6 +1,6 @@
 "use client";
 
-// On-device speech for the voice test (/books/voice-test): Phonon (phonon-tts). Its package comes from
+// On-device speech for the Books player: Phonon (phonon-tts). Its package comes from
 // jsDelivr through this site's address (`proxy.ts`, PHONON_PATH) and its model from Hugging Face, so
 // nothing is bundled into the app. The browser keeps the model in Cache Storage.
 import { PHONON_PATH, type ModelFiles, type PhononDevice } from "./voiceTest";
@@ -87,6 +87,11 @@ export async function saveModelFiles(files: ModelFiles<Blob>) {
     else await cache.delete(fileUrl(part));
   }
   for (const key of [...phonons.keys()]) if (key.endsWith(":own")) phonons.delete(key); // new files, new model
+}
+
+/** Forgets the loaded model made from picked files, so the next sentence loads the files saved now. */
+export function forgetOwnModel() {
+  for (const key of [...phonons.keys()]) if (key.endsWith(":own")) phonons.delete(key);
 }
 
 export async function loadModelFiles(): Promise<ModelFiles<Blob> | null> {

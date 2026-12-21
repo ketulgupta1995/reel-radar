@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteModels, loadModelFiles, loadPhonon, saveModelFiles, storageUsed } from "./neuralVoices";
+import { deleteModels, forgetOwnModel, loadModelFiles, loadPhonon, saveModelFiles, storageUsed } from "./neuralVoices";
 
 beforeEach(async () => {
   await deleteModels(); // forgets models loaded by an earlier test
@@ -87,6 +87,12 @@ describe("loadPhonon", () => {
     const hub = fakePhonon();
     await loadPhonon("cpu", "", vi.fn(), null, hub.load);
     expect(hub.PhononTTS.load.mock.calls[0][0]).not.toHaveProperty("model");
+    // Newly picked files: only the model from files is loaded again.
+    forgetOwnModel();
+    await loadPhonon("cpu", "", vi.fn(), noVoice, own.load);
+    await loadPhonon("cpu", "", vi.fn(), null, hub.load);
+    expect(own.PhononTTS.load).toHaveBeenCalledTimes(3);
+    expect(hub.PhononTTS.load).toHaveBeenCalledTimes(1);
   });
 
   it("tries a failed load afresh next time", async () => {

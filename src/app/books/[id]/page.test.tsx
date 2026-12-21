@@ -28,6 +28,9 @@ const voice = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/neuralVoices", () => ({
   loadModelFiles: async () => voice.files,
+  saveModelFiles: async (files: unknown) => void (voice.files = files as typeof voice.files),
+  deleteModels: async () => void (voice.files = null),
+  forgetOwnModel: () => {},
   loadPhonon: async (_device: string, voiceId: string, onProgress: (p: { loaded: number; total: number }) => void, own: unknown) => {
     await voice.download?.(onProgress);
     return {
@@ -700,25 +703,33 @@ describe("Player", () => {
     expect(voice.made[0]).toMatchObject({ text: "“Wait,” he said.", voice: "vjFyp2BcCyTlUmYb" });
   });
 
-  it("uses the model files picked on this phone when chosen, and points to the voice test to add them", async () => {
-    const { unmount } = await openUploaded();
-    const own = screen.getByRole("option", { name: "Your model files (add them in Voice test)" }) as HTMLOptionElement;
+  it("picks model files in Voice settings, reads with them, and deletes downloaded voices", async () => {
+    await openUploaded();
+    const own = screen.getByRole("option", { name: "Your model files (pick them below)" }) as HTMLOptionElement;
     expect(own.disabled).toBe(true);
-    expect(screen.getByRole("link", { name: "Add your model files or compare voices" }).getAttribute("href")).toBe("/books/voice-test");
-    unmount();
-
-    voice.files = { weights: new Blob(["w"]) };
-    render(<BookPage />);
-    await screen.findByRole("heading", { name: "The Station Clock" });
+    const input = screen.getByLabelText("Pick model files");
+    const file = (name: string) => new File(["x"], name);
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file("config.json")] } });
+      await tick();
+    });
+    expect(screen.getByText(/Still needed/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file("model.q8.gguf"), file("config.json"), file("tokenizer.json")] } });
+      await tick();
+    });
+    expect(screen.getByText(/Saved on this device/)).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("option", { name: "Your model files" }) as HTMLOptionElement).disabled).toBe(false));
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "own" } });
-    await waitFor(() => expect(document.querySelector('[aria-current="true"]')).not.toBeNull());
+    expect(loadVoicePrefs().model).toBe("own");
     await press("Play");
     expect(voice.made[0].own).toBe(voice.files);
-    expect(loadVoicePrefs().model).toBe("own");
+    await press("Pause");
 
     fireEvent.change(screen.getByLabelText("Model"), { target: { value: "31m" } });
     expect(loadVoicePrefs().model).toBe("31m");
+    await press("Delete downloaded voices");
+    expect(screen.getByText(/Downloaded voices deleted/)).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("option", { name: "Your model files (pick them below)" }) as HTMLOptionElement).disabled).toBe(true));
   });
 
   it("falls back to Phonon 31M when the picked files are gone", async () => {

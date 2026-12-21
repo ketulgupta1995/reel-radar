@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { deleteModels, forgetOwnModel, saveModelFiles } from "@/lib/neuralVoices";
+import { sortModelFiles } from "@/lib/voiceTest";
 import type { RecordingChoice } from "@/lib/booksDoc";
 import { Recording, formatDuration } from "@/lib/librivox";
 import { RATES } from "@/lib/player";
@@ -70,7 +72,7 @@ export function VoiceSettings({ player, children }: { player: ReturnType<typeof 
           >
             <option value="31m">Phonon 31M</option>
             <option value="own" disabled={!player.hasOwn}>
-              {player.hasOwn ? "Your model files" : "Your model files (add them in Voice test)"}
+              {player.hasOwn ? "Your model files" : "Your model files (pick them below)"}
             </option>
           </select>
         </div>
@@ -115,10 +117,7 @@ export function VoiceSettings({ player, children }: { player: ReturnType<typeof 
           </div>
         </div>
       </div>
-      {/* A plain link, so the voice test loads fresh with its own headers. */}
-      <a href="/books/voice-test" className="inline-block text-xs text-bf-ink/60 underline">
-        Add your model files or compare voices
-      </a>
+      <ModelFiles player={player} />
       {children}
     </div>
   );
@@ -193,5 +192,49 @@ export function RecordingSection(props: {
         </div>
       )}
     </section>
+  );
+}
+
+const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+
+/** Phonon model files picked on this device (gated models), and deleting downloaded voices. */
+function ModelFiles({ player }: { player: ReturnType<typeof usePlayer> }) {
+  const [note, setNote] = useState("");
+  const pick = async (list: FileList | null) => {
+    const sorted = sortModelFiles(Array.from(list ?? []));
+    if (!sorted.files) return setNote(`Still needed: ${sorted.missing.join(", ")}. Pick all the files together.`);
+    await saveModelFiles(sorted.files);
+    forgetOwnModel();
+    await player.reloadOwn();
+    player.choose({ model: "own" });
+    setNote(`Saved on this device: ${mb(sorted.files.weights.size)} model${sorted.files.voice ? " and its voice" : ""}.`);
+  };
+  const clear = async () => {
+    await deleteModels();
+    await player.reloadOwn();
+    setNote("Downloaded voices deleted. Your books are not touched.");
+  };
+  return (
+    <div className="space-y-2 rounded-xl bg-bf-s2 p-3">
+      <span className={label}>Use model files from this device</span>
+      <p className="text-xs text-bf-ink/70">
+        For Phonon models behind a Hugging Face sign-in (13.3M, 6.8M): download model.q8.gguf, config.json, tokenizer.json and
+        default-voice.safetensors, then pick all four here.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <label htmlFor="model-files" className={`${chip(false)} cursor-pointer`}>
+          Pick model files
+        </label>
+        <input id="model-files" type="file" multiple className="sr-only" onChange={(e) => void pick(e.target.files)} />
+        <button onClick={() => void clear()} className={chip(false)}>
+          Delete downloaded voices
+        </button>
+      </div>
+      {note && (
+        <p className="text-sm" aria-live="polite">
+          {note}
+        </p>
+      )}
+    </div>
   );
 }
