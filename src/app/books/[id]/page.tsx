@@ -22,26 +22,20 @@ import {
   useBooksSync,
 } from "@/lib/booksDoc";
 import { exportName, marksMarkdown } from "@/lib/bookMarks";
-import { Definition, lookUpWord, wordsOf } from "@/lib/dictionary";
-import { Recording, formatDuration, searchRecordings } from "@/lib/librivox";
+import { Recording, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
 import { usePlayer } from "@/lib/usePlayer";
-import { DEFAULT_READING, ReadingPrefs, SPACINGS, Spacing, TEXT_SIZES, THEMES, Theme, WIDTHS, Width, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
+import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
+import { MarksList } from "./MarksList";
+import { PlayerBar } from "./PlayerBar";
+import { SentenceActions } from "./SentenceActions";
+import { DisplaySettings, Finder, ListenMode, RecordingSection, VoiceSettings } from "./Settings";
+import { Sleep, label, summary } from "./ui";
 
-const chip = (on: boolean) =>
-  `rounded-full border px-3 py-1.5 text-sm transition disabled:opacity-40 ${on ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"}`;
 const SETTLE_MS = 700; // how long your scrolling must stop before "Play from here" is offered
 const COMMIT_EVERY_MS = 3 * 60_000; // while playing, the place is queued for syncing this often
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
-const label = "block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
-const select = "mt-1 w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50";
-const summary = "cursor-pointer select-none rounded-xl bg-bf-s1 px-3 py-2 text-sm font-semibold";
-const WIDTH_NAMES: Record<Width, string> = { narrow: "Narrow", medium: "Medium", wide: "Wide" };
-const THEME_NAMES: Record<Theme, string> = { app: "Default", sepia: "Sepia", paper: "Paper", night: "Night" };
-const SLEEP_MINUTES = [5, 15, 30, 45, 60];
-type Sleep = { until: number; minutes: number } | { chapterEnd: true } | null;
 import { useWakeLock } from "@/lib/useWakeLock";
-import { RATES } from "@/lib/player";
 import { BackLink } from "@/components/AppFrame";
 
 const MODE_KEY = "books-mode-v1";
@@ -76,8 +70,8 @@ export default function BookPage() {
   const savedChapter = useRef<number | null>(null);
   // Which way the book is listened to on this device: read aloud by the Phonon voice, or a LibriVox recording.
   const [recording, setChosen] = useState<RecordingChoice | null>(null);
-  const [mode, setMode] = useState<"speech" | "recording">("speech");
-  const [finder, setFinder] = useState<{ state: "loading" | "ready"; found: Recording[]; error: string } | null>(null);
+  const [mode, setMode] = useState<ListenMode>("speech");
+  const [finder, setFinder] = useState<Finder | null>(null);
   // How the text looks, per device; read after mount. Reading and listening share one page.
   const [reading, setReading] = useState<ReadingPrefs>(DEFAULT_READING);
   const [doneNote, setDoneNote] = useState("");
@@ -85,8 +79,6 @@ export default function BookPage() {
   // Highlights, notes and bookmarks (synced), and the sentence tapped last, whose actions show above the player.
   const [marks, setMarks] = useState<Mark[]>([]);
   const [picked, setPicked] = useState<number | null>(null);
-  const [noteDraft, setNoteDraft] = useState<string | null>(null);
-  const [lookup, setLookup] = useState<{ open: boolean; word?: string; state?: "loading" | "ready"; found?: Definition | null; error?: string }>({ open: false });
   const [exported, setExported] = useState("");
   const [sleep, setSleep] = useState<Sleep>(null);
   const sleepRef = useRef<Sleep>(null);
@@ -218,8 +210,6 @@ export default function BookPage() {
   // A new chapter closes the sentence actions.
   useEffect(() => {
     setPicked(null);
-    setNoteDraft(null);
-    setLookup({ open: false });
   }, [chapter]);
 
   // Sleep timer: pause when the time is up (and show the minutes left meanwhile).
@@ -304,7 +294,7 @@ export default function BookPage() {
   const playing = state.status === "playing";
   useWakeLock(playing);
 
-  const switchTo = (next: "speech" | "recording") => {
+  const switchTo = (next: ListenMode) => {
     if (next === mode || !book) return;
     player.pause();
     if (next === "speech") {
@@ -351,10 +341,6 @@ export default function BookPage() {
   const markAt = (kind: MarkKind, i: number) => marks.find((m) => m.kind === kind && m.chapter === chapter && m.sentence === i);
   const pickSentence = (i: number) => {
     player.jump(i);
-    if (picked !== i) {
-      setNoteDraft(null);
-      setLookup({ open: false });
-    }
     setPicked(i);
   };
   const toggleMark = (kind: MarkKind, i: number) => {
@@ -362,19 +348,9 @@ export default function BookPage() {
     else saveMark(id, { kind, chapter, sentence: i, text: sentences[i] });
     setMarks(loadMarks(id));
   };
-  const saveNote = (i: number) => {
-    saveMark(id, { kind: "highlight", chapter, sentence: i, text: sentences[i], note: noteDraft ?? "" });
+  const saveNote = (i: number, note: string) => {
+    saveMark(id, { kind: "highlight", chapter, sentence: i, text: sentences[i], note });
     setMarks(loadMarks(id));
-    setNoteDraft(null);
-  };
-  const define = async (word: string) => {
-    setLookup({ open: true, word, state: "loading" });
-    try {
-      const found = await lookUpWord(word);
-      setLookup((l) => (l.word === word ? { open: true, word, state: "ready", found } : l));
-    } catch (err) {
-      setLookup((l) => (l.word === word ? { open: true, word, state: "ready", error: (err as Error).message } : l));
-    }
   };
   const goToMark = (m: Mark) => {
     if (!book || m.chapter >= book.chapters.length) return;
@@ -413,59 +389,7 @@ export default function BookPage() {
   const sleepLeft = sleep && "until" in sleep ? Math.max(1, Math.ceil((sleep.until - Date.now()) / 60_000)) : 0;
 
   const recordingSection = (
-    <section aria-label="Recording" className="space-y-3 rounded-2xl bg-bf-s1 p-3">
-      {recording ? (
-        <>
-          <p className="text-sm">
-            <span className="text-bf-ink/55">Recording: </span>
-            {recording.title}
-          </p>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Listen with">
-            {(["speech", "recording"] as const).map((m) => (
-              <button key={m} onClick={() => switchTo(m)} aria-pressed={mode === m} className={chip(mode === m)}>
-                {m === "speech" ? "Read aloud" : "The recording"}
-              </button>
-            ))}
-            <button onClick={find} className={chip(false)}>
-              Change recording
-            </button>
-            <button onClick={clear} className={chip(false)}>
-              Remove recording
-            </button>
-          </div>
-        </>
-      ) : (
-        <button onClick={find} className="rounded-full border border-bf-line px-4 py-1.5 text-sm font-semibold transition hover:border-gold/40">
-          Find a recording
-        </button>
-      )}
-      {finder && (
-        <div className="space-y-2" aria-label="Recordings found">
-          {finder.state === "loading" && <p className="text-sm text-bf-ink/60">Looking for recordings…</p>}
-          {finder.error && <p className="text-sm text-bf-ink/80">{finder.error}</p>}
-          {finder.state === "ready" && !finder.error && !finder.found.length && (
-            <p className="text-sm text-bf-ink/65">No recordings found for this book. LibriVox only records public-domain books.</p>
-          )}
-          {finder.found.map((r) => (
-            <div key={r.id} className="flex items-center justify-between gap-3 rounded-xl border border-bf-line/60 px-3 py-2">
-              <div className="min-w-0 text-sm">
-                <span className="block font-semibold">{r.title}</span>
-                <span className="block text-bf-ink/60">
-                  {r.readers.join(", ") || "Volunteer readers"} · {formatDuration(r.seconds)} · {r.sectionCount} sections
-                </span>
-              </div>
-              <button
-                onClick={() => pick(r)}
-                aria-label={`Choose ${r.title}, read by ${r.readers.join(", ") || "volunteers"}`}
-                className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag hover:bg-amber-300"
-              >
-                Choose
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
+    <RecordingSection recording={recording} mode={mode} finder={finder} onSwitch={switchTo} onFind={find} onClear={clear} onPick={pick} />
   );
 
   const chapterMarks = marks.filter((m) => m.chapter === chapter);
@@ -535,151 +459,17 @@ export default function BookPage() {
                 <div className="space-y-2">
                   <details className="group">
                     <summary className={summary}>Display</summary>
-                    <section aria-label="Reading settings" className="mt-2 space-y-2 text-sm">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button onClick={() => choose({ size: reading.size - 1 })} disabled={reading.size === 0} aria-label="Smaller text" className={chip(false)}>
-                          A−
-                        </button>
-                        <button onClick={() => choose({ size: reading.size + 1 })} disabled={reading.size === TEXT_SIZES.length - 1} aria-label="Larger text" className={chip(false)}>
-                          A+
-                        </button>
-                        <span className="mx-1 h-5 w-px bg-bf-line/60" aria-hidden />
-                        {(["serif", "sans"] as const).map((f) => (
-                          <button key={f} onClick={() => choose({ font: f })} aria-pressed={reading.font === f} className={chip(reading.font === f)}>
-                            {f === "serif" ? "Serif" : "Sans"}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap gap-2" role="group" aria-label="Line spacing">
-                        {(Object.keys(SPACINGS) as Spacing[]).map((sp) => (
-                          <button key={sp} onClick={() => choose({ spacing: sp })} aria-pressed={reading.spacing === sp} className={chip(reading.spacing === sp)}>
-                            {sp === "compact" ? "Compact" : sp === "normal" ? "Normal" : "Airy"}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap gap-2" role="group" aria-label="Margins">
-                        {(Object.keys(WIDTHS) as Width[]).map((w) => (
-                          <button key={w} onClick={() => choose({ width: w })} aria-pressed={reading.width === w} className={chip(reading.width === w)}>
-                            {WIDTH_NAMES[w]}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap gap-2" role="group" aria-label="Page colour">
-                        {(Object.keys(THEMES) as Theme[]).map((t) => (
-                          <button key={t} onClick={() => choose({ theme: t })} aria-pressed={reading.theme === t} className={chip(reading.theme === t)}>
-                            {THEME_NAMES[t]}
-                          </button>
-                        ))}
-                      </div>
-                    </section>
+                    <DisplaySettings reading={reading} choose={choose} />
                   </details>
 
                   <details className="group">
                     <summary className={summary}>Voice &amp; recording</summary>
-                    <div className="mt-2 space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <label htmlFor="voice-model" className={label}>
-                            Model
-                          </label>
-                          <select
-                            id="voice-model"
-                            value={player.model}
-                            onChange={(e) => player.choose({ model: e.target.value === "own" ? "own" : "31m" })}
-                            className={select}
-                          >
-                            <option value="31m">Phonon 31M</option>
-                            <option value="own" disabled={!player.hasOwn}>
-                              {player.hasOwn ? "Your model files" : "Your model files (add them in Voice test)"}
-                            </option>
-                          </select>
-                        </div>
-                        <div>
-                          <label htmlFor="voice" className={label}>
-                            Voice
-                          </label>
-                          <select id="voice" value={player.prefs.voice} onChange={(e) => player.choose({ voice: e.target.value })} className={select}>
-                            {player.voices.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label htmlFor="dialogue-voice" className={label}>
-                            Dialogue voice
-                          </label>
-                          <select
-                            id="dialogue-voice"
-                            value={player.prefs.dialogue ?? ""}
-                            onChange={(e) => player.choose({ dialogue: e.target.value || null })}
-                            className={select}
-                          >
-                            <option value="">Same as the narrator</option>
-                            {player.voices.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <span className={label}>Speed</span>
-                          <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Speed">
-                            {RATES.map((r) => (
-                              <button key={r} onClick={() => player.choose({ rate: r })} aria-pressed={player.prefs.rate === r} className={chip(player.prefs.rate === r)}>
-                                {r}×
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                      {/* A plain link, so the voice test loads fresh with its own headers. */}
-                      <a href="/books/voice-test" className="inline-block text-xs text-bf-ink/60 underline">
-                        Add your model files or compare voices
-                      </a>
-                      {recordingSection}
-                    </div>
+                    <VoiceSettings player={player}>{recordingSection}</VoiceSettings>
                   </details>
 
                   <details className="group">
                     <summary className={summary}>Notes &amp; bookmarks{marks.length ? ` (${marks.length})` : ""}</summary>
-                    <section aria-label="Notes and bookmarks" className="mt-2 space-y-2">
-                      {!marks.length && <p className="text-sm text-bf-ink/60">Tap a sentence to highlight it, add a note or bookmark it.</p>}
-                      {marks.map((m) => (
-                        <div key={m.id} className="rounded-xl border border-bf-line/60 px-3 py-2 text-sm">
-                          <span className="block font-bfm text-[11px] uppercase tracking-[0.08em] text-bf-ink/45">
-                            {m.kind === "bookmark" ? "Bookmark" : m.note ? "Note" : "Highlight"} · {book.chapters[m.chapter]?.title ?? `Chapter ${m.chapter + 1}`}
-                          </span>
-                          <span className="line-clamp-3 block">{m.text}</span>
-                          {m.note && <span className="mt-1 block whitespace-pre-wrap text-bf-ink/70">{m.note}</span>}
-                          <div className="mt-2 flex gap-2">
-                            <button onClick={() => goToMark(m)} aria-label={`Go to: ${m.text}`} className={chip(false)}>
-                              Go
-                            </button>
-                            <button onClick={() => forget(m)} aria-label={`Remove ${m.kind}: ${m.text}`} className={chip(false)}>
-                              Remove
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                      {marks.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button onClick={saveExport} className={chip(false)}>
-                            Save as a file
-                          </button>
-                          <button onClick={copyExport} className={chip(false)}>
-                            Copy
-                          </button>
-                          {exported && (
-                            <span className="text-sm text-bf-ink/60" aria-live="polite">
-                              {exported}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </section>
+                    <MarksList book={book} marks={marks} exported={exported} onGo={goToMark} onRemove={forget} onSave={saveExport} onCopy={copyExport} />
                   </details>
                 </div>
 
@@ -766,78 +556,16 @@ export default function BookPage() {
       {book && mode === "speech" && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 max-lg:bottom-[70px] max-lg:pb-3 lg:left-[220px]">
           {picked !== null && pickedText !== undefined && (
-            <section aria-label="Sentence actions" className="mx-auto mb-3 max-w-3xl space-y-2 border-b border-bf-line/60 pb-3">
-              <p className="line-clamp-2 text-xs text-bf-ink/60">{pickedText}</p>
-              <div className="flex flex-wrap gap-1.5">
-                <button onClick={() => toggleMark("highlight", picked)} aria-pressed={!!pickedNote} className={chip(!!pickedNote)}>
-                  {pickedNote ? "Remove highlight" : "Highlight"}
-                </button>
-                <button onClick={() => setNoteDraft(noteDraft === null ? (pickedNote?.note ?? "") : null)} aria-pressed={noteDraft !== null} className={chip(noteDraft !== null)}>
-                  {pickedNote?.note ? "Edit note" : "Add note"}
-                </button>
-                <button onClick={() => toggleMark("bookmark", picked)} aria-pressed={!!markAt("bookmark", picked)} className={chip(!!markAt("bookmark", picked))}>
-                  {markAt("bookmark", picked) ? "Remove bookmark" : "Bookmark"}
-                </button>
-                <button onClick={() => setLookup(lookup.open ? { open: false } : { open: true })} aria-pressed={lookup.open} className={chip(lookup.open)}>
-                  Define
-                </button>
-                <button onClick={() => setPicked(null)} aria-label="Close sentence actions" className={chip(false)}>
-                  ✕
-                </button>
-              </div>
-              {noteDraft !== null && (
-                <div className="space-y-1.5">
-                  <textarea
-                    aria-label="Note"
-                    value={noteDraft}
-                    onChange={(e) => setNoteDraft(e.target.value)}
-                    rows={2}
-                    className="w-full rounded-xl border border-bf-line/60 bg-bf-s1 px-3 py-2 text-sm text-bf-ink outline-none focus:border-gold/50"
-                  />
-                  <div className="flex gap-2">
-                    <button onClick={() => saveNote(picked)} className="rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag">
-                      Save note
-                    </button>
-                    <button onClick={() => setNoteDraft(null)} className={chip(false)}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-              {lookup.open && (
-                <div className="space-y-2">
-                  <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto" role="group" aria-label="Words">
-                    {wordsOf(pickedText).map((w) => (
-                      <button key={w} onClick={() => define(w)} aria-pressed={lookup.word === w} className={chip(lookup.word === w)}>
-                        {w}
-                      </button>
-                    ))}
-                  </div>
-                  {lookup.word && (
-                    <div aria-label="Meaning" aria-live="polite" className="max-h-40 overflow-y-auto text-sm">
-                      {lookup.state === "loading" && <p className="text-bf-ink/60">Looking up “{lookup.word}”…</p>}
-                      {lookup.error && <p>{lookup.error}</p>}
-                      {lookup.state === "ready" && !lookup.error && !lookup.found && <p className="text-bf-ink/70">No meaning found for “{lookup.word}”.</p>}
-                      {lookup.found && (
-                        <>
-                          <p className="font-semibold">
-                            {lookup.found.word} {lookup.found.phonetic && <span className="font-normal text-bf-ink/55">{lookup.found.phonetic}</span>}
-                          </p>
-                          <ol className="list-decimal space-y-0.5 pl-5">
-                            {lookup.found.senses.map((sense, n) => (
-                              <li key={n}>
-                                {sense.part && <span className="italic text-bf-ink/55">{sense.part} </span>}
-                                {sense.meaning}
-                              </li>
-                            ))}
-                          </ol>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
+            <SentenceActions
+              key={`${chapter}:${picked}`}
+              text={pickedText}
+              highlight={pickedNote}
+              bookmarked={!!markAt("bookmark", picked)}
+              onHighlight={() => toggleMark("highlight", picked)}
+              onBookmark={() => toggleMark("bookmark", picked)}
+              onSaveNote={(note) => saveNote(picked, note)}
+              onClose={() => setPicked(null)}
+            />
           )}
           {offer !== null && sentences[offer] !== undefined && (
             <section aria-label="Scrolled away from your place" className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-2 border-b border-bf-line/60 pb-3">
@@ -850,69 +578,22 @@ export default function BookPage() {
               </button>
             </section>
           )}
-          <div className="mx-auto grid max-w-3xl grid-cols-[1fr_2fr_1fr] gap-2">
-            <button
-              onClick={() => player.jump(state.index - 1)}
-              aria-label="Previous sentence"
-              className="rounded-xl border border-bf-line/60 py-3 text-sm font-semibold transition hover:border-gold/40"
-            >
-              Back
-            </button>
-            <button onClick={playing ? player.pause : player.play} className="rounded-xl bg-gold py-3 text-sm font-black text-bf-ontag transition hover:bg-amber-300">
-              {playing ? "Pause" : "Play"}
-            </button>
-            <button
-              onClick={() => player.jump(state.index + 1)}
-              aria-label="Next sentence"
-              className="rounded-xl border border-bf-line/60 py-3 text-sm font-semibold transition hover:border-gold/40"
-            >
-              Next
-            </button>
-          </div>
-          <div className="mx-auto mt-2 grid max-w-3xl grid-cols-[1fr_auto_auto_1fr] items-center gap-2">
-            <button
-              onClick={() => goToChapter(chapter - 1)}
-              disabled={chapter === 0}
-              aria-label="Previous chapter"
-              className="whitespace-nowrap rounded-lg bg-bf-s2 py-2 text-[13px] font-extrabold disabled:opacity-40"
-            >
-              ‹ Chapter
-            </button>
-            <select
-              value={player.prefs.rate}
-              onChange={(e) => player.choose({ rate: Number(e.target.value) })}
-              aria-label="Playback speed"
-              className="rounded-lg border border-bf-line/60 bg-bf-s1 px-2 py-2 text-[13px] text-bf-ink outline-none focus:border-gold/50"
-            >
-              {RATES.map((r) => (
-                <option key={r} value={r}>
-                  {r}×
-                </option>
-              ))}
-            </select>
-            <select
-              value={!sleep ? "" : "chapterEnd" in sleep ? "chapter" : String(sleep.minutes)}
-              onChange={(e) => chooseSleep(e.target.value)}
-              aria-label="Sleep timer"
-              className={`rounded-lg border bg-bf-s1 px-2 py-2 text-[13px] outline-none focus:border-gold/50 ${sleep ? "border-gold/50 text-gold" : "border-bf-line/60 text-bf-ink"}`}
-            >
-              <option value="">Sleep</option>
-              {SLEEP_MINUTES.map((m) => (
-                <option key={m} value={m}>
-                  {sleep && "until" in sleep && sleep.minutes === m ? `${sleepLeft} min left` : `${m} min`}
-                </option>
-              ))}
-              <option value="chapter">Chapter end</option>
-            </select>
-            <button
-              onClick={() => goToChapter(chapter + 1)}
-              disabled={chapter + 1 >= book.chapters.length}
-              aria-label="Next chapter"
-              className="whitespace-nowrap rounded-lg bg-bf-s2 py-2 text-[13px] font-extrabold disabled:opacity-40"
-            >
-              Chapter ›
-            </button>
-          </div>
+          <PlayerBar
+            playing={playing}
+            onPlay={player.play}
+            onPause={player.pause}
+            onBack={() => player.jump(state.index - 1)}
+            onNext={() => player.jump(state.index + 1)}
+            rate={player.prefs.rate}
+            onRate={(rate) => player.choose({ rate })}
+            sleep={sleep}
+            sleepLeft={sleepLeft}
+            onSleep={chooseSleep}
+            canPrevChapter={chapter > 0}
+            canNextChapter={chapter + 1 < book.chapters.length}
+            onPrevChapter={() => goToChapter(chapter - 1)}
+            onNextChapter={() => goToChapter(chapter + 1)}
+          />
         </div>
       )}
     </main>
