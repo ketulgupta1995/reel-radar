@@ -30,7 +30,7 @@ import { usePlayer } from "@/lib/usePlayer";
 import { skipPlace } from "@/lib/player";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
 import { MarksList } from "./MarksList";
-import { MarksScreen } from "./MarksScreen";
+import { MarksScreen, PANEL_KEY, useWide } from "./MarksScreen";
 import { CarMode } from "./CarMode";
 import { MoreControls, PlayerBar } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
@@ -88,6 +88,12 @@ export default function BookPage() {
   const [marks, setMarks] = useState<Mark[]>([]);
   const [pauses, setPauses] = useState<Mark[]>([]); // pause marks to sort
   const [marksOpen, setMarksOpen] = useState(false); // the Marks screen over the reader
+  const wide = useWide();
+  const [panelShown, setPanelShown] = useState(true); // the wide screen's marks panel (per device, read in an effect)
+  const showPanel = (on: boolean) => {
+    setPanelShown(on);
+    localStorage.setItem(PANEL_KEY, on ? "1" : "0");
+  };
   const [carOpen, setCarOpen] = useState(false); // Car mode, full screen
   const [moreOpen, setMoreOpen] = useState(false); // the ⋯ panel above the player bar
   const [step, setStep] = useState(3); // the skip step, per device (read in an effect)
@@ -106,6 +112,7 @@ export default function BookPage() {
   useEffect(() => {
     setReading(loadReadingPrefs());
     setStep(loadSkipStep());
+    setPanelShown(localStorage.getItem(PANEL_KEY) !== "0");
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
   }, [id]);
@@ -502,7 +509,7 @@ export default function BookPage() {
 
   return (
     <main>
-      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 lg:px-8 lg:pt-7">
+      <div className={`mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 lg:px-8 lg:pt-7 ${wide && panelShown ? "xl:mr-[360px]" : ""}`}>
         <div className="flex items-center justify-between">
           <BackLink href="/books">Library</BackLink>
           {book && mode === "speech" && (
@@ -512,7 +519,8 @@ export default function BookPage() {
           )}
           {book && (
             <button
-              onClick={() => setMarksOpen(true)}
+              onClick={() => (wide ? showPanel(!panelShown) : setMarksOpen(true))}
+              aria-expanded={wide ? panelShown : undefined}
               aria-label={pauses.length ? `Marks, ${pauses.length} to sort` : "Marks"}
               className="rounded-lg bg-bf-s2 px-3 py-1.5 text-sm font-extrabold"
             >
@@ -535,14 +543,15 @@ export default function BookPage() {
             onExit={() => setCarOpen(false)}
           />
         )}
-        {book && marksOpen && (
+        {book && (wide ? panelShown : marksOpen) && (
           <MarksScreen
+            panel={wide}
             book={book}
             place={{ chapter, text: sentences[state.index] ?? "" }}
             marks={marks}
             pauses={pauses}
             exported={exported}
-            onBack={() => setMarksOpen(false)}
+            onBack={() => (wide ? showPanel(false) : setMarksOpen(false))}
             onResume={() => {
               setMarksOpen(false);
               player.play();

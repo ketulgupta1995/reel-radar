@@ -1,7 +1,22 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Mark } from "@/lib/booksDoc";
 import type { ParsedBook } from "@/lib/epub";
 import { chip, label } from "./ui";
+
+// From 1280 px the reader shows the marks beside the text (shown or hidden per device in PANEL_KEY).
+export const PANEL_KEY = "books-marks-panel-v1";
+export function useWide(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return wide;
+}
 
 type Tab = "sort" | "bookmarks" | "highlights";
 const TABS: [Tab, string][] = [
@@ -28,19 +43,29 @@ export function MarksScreen(props: {
   onRemove: (m: Mark) => void;
   onSave: () => void;
   onCopy: () => void;
+  panel?: boolean; // beside the text on a wide screen, instead of over the reader
 }) {
   const { book, place, marks, pauses, exported, onBack, onResume, onPlay, onKeep, onDrop, onRemove, onSave, onCopy } = props;
   const [tab, setTab] = useState<Tab>(pauses.length ? "sort" : "bookmarks");
+  // A new pause mark (the panel stays open while you listen) brings To sort forward.
+  const waiting = pauses.length > 0;
+  useEffect(() => {
+    if (waiting) setTab("sort");
+  }, [waiting]);
   const where = (chapter: number) => book.chapters[chapter]?.title ?? `Chapter ${chapter + 1}`;
   const newest = (kind: Mark["kind"]) => marks.filter((m) => m.kind === kind).sort((a, b) => b.at - a.at);
   const shown = tab === "sort" ? pauses : newest(tab === "bookmarks" ? "bookmark" : "highlight");
   const empty = { sort: "Nothing to sort. A pause from the lock screen, car or headphones leaves a mark here.", bookmarks: "No bookmarks yet.", highlights: "No highlights yet." }[tab];
 
   return (
-    <section role="dialog" aria-label="Marks" className="fixed inset-0 z-40 overflow-y-auto bg-bf-bg lg:left-[220px]">
-      <div className="mx-auto max-w-3xl space-y-4 px-4 pb-24 pt-3 lg:px-8 lg:pt-7">
+    <section
+      role={props.panel ? "complementary" : "dialog"}
+      aria-label={props.panel ? "Marks beside the text" : "Marks"}
+      className={props.panel ? "fixed bottom-0 right-0 top-0 z-30 w-[360px] overflow-y-auto border-l border-bf-line/60 bg-bf-bg" : "fixed inset-0 z-40 overflow-y-auto bg-bf-bg lg:left-[220px]"}
+    >
+      <div className={props.panel ? "space-y-4 px-4 pb-56 pt-7" : "mx-auto max-w-3xl space-y-4 px-4 pb-24 pt-3 lg:px-8 lg:pt-7"}>
         <button onClick={onBack} className="text-sm font-bold text-gold">
-          ‹ Back to the book
+          {props.panel ? "Hide marks ›" : "‹ Back to the book"}
         </button>
         <h2 className="text-[28px] font-black leading-none tracking-tight [font-stretch:112%]">Marks</h2>
         <div className="rounded-2xl bg-bf-s1 p-3">

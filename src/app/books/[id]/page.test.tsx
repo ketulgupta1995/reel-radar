@@ -1568,3 +1568,52 @@ describe("Marks screen", () => {
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   });
 });
+
+describe("Marks beside the text on a wide screen", () => {
+  const stubWide = (on: boolean) =>
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((q: string) => ({ matches: on && q.includes("1280"), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    );
+  afterEach(() => vi.stubGlobal("matchMedia", undefined));
+
+  it("shows the panel from 1280 px, sorts and plays from it, and remembers hiding it", async () => {
+    stubWide(true);
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal("scrollTo", vi.fn());
+    const { id } = await openUploaded();
+    const panel = await screen.findByRole("complementary", { name: "Marks beside the text" });
+    await press("Play");
+    act(() => FakeAudio.last.pause()); // a pause from outside
+    fireEvent.click(within(panel).getByRole("button", { name: "Keep as bookmark: Chapter One" }));
+    expect(loadMarks(id).map((m) => m.kind)).toEqual(["bookmark"]);
+    fireEvent.click(within(panel).getByRole("tab", { name: "Bookmarks" }));
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole("button", { name: "Play from: Chapter One" }));
+      await tick();
+    });
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Hide marks ›" }));
+    expect(screen.queryByRole("complementary", { name: "Marks beside the text" })).toBeNull();
+    expect(localStorage.getItem("books-marks-panel-v1")).toBe("0");
+    fireEvent.click(screen.getByRole("button", { name: "Marks" }));
+    expect(screen.getByRole("complementary", { name: "Marks beside the text" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Marks" })).toBeNull();
+  });
+
+  it("keeps a hidden panel hidden on the next visit, and shows none below 1280 px", async () => {
+    stubWide(true);
+    vi.stubGlobal("Audio", FakeAudio);
+    localStorage.setItem("books-marks-panel-v1", "0");
+    const view = await openUploaded();
+    expect(screen.queryByRole("complementary", { name: "Marks beside the text" })).toBeNull();
+    view.unmount?.();
+  });
+
+  it("has no panel on a narrower screen", async () => {
+    stubWide(false);
+    vi.stubGlobal("Audio", FakeAudio);
+    await openUploaded();
+    expect(screen.queryByRole("complementary", { name: "Marks beside the text" })).toBeNull();
+  });
+});
