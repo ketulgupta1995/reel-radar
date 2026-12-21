@@ -1459,3 +1459,59 @@ describe("Lock screen, car and media keys", () => {
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   });
 });
+
+describe("Marks screen", () => {
+  const mark = (text: string, kind: "Bookmark" | "Highlight") => {
+    fireEvent.click(sentence(text));
+    fireEvent.click(within(screen.getByRole("region", { name: "Sentence actions" })).getByRole("button", { name: kind }));
+  };
+  const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${name}`) }));
+  const panel = () => screen.getByRole("tabpanel");
+
+  it("opens from the top bar with the to-sort count, lists each kind newest first, and Back returns", async () => {
+    await openUploaded();
+    expect(screen.getByRole("button", { name: "Marks" })).toBeTruthy();
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() - 1000);
+    mark("Mr. Rao kept the clock fast.", "Bookmark");
+    now.mockRestore();
+    mark("Nobody argued.", "Bookmark");
+    mark("Nobody argued.", "Highlight");
+    await press("Play");
+    act(() => FakeAudio.last.pause()); // a pause from outside
+    await press("Marks, 1 to sort");
+    expect(screen.getByRole("tab", { name: "To sort (1)" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(panel()).getByText("Nobody argued.")).toBeTruthy();
+    tab("Bookmarks");
+    expect(within(panel()).getAllByRole("button", { name: /^Play from/ }).map((b) => b.textContent)).toEqual(["Nobody argued.", "Mr. Rao kept the clock fast."]);
+    tab("Highlights");
+    expect(within(panel()).getAllByRole("button", { name: /^Play from/ })).toHaveLength(1);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Remove highlight: Nobody argued." }));
+    expect(within(panel()).getByText("No highlights yet.")).toBeTruthy();
+    tab("To sort");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Delete pause mark: Nobody argued." }));
+    expect(within(panel()).getByText(/Nothing to sort/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "‹ Back to the book" }));
+    expect(screen.queryByRole("dialog", { name: "Marks" })).toBeNull();
+  });
+
+  it("plays at once from a bookmark in another chapter, from a pause mark, and from your place", async () => {
+    await openUploaded();
+    mark("Nobody argued.", "Bookmark");
+    fireEvent.change(screen.getByLabelText("Chapter"), { target: { value: "1" } });
+    await screen.findByRole("button", { name: "The rain began at the far end." });
+    await press("Marks");
+    await press("Play from: Nobody argued.");
+    await waitFor(() => expect(said().at(-1)).toBe("Nobody argued."));
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Marks" })).toBeNull();
+    act(() => FakeAudio.last.pause());
+    await press("Marks, 1 to sort");
+    await press("Play here: Nobody argued.");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await press("Pause");
+    await press("Marks, 1 to sort");
+    expect(screen.getByRole("dialog", { name: "Marks" }).textContent).toContain("Your place · Chapter One");
+    await press("Resume");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+});

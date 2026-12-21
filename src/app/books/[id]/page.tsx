@@ -30,6 +30,7 @@ import { usePlayer } from "@/lib/usePlayer";
 import { skipPlace } from "@/lib/player";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
 import { MarksList } from "./MarksList";
+import { MarksScreen } from "./MarksScreen";
 import { PlayerBar } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
 import { DisplaySettings, Finder, ListenMode, RecordingSection, VoiceSettings } from "./Settings";
@@ -86,6 +87,7 @@ export default function BookPage() {
   // Highlights, notes and bookmarks (synced), and the sentence tapped last, whose actions show above the player.
   const [marks, setMarks] = useState<Mark[]>([]);
   const [pauses, setPauses] = useState<Mark[]>([]); // pause marks to sort
+  const [marksOpen, setMarksOpen] = useState(false); // the Marks screen over the reader
   const [picked, setPicked] = useState<number | null>(null);
   const [exported, setExported] = useState("");
   const [sleep, setSleep] = useState<Sleep>(null);
@@ -405,11 +407,14 @@ export default function BookPage() {
     saveMark(id, { kind: "highlight", chapter, sentence: i, text: sentences[i], note });
     setMarks(loadMarks(id));
   };
-  const goToMark = (m: Mark) => {
+  // play: start listening there at once (the Marks screen); otherwise only move the place.
+  const goToMark = (m: Mark, play = false) => {
     if (!book || m.chapter >= book.chapters.length) return;
-    if (m.chapter === chapter) player.jump(m.sentence);
-    else {
-      start.current = { index: m.sentence, play: false };
+    if (m.chapter === chapter) {
+      player.jump(m.sentence);
+      if (play) player.play();
+    } else {
+      start.current = { index: m.sentence, play };
       setChapter(m.chapter);
     }
   };
@@ -463,7 +468,42 @@ export default function BookPage() {
   return (
     <main>
       <div className="mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 max-lg:pb-64 lg:px-8 lg:pt-7">
-        <BackLink href="/books">Library</BackLink>
+        <div className="flex items-center justify-between">
+          <BackLink href="/books">Library</BackLink>
+          {book && (
+            <button
+              onClick={() => setMarksOpen(true)}
+              aria-label={pauses.length ? `Marks, ${pauses.length} to sort` : "Marks"}
+              className="rounded-lg bg-bf-s2 px-3 py-1.5 text-sm font-extrabold"
+            >
+              Marks
+              {pauses.length > 0 && <span className="ml-1.5 rounded-full bg-gold px-1.5 text-[11px] font-black text-bf-ontag">{pauses.length}</span>}
+            </button>
+          )}
+        </div>
+        {book && marksOpen && (
+          <MarksScreen
+            book={book}
+            place={{ chapter, text: sentences[state.index] ?? "" }}
+            marks={marks}
+            pauses={pauses}
+            exported={exported}
+            onBack={() => setMarksOpen(false)}
+            onResume={() => {
+              setMarksOpen(false);
+              player.play();
+            }}
+            onPlay={(m) => {
+              setMarksOpen(false);
+              goToMark(m, true);
+            }}
+            onKeep={keepPause}
+            onDrop={dropPause}
+            onRemove={forget}
+            onSave={saveExport}
+            onCopy={copyExport}
+          />
+        )}
         {loadState === "loading" && (
           <p className="text-sm text-bf-ink/60" aria-live="polite">
             {fetching ? `Downloading the book: ${Math.round((fetching.done / fetching.total) * 100)}%` : "Opening…"}
