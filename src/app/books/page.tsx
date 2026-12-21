@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
-import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { ShelfBook, loadPauseMarks, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { coverOf, tileHue } from "@/lib/bookCovers";
 import { addArticle } from "@/lib/articles";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
@@ -50,6 +50,33 @@ function BookCover({ title, src }: { id: string; title: string; src?: string }) 
   );
 }
 
+/** The book read last: cover, progress, and Listen (opens and starts listening) or Read. */
+function ContinueCard({ book: { entry: b, position }, cover }: { book: ShelfBook; cover?: string }) {
+  const progress = position ? bookProgress(b.sizes, position) : null;
+  return (
+    <section aria-label="Continue" className="flex gap-4 rounded-2xl bg-bf-s1 p-4">
+      <div className="w-20 shrink-0">
+        <BookCover id={b.id} title={b.title} src={cover} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <span className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Continue</span>
+        <p className="truncate text-lg font-black leading-tight">{b.title}</p>
+        <p className="truncate text-sm text-bf-ink/60">{b.author}</p>
+        {progress && <p className="text-xs text-bf-ink/55">{progressLabel(progress)}</p>}
+        <div className="mt-3 flex gap-2">
+          {/* Plain links, so the book page loads fresh with its own headers. */}
+          <a href={`/books/${b.id}?listen=1`} className="rounded-2xl bg-gold px-4 py-2 text-sm font-black text-bf-ontag">
+            Listen
+          </a>
+          <a href={`/books/${b.id}`} className="rounded-lg bg-bf-s2 px-4 py-2 text-sm font-extrabold">
+            Read
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const BUTTON = "shrink-0 rounded-full bg-gold px-4 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50";
 
 export default function BooksPage() {
@@ -68,6 +95,7 @@ export default function BooksPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const reader = useRef<AbortController | null>(null);
   const [storing, setStoring] = useState("");
+  const [toSort, setToSort] = useState<{ total: number; top: { id: string; title: string } | null }>({ total: 0, top: null });
   const [menu, setMenu] = useState(""); // the book whose ⋯ menu is open
   const [covers, setCovers] = useState<Record<string, string>>({}); // blob URLs of covers read on this device
   const asked = useRef(new Set<string>());
@@ -87,7 +115,12 @@ export default function BooksPage() {
 
   const refresh = useCallback(() => {
     setBooks(loadLibrary());
-    setShelf(loadShelf());
+    const next = loadShelf();
+    setShelf(next);
+    // Pause marks to sort across all books, and the book with the most.
+    const counts = [...next.reading, ...next.finished].map((b) => ({ id: b.entry.id, title: b.entry.title, n: loadPauseMarks(b.entry.id).length }));
+    const top = counts.reduce<(typeof counts)[number] | null>((best, c) => (c.n && (!best || c.n > best.n) ? c : best), null);
+    setToSort({ total: counts.reduce((t, c) => t + c.n, 0), top });
     localIds().then(setHere, () => setHere(new Set()));
   }, []);
 
@@ -361,6 +394,11 @@ export default function BooksPage() {
     );
   };
 
+  const isBook = (b: ShelfBook) => b.entry.source !== "article";
+  const articles = [...shelf.reading, ...shelf.finished].filter((b) => !isBook(b));
+  // The book read most recently that isn't finished and has a place.
+  const continueBook = shelf.reading.find((b) => isBook(b) && b.position && (here?.has(b.entry.id) || b.entry.fileParts));
+
   const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
 
   return (
@@ -544,10 +582,18 @@ export default function BooksPage() {
                 </ul>
               </section>
             ) : (
-              (
+              <>
+                {toSort.top && (
+                  <a href={`/books/${toSort.top.id}?marks=1`} className="block rounded-2xl bg-bf-s1 px-4 py-3 text-sm font-semibold transition hover:text-gold">
+                    {toSort.total} {toSort.total === 1 ? "mark" : "marks"} to sort
+                    <span className="block text-xs font-normal text-bf-ink/60">Most in {toSort.top.title}</span>
+                  </a>
+                )}
+                {continueBook && <ContinueCard book={continueBook} cover={covers[continueBook.entry.id]} />}
+                {(
                 [
-                  ["Reading", shelf.reading],
-                  ["Finished", shelf.finished],
+                  ["Reading", shelf.reading.filter(isBook)],
+                  ["Finished", shelf.finished.filter(isBook)],
                 ] as const
               )
                 .filter(([, list]) => list.length)
@@ -558,7 +604,53 @@ export default function BooksPage() {
                       {list.map(row)}
                     </ul>
                   </section>
-                ))
+                ))}
+                {articles.length > 0 && (
+                  <section className="space-y-2" aria-label="Articles">
+                    <h2 className={LABEL}>Articles</h2>
+                    <ul className="divide-y divide-bf-line/60 rounded-2xl bg-bf-s1 px-4" aria-label="Your articles">
+                      {articles.map(({ entry: a, position, finishedAt }) => (
+                        <li key={a.id} className="flex items-center gap-3 py-2.5">
+                          {here && !here.has(a.id) && !a.fileParts && a.sourceId ? (
+                            <>
+                              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{a.title}</span>
+                              <button
+                                onClick={() => void article(a.sourceId!.replace(/^article:/, ""))}
+                                disabled={!!fetchingArticle}
+                                aria-label={`Fetch ${a.title} again`}
+                                className="rounded-full bg-gold px-3 py-1 text-sm font-semibold text-bf-ontag disabled:opacity-50"
+                              >
+                                {fetchingArticle ? "Fetching…" : "Fetch again"}
+                              </button>
+                            </>
+                          ) : (
+                            <a href={`/books/${a.id}`} className="min-w-0 flex-1 transition hover:text-gold">
+                              <span className="block truncate text-sm font-semibold">{a.title}</span>
+                              <span className="block text-xs text-bf-ink/55">
+                                {finishedAt !== undefined ? "Finished" : position ? progressLabel(bookProgress(a.sizes, position)) : "Not started"}
+                              </span>
+                            </a>
+                          )}
+                          {removing === a.id ? (
+                            <>
+                              <button onClick={() => remove(a.id)} className="rounded-full bg-red-400/90 px-3 py-1 text-sm font-semibold text-bf-ontag">
+                                Yes, remove
+                              </button>
+                              <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-sm text-bf-ink/80">
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <button onClick={() => setRemoving(a.id)} aria-label={`Remove ${a.title}`} className="text-sm text-bf-ink/60">
+                              Remove
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
             )}
           </>
         )}

@@ -97,7 +97,11 @@ export default function BookPage() {
     setPanelShown(on);
     localStorage.setItem(PANEL_KEY, on ? "1" : "0");
   };
-  const [carOpen, setCarOpen] = useState(false); // Car mode, full screen
+  const [carOpen, setCarOpen] = useState(false);
+  // Listen from the library: play once the chapter is loaded; the big Play stays until playing starts
+  // (a browser that blocks sound without a tap needs it).
+  const [listenAsk, setListenAsk] = useState(false);
+  const triedListen = useRef(false); // Car mode, full screen
   const [moreOpen, setMoreOpen] = useState(false); // the ⋯ panel above the player bar
   const [step, setStep] = useState(3); // the skip step, per device (read in an effect)
   const [done, setDone] = useState<{ said: string; undo?: () => void } | null>(null); // "Bookmarked · Undo"
@@ -119,6 +123,14 @@ export default function BookPage() {
     setPanelShown(localStorage.getItem(PANEL_KEY) !== "0");
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
+    // From the library: ?listen=1 (Continue's Listen) starts listening, ?marks=1 opens Marks.
+    const ask = new URLSearchParams(window.location.search);
+    if (ask.has("listen")) setListenAsk(true);
+    if (ask.has("marks")) {
+      setMarksOpen(true);
+      setPanelShown(true);
+    }
+    if (ask.has("listen") || ask.has("marks")) window.history.replaceState(window.history.state, "", window.location.pathname);
   }, [id]);
   const latest = useRef({ chapter, status: player.state.status, index: player.state.index });
   latest.current = { chapter, status: player.state.status, index: player.state.index };
@@ -328,6 +340,17 @@ export default function BookPage() {
   };
 
   const playing = state.status === "playing";
+  useEffect(() => {
+    if (!listenAsk || triedListen.current || !book || state.key !== String(chapter)) return;
+    triedListen.current = true;
+    listenFrom.current = state.index;
+    player.play();
+  }, [listenAsk, book, state.key, chapter]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A sentence read to its end means sound is allowed: the big Play is done with.
+  const listenFrom = useRef<number | null>(null);
+  useEffect(() => {
+    if (listenFrom.current !== null && state.index !== listenFrom.current) setListenAsk(false);
+  }, [state.index]);
   useWakeLock(playing || carOpen); // Car mode keeps the screen on while open
   // The lock screen, car and media keys control the voice (a recording's own player has its own).
   const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "" } : null;
@@ -534,6 +557,17 @@ export default function BookPage() {
             </button>
           )}
         </div>
+        {book && listenAsk && !playing && mode === "speech" && (
+          <button
+            onClick={() => {
+              setListenAsk(false);
+              player.play();
+            }}
+            aria-label="Start listening"
+            className="fixed inset-x-6 top-1/3 z-30 rounded-3xl bg-gold py-8 text-3xl font-black text-bf-ontag shadow-lg lg:left-[260px]">
+            Play
+          </button>
+        )}
         {book && carOpen && (
           <CarMode
             title={book.title}

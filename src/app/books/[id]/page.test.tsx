@@ -1641,3 +1641,33 @@ describe("Marks beside the text on a wide screen", () => {
     expect(screen.queryByRole("complementary", { name: "Marks beside the text" })).toBeNull();
   });
 });
+
+describe("Opened from the library", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("starts listening with ?listen=1 and clears the address", async () => {
+    window.history.replaceState(null, "", "/books/x?listen=1");
+    await openUploaded();
+    await waitFor(() => expect(said()).toEqual(["Chapter One"]));
+    expect(window.location.search).toBe("");
+    await finishSpeaking();
+    expect(screen.queryByRole("button", { name: "Start listening" })).toBeNull();
+  });
+
+  it("shows a big Play when the voice can't start by itself", async () => {
+    window.history.replaceState(null, "", "/books/x?listen=1");
+    voice.fail = (text) => text === "Chapter One";
+    await openUploaded();
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("The voice stopped"));
+    voice.fail = null;
+    await press("Start listening");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start listening" })).toBeNull();
+  });
+
+  it("opens Marks with ?marks=1", async () => {
+    window.history.replaceState(null, "", "/books/x?marks=1");
+    await openUploaded();
+    expect(await screen.findByRole("dialog", { name: "Marks" })).toBeTruthy();
+  });
+});

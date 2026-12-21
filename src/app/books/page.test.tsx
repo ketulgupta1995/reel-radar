@@ -10,7 +10,7 @@ import { jsonResponse } from "@/test/fixtures";
 import { routeFetch } from "@/test/pages";
 import { bytesResponse, resultsPage, textResponse } from "@/test/standardEbooks";
 import { addUpload, loadLibrary, loadPosition, savePosition } from "@/lib/books";
-import { addEntry, removeEntry, setFinished } from "@/lib/booksDoc";
+import { addEntry, removeEntry, saveMark, setFinished } from "@/lib/booksDoc";
 import { addArticle } from "@/lib/articles";
 
 const ARTICLE = `<html><head><title>The Clock Tower</title></head><body><article><h1>The Clock Tower</h1><p>The clock in the square has run fast for as long as anyone can remember, and nobody minds very much.</p><p>Last week the council voted to repair it at last, and the baker was not pleased about it at all.</p></article></body></html>`;
@@ -266,6 +266,32 @@ describe("Books page", () => {
     fireEvent.click(more);
     expect(more.getAttribute("aria-expanded")).toBe("true");
     expect(within(screen.getByRole("menu", { name: "Actions for Plain" })).getByRole("button", { name: "Remove Plain" })).toBeTruthy();
+  });
+
+  it("opens with a Continue card, the marks to sort, and articles in their own list", async () => {
+    const { entry: a } = await addUpload(await epubFile({ title: "Old Read" }));
+    const { entry: b } = await addUpload(await epubFile({ title: "New Read", chapters: [["One", ["Other words.", "More."]]] }));
+    addEntry({ ...a, id: "abcdef0123456789", title: "A Web Page", source: "article", sourceId: "article:https://example.com/p" });
+    savePosition(a.id, 0, 1);
+    await new Promise((r) => setTimeout(r, 5));
+    savePosition(b.id, 0, 1);
+    saveMark(a.id, { kind: "pause", chapter: 0, sentence: 1, text: "x" });
+    saveMark(a.id, { kind: "pause", chapter: 0, sentence: 2, text: "y" });
+    saveMark(b.id, { kind: "pause", chapter: 0, sentence: 0, text: "z" });
+    render(<BooksPage />);
+    const card = await screen.findByRole("region", { name: "Continue" });
+    expect(card.textContent).toContain("New Read");
+    expect(within(card).getByRole("link", { name: "Listen" }).getAttribute("href")).toBe(`/books/${b.id}?listen=1`);
+    expect(within(card).getByRole("link", { name: "Read" }).getAttribute("href")).toBe(`/books/${b.id}`);
+    const sort = screen.getByRole("link", { name: /3 marks to sort/ });
+    expect(sort.getAttribute("href")).toBe(`/books/${a.id}?marks=1`);
+    expect(sort.textContent).toContain("Most in Old Read");
+    const articles = screen.getByRole("list", { name: "Your articles" });
+    expect(within(articles).getByText("A Web Page")).toBeTruthy();
+    expect(within(screen.getByLabelText("Your library")).queryByText("A Web Page")).toBeNull();
+    fireEvent.click(within(articles).getByRole("button", { name: "Remove A Web Page" }));
+    expect(within(articles).getByText("Yes, remove")).toBeTruthy();
+    fireEvent.click(within(articles).getByText("Cancel"));
   });
 
   it("lists the books already saved on this device, newest first", async () => {
