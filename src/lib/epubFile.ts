@@ -53,7 +53,14 @@ export type EpubPackage = {
   opfPath: string;
   spine: string[]; // the content files' paths, in reading order
   read: (path: string) => Promise<string> | undefined;
+  pictureType: (path: string) => string | null; // the type of a picture in the file that can be shown, else null
+  picture: (path: string) => Promise<Blob | null>;
 };
+
+export const PICTURE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+export const SVG = "image/svg+xml"; // can hold scripts: only ever shown through a data: address (Pictures.tsx)
+const MAX_PICTURE_BYTES = 20_000_000;
+const EXTENSIONS: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", svg: SVG };
 
 /** Throws EpubError for a copy-protected or invalid file. */
 export async function openPackage(bytes: ArrayBuffer | Uint8Array): Promise<EpubPackage> {
@@ -81,5 +88,16 @@ export async function openPackage(bytes: ArrayBuffer | Uint8Array): Promise<Epub
     .filter((h): h is string => !!h)
     .slice(0, MAX_FILES)
     .map((h) => resolve(opfPath, h));
-  return { opf, opfPath, spine, read };
+  const types = new Map(tags(opf, "item").map((i) => [resolve(opfPath, i.getAttribute("href") ?? ""), i.getAttribute("media-type") ?? ""]));
+  const pictureType = (path: string) => {
+    if (!zip.file(path)) return null;
+    const type = [types.get(path), EXTENSIONS[path.split(".").pop()!.toLowerCase()]].find((t) => t && (t === SVG || PICTURE_TYPES.includes(t)));
+    return type ?? null;
+  };
+  const picture = async (path: string) => {
+    const type = pictureType(path);
+    const data = type && (await zip.file(path)!.async("uint8array").catch(() => null));
+    return data && data.byteLength && data.byteLength <= MAX_PICTURE_BYTES ? new Blob([data as BlobPart], { type }) : null;
+  };
+  return { opf, opfPath, spine, read, pictureType, picture };
 }

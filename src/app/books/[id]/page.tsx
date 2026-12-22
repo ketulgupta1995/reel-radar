@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { RecordingPlayer } from "./RecordingPlayer";
 import { BookFileError, loadPosition, openBook, placeNow, saveMode, savePosition, savedMode, updatePlaces } from "@/lib/books";
@@ -45,6 +45,7 @@ import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClas
 import { MarksScreen, PANEL_KEY, SORT_CONTEXT, useWide } from "./MarksScreen";
 import { MiniPlayer, useMiniPlayer } from "./MiniPlayer";
 import { CarMode } from "./CarMode";
+import { PictureScreen, PictureView, usePictures } from "./Pictures";
 import { MoreControls, PlayerBar } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
 import { DisplaySettings, Finder, ListenMode, RecordingSection, SayItLike, VoiceSettings } from "./Settings";
@@ -89,6 +90,7 @@ export default function BookPage() {
   const [sayings, setSayings] = useState<Saying[]>([]); // this book's "say it like" words (read in an effect)
   const notes = book?.chapters[chapter]?.notes; // the author's notes, shown when their sentence is tapped
   const paragraphs = useMemo(() => paragraphsOf(book?.chapters[chapter]), [book, chapter]);
+  const { pictures, enlarged, enlarge, closePicture } = usePictures(id, book, chapter);
   const pausesAfter = useMemo(() => pausesOf(book?.chapters[chapter]), [book, chapter]);
   const player = usePlayer(sentences, () => markPause.current(), dialogue, sayings, pausesAfter);
   const { state } = player;
@@ -323,6 +325,10 @@ export default function BookPage() {
   useEffect(() => {
     currentRef.current?.scrollIntoView?.({ block: "center" });
   }, [book]);
+  // Pictures arriving above your place push it down, so go back to it (at a chapter's start, stay at the top).
+  useEffect(() => {
+    if (pictures && latest.current.index > 0 && offerRef.current === null) currentRef.current?.scrollIntoView?.({ block: "center" });
+  }, [pictures]);
   // A new chapter closes the sentence actions.
   useEffect(() => {
     setPicked(null);
@@ -595,6 +601,9 @@ export default function BookPage() {
     setChosen(null);
     switchTo("speech");
   };
+
+  const picturesAt = (at: number) =>
+    book?.chapters[chapter]?.pictures?.map((p, n) => p.before === at && pictures && <PictureView key={`picture-${n}`} picture={p} shown={pictures.get(p.path)} onEnlarge={enlarge} />);
 
   // ---- Sentence actions: highlight, note, bookmark, look a word up ----
   const markAt = (kind: MarkKind, i: number) => marks.find((m) => m.kind === kind && m.chapter === chapter && m.sentence === i);
@@ -870,57 +879,61 @@ export default function BookPage() {
                 )}
                 <div className={`mx-auto rounded-2xl px-4 py-5 sm:px-6 ${pageClass(reading)}`}>
                   <div ref={textRef} className={`space-y-[0.8em] ${readingClass(reading)}`} role="group" aria-label="Chapter text">
-                    {paragraphs.map(({ from, to, heading }) => {
+                    {paragraphs.map(({ from, to, heading }, at) => {
                       const Tag = heading ? "h2" : "p";
                       return (
-                        <Tag key={from} className={heading ? "pt-[0.4em] text-[1.15em] font-bold leading-snug" : undefined}>
-                          {sentences.slice(from, to).map((s, n) => {
-                            const i = from + n;
-                            const current = i === state.index && state.key === String(chapter);
-                            const mark = lit.get(i);
-                            return (
-                              <span key={i}>
-                                {flagged.has(i) && (
-                                  <span aria-hidden className="mr-0.5 text-gold">
-                                    ▍
+                        <Fragment key={from}>
+                          {picturesAt(at)}
+                          <Tag className={heading ? "pt-[0.4em] text-[1.15em] font-bold leading-snug" : undefined}>
+                            {sentences.slice(from, to).map((s, n) => {
+                              const i = from + n;
+                              const current = i === state.index && state.key === String(chapter);
+                              const mark = lit.get(i);
+                              return (
+                                <span key={i}>
+                                  {flagged.has(i) && (
+                                    <span aria-hidden className="mr-0.5 text-gold">
+                                      ▍
+                                    </span>
+                                  )}
+                                  {/* Not a <button>: a browser never wraps one into the line, so each sentence would start its own. */}
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => {
+                                      if (e.key !== "Enter" && e.key !== " ") return;
+                                      e.preventDefault();
+                                      pickSentence(i);
+                                    }}
+                                    ref={current ? currentRef : undefined}
+                                    data-i={i}
+                                    onClick={() => pickSentence(i)}
+                                    aria-current={current ? "true" : undefined}
+                                    className={`cursor-pointer select-none rounded box-decoration-clone px-0.5 transition ${
+                                      current
+                                        ? playing
+                                          ? "bg-gold text-bf-ontag"
+                                          : `${mark ? "bg-gold/30" : "bg-gold/15"} underline decoration-gold/60 underline-offset-4`
+                                        : mark
+                                          ? `bg-gold/30 ${mark.note ? "underline decoration-gold decoration-dotted underline-offset-4" : ""}`
+                                          : "hover:bg-gold/10"
+                                    }`}
+                                  >
+                                    {s}
                                   </span>
-                                )}
-                                {/* Not a <button>: a browser never wraps one into the line, so each sentence would start its own. */}
-                                <span
-                                  role="button"
-                                  tabIndex={0}
-                                  onKeyDown={(e) => {
-                                    if (e.key !== "Enter" && e.key !== " ") return;
-                                    e.preventDefault();
-                                    pickSentence(i);
-                                  }}
-                                  ref={current ? currentRef : undefined}
-                                  data-i={i}
-                                  onClick={() => pickSentence(i)}
-                                  aria-current={current ? "true" : undefined}
-                                  className={`cursor-pointer select-none rounded box-decoration-clone px-0.5 transition ${
-                                    current
-                                      ? playing
-                                        ? "bg-gold text-bf-ontag"
-                                        : `${mark ? "bg-gold/30" : "bg-gold/15"} underline decoration-gold/60 underline-offset-4`
-                                      : mark
-                                        ? `bg-gold/30 ${mark.note ? "underline decoration-gold decoration-dotted underline-offset-4" : ""}`
-                                        : "hover:bg-gold/10"
-                                  }`}
-                                >
-                                  {s}
+                                  {notes?.[i] && (
+                                    <sup aria-hidden className="font-bold opacity-70">
+                                      *
+                                    </sup>
+                                  )}{" "}
                                 </span>
-                                {notes?.[i] && (
-                                  <sup aria-hidden className="font-bold opacity-70">
-                                    *
-                                  </sup>
-                                )}{" "}
-                              </span>
-                            );
-                          })}
-                        </Tag>
+                              );
+                            })}
+                          </Tag>
+                        </Fragment>
                       );
                     })}
+                    {picturesAt(paragraphs.length)}
                   </div>
                 </div>
                 {chapter + 1 < book.chapters.length ? (
@@ -951,6 +964,7 @@ export default function BookPage() {
         )}
       </div>
 
+      {enlarged && <PictureScreen {...enlarged} onClose={closePicture} />}
       {book && mode === "speech" && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:left-[220px]">
           <section aria-label="More" className={`mx-auto mb-3 max-h-[64vh] max-w-3xl space-y-3.5 overflow-y-auto border-b border-bf-line/60 pb-3 ${moreOpen ? "" : "hidden"}`}>

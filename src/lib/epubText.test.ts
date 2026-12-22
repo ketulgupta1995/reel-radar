@@ -73,3 +73,39 @@ describe("noteText", () => {
     expect(noteText(doc, "missing")).toBe("");
   });
 });
+
+describe("pictures", () => {
+  it("lists each picture beside the text, before the block it comes before, and never reads its description", () => {
+    const { blocks, pictures } = read(`<img src="../images/a.png" alt=" A  map "/><p>One. <img src="b.jpg"/> Two.</p><p>Three.</p><h2><img src="c.gif" alt="III"/>Four</h2><figure><img src="d.png"/><figcaption>Fig. 1</figcaption></figure>`);
+    expect(blocks.map((b) => b.text)).toEqual(["One. Two.", "Three.", "Four", "Fig. 1"]);
+    expect(pictures).toEqual([
+      { path: "images/a.png", alt: "A map", at: 0, lead: false, inline: false },
+      { path: "text/b.jpg", alt: "", at: 1, lead: false, inline: true },
+      { path: "text/c.gif", alt: "III", at: 2, lead: true, inline: true },
+      { path: "text/d.png", alt: "", at: 3, lead: false, inline: false },
+    ]);
+  });
+
+  it("finds a picture wrapped in an <svg>, and leaves out web addresses, hidden ones and decoration", () => {
+    const { pictures } = read(
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><title>Cover</title><image xlink:href="../c.jpg"/></svg><img src="https://track.example/x.png"/><img src="data:image/png;base64,AA"/><img src="x.png" hidden="hidden"/><img src="x.png" role="presentation"/><img/>`
+    );
+    expect(pictures.map((p) => [p.path, p.alt])).toEqual([["c.jpg", "Cover"]]);
+  });
+
+  it("tells a symbol in a sentence from an equation centred on its own line in the same paragraph", () => {
+    const { pictures } = read(`<p>Add <span class="nowrap"><img src="x.svg"/>.</span> We have: <span class="align-center"><img src="y.svg"/></span></p>`);
+    expect(pictures.map((p) => [p.path, p.at, p.inline])).toEqual([["text/x.svg", 1, true], ["text/y.svg", 1, false]]);
+  });
+
+  it("keeps the size a book gives an equation next to its text, in ems", () => {
+    const size = (style: string) => read(`<img src="a.svg" style="${style}"/>`).pictures[0].size;
+    expect(size("vertical-align: -0.4ex; width: 16ex; height: 2.5ex;")).toEqual({ width: 8, height: 1.25 });
+    expect(size("height:2em;max-width:9em;width:4em")).toEqual({ width: 4, height: 2 });
+    expect([size("width: 100%"), size("width: 40px; height: 20px"), size("width: 4em")]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it.each(["0021m", "fig-3.png", "image", "[Illustration]"])("takes the description %s as none", (alt) => {
+    expect(read(`<img src="a.png" alt="${alt}"/>`).pictures[0].alt).toBe("");
+  });
+});

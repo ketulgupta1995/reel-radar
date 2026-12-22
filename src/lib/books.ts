@@ -8,7 +8,7 @@ import { BookEntry, BookSource, addEntry, hasOldPlaces, loadLibrary, loadRecordi
 import { placeMover } from "./bookPlaces";
 import { PART_BYTES, fileUrl, partUrl, partsOf } from "./bookParts";
 import { PHONON_VOICES } from "./voiceTest";
-import { EpubError, ParsedBook, parseEpub } from "./epub";
+import { EpubError, ParsedBook, epubPictures, parseEpub } from "./epub";
 import { oldEpubSentences } from "./epubOld";
 import { PdfError, PdfOptions, isPdf, parsePdf } from "./pdf";
 
@@ -174,6 +174,12 @@ export async function openBook(id: string, onFetch?: FileProgress): Promise<Pars
   const book = await parseEpub(bytes);
   await updatePlaces(id, book);
   return book;
+}
+
+/** Reads the pictures of an opened book (`Chapter.pictures`) from its file on this device. */
+export async function bookPictures(id: string): Promise<(path: string) => Promise<Blob | null>> {
+  const bytes = await fileOnDevice(id);
+  return bytes ? epubPictures(bytes) : async () => null;
 }
 
 const oldMovers = new WeakMap<ParsedBook, Promise<ReturnType<typeof placeMover>>>();

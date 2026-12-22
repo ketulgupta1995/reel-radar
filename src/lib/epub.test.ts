@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { makeEpub } from "@/test/epub";
-import { EpubError, parseEpub } from "./epub";
+import { EpubError, epubPictures, parseEpub } from "./epub";
 
 const failure = (p: Promise<unknown>) => p.then(() => null, (e: EpubError) => e);
 
@@ -105,5 +105,55 @@ describe("paragraphs and notes", () => {
     expect([one.paragraphs, one.headings]).toEqual([[0, 1, 4], [0]]);
     expect(one.notes).toEqual({ 2: ["Of 1914."] });
     expect(notes.sentences).toEqual(["Notes"]); // the note itself is not read aloud
+  });
+});
+
+describe("pictures", () => {
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const pic = (n: string, alt = "") => `<img src="../images/${n}.png" alt="${alt}"/>`;
+  const files = (...names: string[]) => Object.fromEntries(names.map((n) => [`OEBPS/images/${n}.png`, png]));
+  const placed = (b: Awaited<ReturnType<typeof parseEpub>>) => b.chapters.map((c) => (c.pictures ?? []).map((p) => [p.path.replace(/^.*\/|\.png$/g, ""), p.before]));
+
+  it("puts each picture in its chapter without changing the sentences", async () => {
+    const words = ["<h2>One</h2><p>First. Second.</p>", "<p>Third.</p>", "<h2>Two</h2>", "<p>Fourth.</p>"];
+    const nav = `<li><a href="text/ch0.xhtml">One</a></li><li><a href="text/ch0.xhtml#two">Two</a></li>`;
+    const mark = `<a id="two"></a>`;
+    const plain = await parseEpub(await makeEpub({ bodies: [words[0] + words[1] + mark + words[2] + words[3]], nav }));
+    const book = await parseEpub(
+      await makeEpub({ bodies: [words[0] + pic("mid") + words[1] + pic("end") + mark + pic("head") + words[2] + words[3] + pic("last")], nav, extra: files("mid", "end", "head", "last") })
+    );
+    expect(placed(book)).toEqual([[["mid", 2], ["end", 3]], [["head", 0], ["last", 2]]]);
+    expect(book.chapters.map(({ pictures: _, ...rest }) => rest)).toEqual(plain.chapters);
+    expect(plain.chapters.some((c) => "pictures" in c)).toBe(false);
+  });
+
+  it("keeps a page holding only a picture with the chapter before it, or with the first when none is", async () => {
+    const bodies = [pic("cover"), "<h2>One</h2><p>First.</p>", pic("plate"), "<h2>Two</h2><p>Second.</p>", pic("back")];
+    const expected = [[["cover", 0], ["plate", 2]], [["back", 2]]];
+    expect(placed(await parseEpub(await makeEpub({ bodies, extra: files("cover", "plate", "back") })))).toEqual(expected);
+    const nav = `<li><a href="text/ch1.xhtml">One</a></li><li><a href="text/ch3.xhtml">Two</a></li><li><a href="text/ch4.xhtml">Back cover</a></li>`;
+    const listed = await parseEpub(await makeEpub({ bodies, nav, extra: files("cover", "plate", "back") }));
+    expect(listed.chapters.map((c) => c.title)).toEqual(["One", "Two"]);
+    expect(placed(listed)).toEqual(expected);
+  });
+
+  it("moves the pictures of front pages into Opening pages with their text", async () => {
+    const bodies = ["<p>Copyright 1900.</p>", `<h2>Contents</h2><p>One</p>${pic("seal")}`, "<h2>One</h2><p>It began.</p>"];
+    const nav = `<li><a href="text/ch0.xhtml">Copyright</a></li><li><a href="text/ch1.xhtml">Contents</a></li><li><a href="text/ch2.xhtml">One</a></li>`;
+    expect(placed(await parseEpub(await makeEpub({ bodies, nav, extra: files("seal") })))).toEqual([[["seal", 3]], []]);
+  });
+
+  it("leaves out missing files, files that aren't pictures, and ornaments used over and over", async () => {
+    const bodies = [`<p>One.</p>${pic("gone")}<img src="../../mimetype"/>${pic("star").repeat(6)}${pic("real", "A map")}`];
+    const [chapter] = (await parseEpub(await makeEpub({ bodies, extra: files("star", "real") }))).chapters;
+    expect(chapter.pictures).toEqual([{ path: "OEBPS/images/real.png", alt: "A map", before: 1 }]);
+  });
+
+  it("reads a picture's bytes with its type, and null for anything else", async () => {
+    const read = await epubPictures(await makeEpub({ extra: { ...files("a"), "OEBPS/d.svg": "<svg/>", "OEBPS/empty.png": "" } }));
+    const a = await read("OEBPS/images/a.png");
+    expect([a?.type, a?.size]).toEqual(["image/png", 4]);
+    expect((await read("OEBPS/d.svg"))?.type).toBe("image/svg+xml");
+    expect([await read("OEBPS/empty.png"), await read("OEBPS/text/ch0.xhtml"), await read("nope.png")]).toEqual([null, null, null]);
   });
 });

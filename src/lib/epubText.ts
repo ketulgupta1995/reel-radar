@@ -1,20 +1,36 @@
 // The text of one EPUB content file as paragraphs and headings, without its note numbers (pure; no "use
 // client"). Every bit of text is kept, in whatever element it sits, except scripts, styles, <nav> lists,
 // page numbers, and notes: a note's number is dropped from the sentence and the note itself is offered
-// with it instead (`notes`).
-import { clean, linkTarget } from "./epubFile";
+// with it instead (`notes`). Pictures are listed beside the text, never in it, so they can't change how
+// sentences are numbered.
+import { clean, linkTarget, resolve, tags } from "./epubFile";
 
 export type Block = {
   text: string;
   level: number; // 1-6 for a heading, 0 for a paragraph
   notes: { at: number; key: string }[]; // notes marked in the text: how far into it, and "file#id" of the note
 };
-export type FileText = { blocks: Block[]; ids: Map<string, number> }; // the block each id is in or before
+export type FilePicture = {
+  path: string;
+  alt: string;
+  at: number; // the block it comes before; one inside a paragraph comes after it
+  lead: boolean; // part of a heading
+  size?: { width: number; height: number }; // in ems, when the book sizes it to the text, as equations are
+  inline: boolean; // shares its paragraph with text, as a symbol or a decorated first letter does
+};
+export type FileText = {
+  blocks: Block[];
+  ids: Map<string, number>; // the block each id is in or before
+  pictures: FilePicture[];
+  picturesBefore: Map<string, number>; // how many pictures come before each id
+};
 
 const SKIP = new Set(["script", "style", "nav", "head", "template", "svg"]);
 const BLOCK = new Set(
   "address article aside blockquote body caption center dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main ol p pre section summary table tbody td tfoot th thead tr ul".split(" ")
 );
+const MAX_ALT = 500;
+const NO_ALT = /^(?:\S*\d\S*|\S+\.(?:jpe?g|png|gif|svg|webp)|image|picture|illustration|\[illustration\])$/i; // a file name or a filler, not a description
 const NOTE = ""; // stands for a dropped note number while a block is being read
 const LINE = " "; // stands for <br>; two in a row end a paragraph
 
@@ -68,6 +84,23 @@ const keyOf = (path: string, a: Element) => {
 
 const bodyOf = (doc: Document): Element => doc.body ?? doc.documentElement;
 
+// Alone in a wrapper that puts it on a line of its own: <span class="align-center"><img/></span>.
+const OWN_LINE = /cent(?:er|re)|display|block|equation|figure|illus/i;
+const ownLine = (el: Element) => {
+  const wrap = el.parentElement;
+  return !!wrap && !BLOCK.has(wrap.localName) && OWN_LINE.test(wrap.getAttribute("class") ?? "") && !clean(wrap.textContent);
+};
+
+const EX = 0.5; // ems
+function sizeOf(el: Element): FilePicture["size"] {
+  const style = el.getAttribute("style") ?? "";
+  const [width, height] = ["width", "height"].map((side) => {
+    const m = style.match(new RegExp(`(?:^|[;\\s])${side}\\s*:\\s*(\\d{0,4}(?:\\.\\d+)?)(ex|em)\\b`));
+    return m ? Number(m[1]) * (m[2] === "ex" ? EX : 1) : 0;
+  });
+  return width && height ? { width, height } : undefined;
+}
+
 /** The notes ("file#id") this file's note numbers lead to. */
 export const noteTargets = (doc: Document, path: string): string[] =>
   Array.from(bodyOf(doc).querySelectorAll("a[href]"))
@@ -78,12 +111,17 @@ export const noteTargets = (doc: Document, path: string): string[] =>
 export function readFile(doc: Document, path: string, targets: Set<string>): FileText {
   const blocks: Block[] = [];
   const ids = new Map<string, number>();
+  const pictures: FilePicture[] = [];
+  const picturesBefore = new Map<string, number>();
+  let waiting: FilePicture[] = []; // met part-way through a paragraph
+  let inBlock: FilePicture[] = []; // met since the last paragraph ended
   let buf = "";
   let keys: string[] = [];
 
   const flush = (level: number) => {
     const raw = buf.replace(RAISED, "").replace(new RegExp(`[[(]\\s*(${NOTE}+)\\s*[\\])]`, "g"), "$1");
     const pending = keys;
+    const before = blocks.length;
     buf = "";
     keys = [];
     for (const part of raw.split(new RegExp(`${LINE}\\s*${LINE}`))) {
@@ -94,6 +132,19 @@ export function readFile(doc: Document, path: string, targets: Set<string>): Fil
       const notes = mine.map((key, i) => ({ key, at: clean(pieces.slice(0, i + 1).join("")).length }));
       blocks.push({ text, level, notes });
     }
+    for (const p of waiting) p.at = blocks.length;
+    if (blocks.length > before) for (const p of inBlock) p.inline = true;
+    waiting = [];
+    inBlock = [];
+  };
+  const addPicture = (el: Element, level: number, alt: string | null) => {
+    const href = el.getAttribute("src") ?? el.getAttribute("href") ?? el.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? el.getAttribute("xlink:href");
+    if (!href || /^[a-z][a-z\d+.-]*:/i.test(href)) return; // only the book's own files, never the web's
+    const size = sizeOf(el);
+    const picture: FilePicture = { path: resolve(path, href), alt: NO_ALT.test(clean(alt)) ? "" : clean(alt).slice(0, MAX_ALT), at: blocks.length, lead: level > 0, inline: false, ...(size && { size }) };
+    pictures.push(picture);
+    if (!ownLine(el)) inBlock.push(picture);
+    if (clean(buf.split(NOTE).join(""))) waiting.push(picture);
   };
   const dropNumber = (a: Element) => {
     buf += NOTE;
@@ -109,11 +160,18 @@ export function readFile(doc: Document, path: string, targets: Set<string>): Fil
 
   const walk = (el: Element, level: number) => {
     const name = el.localName;
+    const decoration = el.hasAttribute("hidden") || el.getAttribute("role") === "presentation";
+    if (name === "img" && !decoration) addPicture(el, level, el.getAttribute("alt"));
+    // A full-page picture is often wrapped in an <svg>, to scale it.
+    if (name === "svg" && !decoration) tags(el, "image").forEach((image) => addPicture(image, level, el.getAttribute("aria-label") ?? tags(el, "title")[0]?.textContent ?? ""));
     if (SKIP.has(name) || el.hasAttribute("hidden")) return;
     const block = BLOCK.has(name);
     if (block) flush(level);
     const id = idOf(el);
-    if (id && !ids.has(id)) ids.set(id, blocks.length);
+    if (id && !ids.has(id)) {
+      ids.set(id, blocks.length);
+      picturesBefore.set(id, pictures.length - (name === "img" && !decoration ? 1 : 0));
+    }
     if (PAGE.test(typesOf(el)) || isNote(el)) return;
     if (name === "br") return void (buf += LINE);
     if (name === "a") {
@@ -135,7 +193,7 @@ export function readFile(doc: Document, path: string, targets: Set<string>): Fil
   };
   walk(bodyOf(doc), 0);
   flush(0);
-  return { blocks, ids };
+  return { blocks, ids, pictures, picturesBefore };
 }
 
 const MAX_NOTE = 2000;
