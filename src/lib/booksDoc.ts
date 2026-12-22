@@ -35,12 +35,21 @@ export type RecordingChoice = { id: string; title: string }; // the LibriVox rec
 export type MarkKind = "highlight" | "bookmark" | "pause";
 export type Mark = { id: string; kind: MarkKind; chapter: number; sentence: number; text: string; note?: string; at: number; deleted?: true };
 export const markId = (kind: MarkKind, chapter: number, sentence: number) => `${kind}:${chapter}:${sentence}`;
+// EPUB sentences were numbered anew on 2026-12-22 (lib/epub.ts). What was saved in the new numbering says
+// so: `v: 2` on a place, "@2" at the end of a mark's id. Without it a place or mark is in the old numbering
+// (also when an old open tab saves one today) and is moved when the book is opened (books.ts updatePlaces).
+// PDFs kept their numbering and carry neither.
+const NEW_ID = "@2";
+export const isOldMark = (entry: BookEntry, mark: Mark) => entry.format !== "pdf" && !mark.id.endsWith(NEW_ID);
+const newMarkId = (entry: BookEntry, kind: MarkKind, chapter: number, sentence: number) => markId(kind, chapter, sentence) + (entry.format === "pdf" ? "" : NEW_ID);
+const newPlace = (entry: BookEntry, chapter: number, sentence: number): Place => ({ chapter, sentence, ...(entry.format !== "pdf" && { v: 2 as const }) });
+type Place = { chapter: number; sentence: number; v?: 2 };
 // `recordingAt` is when the recording was chosen (or cleared, when `recording` is null). It is kept apart
 // from `updatedAt`, so choosing a recording on one device and moving your place on another keeps both.
 type Item = {
   entry: BookEntry;
   removed?: true;
-  position?: { chapter: number; sentence: number };
+  position?: Place;
   recording?: RecordingChoice | null;
   recordingAt?: number;
   // Whether the book was read to the end, and when that last changed (decided apart from `updatedAt`, so
@@ -165,7 +174,9 @@ const withMarks = (item: Item, local: Item, server: Item): Item => {
 };
 
 const both = (local: Item, server: Item): Item => {
-  const winner = withParts(server.updatedAt > local.updatedAt ? server : local, server.updatedAt > local.updatedAt ? local : server);
+  // Moving a place to the new numbering keeps its `updatedAt`, so at a tie the moved one wins.
+  const serverWins = server.updatedAt > local.updatedAt || (server.updatedAt === local.updatedAt && !!server.position?.v && !local.position?.v);
+  const winner = withParts(serverWins ? server : local, serverWins ? local : server);
   if (local.removed || server.removed) return { entry: winner.entry, removed: true, updatedAt: winner.updatedAt };
   return withMarks(withRecording(winner, (server.recordingAt ?? 0) > (local.recordingAt ?? 0) ? server : local), local, server);
 };
@@ -297,7 +308,7 @@ export function removeEntry(id: string): void {
 
 export const loadPosition = (id: string): Position | undefined => {
   const item = readDoc().items.find((i) => i.entry.id === id);
-  return item && !item.removed && item.position ? { ...item.position, updatedAt: item.updatedAt } : undefined;
+  return item && !item.removed && item.position ? { chapter: item.position.chapter, sentence: item.position.sentence, updatedAt: item.updatedAt } : undefined;
 };
 
 /** The LibriVox recording chosen for a book, if any. */
@@ -337,6 +348,8 @@ export const loadPauseMarks = (id: string): Mark[] =>
 const MAX_MARK_TEXT = 500; // the sentence is kept with the mark, so the list and the export work without the file
 const MAX_NOTE = 2000;
 
+const entryOf = (id: string) => readDoc().items.find((i) => i.entry.id === id)?.entry;
+
 function putMark(id: string, mark: Mark): void {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
@@ -349,8 +362,10 @@ function putMark(id: string, mark: Mark): void {
 /** Add or change a highlight (with its note) or a bookmark. An empty note is no note. */
 export function saveMark(id: string, mark: { kind: MarkKind; chapter: number; sentence: number; text: string; note?: string }): void {
   const note = mark.note?.trim().slice(0, MAX_NOTE);
+  const entry = entryOf(id);
+  if (!entry) return;
   putMark(id, {
-    id: markId(mark.kind, mark.chapter, mark.sentence),
+    id: newMarkId(entry, mark.kind, mark.chapter, mark.sentence),
     kind: mark.kind,
     chapter: mark.chapter,
     sentence: mark.sentence,
@@ -361,7 +376,8 @@ export function saveMark(id: string, mark: { kind: MarkKind; chapter: number; se
 }
 
 export function removeMark(id: string, kind: MarkKind, chapter: number, sentence: number): void {
-  putMark(id, { id: markId(kind, chapter, sentence), kind, chapter, sentence, text: "", at: Date.now(), deleted: true });
+  const entry = entryOf(id);
+  if (entry) putMark(id, { id: newMarkId(entry, kind, chapter, sentence), kind, chapter, sentence, text: "", at: Date.now(), deleted: true });
 }
 
 /** Keeps a pause mark as a bookmark or a highlight; the pause mark goes. */
@@ -399,14 +415,60 @@ export function removeSaying(id: string, word: string): void {
   putSaying(id, { word: word.trim(), say: "", at: Date.now(), deleted: true });
 }
 
+const same = (a: Place | undefined, b: Place) => a?.chapter === b.chapter && a.sentence === b.sentence && a.v === b.v;
+
+// ---------------- Moving places to the new numbering ----------------
+
+const isLiveOld = (entry: BookEntry, m: Mark) => !m.deleted && !stale(m) && isOldMark(entry, m);
+
+/** Whether a book has a place or marks saved in the old numbering. */
+export function hasOldPlaces(id: string): boolean {
+  const item = readDoc().items.find((i) => i.entry.id === id);
+  if (!item || item.removed || item.entry.format === "pdf") return false;
+  return (!!item.position && !item.position.v) || (item.marks ?? []).some((m) => isLiveOld(item.entry, m));
+}
+
+/**
+ * Moves a book's old place and marks with `move` (which also gives the sentence's text now, when it was
+ * found). The times stay as they were, so moving them never beats a real change made on another device, and
+ * two devices that both do it agree. Each old mark leaves a removal marker, so an older copy can't bring it
+ * back beside the moved one. `keepPlace`: the place counts a recording's sections, so its numbers stay.
+ */
+export function movePlaces(id: string, move: (place: { chapter: number; sentence: number }) => { chapter: number; sentence: number; text?: string }, keepPlace = false): void {
+  if (!hasOldPlaces(id)) return;
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id)!;
+  const { entry } = item;
+  let position = item.position;
+  if (position && !position.v) {
+    const to = keepPlace ? position : move(position);
+    position = newPlace(entry, to.chapter, to.sentence);
+  }
+  const moved = new Map<string, Mark>();
+  const markers: Mark[] = [];
+  for (const m of item.marks ?? []) {
+    if (!isLiveOld(entry, m)) continue;
+    const { chapter, sentence, text } = move(m);
+    const next: Mark = { ...m, id: newMarkId(entry, m.kind, chapter, sentence), chapter, sentence, text: text?.slice(0, MAX_MARK_TEXT) ?? m.text };
+    // Two marks that land on one sentence become one; both notes are kept.
+    const other = moved.get(next.id);
+    const notes = [...new Set([other?.note, next.note].filter((n): n is string => !!n))].join("\n").slice(0, MAX_NOTE);
+    moved.set(next.id, { ...(other && other.at > next.at ? other : next), ...(notes && { note: notes }) });
+    markers.push({ id: m.id, kind: m.kind, chapter: m.chapter, sentence: m.sentence, text: "", at: m.at + 1, deleted: true });
+  }
+  const marks = mergeMarks(item.marks, [...markers, ...moved.values()]);
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, ...(position && { position }), ...(marks.length && { marks }) } : i)) });
+  markDirty(BOOKS_DOC);
+}
+
 let pending = false; // a position changed here that hasn't been queued for syncing yet
 
 // Saved on this device after every sentence. It is only queued for syncing by commitPosition().
 export function savePosition(id: string, chapter: number, sentence: number): void {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
-  if (!item || item.removed || (item.position?.chapter === chapter && item.position.sentence === sentence)) return;
-  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, position: { chapter, sentence }, updatedAt: Date.now() } : i)) });
+  if (!item || item.removed || same(item.position, newPlace(item.entry, chapter, sentence))) return;
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, position: newPlace(i.entry, chapter, sentence), updatedAt: Date.now() } : i)) });
   pending = true;
 }
 

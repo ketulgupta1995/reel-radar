@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadVoicePrefs } from "@/lib/books";
-import { Mark, ShelfBook, loadMarks, loadSayings, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { Mark, ShelfBook, isOldMark, loadMarks, loadSayings, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
 import { exportName, highlightsMarkdown } from "@/lib/bookMarks";
 import { loadModelFiles, loadPhonon } from "@/lib/neuralVoices";
 import { applySayings } from "@/lib/sayings";
@@ -163,7 +163,7 @@ export default function HighlightsPage() {
               <li key={`${f.book.entry.id}:${f.mark.id}`}>
                 {/* A plain link, so the book page loads fresh with its own headers. */}
                 <a
-                  href={`/books/${f.book.entry.id}?at=${f.mark.chapter}:${f.mark.sentence}`}
+                  href={`/books/${f.book.entry.id}?at=${f.mark.chapter}:${f.mark.sentence}${isOldMark(f.book.entry, f.mark) ? "&old=1" : ""}`}
                   aria-current={listening?.at === i ? "true" : undefined}
                   className={`block space-y-1.5 rounded-2xl bg-bf-s1 p-3.5 transition hover:text-gold ${listening?.at === i ? "ring-1 ring-gold/60" : ""}`}
                 >

@@ -54,6 +54,10 @@ _Avoid_: Quote, underline
 Your own words attached to a highlight.
 _Avoid_: Comment, annotation
 
+**Author's note**:
+A footnote or endnote the book itself has on a sentence; its number is not read aloud, and tapping the sentence shows it.
+_Avoid_: Note (that is yours), annotation
+
 **Pause mark**:
 A sentence marked without looking, by a pause from outside the app (lock screen, car, headphones), Car mode's or the mini player's Mark for later, or M on a laptop; it waits to be kept as a bookmark or highlight, or let go.
 _Avoid_: Auto-bookmark, draft bookmark

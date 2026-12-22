@@ -41,6 +41,17 @@ function seed() {
 }
 
 describe("Highlights", () => {
+  it("marks the link of a highlight saved in the old numbering, except in a PDF", async () => {
+    addEntry(entry("aaaa000000000000", "The Station Clock"));
+    addEntry({ ...entry("bbbb000000000000", "A scan"), format: "pdf" });
+    const doc = JSON.parse(localStorage.getItem("reel-radar-books")!);
+    for (const i of doc.items) i.marks = [{ id: "highlight:0:1", kind: "highlight", chapter: 0, sentence: 1, text: i.entry.title, at: Date.now() }];
+    localStorage.setItem("reel-radar-books", JSON.stringify(doc));
+    render(<HighlightsPage />);
+    const links = within(await screen.findByRole("list", { name: "Your highlights" })).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href")).sort()).toEqual(["/books/aaaa000000000000?at=0:1&old=1", "/books/bbbb000000000000?at=0:1"]);
+  });
+
   it("lists every book's highlights newest first, each opening its book at that sentence, with a book filter", async () => {
     seed();
     render(<HighlightsPage />);

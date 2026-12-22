@@ -4,10 +4,12 @@
 // (api/books/files, lib/bookParts.ts) so every device can fetch it (the library list and your places are
 // the synced doc in lib/booksDoc.ts). A book's id is the start of its file's SHA-256, so the same file is the
 // same book (uploading it twice adds it once, and later syncs can match it across devices).
-import { BookEntry, BookSource, addEntry, loadLibrary, removeEntry, removedIds, setFileParts } from "./booksDoc";
+import { BookEntry, BookSource, addEntry, hasOldPlaces, loadLibrary, loadRecording, movePlaces, removeEntry, removedIds, setFileParts } from "./booksDoc";
+import { placeMover } from "./bookPlaces";
 import { PART_BYTES, fileUrl, partUrl, partsOf } from "./bookParts";
 import { PHONON_VOICES } from "./voiceTest";
 import { EpubError, ParsedBook, parseEpub } from "./epub";
+import { oldEpubSentences } from "./epubOld";
 import { PdfError, PdfOptions, isPdf, parsePdf } from "./pdf";
 
 export { loadLibrary, loadPosition, savePosition } from "./booksDoc";
@@ -155,11 +157,12 @@ export function storeMissingFiles(onBook?: (entry: BookEntry) => void): Promise<
   return storing;
 }
 
-// The parsed text of a book. Its file comes from this device, or is fetched from online storage when it
-// has been stored there (`onFetch` follows the download); null when neither has it.
 /** The book's file as kept on this device, or undefined. */
 export const fileOnDevice = (id: string) => files<ArrayBuffer | undefined>("readonly", (s) => s.get(id));
 
+// The parsed text of a book. Its file comes from this device, or is fetched from online storage when it
+// has been stored there (`onFetch` follows the download); null when neither has it. A place and marks saved
+// in the old numbering are moved first.
 export async function openBook(id: string, onFetch?: FileProgress): Promise<ParsedBook | null> {
   let bytes = await files<ArrayBuffer | undefined>("readonly", (s) => s.get(id));
   if (!bytes) {
@@ -167,8 +170,67 @@ export async function openBook(id: string, onFetch?: FileProgress): Promise<Pars
     if (!entry?.fileParts) return null;
     bytes = await fetchBookFile(entry, onFetch);
   }
-  return isPdf(bytes) ? parsePdf(bytes) : parseEpub(bytes);
+  if (isPdf(bytes)) return parsePdf(bytes);
+  const book = await parseEpub(bytes);
+  await updatePlaces(id, book);
+  return book;
 }
+
+const oldMovers = new WeakMap<ParsedBook, Promise<ReturnType<typeof placeMover>>>();
+function oldMover(id: string, book: ParsedBook) {
+  let mover = oldMovers.get(book);
+  if (!mover) {
+    mover = (async () => {
+      const bytes = await fileOnDevice(id);
+      if (!bytes) throw new BookFileError("The file isn't on this device.");
+      return placeMover(await oldEpubSentences(bytes), book.chapters.map((c) => c.sentences));
+    })();
+    oldMovers.set(book, mover);
+    mover.catch(() => oldMovers.delete(book));
+  }
+  return mover;
+}
+
+/** Moves a place and marks saved in the old numbering (here, or on another device since) to where those
+ * sentences are now. Does nothing, and reads nothing, when there are none. */
+export async function updatePlaces(id: string, book: ParsedBook): Promise<void> {
+  if (!hasOldPlaces(id)) return;
+  try {
+    const move = await oldMover(id, book);
+    movePlaces(
+      id,
+      (place) => {
+        const { chapter, sentence, exact } = move(place);
+        return { chapter, sentence, ...(exact && { text: book.chapters[chapter].sentences[sentence] }) };
+      },
+      !!loadRecording(id) && savedMode(id) === "recording"
+    );
+  } catch {
+    // Left as they are; the next opening tries again.
+  }
+}
+
+/** Where a place in the old numbering is now. */
+export async function placeNow(id: string, book: ParsedBook, place: { chapter: number; sentence: number }): Promise<{ chapter: number; sentence: number }> {
+  return oldMover(id, book).then((move) => move(place), () => place);
+}
+
+// Whether each book is read aloud or played as a recording, on this device.
+const MODE_KEY = "books-mode-v1";
+export const savedMode = (id: string) => {
+  try {
+    return JSON.parse(localStorage.getItem(MODE_KEY) || "{}")[id] as string | undefined;
+  } catch {
+    return undefined;
+  }
+};
+export const saveMode = (id: string, mode: string) => {
+  try {
+    localStorage.setItem(MODE_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(MODE_KEY) || "{}"), [id]: mode }));
+  } catch {
+    // Not kept; the book opens read aloud next time.
+  }
+};
 
 /** Take a book out of the library on every device, and delete its file from this one. */
 export async function removeBook(id: string): Promise<void> {

@@ -15,8 +15,10 @@ import {
   loadVoicePrefs,
   localIds,
   openBook,
+  placeNow,
   purgeRemoved,
   removeBook,
+  saveMode,
   savePosition,
   saveVoicePrefs,
   storeMissingFiles,
@@ -30,7 +32,7 @@ vi.mock("./bookParts", async (original) => ({
   PART_BYTES: 1000,
   partsOf: (bytes: number) => Math.max(1, Math.ceil(bytes / 1000)),
 }));
-import { removeEntry } from "./booksDoc";
+import { loadMarks, removeEntry } from "./booksDoc";
 import { EpubError } from "./epub";
 
 beforeEach(() => {
@@ -341,5 +343,46 @@ describe("books stored online", () => {
     await uploadBookFile(again.entry.id);
     vi.stubGlobal("fetch", async () => Promise.reject(new Error("offline")));
     await expect(removeBook(again.entry.id)).resolves.toBeUndefined(); // offline: the pieces just stay
+  });
+});
+
+describe("places saved before the numbering changed", () => {
+  // Old numbering: one chapter per file, "war12" with its note number, loose text missing.
+  const book = {
+    bodies: ["<div>A loose line.</div><h2>I</h2><p>It rained. The war<sup>12</sup> began.</p><h2 id=\"two\">II</h2><p>It ended.</p>"],
+    nav: `<li><a href="text/ch0.xhtml">I</a></li><li><a href="text/ch0.xhtml#two">II</a></li>`,
+  };
+  const setOld = (extra: object) => {
+    const doc = JSON.parse(localStorage.getItem("reel-radar-books")!);
+    Object.assign(doc.items[0], extra);
+    localStorage.setItem("reel-radar-books", JSON.stringify(doc));
+  };
+
+  it("are moved to the same sentences when the book is opened", async () => {
+    const { entry } = await addUpload(await epubFile(book));
+    setOld({
+      updatedAt: 500,
+      position: { chapter: 0, sentence: 4 },
+      marks: [{ id: "highlight:0:2", kind: "highlight", chapter: 0, sentence: 2, text: "The war12 began.", at: 100 }],
+    });
+    const opened = await openBook(entry.id);
+    const place = loadPosition(entry.id)!;
+    expect(opened!.chapters[place.chapter].sentences[place.sentence]).toBe("It ended.");
+    expect(place).toMatchObject({ chapter: 1, updatedAt: 500 });
+    const [mark] = loadMarks(entry.id);
+    expect(mark.text).toBe("The war began.");
+    expect(opened!.chapters[mark.chapter].sentences[mark.sentence]).toBe("The war began.");
+  });
+
+  it("keep a recording's section, and an old link opens at its sentence", async () => {
+    const { entry } = await addUpload(await epubFile(book));
+    setOld({ position: { chapter: 5, sentence: 30 }, recording: { id: "1", title: "R", at: 1 } });
+    saveMode(entry.id, "recording");
+    const opened = await openBook(entry.id);
+    expect(loadPosition(entry.id)).toMatchObject({ chapter: 5, sentence: 30 });
+    expect(await placeNow(entry.id, opened!, { chapter: 0, sentence: 4 })).toMatchObject({ chapter: 1, sentence: 1 });
+    await removeFileOnly(entry.id);
+    const again = { ...opened! };
+    expect(await placeNow(entry.id, again, { chapter: 0, sentence: 4 })).toEqual({ chapter: 0, sentence: 4 }); // no file to look in
   });
 });

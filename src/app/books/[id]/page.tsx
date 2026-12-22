@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { RecordingPlayer } from "./RecordingPlayer";
-import { BookFileError, loadPosition, openBook, savePosition } from "@/lib/books";
+import { BookFileError, loadPosition, openBook, placeNow, saveMode, savePosition, savedMode, updatePlaces } from "@/lib/books";
 import { sendToPlanner } from "@/lib/booksPlanner";
 import {
   Mark,
@@ -11,6 +11,7 @@ import {
   RecordingChoice,
   commitPosition,
   dialogueOn,
+  hasOldPlaces,
   setDialogue,
   keepPauseMark,
   loadMarks,
@@ -32,6 +33,7 @@ import {
 import { exportName, marksMarkdown } from "@/lib/bookMarks";
 import { Recording, searchRecordings } from "@/lib/librivox";
 import type { ParsedBook } from "@/lib/epub";
+import { paragraphsOf, pausesOf } from "@/lib/paragraphs";
 import { usePlayer } from "@/lib/usePlayer";
 import { RATES, skipPlace } from "@/lib/player";
 import { articleQueue, nextInQueue } from "@/lib/articleQueue";
@@ -60,22 +62,6 @@ import { useWakeLock } from "@/lib/useWakeLock";
 import { useMediaControls } from "@/lib/useMediaControls";
 import { BackLink } from "@/components/AppFrame";
 
-const MODE_KEY = "books-mode-v1";
-const savedMode = (id: string) => {
-  try {
-    return JSON.parse(localStorage.getItem(MODE_KEY) || "{}")[id] as string | undefined;
-  } catch {
-    return undefined;
-  }
-};
-const saveMode = (id: string, mode: string) => {
-  try {
-    localStorage.setItem(MODE_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(MODE_KEY) || "{}"), [id]: mode }));
-  } catch {
-    // Not kept; the book opens read aloud next time.
-  }
-};
-
 // "2 days ago", "an hour ago", "25 minutes ago".
 function agoText(ms: number): string {
   const min = Math.round(ms / 60_000);
@@ -101,11 +87,14 @@ export default function BookPage() {
   const markPause = useRef(() => {});
   const [dialogue, setDialogueState] = useState(true); // this book's dialogue-voice switch (read in an effect)
   const [sayings, setSayings] = useState<Saying[]>([]); // this book's "say it like" words (read in an effect)
-  const player = usePlayer(sentences, () => markPause.current(), dialogue, sayings);
+  const notes = book?.chapters[chapter]?.notes; // the author's notes, shown when their sentence is tapped
+  const paragraphs = useMemo(() => paragraphsOf(book?.chapters[chapter]), [book, chapter]);
+  const pausesAfter = useMemo(() => pausesOf(book?.chapters[chapter]), [book, chapter]);
+  const player = usePlayer(sentences, () => markPause.current(), dialogue, sayings, pausesAfter);
   const { state } = player;
   // Where to start the chapter that is about to load, and whether to start speaking at once.
   const start = useRef({ index: 0, play: false });
-  const currentRef = useRef<HTMLButtonElement>(null);
+  const currentRef = useRef<HTMLSpanElement>(null);
   const savedChapter = useRef<number | null>(null);
   // Which way the book is listened to on this device: read aloud by the Phonon voice, or a LibriVox recording.
   const [recording, setChosen] = useState<RecordingChoice | null>(null);
@@ -114,7 +103,7 @@ export default function BookPage() {
   // How the text looks, per device; read after mount. Reading and listening share one page.
   const [reading, setReading] = useState<ReadingPrefs>(DEFAULT_READING);
   const [doneNote, setDoneNote] = useState("");
-  const textRef = useRef<HTMLParagraphElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
   // Highlights, notes and bookmarks (synced), and the sentence tapped last, whose actions show above the player.
   const [marks, setMarks] = useState<Mark[]>([]);
   const [pauses, setPauses] = useState<Mark[]>([]); // pause marks to sort
@@ -139,7 +128,7 @@ export default function BookPage() {
   const lastHeard = useRef<number | null>(null); // when you last stopped listening (on open: when the place was saved)
   const [queueMode, setQueueMode] = useState(false); // opened by the library's Play all: articles follow one another
   const queuePlay = useRef(false); // the next book opened by the queue starts playing
-  const openAt = useRef<{ chapter: number; sentence: number } | null>(null); // ?at=c:s (from Highlights)
+  const openAt = useRef<{ chapter: number; sentence: number; old: boolean } | null>(null); // ?at=c:s (from Highlights; &old=1: in the old numbering)
   const [hint, setHint] = useState(false); // the laptop's key hint (per device, read in an effect)
   const [artwork, setArtwork] = useState<{ src: string; type: string } | undefined>(undefined);
   const [step, setStep] = useState(3); // the skip step, per device (read in an effect)
@@ -173,7 +162,7 @@ export default function BookPage() {
     if (ask.has("queue")) setQueueMode(true);
     const at = ask.get("at")?.match(/^(\d+):(\d+)$/);
     if (at) {
-      openAt.current = { chapter: Number(at[1]), sentence: Number(at[2]) };
+      openAt.current = { chapter: Number(at[1]), sentence: Number(at[2]), old: ask.has("old") };
       setListenAsk(true);
     }
     if (ask.has("marks")) {
@@ -196,24 +185,34 @@ export default function BookPage() {
     const onFetch = (done: number, total: number) => setFetching({ done, total });
     // Not on this device and not known online yet: the library may not have synced here, so sync and look again.
     const open = async () => (await openBook(id, onFetch)) ?? (await syncBooks().catch(() => undefined), openBook(id, onFetch));
-    open().then(
+    const opened = async () => {
+      const b = await open();
+      const asked = openAt.current;
+      if (b && asked?.old) openAt.current = { ...(await placeNow(id, b, asked)), old: false };
+      return b;
+    };
+    opened().then(
       (b) => {
         setFetching(null);
+        // Opening may have moved them to the new numbering.
+        setMarks(loadMarks(id));
+        setPauses(loadPauseMarks(id));
         const saved = loadPosition(id);
         const asked = openAt.current;
         openAt.current = null;
-        const at = b && asked && asked.chapter < b.chapters.length ? asked : b && saved && saved.chapter < b.chapters.length ? saved : undefined;
+        const chosen = loadRecording(id);
+        const recorded = !!chosen && savedMode(id) === "recording"; // its sections can outnumber the chapters
+        const at = b && asked && asked.chapter < b.chapters.length ? asked : b && saved && (recorded || saved.chapter < b.chapters.length) ? saved : undefined;
         // A place saved a while ago is a break: the first Play picks the thread up a few sentences back.
         lastHeard.current = saved && !asked ? saved.updatedAt : null;
         start.current = { index: at?.sentence ?? 0, play: queuePlay.current };
         queuePlay.current = false;
-        setChapter(at?.chapter ?? 0);
+        setChapter(at?.chapter ?? (recorded ? 0 : (b?.start ?? 0)));
         setBook(b);
         setLoadState(b ? "ready" : "missing");
         if (b) setBookSizes(id, b.chapters.map((c) => c.sentences.length));
-        const chosen = loadRecording(id);
         setChosen(chosen);
-        setMode(chosen && savedMode(id) === "recording" ? "recording" : "speech");
+        setMode(recorded ? "recording" : "speech");
         void syncBooks();
       },
       (err) => {
@@ -268,7 +267,7 @@ export default function BookPage() {
   }, []);
 
   // Another device moved on: follow it, unless this one is playing.
-  useBooksSync(() => {
+  const followSync = () => {
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
     setDialogueState(dialogueOn(id));
@@ -284,6 +283,15 @@ export default function BookPage() {
       start.current = { index: saved.sentence, play: false };
       setChapter(saved.chapter);
     }
+  };
+  const follow = useRef(followSync);
+  follow.current = followSync;
+  const openId = useRef(id);
+  openId.current = id;
+  useBooksSync(() => {
+    // A device that hasn't been reloaded yet still sends the old numbering: move it before following it.
+    if (!book || !hasOldPlaces(id)) return followSync();
+    void updatePlaces(id, book).then(() => openId.current === id && follow.current());
   });
 
   // At the end of a chapter, carry on into the next one; at the end of the last, the book is finished.
@@ -533,7 +541,7 @@ export default function BookPage() {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || el?.closest?.("input, textarea, select, [contenteditable='true']")) return;
     const k = keys.current;
     if (e.key === " ") {
-      if (el?.closest?.("button, a, summary")) return;
+      if (el?.closest?.("button, a, summary, [role='button']")) return;
       e.preventDefault();
       if (k.playing) k.pause();
       else k.play();
@@ -861,38 +869,59 @@ export default function BookPage() {
                   </div>
                 )}
                 <div className={`mx-auto rounded-2xl px-4 py-5 sm:px-6 ${pageClass(reading)}`}>
-                  <p ref={textRef} className={readingClass(reading)} aria-label="Chapter text">
-                    {sentences.map((s, i) => {
-                      const current = i === state.index && state.key === String(chapter);
-                      const mark = lit.get(i);
+                  <div ref={textRef} className={`space-y-[0.8em] ${readingClass(reading)}`} role="group" aria-label="Chapter text">
+                    {paragraphs.map(({ from, to, heading }) => {
+                      const Tag = heading ? "h2" : "p";
                       return (
-                        <span key={i}>
-                          {flagged.has(i) && (
-                            <span aria-hidden className="mr-0.5 text-gold">
-                              ▍
-                            </span>
-                          )}
-                          <button
-                            ref={current ? currentRef : undefined}
-                            data-i={i}
-                            onClick={() => pickSentence(i)}
-                            aria-current={current ? "true" : undefined}
-                            className={`rounded px-0.5 text-left transition ${
-                              current
-                                ? playing
-                                  ? "bg-gold text-bf-ontag"
-                                  : `${mark ? "bg-gold/30" : "bg-gold/15"} underline decoration-gold/60 underline-offset-4`
-                                : mark
-                                  ? `bg-gold/30 ${mark.note ? "underline decoration-gold decoration-dotted underline-offset-4" : ""}`
-                                  : "hover:bg-gold/10"
-                            }`}
-                          >
-                            {s}
-                          </button>{" "}
-                        </span>
+                        <Tag key={from} className={heading ? "pt-[0.4em] text-[1.15em] font-bold leading-snug" : undefined}>
+                          {sentences.slice(from, to).map((s, n) => {
+                            const i = from + n;
+                            const current = i === state.index && state.key === String(chapter);
+                            const mark = lit.get(i);
+                            return (
+                              <span key={i}>
+                                {flagged.has(i) && (
+                                  <span aria-hidden className="mr-0.5 text-gold">
+                                    ▍
+                                  </span>
+                                )}
+                                {/* Not a <button>: a browser never wraps one into the line, so each sentence would start its own. */}
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(e) => {
+                                    if (e.key !== "Enter" && e.key !== " ") return;
+                                    e.preventDefault();
+                                    pickSentence(i);
+                                  }}
+                                  ref={current ? currentRef : undefined}
+                                  data-i={i}
+                                  onClick={() => pickSentence(i)}
+                                  aria-current={current ? "true" : undefined}
+                                  className={`cursor-pointer select-none rounded box-decoration-clone px-0.5 transition ${
+                                    current
+                                      ? playing
+                                        ? "bg-gold text-bf-ontag"
+                                        : `${mark ? "bg-gold/30" : "bg-gold/15"} underline decoration-gold/60 underline-offset-4`
+                                      : mark
+                                        ? `bg-gold/30 ${mark.note ? "underline decoration-gold decoration-dotted underline-offset-4" : ""}`
+                                        : "hover:bg-gold/10"
+                                  }`}
+                                >
+                                  {s}
+                                </span>
+                                {notes?.[i] && (
+                                  <sup aria-hidden className="font-bold opacity-70">
+                                    *
+                                  </sup>
+                                )}{" "}
+                              </span>
+                            );
+                          })}
+                        </Tag>
                       );
                     })}
-                  </p>
+                  </div>
                 </div>
                 {chapter + 1 < book.chapters.length ? (
                   <button onClick={() => goToChapter(chapter + 1)} className="w-full rounded-2xl bg-bf-s2 px-4 py-3 text-sm font-extrabold">
@@ -995,6 +1024,7 @@ export default function BookPage() {
             <SentenceActions
               key={`${chapter}:${picked}`}
               text={pickedText}
+              notes={notes?.[picked]}
               highlight={pickedNote}
               bookmarked={!!markAt("bookmark", picked)}
               onHighlight={() => toggleMark("highlight", picked)}

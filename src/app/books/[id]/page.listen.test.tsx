@@ -321,13 +321,13 @@ describe("Opened at a sentence and the article queue", () => {
     window.history.replaceState(null, "", `/books/${first.id}?queue=1`);
     nav.params.id = first.id;
     render(<BookPage />);
-    await screen.findByRole("heading", { name: "First piece" });
+    await screen.findByRole("heading", { name: "First piece", level: 1 });
     expect(screen.getByText("Up next in your articles: Second piece")).toBeTruthy();
     await waitFor(() => expect(document.querySelector('[aria-current="true"]')).not.toBeNull());
     await press("Play");
     await finishSpeaking();
     await finishSpeaking();
-    await screen.findByRole("heading", { name: "Second piece" });
+    await screen.findByRole("heading", { name: "Second piece", level: 1 });
     expect(window.location.pathname + window.location.search).toBe(`/books/${second.id}?queue=1`);
     await waitFor(() => expect(said().at(-1)).toBe("Second piece"));
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
@@ -414,5 +414,30 @@ describe("Sorting pause marks on the Marks screen", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Keep as bookmark: Delta came fourth." }));
     fireEvent.click(screen.getByRole("tab", { name: "Bookmarks · 1" }));
     expect(screen.getByRole("button", { name: "Play from: Delta came fourth." })).toBeTruthy();
+  });
+});
+
+describe("Paragraphs, notes and where a book starts", () => {
+  const book = {
+    bodies: ["<p>Copyright 1900.</p>", `<h2>One</h2><p>It rained. The war<a epub:type="noteref" href="#n">1</a> began.</p><p>It ended.</p><aside epub:type="footnote" id="n">1. Of 1914.</aside>`],
+    nav: `<li><a href="text/ch0.xhtml">Copyright</a></li><li><a href="text/ch1.xhtml">One</a></li>`,
+  };
+
+  it("opens a new book past its copyright page, shows its paragraphs, and a sentence's note when it is tapped", async () => {
+    await open(book);
+    expect(current()).toBe("One");
+    const text = screen.getByRole("group", { name: "Chapter text" });
+    expect(within(text).getByRole("heading").textContent).toContain("One");
+    expect([...text.querySelectorAll("p")].map((p) => p.querySelectorAll('[role="button"]').length)).toEqual([2, 1]);
+    fireEvent.click(sentence("It rained."));
+    expect(screen.queryByRole("group", { name: "Author's notes" })).toBeNull();
+    await key("Enter", sentence("The war began.")); // a sentence answers the keyboard like a button
+    expect(screen.getByRole("group", { name: "Author's notes" }).textContent).toBe("Of 1914.");
+  });
+
+  it("opens an old-numbered link from Highlights at the sentence it meant", async () => {
+    window.history.replaceState(null, "", "/books/x?at=1:3&old=1"); // "It ended." in the old numbering
+    await open(book);
+    await waitFor(() => expect(said()).toEqual(["It ended."]));
   });
 });

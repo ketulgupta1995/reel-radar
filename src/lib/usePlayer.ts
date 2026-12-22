@@ -6,6 +6,7 @@ import { quoteStarts, splitDialogue } from "./dialogue";
 import { trackListening } from "./listenClock";
 import { loadModelFiles, loadPhonon, Progress } from "./neuralVoices";
 import { chunkSentence, initialPlayer, playerReducer } from "./player";
+import { withSilence } from "./wavSilence";
 import { ModelFiles, PHONON_VOICES } from "./voiceTest";
 import { Saying, applySayings, sayingsKey } from "./sayings";
 
@@ -23,8 +24,9 @@ const AHEAD = 3;
 // starts that sentence over (its clip is kept, so at once).
 // onOutsidePause: called when something outside the page paused playing (lock screen, headset, car, Bluetooth).
 // dialogueOn: this book's dialogue-voice switch; off reads every sentence in the narrator's voice.
+// pauses: the silence to leave after each sentence, in ms (lib/paragraphs.ts), added to its last clip.
 // sayings: this book's "say it like" words, applied to the text before it is made into audio.
-export function usePlayer(sentences: string[], onOutsidePause?: () => void, dialogueOn = true, sayings: Saying[] = []) {
+export function usePlayer(sentences: string[], onOutsidePause?: () => void, dialogueOn = true, sayings: Saying[] = [], pauses: number[] = []) {
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
@@ -42,6 +44,8 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   dialogueOnRef.current = dialogueOn;
   const sayingsRef = useRef(sayings);
   sayingsRef.current = sayings;
+  const pausesRef = useRef(pauses);
+  pausesRef.current = pauses;
   const sayKey = sayingsKey(sayings);
   const sayKeyRef = useRef(sayKey);
   sayKeyRef.current = sayKey;
@@ -121,7 +125,9 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   const clip = useCallback((index: number, part: number): Promise<Blob> => {
     const { voice: main } = prefsRef.current;
     const dialogue = dialogueOnRef.current ? prefsRef.current.dialogue : null;
-    const piece = piecesOf(index)[part] ?? { text: "", voice: main };
+    const pieces = piecesOf(index);
+    const piece = pieces[part] ?? { text: "", voice: main };
+    const pause = part === pieces.length - 1 ? (pausesRef.current[index] ?? 0) : 0;
     const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${main}|${dialogue}|${sayKeyRef.current}`;
     let made = clips.current.get(key);
     if (!made) {
@@ -129,7 +135,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
       const files = modelRef.current === "own" ? ownRef.current : null;
       made = loadPhonon("cpu", voice, setLoading, files).then((speaker) => {
         setLoading(null);
-        return speaker.make(text);
+        return pause ? speaker.make(text).then((blob) => withSilence(blob, pause)) : speaker.make(text);
       });
       made.catch(() => clips.current.delete(key)); // a failed clip is made afresh next time
       clips.current.set(key, made);

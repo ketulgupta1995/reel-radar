@@ -12,6 +12,7 @@ type Lookup = { open: boolean; word?: string; state?: "loading" | "ready"; found
 // or chapter, which starts them afresh.
 export function SentenceActions(props: {
   text: string;
+  notes?: string[]; // the author's own notes on this sentence
   highlight: Mark | undefined;
   bookmarked: boolean;
   onHighlight: () => void;
@@ -20,7 +21,7 @@ export function SentenceActions(props: {
   onSay?: (word: string) => void; // "Say it differently": opens Say it like with the word filled in
   onClose: () => void;
 }) {
-  const { text, highlight, bookmarked, onHighlight, onBookmark, onSaveNote, onSay, onClose } = props;
+  const { text, notes, highlight, bookmarked, onHighlight, onBookmark, onSaveNote, onSay, onClose } = props;
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>({ open: false });
 
@@ -37,6 +38,13 @@ export function SentenceActions(props: {
   return (
     <section aria-label="Sentence actions" className="mx-auto mb-3 max-w-3xl space-y-2 border-b border-bf-line/60 pb-3">
       <p className="line-clamp-2 text-xs text-bf-ink/60">{text}</p>
+      {notes && (
+        <div role="group" aria-label="Author's notes" className="max-h-40 space-y-1.5 overflow-y-auto border-l-2 border-gold/50 pl-2.5 font-serif text-sm">
+          {notes.map((n, i) => (
+            <p key={i}>{n}</p>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
         <button onClick={onHighlight} aria-pressed={!!highlight} className={chip(!!highlight)}>
           {highlight ? "Remove highlight" : "Highlight"}

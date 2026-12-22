@@ -22,6 +22,7 @@ describe("parsePdf", () => {
     const book = await parsePdf(textPdf([["Mr. Smith went home.", "He was tired."]]));
     expect(book.chapters).toHaveLength(1);
     expect(book.chapters[0].sentences).toEqual(["Mr. Smith went home.", "He was tired."]);
+    expect(book.chapters[0].paragraphs?.[0]).toBe(0);
   });
 
   it("takes the title and author from the PDF's metadata", async () => {

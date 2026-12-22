@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue, loadSayings, saveSaying, removeSaying, mergeSayings } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue, loadSayings, saveSaying, removeSaying, mergeSayings, hasOldPlaces, movePlaces, isOldMark } from "./booksDoc";
 import { MAX_SAYINGS } from "./sayings";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
@@ -83,7 +83,7 @@ describe("library and positions", () => {
     vi.setSystemTime(4000);
     setFinished("b", true);
     const shelf = loadShelf();
-    expect(shelf.reading.map((s) => [s.entry.id, s.position])).toEqual([["a", { chapter: 1, sentence: 3 }]]);
+    expect(shelf.reading.map((s) => [s.entry.id, s.position])).toEqual([["a", { chapter: 1, sentence: 3, v: 2 }]]);
     expect(shelf.finished.map((s) => [s.entry.id, s.finishedAt])).toEqual([["b", 4000], ["c", 3000]]);
     setFinished("b", false);
     expect(loadShelf().reading.map((s) => s.entry.id)).toContain("b");
@@ -501,5 +501,73 @@ describe("say it like", () => {
     const merged = mergeBooks({ items: [item("m", 1, { sayings: a })] }, { items: [item("m", 2, { sayings: b })] }).items[0];
     expect(merged.sayings).toHaveLength(2);
     expect(mergeBooks({ items: [item("m", 1)] }, { items: [item("m", 2)] }).items[0]).not.toHaveProperty("sayings");
+  });
+});
+
+describe("moving places to the new numbering", () => {
+  const old = (kind: "highlight" | "bookmark", sentence: number, at: number, extra: object = {}) => ({ id: markId(kind, 0, sentence), kind, chapter: 0, sentence, text: `S${sentence}`, at, ...extra });
+  const put = (extra: object, more: Partial<BookEntry> = {}) => localStorage.setItem("reel-radar-books", JSON.stringify({ items: [{ entry: entry("a", more), updatedAt: 500, ...extra }] }));
+  const stored = () => JSON.parse(localStorage.getItem("reel-radar-books")!).items[0];
+  // Chapter 0 became chapter 1, and its sentences moved up by one.
+  const move = (p: { chapter: number; sentence: number }) => ({ chapter: 1, sentence: Math.max(0, p.sentence - 1), text: `N${p.sentence}` });
+
+  it("moves the place and marks once, keeping their times, and leaves removal markers", () => {
+    put({ position: { chapter: 0, sentence: 5 }, marks: [old("highlight", 3, 100, { note: "Mine" }), old("bookmark", 4, 200)] });
+    localStorage.removeItem(META);
+    expect(hasOldPlaces("a")).toBe(true);
+    movePlaces("a", move);
+    expect(dirty()).toBe(true);
+    expect(loadPosition("a")).toEqual({ chapter: 1, sentence: 4, updatedAt: 500 });
+    expect(loadMarks("a").map((m) => [m.id, m.sentence, m.text, m.note, m.at])).toEqual([
+      ["highlight:1:2@2", 2, "N3", "Mine", 100],
+      ["bookmark:1:3@2", 3, "N4", undefined, 200],
+    ]);
+    expect(loadMarks("a").some((m) => isOldMark(entry("a"), m))).toBe(false);
+    expect(stored().marks.filter((m: { deleted?: true }) => m.deleted).map((m: { id: string; at: number }) => [m.id, m.at])).toEqual([["highlight:0:3", 101], ["bookmark:0:4", 201]]);
+
+    const before = localStorage.getItem("reel-radar-books");
+    expect(hasOldPlaces("a")).toBe(false);
+    movePlaces("a", move);
+    expect(localStorage.getItem("reel-radar-books")).toBe(before);
+  });
+
+  it("beats the unmoved copy in a merge from either side, and brings no mark back", () => {
+    put({ position: { chapter: 0, sentence: 5 }, marks: [old("highlight", 3, 100)] });
+    const unmoved = { items: [stored()] };
+    movePlaces("a", move);
+    const moved = { items: [stored()] };
+    for (const merged of [mergeBooks(unmoved, moved), mergeBooks(moved, unmoved)]) {
+      expect(merged.items[0].position).toEqual({ chapter: 1, sentence: 4, v: 2 });
+      expect(merged.items[0].marks!.filter((m) => !m.deleted).map((m) => m.id)).toEqual(["highlight:1:2@2"]);
+    }
+  });
+
+  it("joins two marks that land on one sentence, keeping both notes, and never overwrites a later change", () => {
+    put({ marks: [old("highlight", 0, 100, { note: "First" }), old("highlight", 1, 50, { note: "Second" })] });
+    movePlaces("a", move);
+    expect(loadMarks("a").map((m) => [m.id, m.at, m.note])).toEqual([["highlight:1:0@2", 100, "First\nSecond"]]);
+
+    put({ marks: [old("highlight", 3, 100, { note: "Old" }), { ...old("highlight", 2, 900, { note: "New" }), id: "highlight:1:2@2", chapter: 1 }] });
+    movePlaces("a", move);
+    expect(loadMarks("a").map((m) => m.note)).toEqual(["New"]);
+  });
+
+  it("keeps a recording's place as it is, and the text of a sentence that is gone", () => {
+    put({ position: { chapter: 7, sentence: 30 }, marks: [old("highlight", 3, 100)] });
+    movePlaces("a", () => ({ chapter: 0, sentence: 0 }), true);
+    expect(loadPosition("a")).toMatchObject({ chapter: 7, sentence: 30 });
+    expect(loadMarks("a")[0]).toMatchObject({ sentence: 0, text: "S3" });
+    expect(hasOldPlaces("a")).toBe(false);
+  });
+
+  it("leaves PDFs, whose numbering didn't change, and removed or missing books alone", () => {
+    put({ position: { chapter: 0, sentence: 5 }, marks: [old("highlight", 3, 100)] }, { format: "pdf" });
+    expect(hasOldPlaces("a")).toBe(false);
+    saveMark("a", { kind: "bookmark", chapter: 0, sentence: 1, text: "x" });
+    savePosition("a", 0, 6);
+    expect(stored().marks.map((m: { id: string }) => m.id)).toContain("bookmark:0:1");
+    expect(stored().position).toEqual({ chapter: 0, sentence: 6 });
+    put({ position: { chapter: 0, sentence: 5 }, removed: true });
+    expect([hasOldPlaces("a"), hasOldPlaces("missing")]).toEqual([false, false]);
   });
 });

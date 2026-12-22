@@ -143,8 +143,14 @@ export async function parsePdf(bytes: ArrayBuffer | Uint8Array, fallbackTitle = 
     }
     const chapters: Chapter[] = [];
     for (const { title, from, to } of ranges) {
-      const sentences = joinPages(pageParagraphs.slice(from, to)).flatMap(splitSentences);
-      if (sentences.length) chapters.push({ title, sentences });
+      const sentences: string[] = [];
+      const paragraphs: number[] = [];
+      for (const paragraph of joinPages(pageParagraphs.slice(from, to))) {
+        const own = splitSentences(paragraph);
+        if (own.length) paragraphs.push(sentences.length);
+        sentences.push(...own);
+      }
+      if (sentences.length) chapters.push({ title, sentences, paragraphs });
     }
     if (!chapters.length) throw new PdfError("scan", "This PDF is a scan, so there is no text to read. Use a PDF with selectable text.");
 
