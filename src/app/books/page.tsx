@@ -4,16 +4,17 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, loadVoicePrefs, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
 import { Feed, ShelfBook, loadFeeds, loadPauseMarks, loadShelf, syncBooks, unfollowFeed, useBooksSync } from "@/lib/booksDoc";
 import { coverOf } from "@/lib/bookCovers";
+import { Articles } from "./Articles";
 import { BookCover } from "./BookCover";
+import { CloudIcon, MissingIcon, Shelf, Whereabouts, statusOf } from "./Shelf";
 import { addArticle, addText } from "@/lib/articles";
 import { PhotoButtons, PhotoPages } from "./PhotoPages";
 import { SHARED_TEXT_KEY, SharedText } from "@/lib/articleUrl";
 import { NewPost, checkFeeds, feedProblem, follow, letGo, newPosts } from "@/lib/feeds";
 import { FIELD, Following, NewPosts, SECONDARY } from "./Feeds";
-import { bookProgress, progressLabel } from "@/lib/bookProgress";
 import { articleQueue, moveInQueue } from "@/lib/articleQueue";
 import { voiceOnDevice } from "@/lib/neuralVoices";
-import { formatLeft, sizesTimeLeft } from "@/lib/timeLeft";
+import { sizesTimeLeft } from "@/lib/timeLeft";
 import { NothingFound, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/catalogue";
 import type { Found } from "@/lib/sources";
 
@@ -41,64 +42,9 @@ function Cover({ src, title, className }: { src?: string; title: string; classNa
   return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} bg-bf-s2 object-cover`} />;
 }
 
-// Badges on a cover: stored online only (opens by downloading), or the file isn't on this device.
-const CloudIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z" />
-  </svg>
-);
-const MissingIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeDasharray="3 3" aria-hidden="true">
-    <circle cx="12" cy="12" r="8" />
-  </svg>
-);
-const CheckIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M5 12.5l4.5 4.5L19 7.5" />
-  </svg>
-);
-const badge = "absolute bottom-1.5 left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-bf-bg/85 text-bf-ink";
-
-/** The book read last: cover, progress and time left, Play from my place (opens and plays) or Open, and whether it plays offline. */
-function ContinueCard({ book: { entry: b, position }, cover, rate, offline }: { book: ShelfBook; cover?: string; rate: number; offline: boolean }) {
-  const progress = position ? bookProgress(b.sizes, position) : null;
-  const left = position ? sizesTimeLeft(b.sizes, position, rate) : null;
-  return (
-    <section aria-label="Continue" className="flex gap-4 rounded-2xl bg-bf-s1 p-4">
-      <div className="w-20 shrink-0">
-        <BookCover title={b.title} src={cover} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <span className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Continue</span>
-        <p className="truncate text-lg font-black leading-tight">{b.title}</p>
-        <p className="truncate text-sm text-bf-ink/60">{b.author}</p>
-        {progress && <p className="text-xs text-bf-ink/55">{progressLabel(progress)}</p>}
-        {left && (
-          <p className="font-bfm text-[11px] text-bf-ink/60">
-            About {formatLeft(left.book)} left at {rate}×
-          </p>
-        )}
-        {offline && (
-          <p className="mt-1 flex items-center gap-1 text-xs font-bold text-gold">
-            <CheckIcon />
-            Ready offline
-          </p>
-        )}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {/* Plain links, so the book page loads fresh with its own headers. */}
-          <a href={`/books/${b.id}?listen=1`} className="inline-flex h-11 items-center rounded-2xl bg-gold px-4 text-sm font-black text-bf-ontag">
-            Play from my place
-          </a>
-          <a href={`/books/${b.id}`} className="inline-flex h-11 items-center rounded-lg bg-bf-s2 px-4 text-sm font-extrabold">
-            Open
-          </a>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 const BUTTON = "shrink-0 rounded-full bg-gold px-4 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50";
+
+const ICON = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-bf-s2";
 
 export default function BooksPage() {
   const [books, setBooks] = useState<BookEntry[]>([]);
@@ -118,6 +64,9 @@ export default function BooksPage() {
   const [storing, setStoring] = useState("");
   const [toSort, setToSort] = useState<{ total: number; top: { id: string; title: string } | null }>({ total: 0, top: null });
   const [menu, setMenu] = useState(""); // the book whose ⋯ menu is open
+  const [picked, setPicked] = useState({ reading: "", finished: "" }); // the book facing out on each shelf ("" = the one read last; none among the finished)
+  const [searchOpen, setSearchOpen] = useState(false); // the search box, behind its button (always open with an empty library)
+  const searchBox = useRef<HTMLInputElement>(null);
   const [covers, setCovers] = useState<Record<string, string>>({}); // blob URLs of covers read on this device
   const asked = useRef(new Set<string>());
   const [rate, setRate] = useState(1); // the voice's speed, for times left (read in an effect)
@@ -402,89 +351,37 @@ export default function BooksPage() {
       </button>
     );
 
-  const row = ({ entry: b, position, finishedAt }: ShelfBook) => {
-    const progress = position && finishedAt === undefined ? bookProgress(b.sizes, position) : null;
-    const status =
-      finishedAt !== undefined
-        ? `Finished ${new Date(finishedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
-        : progress
-        ? progressLabel(progress)
-        : "Not started";
-    const onDevice = here?.has(b.id) ?? true;
-    const online = !onDevice && !!b.fileParts; // opens here by downloading the stored copy
+  const whereIs = ({ entry: b }: ShelfBook): Whereabouts => ((here?.has(b.id) ?? true) ? "here" : b.fileParts ? "online" : "missing");
+
+  // A book's ⋯: getting its file back when it isn't on this device, and Remove.
+  const bookMenu = (book: ShelfBook) => {
+    const b = book.entry;
     const source = foundFromEntry(b);
-    const pct = finishedAt !== undefined ? 100 : (progress?.percent ?? 0);
-    const text = (
-      <>
-        <span className="relative block">
-          <BookCover title={b.title} src={covers[b.id]} />
-          {online && (
-            <span role="img" aria-label="Stored online" className={badge}>
-              <CloudIcon />
-            </span>
-          )}
-          {!onDevice && !online && (
-            <span role="img" aria-label="Not on this device" className={badge}>
-              <MissingIcon />
-            </span>
-          )}
-        </span>
-        <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-bf-s2" aria-hidden>
-          <span className="block h-full bg-gold" style={{ width: `${pct}%` }} />
-        </span>
-        <span className="mt-1.5 line-clamp-2 block text-[13px] font-semibold leading-tight">
-          {b.title}
-          {b.format === "pdf" && <span className="ml-1 rounded border border-bf-ink/20 px-1 align-middle text-[10px] font-semibold tracking-wide text-bf-ink/60">PDF</span>}
-        </span>
-        <span className="block truncate text-xs text-bf-ink/60">{b.author}</span>
-        <span className="block text-[11px] text-bf-ink/55">{status}</span>
-      </>
-    );
+    const get = "inline-flex h-11 shrink-0 cursor-pointer items-center rounded-lg bg-gold px-3.5 text-sm font-extrabold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50";
     return (
-      <li key={b.id} className="relative min-w-0">
-        {onDevice || online ? (
-          <a href={`/books/${b.id}`} className="block transition hover:text-gold">
-            {text}
-          </a>
-        ) : (
-          <div>{text}</div>
-        )}
+      <>
         <button
           onClick={() => setMenu(menu === b.id ? "" : b.id)}
           aria-label={`More for ${b.title}`}
           aria-expanded={menu === b.id}
-          className="absolute right-1 top-1 rounded-full bg-bf-bg/80 px-2 py-0.5 text-sm font-black"
+          className="h-11 w-11 rounded-lg bg-bf-s2 text-base font-black"
         >
           ⋯
         </button>
         {/* Kept in the page and hidden by class while closed, so its file input stays ready. */}
-        <div role="menu" aria-label={`Actions for ${b.title}`} className={`mt-2 flex flex-col items-start gap-2 ${menu === b.id || removing === b.id ? "" : "hidden"}`}>
-            {!onDevice &&
-            !online &&
+        <div role="menu" aria-label={`Actions for ${b.title}`} className={`flex w-full flex-wrap items-center gap-2 ${menu === b.id || removing === b.id ? "" : "hidden"}`}>
+          {whereIs(book) === "missing" &&
             (b.source === "article" && b.sourceId ? (
-              <button
-                onClick={() => void article(b.sourceId!.replace(/^article:/, ""))}
-                disabled={!!fetchingArticle}
-                aria-label={`Fetch ${b.title} again`}
-                className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
-              >
+              <button onClick={() => void article(b.sourceId!.replace(/^article:/, ""))} disabled={!!fetchingArticle} aria-label={`Fetch ${b.title} again`} className={get}>
                 {fetchingArticle ? "Fetching…" : "Fetch again"}
               </button>
             ) : source ? (
-              <button
-                onClick={() => add(source)}
-                disabled={!!adding}
-                aria-label={`Download ${b.title}`}
-                className="shrink-0 rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300 disabled:opacity-50"
-              >
+              <button onClick={() => add(source)} disabled={!!adding} aria-label={`Download ${b.title}`} className={get}>
                 {adding === source.sourceId ? "Downloading…" : "Download"}
               </button>
             ) : (
               <>
-                <label
-                  htmlFor={`file-${b.id}`}
-                  className="shrink-0 cursor-pointer rounded-full bg-gold px-3 py-1.5 text-sm font-semibold text-bf-ontag transition hover:bg-amber-300"
-                >
+                <label htmlFor={`file-${b.id}`} className={get}>
                   Add the file on this device
                 </label>
                 <input
@@ -500,46 +397,73 @@ export default function BooksPage() {
                 />
               </>
             ))}
-            {removing !== b.id && (
-              <button
-                onClick={() => setRemoving(b.id)}
-                aria-label={`Remove ${b.title}`}
-                className="shrink-0 rounded-full border border-bf-line/60 px-3 py-1.5 text-sm text-bf-ink/65 transition hover:border-bf-ink/30 hover:text-bf-ink"
-              >
-                Remove
+          {removing === b.id ? (
+            <>
+              <span className="text-sm text-bf-ink/75">Remove it from every device?</span>
+              <button onClick={() => remove(b.id)} className="h-11 rounded-lg bg-red-400/90 px-3.5 text-sm font-extrabold text-bf-ontag">
+                Yes, remove
               </button>
-            )}
-          </div>
-        {removing === b.id && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-bf-ink/75">Remove it from every device?</span>
-            <button onClick={() => remove(b.id)} className="rounded-full bg-red-400/90 px-3 py-1 font-semibold text-bf-ontag">
-              Yes, remove
+              <button onClick={() => setRemoving("")} className="h-11 rounded-lg bg-bf-s2 px-3.5 text-sm font-extrabold">
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button onClick={() => setRemoving(b.id)} aria-label={`Remove ${b.title}`} className="h-11 rounded-lg bg-bf-s2 px-3.5 text-sm font-extrabold">
+              Remove
             </button>
-            <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-bf-ink/80">
-              Cancel
-            </button>
-          </div>
+          )}
+        </div>
+      </>
+    );
+  };
+
+  // One of your own books among the search results.
+  const match = (book: ShelfBook) => {
+    const b = book.entry;
+    const text = (
+      <>
+        <span className="w-11 shrink-0">
+          <BookCover title={b.title} src={covers[b.id]} small />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{b.title}</span>
+          <span className="block truncate text-sm text-bf-ink/60">{b.author}</span>
+          <span className="block text-xs text-bf-ink/60">{statusOf(book)}</span>
+        </span>
+      </>
+    );
+    return (
+      <li key={b.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-bf-s1 px-3 py-2.5">
+        {whereIs(book) === "missing" ? (
+          <div className="flex min-w-0 flex-1 items-center gap-3">{text}</div>
+        ) : (
+          <a href={`/books/${b.id}`} className="flex min-w-0 flex-1 items-center gap-3 transition hover:text-gold">
+            {text}
+          </a>
         )}
+        {bookMenu(book)}
       </li>
     );
   };
 
   const isBook = (b: ShelfBook) => b.entry.source !== "article";
   const articles = [...shelf.reading, ...shelf.finished].filter((b) => !isBook(b));
-  // The book read most recently that isn't finished and has a place.
-  const continueBook = shelf.reading.find((b) => isBook(b) && b.position && (here?.has(b.entry.id) || b.entry.fileParts));
+  // The book read most recently that isn't finished and has a place (until this device's files are listed, taken to be here, so the book facing out doesn't change).
+  const continueBook = shelf.reading.find((b) => isBook(b) && b.position && whereIs(b) !== "missing");
   // Unfinished articles in queue order (Play all reads them back to back), then finished ones.
   const queue = articleQueue(articles); // queueOrder re-renders after a move
   const doneArticles = articles.filter((a) => a.finishedAt !== undefined);
   const articleLeft = (a: ShelfBook) => sizesTimeLeft(a.entry.sizes, a.position ?? { chapter: 0, sentence: 0 }, rate)?.book ?? null;
-  const queueLeft = queue.reduce((t, a) => t + (articleLeft(a) ?? 0), 0);
-  // One legend for the cover badges, under the shelves, when any shows.
+  const readingBooks = shelf.reading.filter(isBook);
+  const finishedBooks = shelf.finished.filter(isBook);
+  const facing = readingBooks.find((b) => b.entry.id === picked.reading) ?? continueBook ?? readingBooks[0];
+  const thisYear = finishedBooks.filter((b) => new Date(b.finishedAt!).getFullYear() === new Date().getFullYear()).length;
+  const shelfProps = { covers, whereIs, rate, menu: bookMenu, offline: (b: ShelfBook) => voiceHere && !!here?.has(b.entry.id) };
+  // One legend for the badges, under the shelves, when any shows.
   const badges = { online: false, missing: false };
-  for (const { entry: b } of [...shelf.reading, ...shelf.finished].filter(isBook)) {
-    const onDevice = here?.has(b.id) ?? true;
-    if (!onDevice && b.fileParts) badges.online = true;
-    else if (!onDevice) badges.missing = true;
+  for (const b of [...readingBooks, ...finishedBooks]) {
+    const where = whereIs(b);
+    if (where !== "here") badges[where] = true;
   }
 
   const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";
@@ -547,16 +471,30 @@ export default function BooksPage() {
   return (
     <main>
       {photos && <PhotoPages first={photos} onAdd={addPages} onClose={() => setPhotos(null)} />}
-      <div className="mx-auto max-w-3xl space-y-5 px-4 pb-10 pt-3 lg:px-8 lg:pt-7">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Books</h1>
+      <div className="mx-auto max-w-5xl space-y-6 px-4 pb-10 pt-3 lg:px-8 lg:pt-7">
+        <div className="flex items-center gap-1">
+          <h1 className="flex-1 text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Books</h1>
           <button
-            onClick={() => setAddOpen((o) => !o)}
-            aria-expanded={addOpen}
-            aria-controls="add-panel"
-            className="ml-auto rounded-2xl bg-gold px-4 py-2 text-sm font-black text-bf-ontag transition hover:bg-amber-300"
+            onClick={() => {
+              setSearchOpen(!searchOpen);
+              if (searchOpen) setQuery("");
+              else setTimeout(() => searchBox.current?.focus());
+            }}
+            aria-expanded={searchOpen}
+            aria-controls="search-box"
+            aria-label="Search"
+            className={`${ICON} ${searchOpen ? "text-gold" : ""}`}
           >
-            {busy ? "Adding…" : "+ Add"}
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-4-4" />
+            </svg>
+          </button>
+          {busy && <span aria-hidden className="text-sm font-bold text-bf-ink/65">Adding…</span>}
+          <button onClick={() => setAddOpen((o) => !o)} aria-expanded={addOpen} aria-controls="add-panel" aria-label={busy ? "Adding…" : "+ Add"} className={`${ICON} ${addOpen ? "text-gold" : ""}`}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
           </button>
         </div>
         <input
@@ -680,11 +618,12 @@ export default function BooksPage() {
             </p>
           </div>
         )}
-        <form onSubmit={search} role="search" className="relative">
+        <form id="search-box" onSubmit={search} role="search" className={`relative ${searchOpen || q || !books.length ? "" : "hidden"}`}>
           <label htmlFor="book-search" className="sr-only">
             Search for a book
           </label>
           <input
+            ref={searchBox}
             id="book-search"
             type="search"
             value={query}
@@ -711,7 +650,7 @@ export default function BooksPage() {
             {matches.length > 0 && (
               <section className="space-y-2" aria-label="Your books">
                 <h2 className={LABEL}>Your books</h2>
-                <ul className="space-y-2">{matches.map(row)}</ul>
+                <ul className="space-y-2">{matches.map(match)}</ul>
               </section>
             )}
             {q.length < MIN_QUERY && !results && !matches.length && <p className="text-sm text-bf-ink/55">Keep typing to search free books.</p>}
@@ -779,36 +718,50 @@ export default function BooksPage() {
                 <h2 className="text-xl font-bold">Your library is empty</h2>
                 <p className="mt-2 text-sm text-bf-ink/65">Add a book in one of two ways:</p>
                 <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-bf-ink/80">
-                  <li>Search for a free book by title or author, or pick one below.</li>
+                  <li>Search for a free book by title or author.</li>
                   <li>Upload an EPUB or PDF file you already own, without copy protection, from + Add.</li>
                 </ul>
               </section>
             ) : (
               <>
-                {toSort.top && (
-                  <a href={`/books/${toSort.top.id}?marks=1`} className="block rounded-2xl bg-bf-s1 px-4 py-3 text-sm font-semibold transition hover:text-gold">
-                    {toSort.total} {toSort.total === 1 ? "mark" : "marks"} to sort
-                    <span className="block text-xs font-normal text-bf-ink/60">Most in {toSort.top.title}</span>
-                  </a>
-                )}
-                {continueBook && (
-                  <ContinueCard book={continueBook} cover={covers[continueBook.entry.id]} rate={rate} offline={voiceHere && !!here?.has(continueBook.entry.id)} />
-                )}
-                {(
-                [
-                  ["Reading", shelf.reading.filter(isBook)],
-                  ["Finished", shelf.finished.filter(isBook)],
-                ] as const
-              )
-                .filter(([, list]) => list.length)
-                .map(([name, list]) => (
-                  <section key={name} className="space-y-2" aria-label={name}>
-                    <h2 className={LABEL}>{name}</h2>
-                    <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5" aria-label={name === "Reading" ? "Your library" : "Finished books"}>
-                      {list.map(row)}
-                    </ul>
+                {readingBooks.length > 0 && (
+                  <section aria-label="Reading">
+                    <Shelf
+                      {...shelfProps}
+                      label="Your library"
+                      books={readingBooks}
+                      picked={facing.entry.id}
+                      onPick={(id) => setPicked({ ...picked, reading: id })}
+                      continueId={continueBook?.entry.id}
+                    />
                   </section>
-                ))}
+                )}
+                <div className={`grid gap-x-9 gap-y-7 ${articles.length > 0 && finishedBooks.length > 0 ? "lg:grid-cols-2" : ""}`}>
+                  {articles.length > 0 && (
+                    <Articles
+                      queue={queue}
+                      done={doneArticles}
+                      left={articleLeft}
+                      missing={(a) => whereIs(a) === "missing" && !!a.entry.sourceId}
+                      fetching={!!fetchingArticle}
+                      onFetch={(a) => void article(a.entry.sourceId!.replace(/^article:/, ""))}
+                      onMove={(a, by) => {
+                        moveInQueue(queue, a.entry.id, by);
+                        setQueueOrder((n) => n + 1);
+                      }}
+                      onRemove={(id) => void remove(id)}
+                    />
+                  )}
+                  {finishedBooks.length > 0 && (
+                    <section aria-label="Finished" className="space-y-3 lg:-order-1">
+                      <div className="flex min-h-11 items-center justify-between gap-3">
+                        <h2 className="text-[19px] font-extrabold">Finished</h2>
+                        {thisYear > 0 && <span className="font-bfm text-xs font-bold text-bf-ink/65">{thisYear} this year</span>}
+                      </div>
+                      <Shelf {...shelfProps} small label="Finished books" books={finishedBooks} picked={picked.finished} onPick={(id) => setPicked({ ...picked, finished: id })} />
+                    </section>
+                  )}
+                </div>
                 {(badges.online || badges.missing) && (
                   <p aria-label="What the badges mean" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-bf-ink/60">
                     {badges.online && (
@@ -823,78 +776,11 @@ export default function BooksPage() {
                     )}
                   </p>
                 )}
-                {articles.length > 0 && (
-                  <section className="space-y-2" aria-label="Articles">
-                    <div className="flex items-center gap-3">
-                      <h2 className={LABEL}>Articles{queue.length > 0 && queueLeft > 0 ? ` · ${queue.length} to hear · ${formatLeft(queueLeft)}` : ""}</h2>
-                      {queue.length > 0 && (
-                        <a href={`/books/${queue[0].entry.id}?queue=1`} className="ml-auto inline-flex h-10 items-center rounded-2xl bg-gold px-4 text-sm font-black text-bf-ontag">
-                          Play all
-                        </a>
-                      )}
-                    </div>
-                    <ol className="divide-y divide-bf-line/60 rounded-2xl bg-bf-s1 px-4" aria-label="Your articles">
-                      {[...queue, ...doneArticles].map((item, i) => {
-                        const { entry: a, position, finishedAt } = item;
-                        const queued = i < queue.length;
-                        const left = queued ? articleLeft(item) : null;
-                        const move = (by: -1 | 1) => {
-                          moveInQueue(queue, a.id, by);
-                          setQueueOrder((n) => n + 1);
-                        };
-                        return (
-                          <li key={a.id} className="flex items-center gap-3 py-2.5">
-                            <span className="w-5 shrink-0 font-bfm text-[13px] font-bold text-bf-ink/45">{queued ? i + 1 : ""}</span>
-                            {here && !here.has(a.id) && !a.fileParts && a.sourceId ? (
-                              <>
-                                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{a.title}</span>
-                                <button
-                                  onClick={() => void article(a.sourceId!.replace(/^article:/, ""))}
-                                  disabled={!!fetchingArticle}
-                                  aria-label={`Fetch ${a.title} again`}
-                                  className="rounded-full bg-gold px-3 py-1 text-sm font-semibold text-bf-ontag disabled:opacity-50"
-                                >
-                                  {fetchingArticle ? "Fetching…" : "Fetch again"}
-                                </button>
-                              </>
-                            ) : (
-                              <a href={`/books/${a.id}`} className="min-w-0 flex-1 transition hover:text-gold">
-                                <span className="block truncate text-sm font-semibold">{a.title}</span>
-                                <span className="block text-xs text-bf-ink/55">
-                                  {finishedAt !== undefined ? "Finished" : position ? progressLabel(bookProgress(a.sizes, position)) : "Not started"}
-                                  {left !== null && ` · ${formatLeft(left)}`}
-                                </span>
-                              </a>
-                            )}
-                            {queued && queue.length > 1 && (
-                              <span className="flex shrink-0 gap-1">
-                                <button onClick={() => move(-1)} disabled={i === 0} aria-label={`Move ${a.title} up`} className="h-9 w-9 rounded-lg bg-bf-s2 font-black disabled:opacity-30">
-                                  ↑
-                                </button>
-                                <button onClick={() => move(1)} disabled={i === queue.length - 1} aria-label={`Move ${a.title} down`} className="h-9 w-9 rounded-lg bg-bf-s2 font-black disabled:opacity-30">
-                                  ↓
-                                </button>
-                              </span>
-                            )}
-                            {removing === a.id ? (
-                              <>
-                                <button onClick={() => remove(a.id)} className="rounded-full bg-red-400/90 px-3 py-1 text-sm font-semibold text-bf-ontag">
-                                  Yes, remove
-                                </button>
-                                <button onClick={() => setRemoving("")} className="rounded-full border border-bf-line px-3 py-1 text-sm text-bf-ink/80">
-                                  Cancel
-                                </button>
-                              </>
-                            ) : (
-                              <button onClick={() => setRemoving(a.id)} aria-label={`Remove ${a.title}`} className="text-sm text-bf-ink/60">
-                                Remove
-                              </button>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </section>
+                {toSort.top && (
+                  <a href={`/books/${toSort.top.id}?marks=1`} className="inline-block rounded-xl bg-bf-s2 px-4 py-2.5 text-sm font-extrabold transition hover:text-gold">
+                    {toSort.total} {toSort.total === 1 ? "mark" : "marks"} to sort
+                    <span className="block text-xs font-normal text-bf-ink/65">Most in {toSort.top.title}</span>
+                  </a>
                 )}
               </>
             )}
@@ -907,7 +793,6 @@ export default function BooksPage() {
                 letGo([p]);
                 refresh();
               }}
-              label={LABEL}
             />
           </>
         )}

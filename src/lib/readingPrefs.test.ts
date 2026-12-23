@@ -10,7 +10,7 @@ describe("reading prefs", () => {
     expect(readingClass(loadReadingPrefs())).toBe("text-2xl leading-loose font-bfd");
     expect(pageClass(loadReadingPrefs())).toBe("bg-rd-sepia text-rd-sepia-ink max-w-[30rem]");
     expect(readingClass(DEFAULT_READING)).toBe("text-lg leading-relaxed font-serif");
-    expect(pageClass(DEFAULT_READING)).toBe("bg-bf-s1 text-bf-ink/90 max-w-none");
+    expect(pageClass(DEFAULT_READING)).toBe("bg-bf-bg text-bf-ink/90 max-w-none");
   });
 
   it("ignore damaged or unknown values", () => {

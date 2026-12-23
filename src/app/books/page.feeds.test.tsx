@@ -34,7 +34,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 const openAdd = () => fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const newList = () => screen.findByRole("list", { name: "New posts to add" });
+// The posts are behind one line; the first look opens it.
+const newList = async () => {
+  const line = await screen.findByRole("button", { name: /new posts? from 1 site/ });
+  if (line.getAttribute("aria-expanded") === "false") fireEvent.click(line);
+  return screen.findByRole("list", { name: "New posts to add" });
+};
 
 describe("pasted text", () => {
   it("is added among the articles, with a title of your own", async () => {
@@ -87,6 +92,8 @@ describe("sites you follow", () => {
     type("Site to follow", FEED);
     fireEvent.click(screen.getByRole("button", { name: "Follow" }));
     expect(await screen.findByText(/^Following The Blog/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "3 new posts from 1 site" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "New posts to add" })).toBeNull();
     const list = await newList();
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
 

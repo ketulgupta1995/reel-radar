@@ -58,6 +58,7 @@ export function AppFrame({
   status,
   hidden = false,
   barOnTabs = false,
+  railOnTabs = false,
   railFooter,
   aside,
   children,
@@ -68,31 +69,36 @@ export function AppFrame({
   status?: ReactNode; // a small line at the end of the top row (on a laptop the row holds only it), rendered once
   hidden?: boolean; // the rail and tab bar step aside (a full-screen piano stage)
   barOnTabs?: boolean; // a phone's tab bar shows only on the tabs' own pages (Books: none on a book)
+  railOnTabs?: boolean; // a laptop's rail shows only on the tabs' own pages (Books: a book has the whole width)
   railFooter?: ReactNode; // at the foot of the laptop rail (Reel Radar's Rate your history)
   aside?: ReactNode; // a third, 420 px column from lg (Reel Radar's title panel)
   children: ReactNode;
 }) {
   const path = usePathname() ?? tabs[0]?.href ?? "/";
   const active = activeOf(tabs, path);
-  const bar = tabs.length > 1 && !hidden && (!barOnTabs || tabs.some((t) => t.href === path));
+  const onTab = tabs.some((t) => t.href === path);
+  const bar = tabs.length > 1 && !hidden && (!barOnTabs || onTab);
+  const rail = !railOnTabs || onTab;
   return (
-    <div className={`lg:grid lg:min-h-screen ${aside ? "lg:grid-cols-[220px_minmax(0,1fr)_420px]" : "lg:grid-cols-[220px_minmax(0,1fr)]"}`}>
-      <nav hidden={hidden} aria-label={label} className="hidden border-r border-bf-line/60 bg-bf-s1 px-3.5 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-1">
-        <div className="mb-4 px-2">
-          <AppSwitcher current={app} />
-        </div>
-        {tabs.map((t) => (
-          <Link
-            key={t.href}
-            href={t.href}
-            aria-current={t === active ? "page" : undefined}
-            className={`flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-[15px] font-bold ${t === active ? "bg-gold/15 text-gold" : "text-bf-ink/85 hover:bg-bf-s2"}`}
-          >
-            <FrameIconSvg name={t.icon} /> {t.label}
-          </Link>
-        ))}
-        {railFooter && <div className="mt-auto">{railFooter}</div>}
-      </nav>
+    <div className={`lg:min-h-screen ${!rail ? "" : aside ? "lg:grid lg:grid-cols-[220px_minmax(0,1fr)_420px]" : "lg:grid lg:grid-cols-[220px_minmax(0,1fr)]"}`}>
+      {rail && (
+        <nav hidden={hidden} aria-label={label} className="hidden border-r border-bf-line/60 bg-bf-s1 px-3.5 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-1">
+          <div className="mb-4 px-2">
+            <AppSwitcher current={app} />
+          </div>
+          {tabs.map((t) => (
+            <Link
+              key={t.href}
+              href={t.href}
+              aria-current={t === active ? "page" : undefined}
+              className={`flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-[15px] font-bold ${t === active ? "bg-gold/15 text-gold" : "text-bf-ink/85 hover:bg-bf-s2"}`}
+            >
+              <FrameIconSvg name={t.icon} /> {t.label}
+            </Link>
+          ))}
+          {railFooter && <div className="mt-auto">{railFooter}</div>}
+        </nav>
+      )}
 
       <div className={`min-w-0 ${bar ? "pb-24" : "pb-10"} lg:pb-10`}>
         <div hidden={hidden} className={`flex items-center justify-between gap-3 px-4 pt-3 lg:px-8 lg:pt-5 ${status ? "" : "lg:hidden"}`}>

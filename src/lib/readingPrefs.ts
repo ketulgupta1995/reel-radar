@@ -7,7 +7,7 @@ export const SPACINGS = { compact: "leading-normal", normal: "leading-relaxed", 
 export const WIDTHS = { narrow: "max-w-[30rem]", medium: "max-w-[38rem]", wide: "max-w-none" } as const;
 // The page colours behind the text. "app" is the app's own dark look.
 export const THEMES = {
-  app: "bg-bf-s1 text-bf-ink/90",
+  app: "bg-bf-bg text-bf-ink/90",
   sepia: "bg-rd-sepia text-rd-sepia-ink",
   paper: "bg-rd-paper text-rd-paper-ink",
   night: "bg-rd-night text-rd-night-ink",

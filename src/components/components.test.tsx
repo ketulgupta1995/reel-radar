@@ -151,6 +151,26 @@ describe("AppFrame", () => {
     expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
   });
 
+  it("shows the laptop rail only on the tabs' own pages with railOnTabs", () => {
+    const two: FrameTab[] = [
+      { href: "/books", label: "Library", icon: "book" },
+      { href: "/books/stats", label: "Stats", icon: "log" },
+    ];
+    const frame = (
+      <AppFrame app="books" label="Books" tabs={two} railOnTabs>
+        <p>Page</p>
+      </AppFrame>
+    );
+    pathname.value = "/books";
+    const { unmount } = render(frame);
+    expect(screen.getByRole("navigation", { name: "Books" })).toBeTruthy();
+    unmount();
+    pathname.value = "/books/abc123";
+    render(frame);
+    expect(screen.queryByRole("navigation", { name: "Books" })).toBeNull();
+    expect(screen.getByText("Page")).toBeTruthy();
+  });
+
   it("steps aside when hidden, and has no tab bar for a single tab", () => {
     pathname.value = "/piano";
     const { unmount } = render(

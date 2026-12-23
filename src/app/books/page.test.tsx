@@ -203,8 +203,8 @@ describe("Books page", () => {
   it("shows text from a PDF only as text", async () => {
     render(<BooksPage />);
     upload(pdfFile(["<img src=x onerror=alert(1)> Hello."], { title: "<b>Bold</b> title" }));
-    const link = await screen.findByRole("link", { name: /Bold/ });
-    expect(link.textContent).toContain("<b>Bold</b> title");
+    await screen.findByRole("link", { name: "Open <b>Bold</b> title" });
+    expect(screen.getByRole("region", { name: "About <b>Bold</b> title" }).textContent).toContain("<b>Bold</b> title");
     expect(document.querySelector("img, b")).toBeNull();
   });
 
@@ -258,14 +258,15 @@ describe("Books page", () => {
     await addUpload(await epubFile({ title: "Plain", chapters: [["One", ["Other words."]]] }));
     const { container } = render(<BooksPage />);
     const list = await screen.findByLabelText("Your library");
-    await waitFor(() => expect(container.querySelector('img[src="blob:cover"]')).not.toBeNull());
     expect(container.querySelector('[data-title="Plain"]')).not.toBeNull();
-    expect(container.querySelector('[data-title="With Cover"]')).toBeNull();
     const more = within(list).getByRole("button", { name: "More for Plain" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(more);
     expect(more.getAttribute("aria-expanded")).toBe("true");
     expect(within(screen.getByRole("menu", { name: "Actions for Plain" })).getByRole("button", { name: "Remove Plain" })).toBeTruthy();
+    fireEvent.click(within(list).getByRole("button", { name: "With Cover, Not started" }));
+    await waitFor(() => expect(container.querySelector('img[src="blob:cover"]')).not.toBeNull());
+    expect(container.querySelector('[data-title="With Cover"]')).toBeNull();
   });
 
   it("opens with a Continue card, the marks to sort, and articles in their own list", async () => {
@@ -325,13 +326,13 @@ describe("Books page", () => {
     await waitFor(() => expect(titles()[0]).toMatch(/^1First Piece/));
     expect(titles()[1]).toMatch(/^2Second Piece/);
     expect(titles()[2]).toMatch(/Done Piece/);
-    expect(titles()[0]).toContain("Not started · under a minute");
-    expect(screen.getByRole("link", { name: "Play all" }).getAttribute("href")).toBe(`/books/${one.id}?queue=1`);
-    expect(screen.getByRole("heading", { name: /Articles · 2 to hear/ })).toBeTruthy();
+    expect(titles()[0]).toContain("under a minute");
+    expect(screen.getByRole("link", { name: /^Play all/ }).getAttribute("href")).toBe(`/books/${one.id}?queue=1`);
+    expect(screen.getByRole("heading", { name: "Articles" })).toBeTruthy();
     expect((within(list).getByRole("button", { name: "Move First Piece up" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(list).getByRole("button", { name: "Move Second Piece up" }));
     expect(titles()[0]).toMatch(/^1Second Piece/);
-    expect(screen.getByRole("link", { name: "Play all" }).getAttribute("href")).toBe(`/books/${two.id}?queue=1`);
+    expect(screen.getByRole("link", { name: /^Play all/ }).getAttribute("href")).toBe(`/books/${two.id}?queue=1`);
     fireEvent.click(within(list).getByRole("button", { name: "Move Second Piece down" }));
     expect(titles()[0]).toMatch(/^1First Piece/);
     expect(JSON.parse(localStorage.getItem("books-article-queue-v1")!)).toEqual([one.id, two.id]);
@@ -344,7 +345,9 @@ describe("Books page", () => {
     await addUpload(await epubFile({ title: "Second Book", chapters: [["One", ["Different text."]]] }));
     render(<BooksPage />);
     const list = await screen.findByLabelText("Your library");
-    expect(within(list).getAllByRole("link").map((l) => l.textContent)).toEqual(["Second BookA. WriterNot started", "First BookA. WriterNot started"]);
+    expect(within(list).getByRole("link", { name: "Open Second Book" })).toBeTruthy(); // the newest faces out
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["First Book"]);
+    expect(within(list).getByRole("button", { name: "First Book, Not started" })).toBeTruthy();
   });
 
   it("shows how far through each book you are, the last one read first, and finished books apart", async () => {
@@ -358,12 +361,13 @@ describe("Books page", () => {
     render(<BooksPage />);
 
     const reading = await screen.findByRole("region", { name: "Reading" });
-    expect(within(reading).getAllByRole("link").map((l) => l.textContent)).toEqual([
-      `First BookA. WriterChapter 2 of 2 · ${Math.floor((first.entry.sizes![0] + 1) / (first.entry.sizes![0] + first.entry.sizes![1]) * 100)}%`,
-      "Second BookA. WriterNot started",
-    ]);
+    const [one, two] = first.entry.sizes!;
+    const card = within(reading).getByRole("region", { name: "Continue" });
+    expect(card.textContent).toContain(`First BookA. WriterChapter 2 of 2 · ${Math.floor(((one + 1) / (one + two)) * 100)}%`);
+    expect(within(reading).getByRole("button", { name: "Second Book, Not started" })).toBeTruthy();
     const finished = screen.getByRole("region", { name: "Finished" });
-    expect(within(finished).getByRole("link").textContent).toMatch(/^Done BookA. WriterFinished \S/);
+    expect(finished.textContent).toContain("1 this year");
+    expect(within(finished).getByRole("button", { name: /^Done Book, Finished \S/ })).toBeTruthy();
     expect(second.entry.sizes).toEqual([2, 3]);
   });
 });

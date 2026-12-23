@@ -37,11 +37,14 @@ import { paragraphsOf, pausesOf } from "@/lib/paragraphs";
 import { usePlayer } from "@/lib/usePlayer";
 import { RATES, skipPlace } from "@/lib/player";
 import { articleQueue, nextInQueue } from "@/lib/articleQueue";
-import { artworkOf } from "@/lib/bookCovers";
-import { bookProgress } from "@/lib/bookProgress";
+import { artworkOf, coverOf } from "@/lib/bookCovers";
 import type { Saying } from "@/lib/sayings";
 import { bookTimeLeft, formatLeft } from "@/lib/timeLeft";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
+import { Plank } from "../Shelf";
+import { useMinWidth } from "../useMinWidth";
+import { ChapterRail } from "./ChapterRail";
+import { MarginMarks } from "./MarginMarks";
 import { MarksScreen, PANEL_KEY, SORT_CONTEXT, useWide } from "./MarksScreen";
 import { MiniPlayer, useMiniPlayer } from "./MiniPlayer";
 import { CarMode } from "./CarMode";
@@ -61,7 +64,7 @@ const FADE_MS = 10_000; // the sleep timer fades the voice out over its last sec
 const HINT_KEY = "books-keys-hint-v1"; // "0" once the laptop's key hint is dismissed
 import { useWakeLock } from "@/lib/useWakeLock";
 import { useMediaControls } from "@/lib/useMediaControls";
-import { BackLink } from "@/components/AppFrame";
+import { FrameIconSvg } from "@/components/AppFrame";
 
 // "2 days ago", "an hour ago", "25 minutes ago".
 function agoText(ms: number): string {
@@ -111,7 +114,8 @@ export default function BookPage() {
   const [pauses, setPauses] = useState<Mark[]>([]); // pause marks to sort
   const [marksOpen, setMarksOpen] = useState(false); // the Marks screen over the reader
   const wide = useWide();
-  const [panelShown, setPanelShown] = useState(true); // the wide screen's marks panel (per device, read in an effect)
+  const laptop = useMinWidth(1024);
+  const [panelShown, setPanelShown] = useState(false); // the wide screen's marks panel (per device, read in an effect); closed, marks sit in the margin
   const showPanel = (on: boolean) => {
     setPanelShown(on);
     localStorage.setItem(PANEL_KEY, on ? "1" : "0");
@@ -151,7 +155,7 @@ export default function BookPage() {
     setStep(loadSkipStep());
     setDialogueState(dialogueOn(id));
     setSayings(loadSayings(id));
-    setPanelShown(localStorage.getItem(PANEL_KEY) !== "0");
+    setPanelShown(localStorage.getItem(PANEL_KEY) === "1");
     setHint(localStorage.getItem(HINT_KEY) !== "0");
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
@@ -474,6 +478,23 @@ export default function BookPage() {
       if (url) URL.revokeObjectURL(url);
     };
   }, [id, book]);
+  // The book's own cover for the player (without one, a tile is drawn).
+  const [cover, setCover] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!book) return;
+    let url = "";
+    let live = true;
+    void coverOf(id).then((blob) => {
+      if (!blob || !live) return;
+      url = URL.createObjectURL(blob);
+      setCover(url);
+    });
+    return () => {
+      live = false;
+      setCover(undefined);
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id, book]);
   // The lock screen, car and media keys control the voice (a recording's own player has its own).
   const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "", artwork } : null;
   useMediaControls(nowPlaying, playing, { play: startPlaying, pause: () => (markPause.current(), player.pause()), back: () => skip(-step), next: () => skip(step) });
@@ -729,9 +750,12 @@ export default function BookPage() {
       : sleepMs <= FADE_MS
         ? `0:${String(Math.ceil(sleepMs / 1000)).padStart(2, "0")} · fading`
         : `${sleepLeft} min`;
-  // Time left at your speed, and how far through the book your place is.
+  // Time left at your speed, and how far through the chapter your place is.
   const left = book ? bookTimeLeft(book.chapters, { chapter, sentence: state.index }, player.prefs.rate) : null;
-  const percent = book ? bookProgress(book.chapters.map((c) => c.sentences.length), { chapter, sentence: state.index })?.percent ?? 0 : 0;
+  const percent = sentences.length ? Math.round((state.index / sentences.length) * 100) : 0;
+  const rail = useMemo(() => book?.chapters.map((c) => ({ title: c.title, size: c.sentences.length })) ?? [], [book]);
+  const where = book ? `Chapter ${chapter + 1} of ${book.chapters.length}` : "";
+  const panel = wide && panelShown;
 
   const recordingSection = (
     <RecordingSection recording={recording} mode={mode} finder={finder} onSwitch={switchTo} onFind={find} onClear={clear} onPick={pick} />
@@ -745,12 +769,25 @@ export default function BookPage() {
 
   return (
     <main>
-      <div className={`mx-auto max-w-3xl space-y-5 px-4 pb-44 pt-3 lg:px-8 lg:pt-7 ${wide && panelShown ? "xl:mr-[360px]" : ""}`}>
-        <div className="flex items-center justify-between">
-          <BackLink href="/books">Library</BackLink>
+      <div className="mx-auto max-w-[1280px] px-4 pb-52 lg:px-8">
+        <header className={`sticky top-0 z-20 -mx-4 flex min-h-14 items-center gap-2 bg-bf-bg px-4 py-1.5 lg:-mx-8 lg:px-8 ${panel ? "xl:mr-[328px]" : ""}`}>
+          <a href="/books" aria-label="Library" className="flex h-11 shrink-0 items-center gap-1 pr-2 text-[15px] font-extrabold transition hover:text-gold">
+            <FrameIconSvg name="back" />
+            <span className="hidden lg:inline">Library</span>
+          </a>
+          {book && (
+            // On a laptop the title stands beside the book in the player.
+            <div className={`min-w-0 flex-1 ${laptop && mode === "speech" ? "sr-only" : ""}`}>
+              <h1 className="truncate text-base font-extrabold leading-tight">{book.title}</h1>
+              <p className="truncate text-[13px] leading-tight text-bf-ink/65">{mode === "speech" ? where : book.author}</p>
+            </div>
+          )}
+          <span className="ml-auto" />
           {book && mode === "speech" && (
-            <button onClick={() => setCarOpen(true)} className="ml-auto mr-2 rounded-lg bg-bf-s2 px-3 py-1.5 text-sm font-extrabold">
-              Car mode
+            <button onClick={() => setCarOpen(true)} aria-label="Car mode" title="Car mode" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-bf-s2">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.5M18 16v2.5" />
+              </svg>
             </button>
           )}
           {book && (
@@ -758,13 +795,13 @@ export default function BookPage() {
               onClick={() => (wide ? showPanel(!panelShown) : setMarksOpen(true))}
               aria-expanded={wide ? panelShown : undefined}
               aria-label={pauses.length ? `Marks, ${pauses.length} to sort` : "Marks"}
-              className="rounded-lg bg-bf-s2 px-3 py-1.5 text-sm font-extrabold"
+              className="h-11 shrink-0 rounded-xl bg-bf-s2 px-3 text-sm font-extrabold"
             >
               Marks
-              {pauses.length > 0 && <span className="ml-1.5 rounded-full bg-gold px-1.5 text-[11px] font-black text-bf-ontag">{pauses.length}</span>}
+              {pauses.length > 0 && <span className="ml-1.5 rounded-full bg-gold px-1.5 text-xs font-black text-bf-ontag">{pauses.length}</span>}
             </button>
           )}
-        </div>
+        </header>
         {book && listenAsk && !playing && mode === "speech" && (
           <button
             onClick={() => {
@@ -772,7 +809,7 @@ export default function BookPage() {
               startPlaying();
             }}
             aria-label="Start listening"
-            className="fixed inset-x-6 top-1/3 z-30 rounded-3xl bg-gold py-8 text-3xl font-black text-bf-ontag shadow-lg lg:left-[260px]">
+            className="fixed inset-x-6 top-1/3 z-30 rounded-3xl bg-gold py-8 text-3xl font-black text-bf-ontag shadow-lg ">
             Play
           </button>
         )}
@@ -836,25 +873,30 @@ export default function BookPage() {
         )}
         {book && (
           <>
-            <div>
-              <h1 className="text-[28px] font-black leading-tight tracking-tight [font-stretch:112%] lg:text-4xl">{book.title}</h1>
-              <p className="text-sm text-bf-ink/60">{book.author}</p>
-              {book.warning && (
-                <p role="note" className="mt-2 text-sm text-amber-200/90">
-                  {book.warning}
-                </p>
-              )}
-            </div>
+            {book.warning && (
+              <p role="note" className="mx-auto max-w-3xl py-2 text-sm text-amber-200/90">
+                {book.warning}
+              </p>
+            )}
             {mode === "recording" && (
-              <>
+              <div className="mx-auto max-w-3xl space-y-5 pt-3">
                 {recordingSection}
                 {recording && (
                   <RecordingPlayer recordingId={recording.id} section={chapter} onSection={onSection} rate={player.prefs.rate} onRate={(rate) => player.choose({ rate })} />
                 )}
-              </>
+              </div>
             )}
             {mode === "speech" && (
-              <>
+              // The chapter strip, the text and, on a wide screen, this chapter's marks beside their sentences.
+              <div
+                className={`grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 pt-2 lg:justify-center lg:gap-x-10 lg:pt-4 xl:gap-x-12 ${
+                  panel ? "lg:grid-cols-[200px_minmax(0,680px)] xl:mr-[328px]" : "lg:grid-cols-[220px_minmax(0,680px)] xl:grid-cols-[248px_minmax(0,680px)_minmax(0,216px)]"
+                }`}
+              >
+                <div className="sticky top-16 h-[calc(100dvh-13.5rem)] self-start lg:top-[72px] lg:h-[calc(100dvh-15.5rem)]">
+                  <ChapterRail chapters={rail} chapter={chapter} done={percent} named={laptop} onChapter={goToChapter} />
+                </div>
+                <div className="min-w-0 space-y-5">
                 {!player.supported && (
                   <p role="alert" className="rounded-xl border border-gold/40 px-3 py-2 text-sm">
                     This browser can&apos;t run the reading voice. Open Books in Chrome.
@@ -877,25 +919,20 @@ export default function BookPage() {
                     )}
                   </div>
                 )}
-                <div className={`mx-auto rounded-2xl px-4 py-5 sm:px-6 ${pageClass(reading)}`}>
+                <div className={`mx-auto ${reading.theme === "app" ? "" : "rounded-2xl px-4 py-5 sm:px-6"} ${pageClass(reading)}`}>
                   <div ref={textRef} className={`space-y-[0.8em] ${readingClass(reading)}`} role="group" aria-label="Chapter text">
                     {paragraphs.map(({ from, to, heading }, at) => {
                       const Tag = heading ? "h2" : "p";
                       return (
                         <Fragment key={from}>
                           {picturesAt(at)}
-                          <Tag className={heading ? "pt-[0.4em] text-[1.15em] font-bold leading-snug" : undefined}>
+                          <Tag className={heading ? "pt-[0.3em] text-[1.6em] font-semibold leading-tight" : undefined}>
                             {sentences.slice(from, to).map((s, n) => {
                               const i = from + n;
                               const current = i === state.index && state.key === String(chapter);
                               const mark = lit.get(i);
                               return (
                                 <span key={i}>
-                                  {flagged.has(i) && (
-                                    <span aria-hidden className="mr-0.5 text-gold">
-                                      ▍
-                                    </span>
-                                  )}
                                   {/* Not a <button>: a browser never wraps one into the line, so each sentence would start its own. */}
                                   <span
                                     role="button"
@@ -917,7 +954,7 @@ export default function BookPage() {
                                         : mark
                                           ? `bg-gold/30 ${mark.note ? "underline decoration-gold decoration-dotted underline-offset-4" : ""}`
                                           : "hover:bg-gold/10"
-                                    }`}
+                                    } ${flagged.has(i) ? "underline decoration-sky-400 decoration-2 underline-offset-4" : ""}`}
                                   >
                                     {s}
                                   </span>
@@ -958,7 +995,9 @@ export default function BookPage() {
                     )}
                   </div>
                 )}
-              </>
+                </div>
+                {wide && !panel && <MarginMarks marks={chapterMarks} text={textRef} onPick={(m) => pickSentence(m.sentence)} />}
+              </div>
             )}
           </>
         )}
@@ -966,7 +1005,7 @@ export default function BookPage() {
 
       {enlarged && <PictureScreen {...enlarged} onClose={closePicture} />}
       {book && mode === "speech" && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:left-[220px]">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:px-8 lg:pb-0">
           <section aria-label="More" className={`mx-auto mb-3 max-h-[64vh] max-w-3xl space-y-3.5 overflow-y-auto border-b border-bf-line/60 pb-3 ${moreOpen ? "" : "hidden"}`}>
             <MoreControls
               rate={player.prefs.rate}
@@ -1084,6 +1123,11 @@ export default function BookPage() {
             <p className="mx-auto mb-2 max-w-3xl truncate text-xs text-bf-ink/60">Up next in your articles: {nextArticle.entry.title}</p>
           )}
           <PlayerBar
+            title={book.title}
+            author={book.author}
+            where={where}
+            cover={cover}
+            laptop={laptop}
             playing={playing}
             onPlay={startPlaying}
             onPause={player.pause}
@@ -1099,7 +1143,7 @@ export default function BookPage() {
             sleep={sleepLabel}
           />
           {hint && (
-            <div aria-label="Keyboard shortcuts" className="mx-auto mt-2.5 hidden max-w-3xl flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-bf-ink/65 lg:flex">
+            <div aria-label="Keyboard shortcuts" className="mx-auto mt-2.5 hidden max-w-4xl flex-wrap items-center gap-x-4 gap-y-1.5 pb-2 text-[13px] text-bf-ink/65 lg:flex">
               {[
                 [["Space"], "play / pause"],
                 [["←", "→"], `back / forward ${step}`],
@@ -1127,6 +1171,11 @@ export default function BookPage() {
               >
                 Got it
               </button>
+            </div>
+          )}
+          {laptop && (
+            <div className="-mx-8">
+              <Plank />
             </div>
           )}
           {mini.win && (

@@ -1,22 +1,12 @@
 import { useEffect, useState } from "react";
 import type { Mark } from "@/lib/booksDoc";
 import type { ParsedBook } from "@/lib/epub";
+import { useMinWidth } from "../useMinWidth";
 import { agoLabel, chip, label } from "./ui";
 
-// From 1280 px the reader shows the marks beside the text (shown or hidden per device in PANEL_KEY).
+// From 1280 px the Marks button opens this as a panel beside the text (kept open or closed per device in PANEL_KEY).
 export const PANEL_KEY = "books-marks-panel-v1";
-export function useWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    if (!window.matchMedia) return;
-    const mq = window.matchMedia("(min-width: 1280px)");
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener?.("change", on);
-    return () => mq.removeEventListener?.("change", on);
-  }, []);
-  return wide;
-}
+export const useWide = () => useMinWidth(1280);
 
 // Sorting a pause mark plays from this many sentences before it, so you hear why you paused.
 export const SORT_CONTEXT = 2;
@@ -81,7 +71,7 @@ export function MarksScreen(props: {
     <section
       role={props.panel ? "complementary" : "dialog"}
       aria-label={props.panel ? "Marks beside the text" : "Marks"}
-      className={props.panel ? "fixed bottom-0 right-0 top-0 z-30 w-[360px] overflow-y-auto border-l border-bf-line/60 bg-bf-bg" : "fixed inset-0 z-40 overflow-y-auto bg-bf-bg lg:left-[220px]"}
+      className={props.panel ? "fixed bottom-0 right-0 top-0 z-30 w-[360px] overflow-y-auto border-l border-bf-line/60 bg-bf-bg" : "fixed inset-0 z-40 overflow-y-auto bg-bf-bg"}
     >
       <div className={props.panel ? "space-y-4 px-4 pb-56 pt-7" : "mx-auto max-w-3xl space-y-4 px-4 pb-24 pt-3 lg:px-8 lg:pt-7"}>
         <button onClick={onBack} className="py-2 text-[15px] font-extrabold text-gold">

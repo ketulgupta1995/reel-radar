@@ -1,19 +1,26 @@
+import { BookCover } from "../BookCover";
 import { RATES } from "@/lib/player";
 import { SKIP_STEPS, SLEEP_MINUTES, Sleep, label, pick } from "./ui";
 
-const side = "flex h-[52px] items-center justify-center gap-0.5 rounded-xl border border-bf-line/60 text-[15px] font-extrabold transition hover:border-gold/40";
+const side = "flex h-14 w-11 shrink-0 items-center justify-center gap-0.5 rounded-xl text-[17px] font-extrabold transition hover:text-gold lg:w-14";
 
-const Bookmark = ({ size = 20 }: { size?: number }) => (
+const Bookmark = ({ size = 22 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden="true">
     <path d="M6 3h12v18l-6-4-6 4z" />
   </svg>
 );
 
 /**
- * The player bar: a line with the time left (chapter and book) and the sleep timer, the book's progress,
- * then Back and Forward (one skip step), a large Play/Pause, Bookmark and ⋯ (More). Speed is in ⋯.
+ * The player, the book standing at its left. Phone: the time left over Back, a round Play/Pause, Forward,
+ * Bookmark and ⋯ (More). Laptop: the title beside the book, Play in the middle over the chapter's progress,
+ * Bookmark and ⋯ on the right, all on a shelf. Speed is in ⋯.
  */
 export function PlayerBar(props: {
+  title: string;
+  author: string;
+  where: string; // "Chapter 2 of 16"
+  cover?: string;
+  laptop: boolean;
   playing: boolean;
   onPlay: () => void;
   onPause: () => void;
@@ -24,56 +31,100 @@ export function PlayerBar(props: {
   moreOpen: boolean;
   onMore: () => void;
   left: { chapter: string; book: string } | null; // time left at your speed
-  percent: number; // through the book
+  percent: number; // through the chapter
   rate: number;
   sleep: string | null; // the sleep timer's label while it runs
 }) {
-  const { playing, step, left, sleep } = props;
+  const { playing, step, left, sleep, laptop } = props;
+  const time = (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bfm text-[11px] text-bf-ink/65 lg:flex-nowrap lg:gap-x-3 lg:text-xs">
+      {left && (
+        <span aria-label="Time left" className="min-w-0 truncate">
+          <strong className="font-bold text-bf-ink">{left.chapter}</strong> left in chapter · book {left.book}
+        </span>
+      )}
+      <span aria-hidden className="hidden h-1 flex-1 overflow-hidden rounded-full bg-bf-s2 lg:block">
+        <span className="block h-full bg-gold" style={{ width: `${props.percent}%` }} />
+      </span>
+      <span className="ml-auto shrink-0">{props.rate}×</span>
+      {sleep && (
+        <span role="status" aria-label="Sleep timer running" className="shrink-0 whitespace-nowrap rounded-full border border-gold/60 px-2 py-0.5 font-bold text-gold">
+          {sleep}
+        </span>
+      )}
+    </div>
+  );
+  const transport = (
+    <>
+      <button onClick={props.onBack} aria-label={`Back ${step} sentences`} className={side}>
+        ‹ {step}
+      </button>
+      <button
+        onClick={playing ? props.onPause : props.onPlay}
+        aria-label={playing ? "Pause" : "Play"}
+        className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full bg-gold text-bf-ontag transition hover:bg-amber-300"
+      >
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d={playing ? "M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z" : "M7 4.5v15l12.5-7.5z"} />
+        </svg>
+      </button>
+      <button onClick={props.onForward} aria-label={`Forward ${step} sentences`} className={side}>
+        {step} ›
+      </button>
+    </>
+  );
+  const others = (
+    <>
+      <button onClick={props.onBookmark} aria-label="Bookmark this sentence" className={side}>
+        <Bookmark />
+      </button>
+      <button onClick={props.onMore} aria-label="More" aria-expanded={props.moreOpen} className={`${side} ${props.moreOpen ? "text-gold" : ""}`}>
+        {props.moreOpen ? (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        ) : (
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="19" cy="12" r="2" />
+          </svg>
+        )}
+      </button>
+    </>
+  );
+  if (!laptop)
+    return (
+      <div className="mx-auto flex max-w-xl items-center gap-3">
+        <div className="w-[52px] shrink-0 max-[350px]:hidden">
+          <BookCover title={props.title} src={props.cover} small />
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          {time}
+          <div className="flex items-center justify-between">
+            {transport}
+            {others}
+          </div>
+        </div>
+      </div>
+    );
   return (
-    <div className="mx-auto max-w-3xl">
-      <div className="mb-2 flex items-center gap-2 font-bfm text-[11px] text-bf-ink/60">
-        {left && (
-          <span aria-label="Time left" className="min-w-0 truncate">
-            <strong className="font-bold text-bf-ink">{left.chapter}</strong> left in chapter · book {left.book}
-          </span>
-        )}
-        <span className="ml-auto shrink-0">{props.rate}×</span>
-        {sleep && (
-          <span role="status" aria-label="Sleep timer running" className="shrink-0 whitespace-nowrap rounded-full border border-gold/60 px-2 py-0.5 font-bold text-gold">
-            {sleep}
-          </span>
-        )}
+    <div className="mx-auto grid max-w-[1216px] grid-cols-[minmax(0,248px)_minmax(0,680px)_minmax(0,1fr)] items-center gap-8 xl:gap-12">
+      <div className="flex min-w-0 items-center gap-4 self-end">
+        <div className="w-[62px] shrink-0">
+          <BookCover title={props.title} src={props.cover} small />
+        </div>
+        <div aria-hidden className="min-w-0">
+          <p className="line-clamp-2 text-[15px] font-black leading-tight">{props.title}</p>
+          <p className="truncate text-[13px] text-bf-ink/65">{props.author}</p>
+          <p className="truncate font-bfm text-xs text-bf-ink/65">{props.where}</p>
+        </div>
       </div>
-      <div className="mb-3 h-[3px] overflow-hidden rounded-full bg-bf-s2" aria-hidden>
-        <div className="h-full bg-gold" style={{ width: `${props.percent}%` }} />
+      <div className="space-y-1.5 pb-2">
+        <div className="flex items-center justify-center gap-3">{transport}</div>
+        {time}
       </div>
-      <div className="grid grid-cols-[1fr_1.6fr_1fr_1fr_1fr] items-center gap-2">
-        <button onClick={props.onBack} aria-label={`Back ${step} sentences`} className={side}>
-          ‹ {step}
-        </button>
-        <button onClick={playing ? props.onPause : props.onPlay} className="h-[60px] rounded-2xl bg-gold text-[17px] font-black text-bf-ontag transition hover:bg-amber-300">
-          {playing ? "Pause" : "Play"}
-        </button>
-        <button onClick={props.onForward} aria-label={`Forward ${step} sentences`} className={side}>
-          {step} ›
-        </button>
-        <button onClick={props.onBookmark} aria-label="Bookmark this sentence" className={side}>
-          <Bookmark />
-        </button>
-        <button onClick={props.onMore} aria-label="More" aria-expanded={props.moreOpen} className={`${side} ${props.moreOpen ? "border-gold text-gold" : ""}`}>
-          {props.moreOpen ? (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          ) : (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="2" />
-              <circle cx="12" cy="12" r="2" />
-              <circle cx="19" cy="12" r="2" />
-            </svg>
-          )}
-        </button>
-      </div>
+      <div className="flex justify-end">{others}</div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { Feed } from "@/lib/booksDoc";
 import type { NewPost } from "@/lib/feeds";
 
@@ -37,40 +38,51 @@ export function Following({ feeds, problem, checking, onCheck, onUnfollow }: { f
   );
 }
 
-/** Posts from the sites you follow that you haven't added or let go. */
-export function NewPosts({ posts, busy, onAdd, onAddAll, onLetGo, label }: { posts: NewPost[]; busy: string; onAdd: (post: NewPost) => void; onAddAll: (posts: NewPost[]) => void; onLetGo: (post: NewPost) => void; label: string }) {
+/** Posts from the sites you follow that you haven't added or let go: one line that opens the list. */
+export function NewPosts({ posts, busy, onAdd, onAddAll, onLetGo }: { posts: NewPost[]; busy: string; onAdd: (post: NewPost) => void; onAddAll: (posts: NewPost[]) => void; onLetGo: (post: NewPost) => void }) {
+  const [open, setOpen] = useState(false);
   if (!posts.length) return null;
   const shown = posts.slice(0, SHOWN);
+  const sites = new Set(posts.map((p) => p.feed)).size;
   return (
-    <section className="space-y-2" aria-label="New posts">
+    <section className="space-y-2 border-t border-bf-line/60" aria-label="New posts">
       <div className="flex items-center gap-3">
-        <h2 className={label}>New posts · {posts.length}</h2>
-        {shown.length > 1 && (
+        <h2 className="min-w-0 flex-1">
+          <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-12 w-full items-center gap-2 text-left text-[15px] font-bold">
+            {posts.length} new {posts.length === 1 ? "post" : "posts"} from {sites} {sites === 1 ? "site" : "sites"}
+            <span aria-hidden className={`text-bf-ink/60 transition-transform ${open ? "rotate-90" : ""}`}>
+              ›
+            </span>
+          </button>
+        </h2>
+        {open && shown.length > 1 && (
           <button onClick={() => onAddAll(shown)} disabled={!!busy} className="ml-auto h-10 rounded-lg bg-bf-s2 px-4 text-sm font-extrabold disabled:opacity-50">
             Add {shown.length === posts.length ? "all" : `these ${shown.length}`}
           </button>
         )}
       </div>
-      <ul className="divide-y divide-bf-line/60 rounded-2xl bg-bf-s1 px-4" aria-label="New posts to add">
-        {shown.map((p) => (
-          <li key={`${p.feed} ${p.key}`} className="flex items-center gap-3 py-2.5">
-            <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 block text-sm font-semibold">{p.title}</span>
-              <span className="block truncate text-xs text-bf-ink/55">
-                {p.site}
-                {p.at !== undefined && ` · ${when(p.at)}`}
+      {open && (
+        <ul className="divide-y divide-bf-line/60 rounded-2xl bg-bf-s1 px-4" aria-label="New posts to add">
+          {shown.map((p) => (
+            <li key={`${p.feed} ${p.key}`} className="flex items-center gap-3 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 block text-sm font-semibold">{p.title}</span>
+                <span className="block truncate text-xs text-bf-ink/55">
+                  {p.site}
+                  {p.at !== undefined && ` · ${when(p.at)}`}
+                </span>
               </span>
-            </span>
-            <button onClick={() => onAdd(p)} disabled={!!busy} aria-label={`Add ${p.title}`} className="h-9 shrink-0 rounded-full bg-gold px-4 text-sm font-semibold text-bf-ontag disabled:opacity-50">
-              {busy === p.url ? "Adding…" : "Add"}
-            </button>
-            <button onClick={() => onLetGo(p)} disabled={!!busy} aria-label={`Skip ${p.title}`} className="h-9 shrink-0 text-sm text-bf-ink/60 disabled:opacity-50">
-              Skip
-            </button>
-          </li>
-        ))}
-      </ul>
-      {posts.length > shown.length && <p className="text-xs text-bf-ink/55">{posts.length - shown.length} more after these.</p>}
+              <button onClick={() => onAdd(p)} disabled={!!busy} aria-label={`Add ${p.title}`} className="h-9 shrink-0 rounded-full bg-gold px-4 text-sm font-semibold text-bf-ontag disabled:opacity-50">
+                {busy === p.url ? "Adding…" : "Add"}
+              </button>
+              <button onClick={() => onLetGo(p)} disabled={!!busy} aria-label={`Skip ${p.title}`} className="h-9 shrink-0 text-sm text-bf-ink/60 disabled:opacity-50">
+                Skip
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && posts.length > shown.length && <p className="text-xs text-bf-ink/55">{posts.length - shown.length} more after these.</p>}
     </section>
   );
 }

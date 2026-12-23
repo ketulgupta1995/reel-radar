@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { IDBFactory } from "fake-indexeddb";
-import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books";
-import { dayKey, dialogueOn, loadListening, loadMarks, loadRecording, loadShelf, setRecording } from "@/lib/booksDoc";
+import { dayKey, dialogueOn, loadListening, loadMarks, loadRecording, loadShelf, saveMark, setRecording } from "@/lib/booksDoc";
 import { loadDayLog } from "@/lib/todos";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
@@ -1598,7 +1598,10 @@ describe("Marks beside the text on a wide screen", () => {
     vi.stubGlobal("Audio", FakeAudio);
     vi.stubGlobal("scrollTo", vi.fn());
     const { id } = await openUploaded();
-    const panel = await screen.findByRole("complementary", { name: "Marks beside the text" });
+    expect(screen.queryByRole("complementary", { name: "Marks beside the text" })).toBeNull(); // closed until asked for
+    await press("Marks");
+    expect(localStorage.getItem("books-marks-panel-v1")).toBe("1");
+    const panel = screen.getByRole("complementary", { name: "Marks beside the text" });
     await press("Play");
     act(() => FakeAudio.last.pause()); // a pause from outside
     fireEvent.click(within(panel).getByRole("button", { name: "Keep as bookmark: Chapter One" }));
@@ -1617,13 +1620,30 @@ describe("Marks beside the text on a wide screen", () => {
     expect(screen.queryByRole("dialog", { name: "Marks" })).toBeNull();
   });
 
-  it("keeps a hidden panel hidden on the next visit, and shows none below 1280 px", async () => {
+  it("keeps a shown panel shown on the next visit", async () => {
     stubWide(true);
     vi.stubGlobal("Audio", FakeAudio);
-    localStorage.setItem("books-marks-panel-v1", "0");
-    const view = await openUploaded();
-    expect(screen.queryByRole("complementary", { name: "Marks beside the text" })).toBeNull();
-    view.unmount?.();
+    localStorage.setItem("books-marks-panel-v1", "1");
+    await openUploaded();
+    expect(await screen.findByRole("complementary", { name: "Marks beside the text" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Marks in this chapter" })).toBeNull();
+  });
+
+  it("puts this chapter's marks in the margin while the panel is closed, and one leads to its sentence", async () => {
+    stubWide(true);
+    const { id } = await openUploaded();
+    act(() => {
+      saveMark(id, { kind: "bookmark", chapter: 0, sentence: 2, text: "Nobody argued." });
+      saveMark(id, { kind: "highlight", chapter: 0, sentence: 1, text: "Mr. Rao kept the clock fast.", note: "Why fast?" });
+      saveMark(id, { kind: "highlight", chapter: 1, sentence: 0, text: "Elsewhere" });
+    });
+    cleanup();
+    render(<BookPage />);
+    const margin = await screen.findByRole("complementary", { name: "Marks in this chapter" });
+    await waitFor(() => expect(within(margin).getAllByRole("button")).toHaveLength(2));
+    expect(within(margin).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Note: Why fast?, on: Mr. Rao kept the clock fast.", "Bookmark, on: Nobody argued."]);
+    fireEvent.click(within(margin).getByRole("button", { name: /^Bookmark, on/ }));
+    await waitFor(() => expect(sentence("Nobody argued.").getAttribute("aria-current")).toBe("true"));
   });
 
   it("has no panel on a narrower screen", async () => {
@@ -1631,6 +1651,36 @@ describe("Marks beside the text on a wide screen", () => {
     vi.stubGlobal("Audio", FakeAudio);
     await openUploaded();
     expect(screen.queryByRole("complementary", { name: "Marks beside the text" })).toBeNull();
+  });
+});
+
+describe("The book page on a laptop", () => {
+  afterEach(() => vi.stubGlobal("matchMedia", undefined));
+
+  it("lists the chapters beside the text and names the book in the player", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((q: string) => ({ matches: q.includes("1024"), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    );
+    await openUploaded();
+    const chapters = await screen.findByRole("navigation", { name: "Chapters" });
+    expect(within(chapters).getByRole("button", { name: "Go to Chapter One" }).getAttribute("aria-current")).toBe("true");
+    const second = within(chapters).getAllByRole("button")[1];
+    await act(async () => {
+      fireEvent.click(second);
+      await tick();
+    });
+    expect(second.getAttribute("aria-current")).toBe("true");
+    expect(screen.getByLabelText("Chapter text").textContent).toContain("She closed her book.");
+    expect(screen.getAllByText("The Station Clock").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Chapter 2 of 2").length).toBeGreaterThan(0);
+    await press("Play");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+
+  it("shows no chapter names on a phone", async () => {
+    await openUploaded();
+    expect(screen.queryByRole("navigation", { name: "Chapters" })).toBeNull();
   });
 });
 
