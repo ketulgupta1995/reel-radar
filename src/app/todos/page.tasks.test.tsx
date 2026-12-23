@@ -723,15 +723,13 @@ describe("the day by the hour (laptop)", () => {
     expect(marks.map((m) => m.textContent)).toEqual(["🌅06:40", "💧06:45", "✓08:05"]);
   });
 
-  it("shows the task's details over the right column, so the day never moves", async () => {
+  it("opens a task from the hours in the large window, since a block there can't grow", async () => {
     saveTodos([todo("Report", { start: 570, duration: 90 })], T);
     open();
     const el = await grid();
-    const pane = screen.getByRole("region", { name: "Any time" }).closest("aside")!;
     fireEvent.click(el.querySelector("[data-block='Report']")!);
     const details = screen.getByRole("dialog", { name: "Task details" });
-    expect(pane.contains(details)).toBe(true); // in the right column
-    expect(details.className).toContain("lg:absolute");
+    expect(details.getAttribute("aria-modal")).toBe("true");
     fireEvent.click(within(details).getByLabelText("Close"));
     expect(screen.queryByRole("dialog", { name: "Task details" })).toBeNull();
     expect(screen.getByTestId("timeline-grid")).toBeTruthy();

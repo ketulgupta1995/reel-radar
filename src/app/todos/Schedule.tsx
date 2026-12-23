@@ -110,7 +110,7 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
         ))}
       </ul>
     )}
-    <section aria-label="Hours" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-2xl bg-bf-s1 lg:h-[calc(100vh-8rem)]">
+    <section aria-label="Hours" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-2xl bg-bf-s1 lg:h-[calc(100vh-5.5rem)]">
       <div
         ref={gridRef}
         data-testid="timeline-grid"

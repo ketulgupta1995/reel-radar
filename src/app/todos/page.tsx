@@ -6,9 +6,10 @@ import { fromShare } from "@/lib/quickAdd";
 import { sharedTextIn } from "@/lib/articleUrl";
 import type { Shared } from "./AddBox";
 import { getTodayDate, shiftDate, weekday } from "@/lib/todos";
-import { DAY_NAMES, shiftMonth } from "./planner";
+import { DAY_NAMES, shiftMonth, useLaptop } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
 import { Icon, type IconName } from "./Icon";
+import { NewTask, type NewTaskStart } from "./NewTask";
 import { Plans, type PlansView } from "./Plans";
 import { Search } from "./Search";
 import { Settings } from "./Settings";
@@ -87,6 +88,8 @@ export default function PlannerPage() {
   const [opened, setOpened] = useState<number | null>(1);
   // A phone's header drops to one line once the page is scrolled.
   const [slim, setSlim] = useState(false);
+  const laptop = useLaptop();
+  const [newTask, setNewTask] = useState<NewTaskStart | null>(null); // a laptop's New task window
   // Where to scroll once the screen just moved to has rendered: the top for a new screen, the saved place after Back.
   const scrollAfter = useRef<number | null>(null);
   const [moved, setMoved] = useState(0);
@@ -265,7 +268,7 @@ export default function PlannerPage() {
   const inStrip = !!date && !!today && date >= shiftDate(today, -3) && date <= shiftDate(today, 3);
   const total = day.todos.length;
   const done = day.todos.filter((t) => t.completed).length;
-  const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl";
+  const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl lg:h-9 lg:w-9 lg:text-lg";
   const pressed = (on: boolean) => (on ? "bg-white text-ink" : "hover:bg-white/10");
   const tabButton = (t: (typeof TABS)[number], place: "bar" | "header") => {
     const current = tab === t.id && !overlayOpen;
@@ -278,7 +281,7 @@ export default function PlannerPage() {
           go(hashOf(t.id, calView, plansView));
         }}
         aria-current={current ? "page" : undefined}
-        className={`relative rounded-xl font-extrabold uppercase [font-stretch:110%] ${place === "bar" ? "flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px]" : "h-10 px-3.5 text-[13px]"} ${
+        className={`relative rounded-xl font-extrabold uppercase [font-stretch:110%] ${place === "bar" ? "flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px]" : "h-9 px-3 text-xs"} ${
           current ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-[#2b2b31] text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
         }`}
       >
@@ -292,7 +295,7 @@ export default function PlannerPage() {
   return (
     <main>
       <header className="sticky top-0 z-40 border-b border-[#232329] bg-ink text-white">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-1 px-1.5 lg:h-20 lg:gap-2 lg:px-7">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-1 px-1.5 lg:gap-2 lg:px-7">
           <AppSwitcher current="planner" compact />
           {onDay && label ? (
             <div data-testid="day-swipe" className="min-w-0 flex-1 select-none lg:min-w-44 lg:flex-none lg:pl-1" {...swipeProps}>
@@ -306,12 +309,12 @@ export default function PlannerPage() {
                 {total > 0 && <span className="lg:hidden">{` · ${done}/${total} done`}</span>}
               </div>
               <div className="flex items-baseline gap-2.5">
-                <h1 className={`truncate font-black uppercase leading-tight [font-stretch:125%] lg:text-[28px] ${slim || date !== today ? "text-[19px]" : "text-[22px]"}`}>{label.title}</h1>
+                <h1 className={`truncate font-black uppercase leading-tight [font-stretch:125%] lg:text-xl lg:leading-tight ${slim || date !== today ? "text-[19px]" : "text-[22px]"}`}>{label.title}</h1>
                 {slim && !backTo && total > 0 && <span className="shrink-0 font-bfm text-xs text-white/60 lg:hidden">{`${done}/${total} done`}</span>}
               </div>
             </div>
           ) : (
-            <p className="min-w-0 flex-1 truncate text-[19px] font-black uppercase [font-stretch:125%] lg:pl-1 lg:text-[28px]">Planner</p>
+            <p className="min-w-0 flex-1 truncate text-[19px] font-black uppercase [font-stretch:125%] lg:pl-1 lg:text-xl">Planner</p>
           )}
           {onDay && (
             <>
@@ -328,6 +331,11 @@ export default function PlannerPage() {
               )}
               <span className="flex-1 max-lg:hidden" />
             </>
+          )}
+          {onDay && laptop && (
+            <button onClick={() => setNewTask({})} className="mr-2 flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-gold px-3.5 text-[13px] font-extrabold text-bf-ontag">
+              <Icon name="plus" /> New task
+            </button>
           )}
           <nav aria-label="Planner" className="mr-4 hidden gap-1 lg:flex">
             {TABS.map((t) => tabButton(t, "header"))}
@@ -385,6 +393,7 @@ export default function PlannerPage() {
             setSearch(q);
           }}
           onOpenEvents={() => go("#plans/events")}
+          onNewTask={setNewTask}
         />
       ) : tab === "calendar" && date ? (
         <Calendar
@@ -418,6 +427,8 @@ export default function PlannerPage() {
           <Stats onOpenReview={() => go("#plans/review")} onOpenToday={() => openDay(day.today ?? getTodayDate(), "stats")} />
         </div>
       )}
+
+      {newTask && onDay && date && <NewTask date={date} start={newTask} onClose={() => setNewTask(null)} onAdded={() => day.refresh()} onMessage={day.flash} />}
 
       <nav aria-label="Planner tabs" className={`fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-[43] grid grid-cols-4 gap-1 rounded-[18px] bg-bf-s1 p-1.5 ring-1 ring-bf-s2 lg:hidden ${onDay ? "" : "shadow-lg"}`}>
         {TABS.map((t) => tabButton(t, "bar"))}

@@ -51,7 +51,7 @@ describe("laptop Today", () => {
     const lines = line().getAllByRole("listitem").filter((li) => li.parentElement === screen.getByRole("list", { name: "Timeline" }));
     const checkIn = screen.getByRole("region", { name: "Check-in" });
     expect(lines[0].contains(checkIn)).toBe(true);
-    expect(checkIn.querySelector(".grid-cols-4")).toBeTruthy();
+    expect(checkIn.querySelector(".grid-cols-2")).toBeNull(); // one line, not a phone's boxes
     expect(lines.at(-1)!.contains(screen.getByRole("region", { name: "Wrap-up" }))).toBe(true);
     expect(right.className).toContain("xl:col-start-3");
     expect(right.contains(screen.getByLabelText("Add a task"))).toBe(true);

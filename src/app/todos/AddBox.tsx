@@ -34,6 +34,7 @@ export function AddBox({
   onAdded,
   onMessage,
   prefill,
+  onMore,
 }: {
   date: string;
   destination: Destination;
@@ -42,6 +43,7 @@ export function AddBox({
   onAdded: () => void;
   onMessage: (text: string) => void;
   prefill?: Shared; // text another app shared into the planner, waiting for a destination
+  onMore?: (start: { text: string; date?: string; goalId?: string }) => void; // a laptop's More options: the large window
 }) {
   const [text, setText] = useState("");
   // Something shared waits in the "Where should this go?" sheet until a place is picked or the sheet is closed.
@@ -70,6 +72,13 @@ export function AddBox({
   const quick = useMemo(() => parseQuickAdd(text), [text]);
   const chips = toList ? [] : quickAddChips(quick);
   const item = toList ? parseQuickItem(text) : null;
+
+  const openMore = () => {
+    if (!onMore) return setMore((m) => !m);
+    onMore({ text, date: otherDay, goalId: destination.kind === "goal" ? destination.id : undefined });
+    setText("");
+    onDestination({ kind: "day" });
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +113,7 @@ export function AddBox({
 
   return (
     <form onSubmit={submit} className="group flex flex-col gap-2">
-      <div className="flex min-h-[52px] items-center rounded-[14px] border-2 border-bf-ink bg-bf-s1 pl-3.5 pr-1">
+      <div className="flex min-h-[52px] items-center rounded-[14px] border-2 border-bf-ink bg-bf-s1 pl-3.5 pr-1 lg:min-h-[42px] lg:rounded-xl lg:pl-3">
         <Icon name="plus" className="mr-2.5 text-lg" />
         <input
           ref={inputRef}
@@ -113,7 +122,7 @@ export function AddBox({
           aria-label="Add a task"
           placeholder={toList ? "Add to the list, like Headphones ₹2,999" : `Add a task${date === getTodayDate() && !otherDay ? "" : ` to ${getRelativeDateLabel(otherDay ?? date)}`}, like gym 6pm`}
           autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent py-2.5 text-base font-semibold text-bf-ink placeholder:text-[15px] placeholder:font-medium placeholder:text-bf-muted focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent py-2.5 text-base font-semibold text-bf-ink placeholder:text-[15px] placeholder:font-medium placeholder:text-bf-muted focus:outline-none lg:py-1.5 lg:text-sm lg:placeholder:text-sm"
         />
         {voice.supported && (
           <button
@@ -122,12 +131,12 @@ export function AddBox({
             aria-pressed={voice.listening}
             aria-label={voice.listening ? "Stop listening" : "Say a task"}
             title={voice.listening ? "Listening… tap to stop" : "Say a task, e.g. call bank tomorrow 4pm 15 minutes"}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${voice.listening ? "animate-pulse bg-bf-late text-bf-bg" : ""}`}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl lg:h-9 lg:w-9 ${voice.listening ? "animate-pulse bg-bf-late text-bf-bg" : ""}`}
           >
             <Icon name="mic" className="text-lg" />
           </button>
         )}
-        <button type="submit" className={`h-10 shrink-0 rounded-[10px] bg-bf-ink px-3.5 text-[13px] font-black uppercase text-bf-bg [font-stretch:115%] ${text.trim() ? "" : "hidden"}`}>
+        <button type="submit" className={`h-10 shrink-0 rounded-[10px] lg:h-8 lg:rounded-lg bg-bf-ink px-3.5 text-[13px] font-black uppercase text-bf-bg [font-stretch:115%] ${text.trim() ? "" : "hidden"}`}>
           Add
         </button>
       </div>
@@ -165,7 +174,7 @@ export function AddBox({
           </select>
         </label>
         {!toList && (
-          <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="rounded-lg px-1.5 py-1 font-bfm text-bf-ink underline">
+          <button type="button" onClick={openMore} aria-expanded={onMore ? undefined : more} className="rounded-lg px-1.5 py-1 font-bfm text-bf-ink underline">
             More options
           </button>
         )}

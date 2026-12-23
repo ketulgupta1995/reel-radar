@@ -45,7 +45,7 @@ export function ClockTimePicker({
   title?: string; // what the cell shows as its name, when it isn't the label
   main?: string; // what the cell shows in place of the time (Check-in's "Slept" shows the hours)
   sub?: string; // a line under it
-  look?: "box" | "column"; // the check-in's: a large box with a chevron (phone), or a bare column (laptop)
+  look?: "box" | "column"; // the check-in's: a large box with a chevron (phone), or one line of name and time (laptop)
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(parse(fallback)!);
@@ -100,8 +100,10 @@ export function ClockTimePicker({
     <div ref={root} className="relative">
       <button
         type="button"
+        data-field={look ? undefined : true}
         onClick={() => (open ? close() : show())}
         aria-haspopup="dialog"
+        title={look === "column" ? sub : undefined}
         aria-expanded={open}
         aria-label={value ? `${label}: ${formatClock(value)}` : `${label}: not set`}
         className={
@@ -110,13 +112,13 @@ export function ClockTimePicker({
             : `flex h-full w-full flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition ${open ? "border-bf-ink bg-bf-s1" : "border-transparent bg-bf-s1"}`
         }
       >
-        <span className={look ? "flex min-w-0 flex-col items-start gap-[3px]" : "contents"}>
+        <span className={look === "column" ? "flex min-w-0 items-baseline gap-1.5" : look ? "flex min-w-0 flex-col items-start gap-[3px]" : "contents"}>
           <span className={look ? "text-xs text-bf-muted" : "font-bfm text-xs uppercase tracking-wide text-bf-muted"}>{title ?? label}</span>
-          <span className={look ? "whitespace-nowrap text-base font-extrabold leading-tight tabular-nums" : `text-sm font-semibold tabular-nums ${value || main ? "text-bf-ink" : "text-bf-muted"}`}>
+          <span className={look ? `whitespace-nowrap font-extrabold leading-tight tabular-nums ${look === "column" ? "text-sm" : "text-base"}` : `text-sm font-semibold tabular-nums ${value || main ? "text-bf-ink" : "text-bf-muted"}`}>
             {main ?? (value ? formatClock(value) : "Set time")}
           </span>
-          {sub && <span className="whitespace-nowrap font-bfm text-[11px] tracking-tight text-bf-muted">{sub}</span>}
-          {bedtime && value && afterMidnight(value) && <span className="font-bfm text-[11px] text-bf-muted">after midnight</span>}
+          {sub && <span className={`whitespace-nowrap font-bfm text-[11px] tracking-tight text-bf-muted ${look === "column" ? "hidden 2xl:inline" : ""}`}>{sub}</span>}
+          {bedtime && value && look !== "column" && afterMidnight(value) && <span className="font-bfm text-[11px] text-bf-muted">after midnight</span>}
         </span>
         {look === "box" && <Icon name="chevronRight" className="text-lg" />}
       </button>

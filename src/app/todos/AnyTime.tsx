@@ -65,12 +65,12 @@ export function AnyTime({
         aria-label="Any time"
         data-tray
         style={pulled ? { transform: `translateY(${pulled}px)` } : undefined}
-        className={`bg-bf-s1 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[42] max-lg:rounded-t-[22px] max-lg:border-t max-lg:border-bf-line max-lg:pb-[calc(5.1rem+env(safe-area-inset-bottom))] lg:rounded-[18px] lg:px-4 lg:pb-4 lg:pt-3.5 ${open ? "bf-rise" : "max-lg:shadow-[0_-8px_24px_rgba(11,11,13,.14)]"} ${pulled ? "" : "transition-transform"}`}
+        className={`bg-bf-s1 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[42] max-lg:rounded-t-[22px] max-lg:border-t max-lg:border-bf-line max-lg:pb-[calc(5.1rem+env(safe-area-inset-bottom))] lg:rounded-2xl lg:px-3 lg:pb-3 lg:pt-1 ${open ? "bf-rise" : "max-lg:shadow-[0_-8px_24px_rgba(11,11,13,.14)]"} ${pulled ? "" : "transition-transform"}`}
       >
         <div data-testid="tray-handle" className="touch-none lg:touch-auto" {...pull}>
           <span aria-hidden className="mx-auto mt-1.5 block h-1 w-9 rounded bg-bf-line lg:hidden" />
           <div className={`flex min-h-11 items-center gap-2 py-0.5 pl-4 pr-2 lg:px-0 ${open ? "max-lg:pl-3" : ""}`}>
-            <h2 className="min-w-0 flex-1 text-[15px] font-black uppercase [font-stretch:115%]">
+            <h2 className="min-w-0 flex-1 text-[15px] font-black uppercase [font-stretch:115%] lg:text-[13px]">
               <span className="max-lg:hidden">Any time{count ? ` · ${count}` : ""}</span>
               <button
                 onClick={() => {
@@ -86,7 +86,7 @@ export function AnyTime({
               </button>
             </h2>
             {plan.can && (
-              <button onClick={plan.toggle} aria-expanded={plan.open} title="Place unscheduled tasks in your free time. You can change the plan before it's saved." className={`min-h-11 px-0.5 text-sm font-extrabold underline underline-offset-4 ${open ? "" : "max-lg:hidden"}`}>
+              <button onClick={plan.toggle} aria-expanded={plan.open} title="Place unscheduled tasks in your free time. You can change the plan before it's saved." className={`min-h-11 px-0.5 text-sm font-extrabold underline underline-offset-4 lg:text-[13px] ${open ? "" : "max-lg:hidden"}`}>
                 Auto-plan
               </button>
             )}
@@ -100,8 +100,8 @@ export function AnyTime({
             )}
           </div>
         </div>
-        <div className={`flex-col gap-2 max-lg:px-3 lg:flex lg:gap-2.5 ${open ? "flex" : "hidden"}`}>
-          <div className="flex max-h-[46vh] flex-col gap-2 overflow-y-auto overscroll-contain empty:hidden lg:max-h-none lg:gap-2.5 lg:overflow-visible">
+        <div className={`flex-col gap-2 max-lg:px-3 lg:flex ${open ? "flex" : "hidden"}`}>
+          <div className="flex max-h-[46vh] flex-col gap-2 overflow-y-auto overscroll-contain empty:hidden lg:max-h-none lg:overflow-visible">
             {tools.panel}
             {list}
             {leftover}

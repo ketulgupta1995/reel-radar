@@ -87,7 +87,7 @@ export function useTick(todo: Todo, onTick: (t: Todo) => void) {
 
 export function TickBox({ todo, state, size = 24 }: { todo: Todo; state: ReturnType<typeof useTick>; size?: number }) {
   return (
-    <button data-noswipe onClick={state.tick} aria-label={todo.completed ? `Mark “${todo.text}” not done` : `Mark “${todo.text}” done`} aria-pressed={todo.completed} data-ticking={state.ticking || undefined} className="grid h-11 w-11 shrink-0 place-items-center">
+    <button data-noswipe onClick={state.tick} aria-label={todo.completed ? `Mark “${todo.text}” not done` : `Mark “${todo.text}” done`} aria-pressed={todo.completed} data-ticking={state.ticking || undefined} className="grid h-11 w-11 shrink-0 place-items-center lg:h-10 lg:w-10">
       <svg aria-hidden viewBox="0 0 24 24" width={size} height={size} className={`rounded-lg border-2 p-0.5 transition-colors duration-200 ${state.done ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-muted text-transparent"}`} fill="none" stroke="currentColor" strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round">
         <path d="M20 6 9 17l-5-5" pathLength={1} className="bf-check" />
       </svg>
@@ -128,11 +128,11 @@ function Row({ todo, date, today, streak, reorder, actions, hold, laptop, onMove
       {...moves.props}
       data-reorder-id={todo.id}
       style={{ viewTransitionName: transitionName(todo.id), ...(moves.dx || shift ? { transform: `translate(${moves.dx}px, ${shift}px)` } : {}) }}
-      className={`group relative flex min-h-[46px] touch-pan-y select-none items-center gap-1 rounded-xl bg-bf-s2 pl-3 [-webkit-touch-callout:none] lg:min-h-[52px] ${moves.dx || lifted ? "z-10 shadow-lg" : "transition"} ${hold.held?.todo.id === todo.id ? "opacity-40" : ""} ${moves.ring}`}
+      className={`group relative flex min-h-[46px] touch-pan-y select-none items-center gap-1 rounded-xl bg-bf-s2 pl-3 [-webkit-touch-callout:none] lg:min-h-10 lg:rounded-[10px] ${moves.dx || lifted ? "z-10 shadow-lg" : "transition"} ${hold.held?.todo.id === todo.id ? "opacity-40" : ""} ${moves.ring}`}
     >
       <span aria-hidden title={todo.tag && tagLabel(todo.tag)} className="h-2 w-2 shrink-0 rounded-full" style={{ background: tagColor(todo.tag ?? "") }} />
-      <button onClick={moves.open} aria-label={`Open “${todo.text}”`} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 py-1.5 pl-1.5 text-left">
-        <span className={`break-words text-[15px] font-bold leading-tight transition-opacity ${tick.ticking ? "opacity-60" : ""}`}>
+      <button onClick={moves.open} aria-label={`Open “${todo.text}”`} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 py-1.5 pl-1.5 text-left lg:min-h-10 lg:py-1">
+        <span className={`break-words text-[15px] font-bold leading-tight transition-opacity lg:text-sm lg:leading-tight ${tick.ticking ? "opacity-60" : ""}`}>
           <span className="bf-strike" data-done={tick.done || undefined}>
             {todo.text}
           </span>

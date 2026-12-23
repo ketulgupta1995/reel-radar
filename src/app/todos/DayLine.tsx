@@ -12,26 +12,30 @@ import { QuickAdd } from "./Schedule";
 import { Markers, TickBox, useRowMoves, useTick, type RowActions } from "./Tasks";
 import { DayProgress, NowLine } from "./CurrentCard";
 
-// One line of the timeline: the time, the rail with its mark, and what's there.
-export function Node({ time, kind = "open", anchor, children }: { time?: string; kind?: "open" | "done" | "free" | "dotted" | "none"; anchor?: boolean; children: ReactNode }) {
+// Where a line's time and mark stand on a laptop, level with the first line of what's there.
+const LEVEL = { open: "lg:pt-[18px]", done: "lg:pt-[10px]", gap: "lg:pt-1.5", free: "", dotted: "", none: "" };
+const MARK = { open: "lg:top-[18px]", done: "lg:top-[10px]", gap: "lg:top-1.5", free: "", dotted: "", none: "" };
+
+// One line of the timeline: the time, the rail with its mark, and what's there. "gap" is a laptop's thin line of free time.
+export function Node({ time, kind = "open", anchor, children }: { time?: string; kind?: "open" | "done" | "free" | "gap" | "dotted" | "none"; anchor?: boolean; children: ReactNode }) {
   return (
     <li data-now-anchor={anchor || undefined} className="flex items-stretch">
-      <span className={`w-[50px] shrink-0 pt-[13px] text-right font-bfm text-xs font-bold leading-[18px] tabular-nums lg:w-[72px] lg:text-[13px] ${kind === "open" ? "" : "text-bf-muted"}`}>{time}</span>
+      <span className={`w-[50px] shrink-0 pt-[13px] text-right font-bfm text-xs font-bold leading-[18px] tabular-nums lg:w-[54px] ${LEVEL[kind]} ${kind === "open" ? "" : "text-bf-muted"}`}>{time}</span>
       <span aria-hidden className="relative w-[34px] shrink-0">
         {kind === "dotted" ? <span className="absolute inset-y-0 left-4 border-l-2 border-dotted border-bf-muted" /> : <span className="absolute inset-y-0 left-4 w-0.5 bg-bf-line" />}
         {kind !== "dotted" && kind !== "none" && (
-          <span className="absolute inset-x-0 top-[13px] grid h-[18px] place-items-center">
+          <span className={`absolute inset-x-0 top-[13px] grid h-[18px] place-items-center ${MARK[kind]}`}>
             {kind === "done" ? (
-              <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-bf-muted text-[11px] text-bf-bg">
+              <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-bf-muted text-[11px] text-bf-bg lg:h-4 lg:w-4">
                 <Icon name="check" />
               </span>
             ) : (
-              <span className={kind === "free" ? "h-2 w-2 rounded-full bg-bf-line" : "h-[18px] w-[18px] rounded-full border-[3px] border-bf-ink bg-bf-bg"} />
+              <span className={kind === "free" || kind === "gap" ? "h-2 w-2 rounded-full bg-bf-line" : "h-[18px] w-[18px] rounded-full border-[3px] border-bf-ink bg-bf-bg lg:h-3.5 lg:w-3.5"} />
             )}
           </span>
         )}
       </span>
-      <div className="min-w-0 flex-1 py-1">{children}</div>
+      <div className="min-w-0 flex-1 py-1 lg:py-[3px]">{children}</div>
     </li>
   );
 }
@@ -41,8 +45,8 @@ function DoneRow({ todo, at, streak, actions }: { todo: Todo; at: number | null;
   const tick = useTick(todo, actions.onTick);
   return (
     <Node time={at === null ? undefined : clock12(at)} kind="done">
-      <div data-task={todo.id} style={{ viewTransitionName: transitionName(todo.id) }} className="group -mt-1 flex min-h-11 items-center gap-1 text-bf-muted">
-        <button onClick={() => actions.onOpen(todo)} aria-label={`Open “${todo.text}”`} className="min-h-11 min-w-0 flex-1 break-words text-left text-sm font-semibold line-through">
+      <div data-task={todo.id} style={{ viewTransitionName: transitionName(todo.id) }} className="group -mt-1 flex min-h-11 items-center gap-1 text-bf-muted lg:mt-0 lg:min-h-8">
+        <button onClick={() => actions.onOpen(todo)} aria-label={`Open “${todo.text}”`} className="min-h-11 min-w-0 flex-1 break-words text-left text-sm font-semibold line-through lg:min-h-8 lg:text-[13px]">
           {todo.text}
         </button>
         {!!streak && (
@@ -51,7 +55,7 @@ function DoneRow({ todo, at, streak, actions }: { todo: Todo; at: number | null;
             {streak}
           </span>
         )}
-        <span className="lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100">
+        <span className="lg:-my-2 lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100">
           <TickBox todo={todo} state={tick} size={20} />
         </span>
       </div>
@@ -63,19 +67,17 @@ function DoneRow({ todo, at, streak, actions }: { todo: Todo; at: number | null;
 function Block({ todo, date, today, streak, actions, hold, laptop }: { todo: Todo; date: string; today: string; streak?: number; actions: RowActions; hold: Hold; laptop: boolean }) {
   const moves = useRowMoves(todo, actions, hold, laptop);
   const tick = useTick(todo, actions.onTick);
-  // A laptop's block is a little taller the longer it is.
-  const height = laptop ? Math.min(120, Math.round(46 + (todo.duration ?? DEFAULT_DURATION) / 2)) : 62;
   return (
     <Node time={clock12(todo.start!)}>
       <div
         {...moves.props}
         data-block={todo.id}
-        style={{ minHeight: Math.max(62, height), viewTransitionName: transitionName(todo.id), ...(moves.dx ? { transform: `translateX(${moves.dx}px)` } : {}) }}
-        className={`relative flex touch-pan-y select-none items-center gap-1 overflow-hidden rounded-[14px] bg-bf-s1 pr-1 [-webkit-touch-callout:none] ${moves.dx ? "z-10 shadow-lg" : "transition"} ${hold.held?.todo.id === todo.id ? "opacity-40" : ""} ${moves.ring}`}
+        style={{ viewTransitionName: transitionName(todo.id), ...(moves.dx ? { transform: `translateX(${moves.dx}px)` } : {}) }}
+        className={`relative flex min-h-[62px] touch-pan-y select-none items-center gap-1 overflow-hidden rounded-[14px] bg-bf-s1 pr-1 lg:min-h-12 lg:rounded-xl [-webkit-touch-callout:none] ${moves.dx ? "z-10 shadow-lg" : "transition"} ${hold.held?.todo.id === todo.id ? "opacity-40" : ""} ${moves.ring}`}
       >
-        <span aria-hidden className="w-2.5 shrink-0 self-stretch" style={{ background: tagColor(todo.tag ?? "") }} />
-        <button onClick={moves.open} aria-label={`Open “${todo.text}”`} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-[3px] self-stretch p-2 text-left lg:gap-1 lg:px-3">
-          <span className={`break-words text-base font-extrabold leading-tight transition-opacity lg:text-lg lg:leading-tight ${tick.ticking ? "opacity-60" : ""}`}>
+        <span aria-hidden className="w-2.5 shrink-0 self-stretch lg:w-[7px]" style={{ background: tagColor(todo.tag ?? "") }} />
+        <button onClick={moves.open} aria-label={`Open “${todo.text}”`} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-[3px] self-stretch p-2 text-left lg:flex-row lg:flex-wrap lg:content-center lg:items-center lg:justify-start lg:gap-x-3 lg:gap-y-0.5 lg:px-3 lg:py-1">
+          <span className={`break-words text-base font-extrabold leading-tight transition-opacity lg:text-[15px] lg:leading-tight ${tick.ticking ? "opacity-60" : ""}`}>
             <span className="bf-strike" data-done={tick.done || undefined}>
               {todo.text}
             </span>
@@ -129,7 +131,7 @@ function Gap({ gap, laptop, dragging, over, onAdd, onPlace }: { gap: LineItem & 
       </>
     );
   return (
-    <Node time={laptop && !gap.first ? clock12(gap.from) : undefined} kind={laptop ? (gap.first ? "none" : "free") : "dotted"}>
+    <Node time={laptop && !gap.first ? clock12(gap.from) : undefined} kind={laptop ? (gap.first ? "none" : "gap") : "dotted"}>
       {adding ? (
         <QuickAdd
           start={start}
@@ -139,7 +141,7 @@ function Gap({ gap, laptop, dragging, over, onAdd, onPlace }: { gap: LineItem & 
           }}
         />
       ) : (
-        <button onClick={() => setAdding(true)} aria-label={`${label}, add a task here`} className="-my-1 flex min-h-9 w-full items-center gap-1.5 text-left text-xs font-medium text-bf-muted hover:text-bf-ink lg:my-0 lg:text-[13px] lg:font-semibold">
+        <button onClick={() => setAdding(true)} aria-label={`${label}, add a task here`} className="-my-1 flex min-h-9 w-full items-center gap-1.5 text-left text-xs font-medium text-bf-muted hover:text-bf-ink lg:my-0 lg:min-h-6 lg:font-semibold">
           <Icon name="plus" className="max-lg:hidden" />
           {label}
         </button>
@@ -160,6 +162,7 @@ export function DayLine({
   streaks,
   checkIn,
   card,
+  details,
   wrapUp,
   actions,
   hold,
@@ -174,6 +177,7 @@ export function DayLine({
   streaks: Map<string, number>;
   checkIn: { node: ReactNode; time?: string; atNow: boolean };
   card: ReactNode; // the card at now, or what stands there when nothing is under way
+  details: { id: string; node: ReactNode } | null; // a laptop's open task, shown in its place (under the card for the one at now)
   wrapUp: ReactNode;
   actions: RowActions;
   hold: Hold;
@@ -213,6 +217,12 @@ export function DayLine({
   const anchorFold = fold && nowAt >= 0 && !items.slice(0, nowAt).some((i) => i.kind !== "done");
 
   const line = (i: LineItem) => {
+    if (details && (i.kind === "done" || i.kind === "block") && i.todo.id === details.id)
+      return (
+        <Node key={i.key} time={i.todo.start === undefined ? undefined : clock12(i.todo.start)}>
+          {details.node}
+        </Node>
+      );
     if (i.kind === "done") return <DoneRow key={i.key} todo={i.todo} at={i.at} streak={streaks.get(i.todo.id)} actions={actions} />;
     if (i.kind === "block") return <Block key={i.key} todo={i.todo} date={date} today={today} streak={streaks.get(i.key)} actions={actions} hold={hold} laptop={laptop} />;
     if (i.kind === "gap") return <Gap key={i.key} gap={i} laptop={laptop} dragging={dragging} over={hold.held?.at ?? null} onAdd={onAdd} onPlace={onPlace} />;
@@ -232,6 +242,7 @@ export function DayLine({
           <Node time={i.todo.start === undefined ? undefined : clock12(i.todo.start)} anchor={!anchorFold}>
             {card}
           </Node>
+          {details?.id === i.todo.id && <Node kind="none">{details.node}</Node>}
           {check}
         </Fragment>
       );
@@ -250,7 +261,7 @@ export function DayLine({
     <ol aria-label="Timeline">
       {!checkIn.atNow && (
         <Node time={checkIn.time}>
-          {laptop && <h2 className="pb-2 pt-1.5 text-base font-extrabold">{checkIn.time ? "Woke up · check-in" : "Check-in"}</h2>}
+          {laptop && <h2 className="sr-only">{checkIn.time ? "Woke up · check-in" : "Check-in"}</h2>}
           {checkIn.node}
         </Node>
       )}

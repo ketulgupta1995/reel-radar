@@ -88,14 +88,14 @@ export function Habits({ date, log, onChange, laptop }: { date: string; log: Day
     const l = look(i);
     if (editing === i.id)
       return (
-        <label key={i.id} className="flex min-h-11 items-center gap-2 rounded-xl bg-bf-s1 px-3 text-sm font-extrabold ring-2 ring-bf-ink">
+        <label key={i.id} className="flex min-h-[34px] items-center gap-2 rounded-[10px] bg-bf-s1 px-2.5 text-[13px] font-extrabold ring-2 ring-bf-ink">
           {i.label}
           {input(i, "w-16 bg-transparent text-[13px]")}
         </label>
       );
     const solid = l.state === "done" ? "bg-bf-ink text-bf-bg" : l.state === "over" ? "bg-bf-late text-white" : `bg-bf-s1 ${l.state === "off" ? "opacity-60" : ""}`;
     return (
-      <button key={i.id} onClick={() => tap(i)} aria-pressed={i.kind === "tick" ? !!log.ticks?.[i.id] : undefined} aria-label={name(i)} title={l.state === "done" ? l.sub : undefined} className={`relative flex min-h-11 items-center gap-[7px] overflow-hidden rounded-xl px-3 text-sm font-extrabold active:scale-95 ${solid}`}>
+      <button key={i.id} onClick={() => tap(i)} aria-pressed={i.kind === "tick" ? !!log.ticks?.[i.id] : undefined} aria-label={name(i)} title={l.state === "done" ? l.sub : undefined} className={`relative flex min-h-[34px] items-center gap-1.5 overflow-hidden rounded-[10px] px-2.5 text-[13px] font-extrabold active:scale-95 ${solid}`}>
         {l.state === "done" && <Icon name="check" />}
         <span>{i.label}</span>
         {l.state !== "done" && <span className={`font-bfm text-[11px] font-medium ${l.state === "over" ? "" : "text-bf-muted"}`}>{l.sub === "tap" ? "" : l.sub}</span>}
@@ -137,7 +137,7 @@ export function Habits({ date, log, onChange, laptop }: { date: string; log: Day
   if (laptop)
     return (
       <section aria-label="Habits" className="flex flex-col gap-2">
-        <h2 className="text-[15px] font-black uppercase tracking-tight [font-stretch:115%]">Habits</h2>
+        <h2 className="text-[13px] font-black uppercase tracking-tight [font-stretch:115%]">Habits</h2>
         <div role="group" aria-label="Log items" className="flex flex-wrap gap-1.5">
           {[...open, ...done].map(pill)}
         </div>

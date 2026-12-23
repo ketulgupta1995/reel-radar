@@ -53,11 +53,11 @@ export function HeadsUp({ day, laptop, onAddStep, onOpenTask, onOpenEvents }: { 
 
   return (
     <section aria-label="Heads-up" className="flex flex-col">
-      {laptop && <h2 className="pb-1.5 text-[15px] font-black uppercase tracking-tight [font-stretch:115%]">Heads-up</h2>}
+      {laptop && <h2 className="pb-1 text-[13px] font-black uppercase tracking-tight [font-stretch:115%]">Heads-up</h2>}
       <ul className="flex flex-col">
         {shown.map((l, i) => (
           <li key={l.key} className="flex items-center lg:border-t lg:border-bf-line">
-            <button onClick={l.onClick} aria-label={l.label} aria-expanded={l.expanded} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm font-bold lg:min-h-[52px] lg:gap-2.5 lg:text-[15px]">
+            <button onClick={l.onClick} aria-label={l.label} aria-expanded={l.expanded} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm font-bold lg:min-h-10">
               <span className={`inline-flex shrink-0 text-base ${l.late ? "text-bf-late" : l.today ? "text-amber-500" : "lg:text-bf-muted"}`}>{l.icon}</span>
               <span className="min-w-0 truncate">
                 {l.name} <span className={l.late ? "text-bf-late" : "font-medium text-bf-muted"}>{l.when}</span>

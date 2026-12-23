@@ -76,18 +76,18 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
   return (
     <section aria-label="Week calendar">
       <div className="flex items-center">
-        <h3 className="min-w-0 flex-1 truncate text-[15px] font-extrabold">{title}</h3>
-        <div role="group" aria-label="Week or month" className="mr-1 flex font-bfm text-[11px] font-bold uppercase">
+        <h3 className="min-w-0 flex-1 truncate text-[13px] font-extrabold">{title}</h3>
+        <div role="group" aria-label="Week or month" className="flex font-bfm text-[11px] font-bold uppercase">
           {(["week", "month"] as const).map((m) => (
-            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`h-8 px-1.5 capitalize ${mode === m ? "underline underline-offset-4" : "text-bf-muted hover:text-bf-ink"}`}>
+            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`h-8 px-1 capitalize ${mode === m ? "underline underline-offset-4" : "text-bf-muted hover:text-bf-ink"}`}>
               {m}
             </button>
           ))}
         </div>
-        <button onClick={() => step(-1)} aria-label={mode === "week" ? "Previous week" : "Previous month"} className="grid h-8 w-7 place-items-center rounded-lg text-base text-bf-muted hover:bg-bf-s2">
+        <button onClick={() => step(-1)} aria-label={mode === "week" ? "Previous week" : "Previous month"} className="grid h-8 w-6 place-items-center rounded-lg text-base text-bf-muted hover:bg-bf-s2">
           <Icon name="chevronLeft" />
         </button>
-        <button onClick={() => step(1)} aria-label={mode === "week" ? "Next week" : "Next month"} className="grid h-8 w-7 place-items-center rounded-lg text-base text-bf-muted hover:bg-bf-s2">
+        <button onClick={() => step(1)} aria-label={mode === "week" ? "Next week" : "Next month"} className="grid h-8 w-6 place-items-center rounded-lg text-base text-bf-muted hover:bg-bf-s2">
           <Icon name="chevronRight" />
         </button>
       </div>
@@ -137,7 +137,7 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
                   onClick={() => onPick(d)}
                   aria-label={label(d)}
                   aria-current={d === date ? "date" : undefined}
-                  className={`flex h-8 flex-col items-center justify-center rounded-[10px] ${d === date ? "bg-bf-ink text-bf-bg" : "hover:bg-bf-s2"}`}
+                  className={`flex h-7 flex-col items-center justify-center rounded-[10px] ${d === date ? "bg-bf-ink text-bf-bg" : "hover:bg-bf-s2"}`}
                 >
                   <span className="text-[13px] font-extrabold leading-none tabular-nums">
                     {Number(d.slice(8))}

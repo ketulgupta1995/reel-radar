@@ -8,6 +8,7 @@ import { canAutoSchedule } from "@/lib/autoSchedule";
 import type { Goal } from "@/lib/plannerSettings";
 import { clampStart, clock12, fmtDuration, fromInputTime, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
 import { AddBox, type Destination, type Shared } from "./AddBox";
+import type { NewTaskStart } from "./NewTask";
 import { AnyTime } from "./AnyTime";
 import { AllDone, CurrentCard, DayProgress } from "./CurrentCard";
 import { CheckIn, useLogs } from "./CheckIn";
@@ -67,7 +68,7 @@ function scrollToNow(laptop: boolean) {
   if (!el) return;
   const box = el.getBoundingClientRect();
   if (laptop && box.bottom < window.innerHeight - 40) return;
-  document.documentElement.scrollTop = Math.max(0, document.documentElement.scrollTop + box.top - (laptop ? 200 : HEADER_PX));
+  document.documentElement.scrollTop = Math.max(0, document.documentElement.scrollTop + box.top - (laptop ? 120 : HEADER_PX));
 }
 
 // The day shown. On a phone one column: the habits as rings, the nearest heads-up, then the day's timeline (check-in, what's
@@ -75,7 +76,7 @@ function scrollToNow(laptop: boolean) {
 // the tray is a panel in a right column with what's left from earlier and the day's progress; from xl the calendar,
 // heads-up and habits have a left column. `opened` counts the times Today was gone to, each of which opens at now;
 // null = come back to with Back, where the page puts its scroll back.
-export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; shared?: Shared; opened: number | null }) {
+export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, shared, opened }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; onNewTask: (start: NewTaskStart) => void; shared?: Shared; opened: number | null }) {
   const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed, synced } = day;
   const [toolsOpen, setToolsOpen] = useState(false);
   // The calendar only exists from xl (read after the first render), so a phone never loads its days.
@@ -84,7 +85,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }
   const [panel, setPanel] = useState<ToolPanel>(null);
   const [destination, setDestination] = useState<Destination>({ kind: "day" });
   // A task opened for its details; a deadline from the heads-up can be planned on another day than the one shown.
-  const [openTask, setOpenTask] = useState<{ id: string; date: string } | null>(null);
+  // `line`: on a laptop it opens in its place on the timeline (a task with a time), not in the large window.
+  const [openTask, setOpenTask] = useState<{ id: string; date: string; line?: boolean } | null>(null);
   const [focusScreen, setFocusScreen] = useState(false);
   const [view, setView] = useState<DayView>("line");
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
@@ -276,7 +278,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }
       refresh();
     },
   };
-  const open = (t: Todo) => setOpenTask({ id: t.id, date });
+  // Opening the one that is open on the timeline closes it again.
+  const open = (t: Todo) => setOpenTask((o) => (o?.line && o.id === t.id ? null : { id: t.id, date, line: t.start !== undefined }));
   const rows: RowActions = { onTick: tick, onFocus: beginFocus, onOpen: open, onSwipeDone: swipeDone, onSwipeTomorrow: toTomorrow };
 
   keys.current = (e) => {
@@ -311,6 +314,26 @@ export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }
 
   const items = dayLine(shown, { date, now: isToday ? now : null, past: date < today, events: timed, focusId: isToday ? focus?.todoId : undefined, gaps: !filtered });
   const atNow = items.find((i) => i.kind === "now");
+  // Off the line (hour by hour, filtered out, its time cleared) it opens in the window after all.
+  const onLine = laptop && !!openTask?.line && view === "line" && items.some((i) => (i.kind === "done" || i.kind === "block" || i.kind === "now") && i.todo?.id === openTask.id);
+  const detailsNode = details && (
+    <TaskDetails
+      key={details.id}
+      todo={details}
+      date={openedDate}
+      look={!laptop ? "sheet" : onLine ? "inline" : "window"}
+      onClose={() => setOpenTask(null)}
+      onChanged={refresh}
+      onFocus={beginFocus}
+      onFinish={(t) => {
+        if (openedDate === date) return tick(t);
+        toggleTodo(t.id, openedDate);
+        refresh();
+      }}
+      onMessage={flash}
+      onRemoved={removed}
+    />
+  );
   // Every task ticked: the card stands at now, or on another day above its wrap-up.
   const done = allDone && <AllDone count={todos.length} today={isToday} dayName={getRelativeDateLabel(date)} nextName={getRelativeDateLabel(shiftDate(date, 1)).toLowerCase()} onWrapUp={toWrapUp} onNext={() => day.setDate(shiftDate(date, 1))} />;
   const session = isToday ? focus : null;
@@ -336,21 +359,21 @@ export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }
   const woke = log.wake ? (fromInputTime(log.wake) ?? undefined) : undefined;
 
   return (
-    <div className="mx-auto max-w-2xl pb-44 lg:grid lg:max-w-[1600px] lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 lg:px-7 lg:pb-12 lg:pt-6 xl:grid-cols-[272px_minmax(0,1fr)_350px] xl:grid-rows-none">
-      <div className="lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-6 lg:pb-6 xl:sticky xl:top-[6.5rem] xl:max-h-[calc(100vh-6.5rem)] xl:overflow-y-auto">
+    <div className="mx-auto max-w-2xl pb-44 lg:grid lg:max-w-[1600px] lg:grid-cols-[minmax(0,1fr)_330px] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-7 lg:px-7 lg:pb-12 lg:pt-4 xl:grid-cols-[240px_minmax(0,1fr)_330px] xl:grid-rows-none">
+      <div className="lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-4 lg:pb-4 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100vh-4.5rem)] xl:overflow-y-auto">
         {xl && <WeekCalendar date={date} today={today} todos={todos} onPick={day.setDate} />}
-        <div className="flex flex-col lg:gap-6 xl:contents">
+        <div className="flex flex-col lg:gap-4 xl:contents">
           <div className="px-3 pb-2 pt-3 lg:order-2 lg:p-0">
             <Habits date={date} log={log} onChange={setLog} laptop={laptop} />
           </div>
           <div className="pl-4 pr-1.5 empty:hidden lg:order-1 lg:p-0">
-            <HeadsUp day={day} laptop={laptop} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from })} onOpenEvents={onOpenEvents} />
+            <HeadsUp day={day} laptop={laptop} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from, line: from === date && t.start !== undefined })} onOpenEvents={onOpenEvents} />
           </div>
         </div>
       </div>
       <div className="min-w-0 py-1 pl-1 pr-3 lg:col-start-1 lg:row-start-2 lg:p-0 xl:col-start-2 xl:row-start-1">
         {allDay.length > 0 && view === "line" && (
-          <ul aria-label="All-day events" className="mb-1 flex flex-wrap gap-1 pl-[84px] lg:pl-[106px]">
+          <ul aria-label="All-day events" className="mb-1 flex flex-wrap gap-1 pl-[84px] lg:pl-[88px]">
             {allDay.map((e, i) => (
               <li key={i} className="rounded-full bg-bf-s2 px-2.5 py-1 font-bfm text-[11px] font-semibold text-bf-muted">
                 {e.title}
@@ -375,6 +398,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }
             streaks={streaks}
             checkIn={{ node: checkInNode, time: woke === undefined ? undefined : clock12(woke), atNow: checkInAtNow }}
             card={card || null}
+            details={onLine && details ? { id: details.id, node: detailsNode } : null}
             wrapUp={
               <>
                 {!isToday && done && <div className="mb-2">{done}</div>}
@@ -388,9 +412,9 @@ export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }
           />
         )}
       </div>
-      {/* The right column, with the task's details over it. On a phone the tray stands on its own and the details are a sheet. */}
-      <aside className="lg:sticky lg:top-[6.5rem] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:min-h-[calc(100vh-8rem)] xl:col-start-3 xl:row-span-1">
-        <div className="lg:flex lg:max-h-[calc(100vh-8rem)] lg:flex-col lg:gap-5 lg:overflow-y-auto">
+      {/* The right column, the tasks without a time first. On a phone the tray stands on its own. */}
+      <aside className="lg:sticky lg:top-[4.5rem] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:min-h-[calc(100vh-5.5rem)] xl:col-start-3 xl:row-span-1">
+        <div className="lg:flex lg:max-h-[calc(100vh-5.5rem)] lg:flex-col lg:gap-4 lg:overflow-y-auto">
           <AnyTime
             count={anytime.length}
             left={leftCount}
@@ -442,13 +466,13 @@ export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }
               </>
             }
             leftover={!laptop && <Leftover day={day} laptop={false} />}
-            add={<AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} prefill={shared} />}
+            add={<AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} prefill={shared} onMore={laptop ? onNewTask : undefined} />}
           />
           {laptop && <Leftover day={day} laptop />}
           {laptop && <DayProgress todos={todos} />}
         </div>
-        {details && <TaskDetails todo={details} date={openedDate} onClose={() => setOpenTask(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
       </aside>
+      {!onLine && detailsNode}
       {hold.held && (
         <div aria-hidden className="pointer-events-none fixed left-0 top-0 z-[60] max-w-[16rem] truncate rounded-xl bg-bf-ink px-3.5 py-2.5 text-sm font-extrabold text-bf-bg shadow-2xl" style={{ transform: `translate(calc(${hold.held.x}px - 50%), calc(${hold.held.y}px - 130%))` }}>
           {hold.held.todo.text}

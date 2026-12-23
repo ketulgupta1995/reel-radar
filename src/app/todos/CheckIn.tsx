@@ -60,7 +60,7 @@ export const useLogs = (date: string, log: DayLog) => useMemo(() => ({ ...loadAl
 
 // The check-in, on the day's timeline: woke up, last night's bedtime, weight and water. `look`: "line" is a phone's folded
 // line (the hours slept and the weight, or how much is left to fill in) where water still takes one tap; "boxes" is the
-// phone's open card; "columns" the laptop's, four side by side. `onFold` puts the open card or line the other way.
+// phone's open card; "columns" the laptop's, all on one line. `onFold` puts the open card or line the other way.
 // Slept shows the hours as Stats counts them with the bedtime under it. The litres open − glass, + bottle and drink times.
 export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; log: DayLog; onChange: (log: DayLog) => void; look: "line" | "boxes" | "columns"; onFold?: () => void; onTyping?: (typing: boolean) => void }>(function CheckIn(
   { date, now, log, onChange, look, onFold, onTyping },
@@ -114,9 +114,9 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; l
   const boxes = look === "boxes";
   const bedDay = bedtimeDay(logs, date, today, now);
   const bed = logs[bedDay]?.sleep;
-  const cell = boxes ? "" : "border-l border-bf-line pl-3.5 first:border-l-0 first:pl-0";
+  const value = boxes ? VALUE : `${VALUE} !text-sm`;
   return (
-    <section aria-label="Check-in" ref={ref} tabIndex={-1} className={`flex flex-col gap-3 bg-bf-s1 focus:outline-none ${boxes ? "rounded-[20px] p-3.5" : "rounded-[14px] px-3.5 py-3"}`}>
+    <section aria-label="Check-in" ref={ref} tabIndex={-1} className={`flex flex-col gap-3 bg-bf-s1 focus:outline-none ${boxes ? "rounded-[20px] p-3.5" : "rounded-xl px-3 py-1"}`}>
       {boxes && (
         <div className="flex items-center justify-between">
           <h2 className="text-[22px] font-black leading-none tracking-tight [font-stretch:112%]">Check-in</h2>
@@ -127,11 +127,11 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; l
           )}
         </div>
       )}
-      <div className={boxes ? "grid grid-cols-2 gap-2" : "grid grid-cols-4 gap-3.5"}>
-        <div className={cell}>
+      <div className={boxes ? "grid grid-cols-2 gap-2" : "flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 min-[1400px]:gap-x-[18px]"}>
+        <div>
           <ClockTimePicker look={boxes ? "box" : "column"} label="Woke up" value={log.wake ?? ""} fallback="07:00" onChange={(v) => onChange(updateDayLog(date, { wake: v || undefined }))} />
         </div>
-        <div className={cell}>
+        <div>
           <ClockTimePicker
             look={boxes ? "box" : "column"}
             label="Went to sleep"
@@ -148,10 +148,10 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; l
             }}
           />
         </div>
-        <label className={boxes ? `${BOX} bg-bf-s2` : `flex flex-col gap-[3px] ${cell}`}>
-          <span className="flex min-w-0 flex-col gap-[3px]">
+        <label className={boxes ? `${BOX} bg-bf-s2` : "flex items-center"}>
+          <span className={boxes ? "flex min-w-0 flex-col gap-[3px]" : "flex items-baseline gap-1.5"}>
             <span className={NAME}>Weight</span>
-            <span className={`flex items-baseline gap-1 ${VALUE}`}>
+            <span className={`flex items-baseline gap-1 ${value}`}>
               <input
                 type="number"
                 inputMode="decimal"
@@ -180,8 +180,8 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; l
           </span>
           {boxes && !weight && <Icon name="chevronRight" className="text-lg" />}
         </label>
-        <div className={boxes ? `${BOX} bg-bf-water text-bf-water-ink` : `flex items-start gap-2 ${cell}`}>
-          <button onClick={() => setWaterOpen((o) => !o)} aria-expanded={waterOpen} aria-label="Water details" className="flex min-w-0 flex-col items-start gap-[3px] text-left">
+        <div className={boxes ? `${BOX} bg-bf-water text-bf-water-ink` : "ml-auto flex items-center gap-1"}>
+          <button onClick={() => setWaterOpen((o) => !o)} aria-expanded={waterOpen} aria-label="Water details" className={`flex min-w-0 text-left ${boxes ? "flex-col items-start gap-[3px]" : "items-baseline gap-1.5"}`}>
             <span className={boxes ? "text-xs" : NAME}>
               Water
               {streak.n >= 2 && (
@@ -191,12 +191,12 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; l
                 </span>
               )}
             </span>
-            <b data-testid="water-total" className={VALUE}>
+            <b data-testid="water-total" className={value}>
               {litres(water)}
             </b>
-            {(water > 0 || !boxes) && <span className={boxes ? "font-bfm text-[11px] tracking-tight opacity-75" : NOTE}>of {litres(goal)}</span>}
+            {(water > 0 || !boxes) && <span className={boxes ? "font-bfm text-[11px] tracking-tight opacity-75" : `${NOTE} hidden min-[1400px]:inline`}>of {litres(goal)}</span>}
           </button>
-          <button onClick={() => drink(WATER_STEP)} aria-label="More water" className={`grid shrink-0 place-items-center text-lg active:scale-95 ${boxes ? "-mr-1 h-11 w-9" : "mt-2.5 h-9 w-9 rounded-lg hover:bg-bf-s2"}`}>
+          <button onClick={() => drink(WATER_STEP)} aria-label="More water" className={`grid shrink-0 place-items-center text-lg active:scale-95 ${boxes ? "-mr-1 h-11 w-9" : "h-8 w-8 rounded-lg hover:bg-bf-s2"}`}>
             <Icon name="plus" />
           </button>
         </div>
