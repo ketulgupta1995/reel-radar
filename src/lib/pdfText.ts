@@ -22,7 +22,7 @@ function edgeIndexes(lines: PdfLine[]): Set<number> {
 }
 
 /** Drops lines that repeat at the top or bottom of most pages (running headers and footers), and bare page numbers there. */
-export function stripPageFurniture(pages: PdfLine[][]): PdfLine[][] {
+export function stripPageFurniture<L extends PdfLine>(pages: L[][]): L[][] {
   const edges = pages.map(edgeIndexes);
   const seen = new Map<string, number>(); // pages each shape turns up on, at an edge
   pages.forEach((lines, p) => {
@@ -48,7 +48,7 @@ const HYPHENATED = /\p{L}[-­]$/u;
 
 // Adds `next` after `text`. A word cut by a hyphen at the end of `text` is made whole again: the hyphen goes
 // when the word goes on in lower case ("conver-" "sation"), and stays when it doesn't ("Anglo-" "Saxon").
-function attach(text: string, next: string): string {
+export function attach(text: string, next: string): string {
   if (!HYPHENATED.test(text)) return `${text} ${next}`;
   const kept = text.endsWith("­") || /^\p{Ll}/u.test(next) ? text.slice(0, -1) : text;
   return kept + next;
