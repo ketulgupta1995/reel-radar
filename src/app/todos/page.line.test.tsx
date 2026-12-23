@@ -295,6 +295,20 @@ describe("the header on a phone", () => {
   });
 });
 
+describe("water on the timeline", () => {
+  it("folds with what's done without being counted, drinks in a row as one", async () => {
+    updateDayLog(T, { water: 500, drinks: [{ at: 480, ml: 250 }, { at: 540, ml: 250 }] });
+    open();
+    fireEvent.click(await line().findByRole("button", { name: "Water" }));
+    expect(line().getByText("500 ml · 2 drinks until 9 AM")).toBeTruthy();
+    fireEvent.click(tiles().getByRole("button", { name: /^Bath/ })); // 9:40
+    fireEvent.click(screen.getByLabelText("More water"));
+    expect(line().getByText("1 done")).toBeTruthy();
+    expect(line().getByText("500 ml · 2 drinks until 9 AM")).toBeTruthy();
+    expect(line().getByText("250 ml")).toBeTruthy();
+  });
+});
+
 describe("habits on the timeline", () => {
   it("come in when they're ticked, folded with what's done, and go when unticked", async () => {
     saveTodos([todo("Gym", { completed: true, doneAt: new Date(2026, 10, 8, 8, 0).getTime() })], T);

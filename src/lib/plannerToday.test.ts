@@ -243,6 +243,19 @@ describe("dayLine", () => {
     expect(marks[2].items.map((i) => i.text)).toEqual(["Mail", "Read · 20 min"]);
   });
 
+  it("joins drinks with nothing else between them", () => {
+    const day = [t("Mail", { completed: true, doneAt: tick(9, 50) })];
+    const drinks = [{ at: 480, ml: 250 }, { at: 540, ml: 250 }, { at: 600, ml: 500 }];
+    const water = (items: LineItem[]) => items.filter((i) => i.kind === "water");
+    const items = dayLine(day, { date: D, now: 1400, drinks });
+    expect(items.map((i) => i.kind)).toEqual(["water", "done", "water", "now"]);
+    expect(water(items)).toEqual([
+      { kind: "water", key: "water-0", at: 480, until: 540, ml: 500, drinks: 2 },
+      { kind: "water", key: "water-2", at: 600, until: 600, ml: 500, drinks: 1 },
+    ]);
+    expect(water(dayLine([], { date: D, now: null, past: true, drinks }))).toMatchObject([{ ml: 1000, drinks: 3, until: 600 }]);
+  });
+
   it("starts with the free time until the first block when nothing is under way", () => {
     expect(show(dayLine([t("Walk", { start: 480, duration: 30 }), t("Mail", { start: 520, duration: 30 })], { date: D, now: 410 }))).toEqual(["now 410 -", "gap 410-480 first", "block Walk", "block Mail", "gap 550-1440"]);
     expect(show(dayLine([], { date: D, now: 1400 }))).toEqual(["now 1400 -"]); // too late for a gap

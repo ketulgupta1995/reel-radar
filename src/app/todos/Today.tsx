@@ -315,7 +315,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, share
   const leftCount = isToday && leftoverHidden(today, earlier.map((i) => i.todo.id)) ? 0 : earlier.length;
 
   const habits = filtered ? [] : habitsDone(log, logItems, date); // a filter is for tasks
-  const items = dayLine(shown, { date, now: isToday ? now : null, past: date < today, events: timed, focusId: isToday ? focus?.todoId : undefined, gaps: !filtered, habits });
+  const items = dayLine(shown, { date, now: isToday ? now : null, past: date < today, events: timed, focusId: isToday ? focus?.todoId : undefined, gaps: !filtered, habits, drinks: filtered ? [] : log.drinks });
   const atNow = items.find((i) => i.kind === "now");
   // Off the line (hour by hour, filtered out, its time cleared) it opens in the window after all.
   const onLine = laptop && !!openTask?.line && view === "line" && items.some((i) => (i.kind === "done" || i.kind === "block" || i.kind === "now") && i.todo?.id === openTask.id);

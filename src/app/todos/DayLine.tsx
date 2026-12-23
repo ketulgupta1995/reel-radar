@@ -13,11 +13,11 @@ import { Markers, TickBox, useRowMoves, useTick, type RowActions } from "./Tasks
 import { DayProgress, NowLine } from "./CurrentCard";
 
 // Where a line's time and mark stand on a laptop, level with the first line of what's there.
-const LEVEL = { open: "lg:pt-[18px]", done: "lg:pt-[10px]", gap: "lg:pt-1.5", free: "", dotted: "", none: "" };
-const MARK = { open: "lg:top-[18px]", done: "lg:top-[10px]", gap: "lg:top-1.5", free: "", dotted: "", none: "" };
+const LEVEL = { open: "lg:pt-[18px]", done: "lg:pt-[10px]", water: "lg:pt-[10px]", gap: "lg:pt-1.5", free: "", dotted: "", none: "" };
+const MARK = { open: "lg:top-[18px]", done: "lg:top-[10px]", water: "lg:top-[10px]", gap: "lg:top-1.5", free: "", dotted: "", none: "" };
 
-// One line of the timeline: the time, the rail with its mark, and what's there. "gap" is a laptop's thin line of free time.
-export function Node({ time, kind = "open", anchor, children }: { time?: string; kind?: "open" | "done" | "free" | "gap" | "dotted" | "none"; anchor?: boolean; children: ReactNode }) {
+// One line of the timeline: the time, the rail with its mark (a drop for "water"), and what's there. "gap" is a laptop's thin line of free time.
+export function Node({ time, kind = "open", anchor, children }: { time?: string; kind?: "open" | "done" | "water" | "free" | "gap" | "dotted" | "none"; anchor?: boolean; children: ReactNode }) {
   return (
     <li data-now-anchor={anchor || undefined} className="flex items-stretch">
       <span className={`w-[50px] shrink-0 pt-[13px] text-right font-bfm text-xs font-bold leading-[18px] tabular-nums lg:w-[54px] ${LEVEL[kind]} ${kind === "open" ? "" : "text-bf-muted"}`}>{time}</span>
@@ -25,9 +25,9 @@ export function Node({ time, kind = "open", anchor, children }: { time?: string;
         {kind === "dotted" ? <span className="absolute inset-y-0 left-4 border-l-2 border-dotted border-bf-muted" /> : <span className="absolute inset-y-0 left-4 w-0.5 bg-bf-line" />}
         {kind !== "dotted" && kind !== "none" && (
           <span className={`absolute inset-x-0 top-[13px] grid h-[18px] place-items-center ${MARK[kind]}`}>
-            {kind === "done" ? (
-              <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-bf-muted text-[11px] text-bf-bg lg:h-4 lg:w-4">
-                <Icon name="check" />
+            {kind === "done" || kind === "water" ? (
+              <span className={`grid h-[18px] w-[18px] place-items-center rounded-full text-[11px] lg:h-4 lg:w-4 ${kind === "done" ? "bg-bf-muted text-bf-bg" : "bg-bf-water text-bf-water-ink"}`}>
+                <Icon name={kind === "done" ? "check" : "drop"} />
               </span>
             ) : (
               <span className={kind === "free" || kind === "gap" ? "h-2 w-2 rounded-full bg-bf-line" : "h-[18px] w-[18px] rounded-full border-[3px] border-bf-ink bg-bf-bg lg:h-3.5 lg:w-3.5"} />
@@ -70,6 +70,20 @@ function HabitRow({ habit }: { habit: LineItem & { kind: "habit" } }) {
       <div data-habit={habit.key} className="-mt-1 flex min-h-11 items-center gap-2 text-bf-muted lg:mt-0 lg:min-h-8">
         <span className="min-w-0 break-words text-sm font-semibold line-through lg:text-[13px]">{habit.label}</span>
         <span className="shrink-0 font-bfm text-[11px]">{habit.note ?? "Habit"}</span>
+      </div>
+    </Node>
+  );
+}
+
+// Water drunk: one drink, or several with nothing else between them. It is changed in the check-in.
+function WaterRow({ water: w }: { water: LineItem & { kind: "water" } }) {
+  return (
+    <Node time={clock12(w.at)} kind="water">
+      <div className="-mt-1 flex min-h-11 items-center gap-2 text-bf-muted lg:mt-0 lg:min-h-8">
+        <span className="text-sm font-semibold lg:text-[13px]">Water</span>
+        <span className="font-bfm text-[11px]">
+          {w.ml.toLocaleString("en-IN")} ml{w.drinks > 1 ? ` · ${w.drinks} drinks${w.until > w.at ? ` until ${fmtTime(w.until)}` : ""}` : ""}
+        </span>
       </div>
     </Node>
   );
@@ -164,7 +178,7 @@ function Gap({ gap, laptop, dragging, over, onAdd, onPlace }: { gap: LineItem & 
 
 // The day from top to bottom on one line: the check-in, what's done, the time now with the block under way, what's next
 // with the free time between, and the wrap-up. The items and their order come from dayLine() (lib/plannerToday.ts).
-// On a phone the finished tasks and habits fold into "n done"; a laptop lists them. `card` is the block or task at now.
+// On a phone the finished tasks and habits, and water, fold into "n done"; a laptop lists them. `card` is the block or task at now.
 export function DayLine({
   items,
   todos,
@@ -222,8 +236,9 @@ export function DayLine({
   }, []);
   const dragging = dragged || (!!hold.held && !hold.held.inTray);
 
-  const isDone = (i: LineItem) => i.kind === "done" || i.kind === "habit";
+  const isDone = (i: LineItem) => i.kind === "done" || i.kind === "habit" || i.kind === "water";
   const done = items.filter(isDone);
+  const count = done.filter((i) => i.kind !== "water").length; // water folds with them, but isn't something done
   const fold = !laptop && done.length > 0;
   const nowAt = items.findIndex((i) => i.kind === "now");
   // A phone opens with the "n done" line under its header, unless blocks that came and went stand between it and now.
@@ -238,6 +253,7 @@ export function DayLine({
       );
     if (i.kind === "done") return <DoneRow key={i.key} todo={i.todo} at={i.at} streak={streaks.get(i.todo.id)} actions={actions} />;
     if (i.kind === "habit") return <HabitRow key={i.key} habit={i} />;
+    if (i.kind === "water") return <WaterRow key={i.key} water={i} />;
     if (i.kind === "block") return <Block key={i.key} todo={i.todo} date={date} today={today} streak={streaks.get(i.key)} actions={actions} hold={hold} laptop={laptop} />;
     if (i.kind === "gap") return <Gap key={i.key} gap={i} laptop={laptop} dragging={dragging} over={hold.held?.at ?? null} onAdd={onAdd} onPlace={onPlace} />;
     if (i.kind === "event")
@@ -282,7 +298,7 @@ export function DayLine({
       {fold && (
         <Node kind="done" anchor={anchorFold}>
           <button onClick={() => setDoneOpen((o) => !o)} aria-expanded={doneOpen} className="-mt-1 flex min-h-11 w-full items-center gap-1.5 text-left text-sm font-bold text-bf-muted">
-            {done.length} done
+            {count ? `${count} done` : "Water"}
             <Icon name={doneOpen ? "chevronUp" : "chevronDown"} className="text-base" />
           </button>
           {doneOpen && (

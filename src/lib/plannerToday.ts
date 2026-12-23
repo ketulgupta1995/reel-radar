@@ -204,11 +204,12 @@ export function timelineFrom(wake: string | undefined, todos: Todo[]): number {
 
 // ---------------- The day as one line ----------------
 
-// Today's timeline, top to bottom: what's done, tasks and habits (at the time each was ticked), blocks that came and went, the time now with
+// Today's timeline, top to bottom: what's done, tasks, habits and water (at the time of each), blocks that came and went, the time now with
 // the block under way, then what's next with the free time between. Only the order and the times are decided here.
 export type LineItem =
   | { kind: "done"; key: string; at: number | null; todo: Todo }
   | { kind: "habit"; key: string; at: number; label: string; note?: string }
+  | { kind: "water"; key: string; at: number; until: number; ml: number; drinks: number }
   | { kind: "block"; key: string; at: number; end: number; todo: Todo }
   | { kind: "event"; key: string; at: number; end: number; title: string }
   | { kind: "now"; key: string; at: number; todo: Todo | null; end: number }
@@ -219,10 +220,21 @@ export const DAY_END = 24 * 60;
 const MIN_GAP = 15; // shorter breaks aren't worth a line
 const LAST_GAP = 23 * 60; // nor is what's left of the day after this
 
+// Drinks with nothing else between them are one line, at the first one's time.
+function joinWater(items: LineItem[]): LineItem[] {
+  const out: LineItem[] = [];
+  for (const i of items) {
+    const last = out[out.length - 1];
+    if (i.kind === "water" && last?.kind === "water") out[out.length - 1] = { ...last, until: i.until, ml: last.ml + i.ml, drinks: last.drinks + i.drinks };
+    else out.push(i);
+  }
+  return out;
+}
+
 // `now` is null on any day but today; `past` leaves out the free time (it's gone). A task being focused on (`focusId`)
 // takes the place at now, whenever it was planned for. `gaps: false` while a filter hides some of the blocks.
-export function dayLine(todos: Todo[], opts: { date: string; now: number | null; past?: boolean; events?: LineEvent[]; focusId?: string; gaps?: boolean; habits?: HabitDone[] }): LineItem[] {
-  const { date, now, past, events = [], focusId, gaps = true, habits = [] } = opts;
+export function dayLine(todos: Todo[], opts: { date: string; now: number | null; past?: boolean; events?: LineEvent[]; focusId?: string; gaps?: boolean; habits?: HabitDone[]; drinks?: DayLog["drinks"] }): LineItem[] {
+  const { date, now, past, events = [], focusId, gaps = true, habits = [], drinks = [] } = opts;
   const open = todos.filter((t) => !t.completed);
   const focused = now === null || !focusId ? undefined : open.find((t) => t.id === focusId);
   const blocks = open.filter((t) => t.start !== undefined && t.id !== focused?.id);
@@ -235,6 +247,7 @@ export function dayLine(todos: Todo[], opts: { date: string; now: number | null;
   const done = [
     ...todos.filter((t) => t.completed).map((todo): LineItem & { kind: "done" } => ({ kind: "done", key: todo.id, at: doneAt(todo), todo })),
     ...habits.map((h): LineItem & { kind: "habit" } => ({ kind: "habit", key: `habit-${h.id}`, at: h.at, label: h.label, note: h.note })),
+    ...drinks.map((d, i): LineItem & { kind: "water" } => ({ kind: "water", key: `water-${i}`, at: d.at, until: d.at, ml: d.ml, drinks: 1 })),
   ].sort((a, b) => (a.at ?? -1) - (b.at ?? -1));
   const timed = [
     ...blocks.filter((t) => t !== live).map((todo): LineItem & { kind: "block" } => ({ kind: "block", key: todo.id, at: todo.start!, end: endOf(todo), todo })),
@@ -258,11 +271,11 @@ export function dayLine(todos: Todo[], opts: { date: string; now: number | null;
     return out;
   };
 
-  if (now === null) return merge(done, withGaps(timed, null));
+  if (now === null) return joinWater(merge(done, withGaps(timed, null)));
   const over = timed.filter((i) => i.end <= now);
   const ahead = timed.filter((i) => i.end > now);
   const end = live ? endOf(live) : now;
-  return [...merge(done, over), { kind: "now", key: "now", at: now, todo: focused ?? live ?? null, end }, ...withGaps(ahead, end)];
+  return [...joinWater(merge(done, over)), { kind: "now", key: "now", at: now, todo: focused ?? live ?? null, end }, ...withGaps(ahead, end)];
 }
 
 // Where a task goes when it's added to a gap: its first quarter hour, or its start when the gap is too short for that.
