@@ -6,8 +6,7 @@ import { Feed, ShelfBook, loadFeeds, loadPauseMarks, loadShelf, syncBooks, unfol
 import { coverOf } from "@/lib/bookCovers";
 import { BookCover } from "./BookCover";
 import { addArticle, addText } from "@/lib/articles";
-import { inOrder, photosNote, readPhotos, withPages } from "@/lib/pagePhotos";
-import { useWakeLock } from "@/lib/useWakeLock";
+import { PhotoButtons, PhotoPages } from "./PhotoPages";
 import { SHARED_TEXT_KEY, SharedText } from "@/lib/articleUrl";
 import { NewPost, checkFeeds, feedProblem, follow, letGo, newPosts } from "@/lib/feeds";
 import { FIELD, Following, NewPosts, SECONDARY } from "./Feeds";
@@ -137,12 +136,8 @@ export default function BooksPage() {
   }, [here]); // the title being stored online
   const [link, setLink] = useState(""); // an article's address, typed or pasted
   const [fetchingArticle, setFetchingArticle] = useState("");
-  const [paste, setPaste] = useState<{ title: string; text: string; photos?: boolean }>({ title: "", text: "" }); // text to add as an article; photos: it was read from photos of pages
-  const [photo, setPhoto] = useState<{ page: number; total: number } | null>(null); // the photo being read; page 0 while the reader starts
-  const [photoNote, setPhotoNote] = useState(""); // how reading the photos went, shown above the text box
-  const photoStop = useRef<AbortController | null>(null);
-  useWakeLock(!!photo);
-  useEffect(() => () => photoStop.current?.abort(), []);
+  const [paste, setPaste] = useState({ title: "", text: "" }); // text to add as an article
+  const [photos, setPhotos] = useState<File[] | null>(null); // photos of pages: their screen is open, started with these
   const [site, setSite] = useState(""); // a site to follow, typed or pasted
   const [feeds, setFeeds] = useState<Feed[]>([]);
   const [posts, setPosts] = useState<NewPost[]>([]);
@@ -298,13 +293,12 @@ export default function BooksPage() {
       try {
         setMessage(added(await addText(text, title)));
         setPaste({ title: "", text: "" });
-        setPhotoNote("");
         setAddOpen(false);
         refresh();
         storeOnline();
       } catch (err) {
         // The text stays in the box (also text shared from another app), so it isn't lost.
-        setPaste((p) => ({ ...p, title, text }));
+        setPaste({ title, text });
         setAddOpen(true);
         setMessage(errorText(err));
       }
@@ -312,24 +306,15 @@ export default function BooksPage() {
     [refresh, storeOnline]
   );
 
-  // Photos of pages: their text goes in the text box, to be checked and added from there.
-  async function readPages(photos: File[]) {
-    if (!photos.length || photo) return;
-    const stop = (photoStop.current = new AbortController());
-    setMessage("");
-    setPhotoNote("");
-    setPhoto({ page: 0, total: photos.length });
-    try {
-      const result = await readPhotos(inOrder(photos), (page) => setPhoto({ page, total: photos.length }), stop.signal);
-      if (result.paragraphs.length) {
-        setPaste((p) => ({ ...p, text: withPages(p.text, result.paragraphs, !!p.photos), photos: true }));
-      }
-      setPhotoNote(photosNote(result, photos.length));
-    } catch {
-      setPhotoNote("The page reader couldn't start. It needs a connection the first time.");
-    }
-    setAddOpen(true);
-    setPhoto(null);
+  // The checked text of photos of pages. A failure is shown on their screen, which stays open.
+  async function addPages(text: string, title: string, listen: boolean) {
+    const result = await addText(text, title);
+    if (listen) return location.assign(`/books/${result.entry.id}?listen=1`);
+    setMessage(added(result));
+    setPhotos(null);
+    setAddOpen(false);
+    refresh();
+    storeOnline();
   }
 
   // Text shared from another app (the Planner's "Read this text aloud in Books"), taken once.
@@ -561,6 +546,7 @@ export default function BooksPage() {
 
   return (
     <main>
+      {photos && <PhotoPages first={photos} onAdd={addPages} onClose={() => setPhotos(null)} />}
       <div className="mx-auto max-w-3xl space-y-5 px-4 pb-10 pt-3 lg:px-8 lg:pt-7">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Books</h1>
@@ -616,45 +602,10 @@ export default function BooksPage() {
                 {fetchingArticle ? "Fetching…" : "Add article"}
               </button>
             </form>
-            {photo ? (
-              <div className="flex items-center gap-3 rounded-xl bg-bf-s2 px-4 py-3 text-sm font-semibold">
-                <span role="status" className="flex-1">
-                  {photo.page ? `Reading page ${photo.page} of ${photo.total}…` : "Getting the page reader ready… (the first time it downloads)"}
-                </span>
-                <button type="button" onClick={() => photoStop.current?.abort()} className={SECONDARY}>
-                  Stop
-                </button>
-              </div>
-            ) : (
-              <div role="group" aria-label="Photos of pages" className="space-y-1.5">
-                <div className="flex gap-2">
-                  {[
-                    { label: "Take a photo of a page", camera: true },
-                    { label: "Choose photos of pages", camera: false },
-                  ].map(({ label, camera }) => (
-                    <label key={label} className="flex-1 cursor-pointer rounded-xl bg-bf-s2 px-4 py-3 text-sm font-extrabold transition focus-within:text-gold hover:text-gold">
-                      {label}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        {...(camera ? { capture: "environment" as const } : { multiple: true })}
-                        className="sr-only"
-                        onChange={(e) => {
-                          void readPages([...(e.target.files ?? [])]);
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <p className="text-xs text-bf-ink/55">English print, one page a photo, lying flat. Read on this device; the photos aren&apos;t kept.</p>
-                {photoNote && (
-                  <p role="status" className="text-sm font-semibold text-gold">
-                    {photoNote}
-                  </p>
-                )}
-              </div>
-            )}
+            <div role="group" aria-label="Photos of pages" className="space-y-1.5">
+              <PhotoButtons onPick={setPhotos} />
+              <p className="text-xs text-bf-ink/55">Printed pages in English. Read on this device; the photos aren&apos;t kept.</p>
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -664,7 +615,7 @@ export default function BooksPage() {
             >
               <textarea
                 aria-label="Text to listen to"
-                rows={paste.photos ? 14 : 4}
+                rows={4}
                 value={paste.text}
                 onChange={(e) => setPaste({ ...paste, text: e.target.value })}
                 placeholder="Or paste text: notes, a long message, an answer"
