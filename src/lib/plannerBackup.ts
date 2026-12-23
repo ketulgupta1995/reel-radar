@@ -13,6 +13,7 @@ import {
   saveTodos,
   syncAllPlanner,
   cleanCounts,
+  cleanCountsAt,
   cleanTicks,
   cleanImported,
   updateDayLog,
@@ -103,6 +104,7 @@ function cleanDayLog(raw: unknown): DayLog {
   }
   if (l.ticks !== undefined) log.ticks = cleanTicks(l.ticks);
   if (l.counts !== undefined) log.counts = cleanCounts(l.counts);
+  if (l.countsAt !== undefined) log.countsAt = cleanCountsAt(l.countsAt, log.counts);
   if (l.calImported !== undefined) log.calImported = cleanImported(l.calImported);
   return log;
 }

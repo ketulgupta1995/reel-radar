@@ -33,6 +33,23 @@ export function dayStatus(log: DayLog | undefined, item: LogItemDef, date: strin
   return v ? "done" : "missed";
 }
 
+// The habits done on a day, with when (minutes after midnight), for the timeline: a tick, or a number that has met its
+// target (`note` is its amount). One without a time (filled in on a later day) isn't placed.
+export type HabitDone = { id: string; label: string; at: number; note?: string };
+export function habitsDone(log: DayLog, items: LogItemDef[], date: string): HabitDone[] {
+  return items.flatMap((item): HabitDone[] => {
+    if (item.kind === "tick") {
+      const at = log.ticks?.[item.id]?.at;
+      return at === undefined ? [] : [{ id: item.id, label: item.label, at }];
+    }
+    const at = log.countsAt?.[item.id];
+    const value = valueOf(log, item);
+    const status = dayStatus(log, item, date);
+    if (at === undefined || !value || status === "partial" || status === "missed") return [];
+    return [{ id: item.id, label: item.label, at, note: `${value.toLocaleString("en-IN")}${item.unit ? ` ${item.unit}` : ""}` }];
+  });
+}
+
 // Ticks in the Monday-to-Sunday week holding `date`.
 export function weekCount(logs: Record<string, DayLog>, item: LogItemDef, date: string): number {
   const start = weekStart(date);

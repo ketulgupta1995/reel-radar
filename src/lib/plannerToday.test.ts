@@ -234,6 +234,15 @@ describe("dayLine", () => {
     expect(show(dayLine(day, { date: D, now: 680 }))).toEqual(["done Walk", "block Missed", "done Mail", "now 680 Report", "gap 720-900", "block Dentist", "gap 945-1440"]);
   });
 
+  it("puts habits among what's done, at their time", () => {
+    const day = [t("Mail", { completed: true, doneAt: tick(9, 50) }), t("Walk", { completed: true, doneAt: tick(8, 34) })];
+    const habits = [{ id: "bath", label: "Bath", at: 545 }];
+    expect(show(dayLine(day, { date: D, now: 1400, habits }))).toEqual(["done Walk", "habit habit-bath", "done Mail", "now 1400 -"]);
+    const marks = laneMarks({}, day, D, 1, 0, [...habits, { id: "read", label: "Read", at: 591, note: "20 min" }]);
+    expect(marks.map((m) => `${m.icon} ${m.time}`)).toEqual(["✓ 08:34", "✓ 09:05", "✓2 09:50"]);
+    expect(marks[2].items.map((i) => i.text)).toEqual(["Mail", "Read · 20 min"]);
+  });
+
   it("starts with the free time until the first block when nothing is under way", () => {
     expect(show(dayLine([t("Walk", { start: 480, duration: 30 }), t("Mail", { start: 520, duration: 30 })], { date: D, now: 410 }))).toEqual(["now 410 -", "gap 410-480 first", "block Walk", "block Mail", "gap 550-1440"]);
     expect(show(dayLine([], { date: D, now: 1400 }))).toEqual(["now 1400 -"]); // too late for a gap

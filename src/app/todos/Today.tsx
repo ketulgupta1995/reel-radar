@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
 import { checkInLeft, checkInOpen, dayLine, leftFromEarlier, leftoverHidden, todayCard } from "@/lib/plannerToday";
+import { habitsDone } from "@/lib/plannerHabits";
 import { canAutoSchedule } from "@/lib/autoSchedule";
-import type { Goal } from "@/lib/plannerSettings";
+import { useLogItems, type Goal } from "@/lib/plannerSettings";
 import { clampStart, clock12, fmtDuration, fromInputTime, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
 import { AddBox, type Destination, type Shared } from "./AddBox";
 import type { NewTaskStart } from "./NewTask";
@@ -101,6 +102,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, share
   // Bumped when the last open task of today is ticked; each bump plays the burst once.
   const [burst, setBurst] = useState(0);
   const logs = useLogs(date ?? "", log);
+  const logItems = useLogItems();
   const streaks = useStreaks(todos, date ?? "");
 
   const reorder = (id: string, before: string | null) => {
@@ -312,7 +314,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, share
   const earlier = leftFromEarlier(date, today, day.attention.overdue, day.attention.yesterday).items;
   const leftCount = isToday && leftoverHidden(today, earlier.map((i) => i.todo.id)) ? 0 : earlier.length;
 
-  const items = dayLine(shown, { date, now: isToday ? now : null, past: date < today, events: timed, focusId: isToday ? focus?.todoId : undefined, gaps: !filtered });
+  const habits = filtered ? [] : habitsDone(log, logItems, date); // a filter is for tasks
+  const items = dayLine(shown, { date, now: isToday ? now : null, past: date < today, events: timed, focusId: isToday ? focus?.todoId : undefined, gaps: !filtered, habits });
   const atNow = items.find((i) => i.kind === "now");
   // Off the line (hour by hour, filtered out, its time cleared) it opens in the window after all.
   const onLine = laptop && !!openTask?.line && view === "line" && items.some((i) => (i.kind === "done" || i.kind === "block" || i.kind === "now") && i.todo?.id === openTask.id);
@@ -385,7 +388,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, share
           <div className="flex flex-col gap-3 max-lg:pl-2">
             {checkInNode}
             {card}
-            <Timeline todos={shown} log={log} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} />
+            <Timeline todos={shown} log={log} habits={habits} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} />
             <WrapUp ref={wrapRef} date={date} log={log} onChange={setLog} />
           </div>
         ) : (

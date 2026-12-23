@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestStreak, dayList, dayStatus, habitCells, habitProgress, habitRate, habitStreak, habitSummary, targetLabel, valueOf, waterItem, weekCount } from "./plannerHabits";
+import { bestStreak, dayList, dayStatus, habitCells, habitProgress, habitRate, habitStreak, habitSummary, habitsDone, targetLabel, valueOf, waterItem, weekCount } from "./plannerHabits";
 import type { LogItemDef } from "./plannerSettings";
 import type { DayLog } from "./todos";
 
@@ -7,6 +7,18 @@ import type { DayLog } from "./todos";
 const tick = (id: string, target?: LogItemDef["target"]): LogItemDef => ({ id, label: id, kind: "tick", order: 0, ...(target ? { target } : {}) });
 const num = (id: string, target?: LogItemDef["target"], unit?: string): LogItemDef => ({ id, label: id, kind: "number", order: 0, ...(unit ? { unit } : {}), ...(target ? { target } : {}) });
 const ticked = (...ids: string[]): DayLog => ({ ticks: Object.fromEntries(ids.map((id) => [id, {}])) });
+
+describe("habitsDone", () => {
+  it("has the ticks and the numbers that met their target, with their times", () => {
+    const log: DayLog = { ticks: { bath: { at: 430 }, yoga: {} }, counts: { walk: 8000, read: 5, coffee: 3, notes: 2, old: 4 }, countsAt: { walk: 1100, read: 600, coffee: 700, notes: 800 } };
+    const items = [tick("bath"), tick("yoga"), tick("brush"), num("walk", { kind: "daily", n: 8000 }, "steps"), num("read", { kind: "daily", n: 20 }), num("coffee", { kind: "atMost", n: 2 }), num("notes"), num("old")];
+    expect(habitsDone(log, items, "2026-12-07")).toEqual([
+      { id: "bath", label: "bath", at: 430 },
+      { id: "walk", label: "walk", at: 1100, note: "8,000 steps" },
+      { id: "notes", label: "notes", at: 800, note: "2" },
+    ]);
+  });
+});
 
 describe("valueOf", () => {
   it("reads a tick, a count and water", () => {

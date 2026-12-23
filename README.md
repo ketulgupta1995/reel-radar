@@ -99,7 +99,7 @@ Data is synced as separate docs, so a change only moves the doc it touches:
 | `history` | `displayed` and `shown`: titles the old Discover and Recommendations pages showed. Kept for older copies; the current app doesn't add to them |
 | `planner-YYYY-MM` | One month of todos |
 | `planner-daily` | Repeating tasks |
-| `planner-log` | Per-day wake and sleep time, weight, water, day log ticks and counts, review notes, and when a weekly review was finished |
+| `planner-log` | Per-day wake and sleep time, weight, water, day log ticks and counts (with their times), review notes, and when a weekly review was finished |
 | `planner-lists` | The planner's lists and their items (photos and voice notes only as references) |
 | `planner-settings` | Tag changes, day templates, goals (with `archivedAt` once archived) and day log items with their targets (built-ins have no entry until changed; the water goal is kept as a removed item with the id `water`) |
 | `planner-bin` | Tasks deleted, dropped or cleared in the last 7 days |

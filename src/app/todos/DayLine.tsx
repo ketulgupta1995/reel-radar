@@ -63,6 +63,18 @@ function DoneRow({ todo, at, streak, actions }: { todo: Todo; at: number | null;
   );
 }
 
+// A finished habit, where it was done. It is undone where it's ticked, in Habits.
+function HabitRow({ habit }: { habit: LineItem & { kind: "habit" } }) {
+  return (
+    <Node time={clock12(habit.at)} kind="done">
+      <div data-habit={habit.key} className="-mt-1 flex min-h-11 items-center gap-2 text-bf-muted lg:mt-0 lg:min-h-8">
+        <span className="min-w-0 break-words text-sm font-semibold line-through lg:text-[13px]">{habit.label}</span>
+        <span className="shrink-0 font-bfm text-[11px]">{habit.note ?? "Habit"}</span>
+      </div>
+    </Node>
+  );
+}
+
 // A block to come (or one that came and went unticked): a bar in its tag's colour, its name and small line, and its tick.
 function Block({ todo, date, today, streak, actions, hold, laptop }: { todo: Todo; date: string; today: string; streak?: number; actions: RowActions; hold: Hold; laptop: boolean }) {
   const moves = useRowMoves(todo, actions, hold, laptop);
@@ -152,7 +164,7 @@ function Gap({ gap, laptop, dragging, over, onAdd, onPlace }: { gap: LineItem & 
 
 // The day from top to bottom on one line: the check-in, what's done, the time now with the block under way, what's next
 // with the free time between, and the wrap-up. The items and their order come from dayLine() (lib/plannerToday.ts).
-// On a phone the finished tasks fold into "n done"; a laptop lists them. `card` is the block or task at now.
+// On a phone the finished tasks and habits fold into "n done"; a laptop lists them. `card` is the block or task at now.
 export function DayLine({
   items,
   todos,
@@ -210,11 +222,12 @@ export function DayLine({
   }, []);
   const dragging = dragged || (!!hold.held && !hold.held.inTray);
 
-  const done = items.filter((i): i is LineItem & { kind: "done" } => i.kind === "done");
+  const isDone = (i: LineItem) => i.kind === "done" || i.kind === "habit";
+  const done = items.filter(isDone);
   const fold = !laptop && done.length > 0;
   const nowAt = items.findIndex((i) => i.kind === "now");
   // A phone opens with the "n done" line under its header, unless blocks that came and went stand between it and now.
-  const anchorFold = fold && nowAt >= 0 && !items.slice(0, nowAt).some((i) => i.kind !== "done");
+  const anchorFold = fold && nowAt >= 0 && !items.slice(0, nowAt).some((i) => !isDone(i));
 
   const line = (i: LineItem) => {
     if (details && (i.kind === "done" || i.kind === "block") && i.todo.id === details.id)
@@ -224,6 +237,7 @@ export function DayLine({
         </Node>
       );
     if (i.kind === "done") return <DoneRow key={i.key} todo={i.todo} at={i.at} streak={streaks.get(i.todo.id)} actions={actions} />;
+    if (i.kind === "habit") return <HabitRow key={i.key} habit={i} />;
     if (i.kind === "block") return <Block key={i.key} todo={i.todo} date={date} today={today} streak={streaks.get(i.key)} actions={actions} hold={hold} laptop={laptop} />;
     if (i.kind === "gap") return <Gap key={i.key} gap={i} laptop={laptop} dragging={dragging} over={hold.held?.at ?? null} onAdd={onAdd} onPlace={onPlace} />;
     if (i.kind === "event")
@@ -279,7 +293,7 @@ export function DayLine({
         </Node>
       )}
       {fold && doneOpen && done.map(line)}
-      {items.filter((i) => !fold || i.kind !== "done").map(line)}
+      {items.filter((i) => !fold || !isDone(i)).map(line)}
       <Node time="Night">{wrapUp}</Node>
     </ol>
   );

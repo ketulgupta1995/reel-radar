@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_DURATION, type Todo } from "@/lib/todos";
+import type { HabitDone } from "@/lib/plannerHabits";
 import { hhmm, laneMarks, timelineFrom, type DayMark } from "@/lib/plannerToday";
 import { tagColor } from "@/lib/plannerSettings";
 import type { CalEvent } from "@/lib/calendarIcs";
@@ -61,9 +62,9 @@ export function QuickAdd({ start, style, onDone }: { start: number; style?: Reac
 // The day by the hour: the other view of the timeline, picked behind ⋯ (a laptop is told by a media query read after the
 // first render). Phone: the whole day by the hour at 64 px. Laptop: 55 px an hour, from the earlier of the wake
 // time and the first block (06:00 if neither) to midnight, scrolled to now on today. It has the time now, blocks in their tag colours, the time now, and the
-// Done lane down the right edge (wake, sleep, water and what was ticked without a block of its own; a block
+// Done lane down the right edge (wake, sleep, water, habits and what was ticked without a block of its own; a block
 // shows its own tick time). Tap a gap to add; drag a block to move it, or its bottom edge to change its length.
-export function Timeline({ todos, log, date, now, actions, external }: { todos: Todo[]; log: DayLog; date: string; now: number | null; actions: ScheduleActions; external?: CalEvent[] }) {
+export function Timeline({ todos, log, habits, date, now, actions, external }: { todos: Todo[]; log: DayLog; habits?: HabitDone[]; date: string; now: number | null; actions: ScheduleActions; external?: CalEvent[] }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<number | null>(null);
@@ -81,7 +82,7 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
   const resize = useBlockResize((t, _date, duration) => actions.onLength(t, duration), hourPx);
   const blocks = todos.filter((t) => t.start !== undefined);
   const lanes = layoutBlocks(blocks);
-  const marks = laneMarks(log, todos, date, (MARK_PX / hourPx) * 60, from > 0 ? from + (MARK_PX / hourPx) * 30 : 0);
+  const marks = laneMarks(log, todos, date, (MARK_PX / hourPx) * 60, from > 0 ? from + (MARK_PX / hourPx) * 30 : 0, habits);
   const [openMark, setOpenMark] = useState<string | null>(null);
   const shownMark = marks.find((m) => m.key === openMark);
 

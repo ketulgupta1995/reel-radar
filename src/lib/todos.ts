@@ -93,9 +93,10 @@ type LogDoc = { items: LogItem[] };
 // A day's log: when you woke and slept (HH:MM), the water you drank (millilitres, and when each drink was
 // logged as minutes after midnight), a short review, and the log items (plannerSettings): `ticks` holds
 // the ticked ones, with when they were ticked (minutes after midnight) if that was on the day itself,
-// and `counts` the numbers (steps walked). `calImported`: the calendar events already made tasks on this day, so a
+// and `counts` the numbers (steps walked), with `countsAt` when each was last changed (minutes after midnight, on the day
+// itself only). `calImported`: the calendar events already made tasks on this day, so a
 // task deleted or moved away isn't made again.
-export type DayLog = { wake?: string; sleep?: string; water?: number; drinks?: { at: number; ml: number }[]; weight?: number; well?: string; bad?: string; improve?: string; reviewedAt?: number; ticks?: Record<string, { at?: number }>; counts?: Record<string, number>; calImported?: string[] }; // reviewedAt: on a week's Sunday, when its weekly review was finished
+export type DayLog = { wake?: string; sleep?: string; water?: number; drinks?: { at: number; ml: number }[]; weight?: number; well?: string; bad?: string; improve?: string; reviewedAt?: number; ticks?: Record<string, { at?: number }>; counts?: Record<string, number>; countsAt?: Record<string, number>; calImported?: string[] }; // reviewedAt: on a week's Sunday, when its weekly review was finished
 
 const DAILY_DOC = "planner-daily";
 const LOG_DOC = "planner-log";
@@ -487,6 +488,8 @@ export function updateDayLog(date: string, change: { [K in keyof DayLog]?: DayLo
   for (const k of ["well", "bad", "improve"] as const) if (!log[k]?.trim()) delete log[k];
   if (log.ticks) log.ticks = cleanTicks(log.ticks);
   if (log.counts) log.counts = cleanCounts(log.counts);
+  if (log.countsAt) log.countsAt = cleanCountsAt(log.countsAt, log.counts);
+  if (log.countsAt && !Object.keys(log.countsAt).length) delete log.countsAt;
   if (log.ticks && !Object.keys(log.ticks).length) delete log.ticks;
   if (log.counts && !Object.keys(log.counts).length) delete log.counts;
   if (log.calImported) log.calImported = cleanImported(log.calImported);
@@ -524,16 +527,31 @@ export function cleanCounts(raw: unknown): Record<string, number> {
   );
 }
 
+// The times of the counts: only well-formed ones, for counts that are there.
+export function cleanCountsAt(raw: unknown, counts: Record<string, number> = {}): Record<string, number> {
+  if (!raw || typeof raw !== "object") return {};
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, number] => isMinute(e[1]) && e[0] in counts));
+}
+
 // Tick a log item, or untick it. `at` (minutes after midnight) is when, for a tick made on the day itself.
 export function setLogTick(date: string, id: string, ticked: boolean, at?: number): DayLog {
   const { [id]: _old, ...rest } = loadDayLog(date).ticks ?? {};
   return updateDayLog(date, { ticks: ticked ? { ...rest, [id]: at !== undefined ? { at } : {} } : rest });
 }
 
-// Set a counted item (steps walked); nothing, or zero, clears it.
+// Set a counted item (steps walked); nothing, or zero, clears it. A change made on the day itself keeps when it was made,
+// whoever makes it (typed, or filled in by Piano or Books); saving the same number again leaves the time as it was.
 export function setLogCount(date: string, id: string, n: number | undefined): DayLog {
-  const { [id]: _old, ...rest } = loadDayLog(date).counts ?? {};
-  return updateDayLog(date, { counts: n && n > 0 ? { ...rest, [id]: Math.round(n) } : rest });
+  const log = loadDayLog(date);
+  const { [id]: old, ...rest } = log.counts ?? {};
+  const value = n && n > 0 ? Math.round(n) : undefined;
+  if (value === old) return log;
+  const { [id]: _at, ...times } = log.countsAt ?? {};
+  const d = new Date();
+  return updateDayLog(date, {
+    counts: value ? { ...rest, [id]: value } : rest,
+    countsAt: value && date === toDateString(d) ? { ...times, [id]: d.getHours() * 60 + d.getMinutes() } : times,
+  });
 }
 
 // Add (or, with a negative amount, remove) water; never below zero. `at` (minutes after midnight) records

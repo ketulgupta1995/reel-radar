@@ -648,6 +648,29 @@ describe("day log", () => {
     expect(loadDayLog(D1)).toEqual({});
   });
 
+  it("keeps when a count was last changed, on the day itself only", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(`${D1}T18:20`));
+      setLogCount(D1, "walk", 4000);
+      vi.setSystemTime(new Date(`${D1}T19:05`));
+      setLogCount(D1, "walk", 4000); // the same again
+      expect(loadDayLog(D1).countsAt).toEqual({ walk: 1100 });
+      setLogCount(D1, "walk", 8000);
+      expect(loadDayLog(D1).countsAt).toEqual({ walk: 1145 });
+      vi.setSystemTime(new Date(`${shiftDate(D1, 1)}T09:00`));
+      setLogCount(D1, "walk", 9000);
+      expect(loadDayLog(D1)).toEqual({ counts: { walk: 9000 } });
+      updateDayLog(D1, { countsAt: { walk: 60, gone: 70, bad: -1 } });
+      expect(loadDayLog(D1).countsAt).toEqual({ walk: 60 });
+      updateDayLog(D1, { countsAt: "x" as never });
+      setLogCount(D1, "walk", 0);
+      expect(loadDayLog(D1)).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps only well-formed ticks and counts", () => {
     updateDayLog(D1, {
       ticks: { ok: { at: 60 }, late: { at: 99999 }, half: { at: 1.5 }, bad: 5 as never, none: null as never },

@@ -126,8 +126,8 @@ describe("import", () => {
   });
 
   it("keeps only well-formed ticks and counts from a backup", async () => {
-    await importPlanner(backupFile({ app: "planner", days: {}, log: { [D1]: { ticks: { ok: { at: 60 }, bad: "x", late: { at: -4 } }, counts: { walk: "lots", run: 12 } } } }));
-    expect(loadDayLog(D1)).toEqual({ ticks: { ok: { at: 60 }, late: {} }, counts: { run: 12 } });
+    await importPlanner(backupFile({ app: "planner", days: {}, log: { [D1]: { ticks: { ok: { at: 60 }, bad: "x", late: { at: -4 } }, counts: { walk: "lots", run: 12 }, countsAt: { walk: 60, run: 70 } } } }));
+    expect(loadDayLog(D1)).toEqual({ ticks: { ok: { at: 60 }, late: {} }, counts: { run: 12 }, countsAt: { run: 70 } });
   });
 
   it("round-trips goals, and task deadlines and goal links", async () => {

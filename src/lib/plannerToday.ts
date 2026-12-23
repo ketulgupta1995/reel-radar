@@ -1,3 +1,4 @@
+import type { HabitDone } from "./plannerHabits";
 import { fmtTime } from "./reminders";
 import { DEFAULT_DURATION, shiftDate, sortTodos, toDateString, type DayLog, type OverdueTodo, type Todo } from "./todos";
 
@@ -41,13 +42,13 @@ export function dayProgress(todos: Todo[]): DayProgress {
 }
 
 // The schedule's Done column: wake and sleep, water (drinks within the same quarter hour together), and
-// each task and checklist item ticked off on this day, at the time it was ticked. Both planners draw it.
+// each habit, task and checklist item ticked off on this day, at the time it was ticked. Both planners draw it.
 // `clock` is the time to show when it isn't where the mark sits (a bedtime after midnight sits at the day's end); `ms` is when a tick happened.
 export type DayMark = { key: string; at: number; text: string; time?: string; tone: "emerald" | "amber" | "violet" | "sky"; title?: string; clock?: number; ms?: number };
 const snapMark = (mins: number) => Math.round(mins / 15) * 15;
 
 // With `lane`, a ticked task that has its own block is left out: the block shows its tick time itself.
-export function dayMarks(log: DayLog, todos: Todo[], date: string, opts: { lane?: boolean } = {}): DayMark[] {
+export function dayMarks(log: DayLog, todos: Todo[], date: string, opts: { lane?: boolean; habits?: HabitDone[] } = {}): DayMark[] {
   const marks: DayMark[] = [];
   const clock = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
   if (log.wake) marks.push({ key: "wake", at: clock(log.wake), text: `🌅 Woke ${fmtTime(clock(log.wake))}`, tone: "amber" });
@@ -60,6 +61,11 @@ export function dayMarks(log: DayLog, todos: Todo[], date: string, opts: { lane?
   const slots = new Map<number, number>();
   for (const d of log.drinks ?? []) slots.set(snapMark(d.at), (slots.get(snapMark(d.at)) ?? 0) + d.ml);
   slots.forEach((ml, at) => marks.push({ key: `water-${at}`, at, text: `💧 ${ml} ml · ${fmtTime(at)}`, tone: "sky" }));
+  for (const h of opts.habits ?? []) {
+    const text = h.note ? `${h.label} · ${h.note}` : h.label;
+    const time = fmtTime(h.at);
+    marks.push({ key: `habit-${h.id}`, at: h.at, text: `✓ ${text}`, time, tone: "emerald", title: `${text} · done ${time}`, ms: new Date(`${date}T${hhmm(h.at)}`).getTime() });
+  }
   // Tasks and checklist items ticked off on this day, at the time they were ticked.
   const doneToday = (ms?: number) => ms !== undefined && toDateString(new Date(ms)) === date;
   const minuteOf = (ms: number) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes();
@@ -147,7 +153,7 @@ export function stackMarks(marks: LaneMark[], minGap: number, floor = 0): LaneMa
 }
 
 // What the lane holds for a day, ready to draw. `minGap` is one mark's height in minutes.
-export const laneMarks = (log: DayLog, todos: Todo[], date: string, minGap: number, floor = 0): LaneMark[] => stackMarks(groupMarks(dayMarks(log, todos, date, { lane: true })), minGap, floor);
+export const laneMarks = (log: DayLog, todos: Todo[], date: string, minGap: number, floor = 0, habits: HabitDone[] = []): LaneMark[] => stackMarks(groupMarks(dayMarks(log, todos, date, { lane: true, habits })), minGap, floor);
 
 // ---------------- Left from earlier ----------------
 
@@ -198,10 +204,11 @@ export function timelineFrom(wake: string | undefined, todos: Todo[]): number {
 
 // ---------------- The day as one line ----------------
 
-// Today's timeline, top to bottom: what's done (at the time it was ticked), blocks that came and went, the time now with
+// Today's timeline, top to bottom: what's done, tasks and habits (at the time each was ticked), blocks that came and went, the time now with
 // the block under way, then what's next with the free time between. Only the order and the times are decided here.
 export type LineItem =
   | { kind: "done"; key: string; at: number | null; todo: Todo }
+  | { kind: "habit"; key: string; at: number; label: string; note?: string }
   | { kind: "block"; key: string; at: number; end: number; todo: Todo }
   | { kind: "event"; key: string; at: number; end: number; title: string }
   | { kind: "now"; key: string; at: number; todo: Todo | null; end: number }
@@ -214,8 +221,8 @@ const LAST_GAP = 23 * 60; // nor is what's left of the day after this
 
 // `now` is null on any day but today; `past` leaves out the free time (it's gone). A task being focused on (`focusId`)
 // takes the place at now, whenever it was planned for. `gaps: false` while a filter hides some of the blocks.
-export function dayLine(todos: Todo[], opts: { date: string; now: number | null; past?: boolean; events?: LineEvent[]; focusId?: string; gaps?: boolean }): LineItem[] {
-  const { date, now, past, events = [], focusId, gaps = true } = opts;
+export function dayLine(todos: Todo[], opts: { date: string; now: number | null; past?: boolean; events?: LineEvent[]; focusId?: string; gaps?: boolean; habits?: HabitDone[] }): LineItem[] {
+  const { date, now, past, events = [], focusId, gaps = true, habits = [] } = opts;
   const open = todos.filter((t) => !t.completed);
   const focused = now === null || !focusId ? undefined : open.find((t) => t.id === focusId);
   const blocks = open.filter((t) => t.start !== undefined && t.id !== focused?.id);
@@ -225,10 +232,10 @@ export function dayLine(todos: Todo[], opts: { date: string; now: number | null;
     const d = new Date(t.doneAt);
     return d.getHours() * 60 + d.getMinutes();
   };
-  const done = todos
-    .filter((t) => t.completed)
-    .map((todo): LineItem & { kind: "done" } => ({ kind: "done", key: todo.id, at: doneAt(todo), todo }))
-    .sort((a, b) => (a.at ?? -1) - (b.at ?? -1));
+  const done = [
+    ...todos.filter((t) => t.completed).map((todo): LineItem & { kind: "done" } => ({ kind: "done", key: todo.id, at: doneAt(todo), todo })),
+    ...habits.map((h): LineItem & { kind: "habit" } => ({ kind: "habit", key: `habit-${h.id}`, at: h.at, label: h.label, note: h.note })),
+  ].sort((a, b) => (a.at ?? -1) - (b.at ?? -1));
   const timed = [
     ...blocks.filter((t) => t !== live).map((todo): LineItem & { kind: "block" } => ({ kind: "block", key: todo.id, at: todo.start!, end: endOf(todo), todo })),
     ...events.map((e, i): LineItem & { kind: "event" } => ({ kind: "event", key: `event-${i}`, at: e.start, end: e.end, title: e.title })),

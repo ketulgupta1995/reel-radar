@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
 import { loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
-import { T, Y, todo, at, open, tasks, line, heading, showHours } from "@/test/planner";
+import { T, Y, todo, at, open, tasks, line, heading, showHours, tiles } from "@/test/planner";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));
 
@@ -292,5 +292,34 @@ describe("the header on a phone", () => {
     fireEvent.click(screen.getByLabelText("Fold the check-in"));
     fireEvent.click(screen.getByLabelText("More water"));
     expect(loadDayLog(Y).water).toBe(250);
+  });
+});
+
+describe("habits on the timeline", () => {
+  it("come in when they're ticked, folded with what's done, and go when unticked", async () => {
+    saveTodos([todo("Gym", { completed: true, doneAt: new Date(2026, 10, 8, 8, 0).getTime() })], T);
+    open();
+    await line().findByText("1 done");
+    fireEvent.click(tiles().getByRole("button", { name: /^Bath/ }));
+    fireEvent.click(line().getByText("2 done"));
+    const row = line().getByText("Bath").closest("li")!;
+    expect(row.textContent).toContain("9:40");
+    fireEvent.click(tiles().getByRole("button", { name: /1 done/ }));
+    fireEvent.click(tiles().getByRole("button", { name: /^Bath/ }));
+    expect(line().queryByText("Bath")).toBeNull();
+    expect(line().getByText("1 done")).toBeTruthy();
+  });
+
+  it("show a number with its amount, also in the hour view", async () => {
+    open();
+    await heading("Today");
+    fireEvent.click(tiles().getByRole("button", { name: /^Walk/ }));
+    const input = tiles().getByLabelText("Walk, steps");
+    fireEvent.change(input, { target: { value: "8000" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(line().getByText("1 done"));
+    expect(line().getByText("8,000 steps")).toBeTruthy();
+    await showHours();
+    expect(within(screen.getByRole("region", { name: "Hours" })).getByTitle(/Walk · 8,000 steps/)).toBeTruthy();
   });
 });
