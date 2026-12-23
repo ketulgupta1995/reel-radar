@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { activeLists, addList, moveTodoToList, syncLists, STARTER_LISTS, type RememberList } from "@/lib/lists";
 import { computePlannerStats } from "@/lib/plannerStats";
 import { computeGoalProgress, reviewWeek } from "@/lib/plannerInsights";
+import { wantsStep } from "@/lib/goalProgress";
 import { activeGoals, useGoals } from "@/lib/plannerSettings";
 import { parseQuickAdd } from "@/lib/quickAdd";
 import { missingDailyTasks } from "@/lib/reminders";
@@ -240,7 +241,7 @@ function LookBack({ start, end, version }: { start: string; end: string; version
                     <div className="h-full rounded-full bg-bf-ink" style={{ width: `${p.percent}%` }} />
                   </div>
                 )}
-                {p.open.length === 0 && p.repeats.length === 0 ? (
+                {p.open.length === 0 && p.repeats.length === 0 && wantsStep(p.goal, end) ? (
                   <p className="mt-1.5 text-xs font-bold text-bf-late">No next step planned. Add one in the Plan ahead step.</p>
                 ) : (
                   p.doneInRange === 0 && <p className="mt-1.5 text-xs text-bf-muted">Nothing moved this week.</p>

@@ -7,6 +7,7 @@ import { DEFAULT_DURATION, missingDailyTasks, repeatsOn, weekOf, type RepeatRule
 import { SETTINGS_DOC, loadTemplates, saveTemplate, type TemplateItem } from "@/lib/plannerSettings";
 import { copyMedia, deleteMedia, type MediaRef } from "@/lib/media";
 import type { CalEvent } from "@/lib/calendarIcs";
+import { MAX_WHYS, type Why, type WhyId } from "@/lib/postpone";
 
 export { DEFAULT_DURATION, dueReminders, repeatsOn, weekday, type RepeatRule } from "@/lib/reminders";
 
@@ -26,6 +27,8 @@ export type Todo = {
   priority?: Priority;
   carriedFrom?: string; // YYYY-MM-DD the task was moved from
   postponed?: number; // times it was pushed to a later day; see postponeCount()
+  askWhy?: true; // it was just put off, and why hasn't been answered yet
+  whys?: Why[]; // the reasons given, oldest first
   start?: number; // planner start, minutes since midnight
   duration?: number; // planner length in minutes
   dailyId?: string; // set when this is one day's copy of a daily task
@@ -369,7 +372,28 @@ export const SLIPPING_AFTER = 3; // postponed this many times, the planner asks 
 export const postponeCount = (t: Todo): number => t.postponed ?? (t.carriedFrom ? 1 : 0);
 
 // A todo pushed to a later day: it remembers where it started and how often this has happened.
-const pushedFrom = (t: Todo, from: string): Todo => ({ ...t, carriedFrom: t.carriedFrom ?? from, postponed: postponeCount(t) + 1 });
+const pushedFrom = (t: Todo, from: string): Todo => ({ ...t, carriedFrom: t.carriedFrom ?? from, postponed: postponeCount(t) + 1, askWhy: true });
+
+// Tells the page that tasks were put off, so it can ask why (WhyMoved). `todo` is the task as it was, to put it back.
+export type Moved = { todo: Todo; from: string; to: string };
+export const POSTPONED_EVENT = "planner-postponed";
+const announce = (moved: Moved[]) => moved.length && window.dispatchEvent(new CustomEvent<Moved[]>(POSTPONED_EVENT, { detail: moved }));
+
+// Every put-off task still waiting for its reason, on any day.
+export const getAskWhy = (): OverdueTodo[] =>
+  getAllStoredDates().flatMap((date) => loadTodos(date).filter((t) => t.askWhy && !t.completed).map((todo) => ({ date, todo })));
+
+// Keep why a task was put off (or missed), and stop asking.
+export function answerWhy(id: string, date: string, why: WhyId): void {
+  saveTodos(
+    loadTodos(date).map((t) => {
+      if (t.id !== id) return t;
+      const { askWhy: _a, ...rest } = t;
+      return { ...rest, whys: [...(t.whys ?? []), { at: getTodayDate(), why }].slice(-MAX_WHYS) };
+    }),
+    date
+  );
+}
 
 export type OverdueTodo = { date: string; todo: Todo };
 
@@ -396,6 +420,7 @@ export function getDueTodos(today: string): OverdueTodo[] {
 // Move overdue todos onto `date`. Like carrying over from yesterday, they lose their time slot.
 export function carryOverdueTo(date: string, items: OverdueTodo[]): Todo[] {
   const moved: Todo[] = [];
+  const before: Moved[] = [];
   for (const from of Array.from(new Set(items.map((i) => i.date)))) {
     const ids = new Set(items.filter((i) => i.date === from).map((i) => i.todo.id));
     const source = loadTodos(from);
@@ -403,11 +428,13 @@ export function carryOverdueTo(date: string, items: OverdueTodo[]): Todo[] {
       if (!ids.has(t.id)) continue;
       const { start: _s, duration: _d, order: _o, ...rest } = t;
       moved.push(pushedFrom(rest, from));
+      before.push({ todo: t, from, to: date });
     }
     saveTodos(source.filter((t) => !ids.has(t.id)), from);
   }
   const updated = [...loadTodos(date), ...moved];
   saveTodos(updated, date);
+  announce(before);
   return updated;
 }
 
@@ -830,6 +857,7 @@ export function moveTodoToDate(id: string, from: string, to: string, schedule?: 
   saveTodos(source.filter((t) => t.id !== id), from);
   const updated = [...loadTodos(to), moved];
   saveTodos(updated, to);
+  if (postponing) announce([{ todo, from, to }]);
   return updated;
 }
 
@@ -839,7 +867,7 @@ export function moveTodoToDate(id: string, from: string, to: string, schedule?: 
 export function copyTodoToDate(id: string, from: string, to: string, schedule?: Schedule): Todo[] {
   const todo = loadTodos(from).find((t) => t.id === id);
   if (!todo) return loadTodos(to);
-  const { start: _s, duration: _d, dailyId: _id, carriedFrom: _c, spent: _sp, order: _o, doneAt: _da, due: _due, subtasks, media, ...rest } = todo;
+  const { start: _s, duration: _d, dailyId: _id, carriedFrom: _c, askWhy: _aw, whys: _w, spent: _sp, order: _o, doneAt: _da, due: _due, subtasks, media, ...rest } = todo;
   const copy: Todo = {
     ...rest,
     id: crypto.randomUUID(),

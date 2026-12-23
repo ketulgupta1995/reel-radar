@@ -65,3 +65,25 @@ export function planDay(todos: Todo[], window: DayWindow, now?: number): DayPlan
   }
   return { placed, unplaced };
 }
+
+// How long a task really takes: the middle of what the focus timer recorded the last times a task with this name was
+// finished, to the nearest 15 minutes. Undefined until it has been timed twice.
+export function usualLength(text: string, days: Record<string, Todo[]>): number | undefined {
+  const name = text.trim().toLowerCase();
+  const spent = Object.keys(days)
+    .sort()
+    .flatMap((d) => days[d].filter((t) => t.completed && (t.spent ?? 0) >= 5 && t.text.trim().toLowerCase() === name).map((t) => t.spent!))
+    .slice(-5);
+  return spent.length < 2 ? undefined : Math.max(SNAP, Math.round(median(spent) / SNAP) * SNAP);
+}
+
+// The day as planDay should see it to plan again: missed blocks lose their time, so they are placed anew, and tasks that
+// have been timed before get the length they really take.
+export function readyToPlan(todos: Todo[], missed: Set<string>, days: Record<string, Todo[]>): Todo[] {
+  return todos.map((t) => {
+    const { start: _s, ...rest } = t;
+    const next: Todo = missed.has(t.id) && !t.dailyId ? rest : t;
+    const usual = canAutoSchedule(next) ? usualLength(t.text, days) : undefined;
+    return usual ? { ...next, duration: usual } : next;
+  });
+}

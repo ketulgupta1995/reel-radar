@@ -1,5 +1,5 @@
 import { ConflictError, readDoc, writeDoc, type ReadResult } from "@/lib/docStore";
-import { DEFAULT_DURATION, REMINDER_LEADS, dueReminders, missingDailyTasks, reminderBody, reminderKey, weekOf } from "@/lib/reminders";
+import { DEFAULT_DURATION, REMINDER_LEADS, dueChecks, dueReminders, missingDailyTasks, reminderBody, reminderKey, validChecks, weekOf, type Checks } from "@/lib/reminders";
 import { same } from "@/lib/syncDocs";
 import { sendPush, vapidConfig, type PushTarget } from "@/lib/webPush";
 import type { DailyTask, Todo } from "@/lib/todos";
@@ -11,7 +11,8 @@ import type { DailyTask, Todo } from "@/lib/todos";
 export type PushSub = PushTarget & {
   lead: number; // minutes before a block
   timeZone: string; // the planner's days and times are this device's local ones
-  sent: string[]; // reminderKey()s already delivered, kept for the current day
+  checks?: Checks; // when to ask about the day; unset = only reminders
+  sent: string[]; // reminderKey()s and check keys already delivered, kept for the current day
 };
 
 const PUSH_DOC = "push-subscriptions";
@@ -47,13 +48,14 @@ const isKey = (v: unknown, length: number): v is string =>
 
 // A device's request to get reminders, checked, or null if anything about it is off.
 export function parseSubscription(body: unknown): Omit<PushSub, "sent"> | null {
-  const { subscription, lead, timeZone } = (body ?? {}) as { subscription?: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }; lead?: unknown; timeZone?: unknown };
+  const { subscription, lead, timeZone, checks } = (body ?? {}) as { subscription?: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }; lead?: unknown; timeZone?: unknown; checks?: unknown };
   const endpoint = subscription?.endpoint;
   const p256dh = subscription?.keys?.p256dh;
   const auth = subscription?.keys?.auth;
   if (!validEndpoint(endpoint) || !isKey(p256dh, 65) || !isKey(auth, 16)) return null;
   if (typeof lead !== "number" || !REMINDER_LEADS.includes(lead) || !validTimeZone(timeZone)) return null;
-  return { endpoint, p256dh, auth, lead, timeZone };
+  if (checks !== undefined && !validChecks(checks)) return null;
+  return { endpoint, p256dh, auth, lead, timeZone, ...(checks ? { checks: { morning: checks.morning, night: checks.night } } : {}) };
 }
 
 async function readSubs(): Promise<{ subs: PushSub[]; etag?: string }> {
@@ -101,7 +103,7 @@ const itemsOf = <T>(doc: ReadResult): T[] => (doc && "data" in doc ? ((doc.data 
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-// A day's scheduled tasks as the server sees them. A repeating task only gets its day's copy when
+// A day's tasks as the server sees them. A repeating task only gets its day's copy when
 // the planner is opened, so a day nobody opened yet still has to count those tasks.
 function dayTodos(month: { date: string; pos: number; todo: Todo }[], daily: DailyTask[], date: string): Todo[] {
   const todos = month.filter((i) => i.date === date).sort((a, b) => a.pos - b.pos).map((i) => i.todo);
@@ -110,15 +112,13 @@ function dayTodos(month: { date: string; pos: number; todo: Todo }[], daily: Dai
   const doneInWeek = (d: DailyTask) =>
     weekOf(date).filter((day) => day !== date && (d.doneDates?.includes(day) || month.some((i) => i.date === day && i.todo.dailyId === d.id && i.todo.completed))).length;
   const copies = missingDailyTasks(daily, todos, date, doneInWeek)
-    .filter((d) => d.start !== undefined)
     .map((d): Todo => ({
       id: `${d.id}:${date}`, // the id the planner gives this day's copy (loadTodosWithDaily)
       text: d.text,
       completed: false,
       createdAt: date,
       dailyId: d.id,
-      start: d.start,
-      duration: d.duration ?? DEFAULT_DURATION,
+      ...(d.start !== undefined ? { start: d.start, duration: d.duration ?? DEFAULT_DURATION } : {}),
       ...(d.note ? { note: d.note } : {}),
     }));
   return [...todos, ...copies];
@@ -148,10 +148,14 @@ export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
     subs.map(async (sub) => {
       const { date, minutes } = clocks.get(sub.endpoint)!;
       const todos = dayTodos(monthItems.get(date.slice(0, 7))!, dailyTasks, date);
-      for (const t of dueReminders(todos, minutes, sub.lead, LATE)) {
-        const tag = reminderKey(date, t);
+      const due = [
+        ...dueReminders(todos, minutes, sub.lead, LATE).map((t) => ({ title: t.text, body: reminderBody(t, minutes), tag: reminderKey(date, t) })),
+        ...(sub.checks ? dueChecks(date, todos, minutes, sub.checks, sub.sent, LATE).map((c) => ({ title: c.title, body: c.body, tag: c.key, act: c.act })) : []),
+      ];
+      for (const d of due) {
+        const { tag } = d;
         if (sub.sent.includes(tag)) continue;
-        const message = { title: clip(t.text, 120), body: clip(reminderBody(t, minutes), 300), tag };
+        const message = { ...d, title: clip(d.title, 120), body: clip(d.body, 300) };
         const status = await sendPush(sub, message, vapid, TTL).catch(() => 0);
         if (status === 404 || status === 410) {
           gone.add(sub.endpoint); // the browser dropped this subscription; it will never work again

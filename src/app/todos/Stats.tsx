@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadAllDayLogs, loadAllTodos, syncAllPlanner, getTodayDate, shiftDate, type DayLog, type Todo } from "@/lib/todos";
 import { tagColor, tagLabel, useTags } from "@/lib/plannerSettings";
 import { computePlannerStats, computeUnscheduled, type PlannerStats } from "@/lib/plannerStats";
+import { countWhys } from "@/lib/postpone";
 import { bucketDate, usageByDay, type UsageBucket } from "@/lib/usageStats";
 import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
 import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tiles, Tip } from "./StatsParts";
@@ -110,6 +111,7 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
           ) : (
             <TaskStats stats={stats} onOpenReview={onOpenReview} unscheduled={<UnscheduledChart days={days} from={from} today={today} />} />
           )}
+          <WhyCard days={days} from={from} to={today} />
           <PatternsCard days={days} logs={logs} from={from} today={today} />
           <TimeFitCard days={days} from={from} today={today} />
         </>
@@ -330,6 +332,35 @@ function UnscheduledChart({ days, from, today }: { days: Record<string, Todo[]>;
 }
 
 const weekdayDate = (date: string) => `${DAY_NAMES[new Date(date + "T00:00:00").getDay()]} ${Number(date.slice(8))} ${new Date(date + "T00:00:00").toLocaleDateString("en-US", { month: "short" })}`;
+
+// The reasons given when tasks were put off, and what helps against the most common one.
+function WhyCard({ days, from, to }: { days: Record<string, Todo[]>; from: string; to: string }) {
+  const whys = countWhys(days, from, to);
+  return (
+    <Card title="What gets in the way" sub="The reasons you gave when a task was put off">
+      {whys.length === 0 ? (
+        <p className="text-sm text-bf-muted">No reasons yet. The planner asks each time a task moves to a later day.</p>
+      ) : (
+        <>
+          <ul className="flex flex-col gap-2 text-sm">
+            {whys.map((w) => (
+              <li key={w.id} className="flex items-center gap-3">
+                <span className="w-36 shrink-0 font-semibold">{w.label}</span>
+                <span aria-hidden className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bf-s2">
+                  <span className="block h-full rounded-full bg-bf-ink" style={{ width: `${(w.n / whys[0].n) * 100}%` }} />
+                </span>
+                <span className="w-8 text-right font-bfm text-xs tabular-nums">{w.n}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm font-bold">
+            Mostly “{whys[0].label.toLowerCase()}”: <span className="font-normal">{whys[0].tip}</span>
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
 
 function CarriedList({ stats, onOpenReview }: { stats: PlannerStats; onOpenReview: () => void }) {
   return (

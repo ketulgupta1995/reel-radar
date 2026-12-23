@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanWhys } from "@/lib/postpone";
 import { cleanMedia } from "@/lib/media";
 import { listsBackup, mergeById, restoreLists, syncLists, type ListsBackup } from "@/lib/lists";
 import { restoreSettings, settingsBackup, type SettingsBackup } from "@/lib/plannerSettings";
@@ -67,12 +68,15 @@ const isTodo = (t: unknown): t is Todo =>
 // Deadlines are compared and shown as dates, so one that isn't a date is left out. Attachments keep
 // only well-formed references (cleanMedia).
 const cleanTodo = (t: Todo): Todo => {
-  const { due, media, ...rest } = t;
+  const { due, media, askWhy, whys, ...rest } = t;
+  const reasons = cleanWhys(whys);
   const refs = cleanMedia(media);
   return {
     ...rest,
     ...(due === undefined || (typeof due === "string" && DATE_RE.test(due)) ? (due !== undefined ? { due } : {}) : {}),
     ...(refs.length ? { media: refs } : {}),
+    ...(askWhy === true ? { askWhy } : {}),
+    ...(reasons.length ? { whys: reasons } : {}),
   };
 };
 const isDailyTask = (t: unknown): t is DailyTask =>

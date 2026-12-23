@@ -188,6 +188,7 @@ export function DayLine({
   streaks,
   checkIn,
   card,
+  ask,
   details,
   wrapUp,
   actions,
@@ -203,6 +204,7 @@ export function DayLine({
   streaks: Map<string, number>;
   checkIn: { node: ReactNode; time?: string; atNow: boolean };
   card: ReactNode; // the card at now, or what stands there when nothing is under way
+  ask: ReactNode; // what the planner asks at now (MomentStrip), often nothing
   details: { id: string; node: ReactNode } | null; // a laptop's open task, shown in its place (under the card for the one at now)
   wrapUp: ReactNode;
   actions: RowActions;
@@ -265,6 +267,7 @@ export function DayLine({
           </div>
         </Node>
       );
+    const asked = <li className="pl-2 empty:hidden lg:pl-0">{ask}</li>;
     const check = checkIn.atNow && <Node key="check-in">{checkIn.node}</Node>;
     if (i.todo)
       return (
@@ -273,6 +276,7 @@ export function DayLine({
             {card}
           </Node>
           {details?.id === i.todo.id && <Node kind="none">{details.node}</Node>}
+          {asked}
           {check}
         </Fragment>
       );
@@ -281,6 +285,7 @@ export function DayLine({
         <li data-now-anchor={!anchorFold || undefined}>
           <NowLine now={i.at} />
         </li>
+        {asked}
         {card && <Node kind="none">{card}</Node>}
         {check}
       </Fragment>

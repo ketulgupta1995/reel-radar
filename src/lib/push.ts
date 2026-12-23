@@ -1,3 +1,5 @@
+import { DEFAULT_CHECKS, validChecks, type Checks } from "@/lib/reminders";
+
 // The browser side of reminders: installing the service worker (public/sw.js), subscribing this
 // device to pushes, and showing notifications. Browsers without these features report false, and
 // the planner page falls back to reminding only while it's open.
@@ -30,7 +32,7 @@ async function subscribe(lead: number): Promise<boolean> {
     const saved = await fetch("/api/push", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subscription: sub.toJSON(), lead, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      body: JSON.stringify({ subscription: sub.toJSON(), lead, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, checks: loadChecks() ?? undefined }),
     });
     return saved.ok;
   } catch (err) {
@@ -92,6 +94,28 @@ export function saveReminderLead(lead: number | null): void {
   try {
     if (lead === null) localStorage.removeItem(REMINDER_KEY);
     else localStorage.setItem(REMINDER_KEY, String(lead));
+  } catch {
+    // Storage unavailable: the setting just won't persist.
+  }
+}
+
+// When the planner asks about the day (dueChecks), kept in this browser: the usual times until changed, "off" = never.
+const CHECKS_KEY = "reel-radar-planner-checks";
+
+export function loadChecks(): Checks | null {
+  try {
+    const raw = localStorage.getItem(CHECKS_KEY);
+    if (raw === "off") return null;
+    const saved = JSON.parse(raw ?? "null");
+    return validChecks(saved) ? saved : DEFAULT_CHECKS;
+  } catch {
+    return DEFAULT_CHECKS;
+  }
+}
+
+export function saveChecks(checks: Checks | null): void {
+  try {
+    localStorage.setItem(CHECKS_KEY, checks ? JSON.stringify(checks) : "off");
   } catch {
     // Storage unavailable: the setting just won't persist.
   }

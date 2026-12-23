@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dayWindow, planDay, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/autoSchedule";
-import { disablePush, enablePush, loadReminderLead, notify, saveReminderLead } from "@/lib/push";
-import { REMINDER_LEADS, reminderBody, reminderKey } from "@/lib/reminders";
-import { applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadTodos, saveDayAsTemplate, scheduleTodo, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
+import { dayWindow, planDay, readyToPlan, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/autoSchedule";
+import { goalSteps, type GoalOffer } from "@/lib/goalSteps";
+import { WHYS, type WhyId } from "@/lib/postpone";
+import { disablePush, enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead } from "@/lib/push";
+import { dueChecks, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, type Checks } from "@/lib/reminders";
+import { addTodo, answerWhy, applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadAllTodos, loadTodos, moveTodoToDate, saveDayAsTemplate, scheduleTodo, shiftDate, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
 import { deleteTemplate, loadTemplates, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
 import { SYNC_EVENT } from "@/lib/sync";
 import { LengthSelect, clampStart, fmtTime, fromInputTime, toInputTime } from "./planner";
@@ -20,10 +22,12 @@ const PRIMARY = "rounded-lg bg-bf-ink px-3 py-1.5 text-xs font-bold text-bf-bg d
 // that gets both shows once.
 export function useReminders(todayTodos: Todo[], now: number, flash: (text: string) => void) {
   const [lead, setLead] = useState<number | null>(null);
+  const [checks, setChecks] = useState<Checks | null>(null);
   const fired = useRef(new Set<string>());
   useEffect(() => {
     const saved = loadReminderLead();
     setLead(saved);
+    setChecks(loadChecks());
     // Keeps the server's copy current: this device's time zone, or a subscription the browser replaced.
     if (saved !== null && typeof Notification !== "undefined" && Notification.permission === "granted") void enablePush(saved);
   }, []);
@@ -36,7 +40,19 @@ export function useReminders(todayTodos: Todo[], now: number, flash: (text: stri
       fired.current.add(key);
       notify(t.text, { body: reminderBody(t, now), tag: key });
     }
-  }, [now, lead, todayTodos]);
+    if (!checks) return;
+    for (const c of dueChecks(today, loadTodos(today), now, checks, fired.current, 0)) {
+      fired.current.add(c.key);
+      notify(c.title, { body: c.body, tag: c.key, data: { act: c.act } });
+    }
+  }, [now, lead, checks, todayTodos]);
+
+  // When the planner asks about the day; null = never. It needs reminders on, and the server is told the new times.
+  const changeChecks = (next: Checks | null) => {
+    setChecks(next);
+    saveChecks(next);
+    if (lead !== null) void enablePush(lead);
+  };
 
   const change = async (value: string) => {
     if (value === "") {
@@ -53,7 +69,7 @@ export function useReminders(todayTodos: Todo[], now: number, flash: (text: stri
     const everywhere = await enablePush(Number(value));
     flash(everywhere ? "Reminders on, even with the app closed" : "Reminders on while this page is open");
   };
-  return { lead, change };
+  return { lead, change, checks, changeChecks };
 }
 export type Reminders = ReturnType<typeof useReminders>;
 
@@ -73,28 +89,66 @@ export function useFocusAlert(focus: FocusSession | null) {
   }, [focus]);
 }
 
-// A proposed plan for the day's unscheduled tasks. Nothing is saved until it's applied.
-function AutoPlan({ todos, date, onApplied, onMessage, onClose }: { todos: Todo[]; date: string; onApplied: () => void; onMessage: (text: string) => void; onClose: () => void }) {
-  const [plan, setPlan] = useState<{ plan: DayPlan; window: DayWindow } | null>(null);
+// A proposed plan for the day's tasks without a time and, on today, its missed blocks: the morning's plan and the re-plan.
+// Nothing is saved until it's applied. What doesn't fit can go to the next day, and goals with nothing on this day offer
+// their next step.
+export function AutoPlan({ todos, date, onApplied, onMessage, onClose, framed = true }: { todos: Todo[]; date: string; onApplied: () => void; onMessage: (text: string) => void; onClose: () => void; framed?: boolean }) {
+  const [plan, setPlan] = useState<{ plan: DayPlan; window: DayWindow; missed: Todo[]; offers: GoalOffer[] } | null>(null);
+  const [why, setWhy] = useState<WhyId | null>(null);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     const window = dayWindow(loadAllDayLogs(), date);
     const d = new Date();
-    setPlan({ plan: planDay(sortTodos(todos), window, date === getTodayDate() ? d.getHours() * 60 + d.getMinutes() : undefined), window });
-    // Planned once, when opened: later edits are the user's.
+    const isToday = date === getTodayDate();
+    const now = isToday ? d.getHours() * 60 + d.getMinutes() : undefined;
+    const current = round ? loadTodos(date) : todos;
+    const missed = isToday ? missedBlocks(current, now!).filter((t) => !t.dailyId) : [];
+    const days = loadAllTodos();
+    setPlan({ plan: planDay(sortTodos(readyToPlan(current, new Set(missed.map((t) => t.id)), days)), window, now), window, missed, offers: goalSteps(date, days) });
+    // Planned when opened, and again after a task is added or moved here: other edits are the user's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [round]);
   if (!plan) return null;
   const placed = plan.plan.placed;
   const update = (id: string, change: Partial<PlannedBlock>) => setPlan({ ...plan, plan: { ...plan.plan, placed: placed.map((b) => (b.id === id ? { ...b, ...change } : b)) } });
+  const again = () => {
+    onApplied();
+    setRound((n) => n + 1);
+  };
+  const toNextDay = (t: Todo) => {
+    moveTodoToDate(t.id, date, shiftDate(date, 1));
+    again();
+  };
+  const take = (o: GoalOffer) => {
+    if (o.step) moveTodoToDate(o.step.todo.id, o.step.date, date);
+    else addTodo(o.text, date, undefined, undefined, false, undefined, undefined, { goalId: o.goal.id });
+    again();
+  };
   const repeating = todos.filter((t) => t.dailyId && !t.completed && t.start === undefined).length;
   const apply = () => {
     for (const b of placed) scheduleTodo(b.id, { start: b.start, duration: b.duration }, date);
+    if (why) for (const t of plan.missed) answerWhy(t.id, date, why);
     onApplied();
     onMessage(`Scheduled ${placed.length} ${placed.length === 1 ? "task" : "tasks"}`);
     onClose();
   };
   return (
-    <section aria-label="Proposed schedule" className="rounded-xl border border-bf-line bg-bf-s1 p-3 text-sm">
+    <section aria-label="Proposed schedule" className={`text-sm ${framed ? "rounded-xl border border-bf-line bg-bf-s1 p-3" : ""}`}>
+      {plan.missed.length > 0 && (
+        <div className="mb-3">
+          <p className="font-bold">
+            {plan.missed.length === 1 ? "One block wasn't done" : `${plan.missed.length} blocks weren't done`}. What got in the way?
+          </p>
+          <div role="group" aria-label="What got in the way" className="mt-1.5 flex flex-wrap gap-1.5">
+            {WHYS.map((w) => (
+              <button key={w.id} onClick={() => setWhy(why === w.id ? null : w.id)} aria-pressed={why === w.id} className={why === w.id ? "min-h-9 rounded-lg bg-bf-ink px-2.5 text-xs font-bold text-bf-bg" : CHIP}>
+                {w.label}
+              </button>
+            ))}
+          </div>
+          {why && <p className="mt-1.5 text-xs font-semibold">{WHYS.find((w) => w.id === why)!.tip}</p>}
+        </div>
+      )}
       <p className="text-xs text-bf-muted">
         {placed.length ? "Proposed" : "No free time"} between {fmtTime(plan.window.from)} and {fmtTime(plan.window.to)}
         {plan.window.usual ? " (your usual times)" : ""}, most important first. Change anything, then apply.
@@ -103,7 +157,7 @@ function AutoPlan({ todos, date, onApplied, onMessage, onClose }: { todos: Todo[
         <ul className="mt-2 flex flex-col gap-1.5">
           {[...placed].sort((a, b) => a.start - b.start).map((b) => (
             <li key={b.id} className="flex flex-wrap items-center gap-1.5">
-              <span className="min-w-0 flex-1 basis-32 break-words font-bold">{b.text}</span>
+              <span className="min-w-0 flex-1 basis-24 break-words font-bold">{b.text}</span>
               <input
                 type="time"
                 step={900}
@@ -123,7 +177,37 @@ function AutoPlan({ todos, date, onApplied, onMessage, onClose }: { todos: Todo[
           ))}
         </ul>
       )}
-      {plan.plan.unplaced.length > 0 && <p className="mt-2 text-xs text-bf-muted">Didn&apos;t fit: {plan.plan.unplaced.map((t) => t.text).join(", ")}</p>}
+      {plan.plan.unplaced.length > 0 && (
+        <div className="mt-2.5">
+          <p className="text-xs text-bf-muted">Didn&apos;t fit: {plan.plan.unplaced.map((t) => t.text).join(", ")}</p>
+          <p className="mt-1 text-xs font-bold">This is more than the day holds. Move what matters least:</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {plan.plan.unplaced.map((t) => (
+              <button key={t.id} onClick={() => toNextDay(t)} aria-label={`Move “${t.text}” to the next day`} className={CHIP}>
+                {t.text} → next day
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {plan.offers.length > 0 && (
+        <div className="mt-2.5">
+          <p className="text-xs font-bold">A step for your goals:</p>
+          <ul className="mt-1.5 flex flex-col gap-1.5">
+            {plan.offers.map((o) => (
+              <li key={o.goal.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 break-words font-bold">
+                  {o.text}
+                  {o.text !== o.goal.name && <small className="block font-bfm text-[11px] font-normal text-bf-muted">{o.goal.name}</small>}
+                </span>
+                <button onClick={() => take(o)} aria-label={`Add “${o.text}” to this day`} className={CHIP}>
+                  Add
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {repeating > 0 && (
         <p className="mt-2 text-xs text-bf-muted">
           Left out {repeating} repeating {repeating === 1 ? "task" : "tasks"}: giving one a time sets it for every later day too.

@@ -48,7 +48,7 @@ export const FIELD = "min-w-0 rounded-lg bg-bf-s2 px-2 py-1.5 text-sm font-semib
 export const BTN = "rounded-lg bg-bf-s2 px-3 py-2 text-[13px] font-bold";
 export const PRIMARY = "rounded-lg bg-bf-ink px-3 py-2 text-[13px] font-bold text-bf-bg";
 // A window's buttons stay in sight on a short screen while the rest scrolls.
-export const FOOT = "sticky bottom-0 -mb-5 bg-bf-s1 pb-5";
+export const FOOT = "sticky -bottom-5 -mb-5 bg-bf-s1 pb-5";
 export const WIDE = "inline-flex h-10 items-center rounded-[10px] px-4 text-sm font-extrabold";
 export const PRIORITIES: { id: Priority | undefined; label: string }[] = [
   { id: undefined, label: "None" },

@@ -598,3 +598,21 @@ describe("ensureLogItem", () => {
     expect(ensureLogItem(LISTENING)).toMatch(/day log is full/);
   });
 });
+
+describe("goal plans", () => {
+  it("keeps what each device logged when a goal merges, with the newer goal's name", () => {
+    const goal = (name: string, updatedAt: number, id: string) => ({ value: { id: "g", name, createdAt: 1, kind: "number" as const, target: 10, entries: [{ id, date: "2027-01-02", n: 1 }] }, updatedAt });
+    const doc = (g: ReturnType<typeof goal>) => ({ tags: [], templates: [], goals: [g] });
+    const merged = mergeSettings(doc(goal("Old", 2, "a")), doc(goal("New", 3, "b")), doc(goal("Base", 1, "z")));
+    expect(merged.goals[0].value.name).toBe("New");
+    expect(merged.goals[0].value.entries!.map((e) => e.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("comes back from a backup with its plan", () => {
+    addGoal("Save", "2027-12-31", { kind: "number", target: 100, unit: "₹" });
+    const backup = settingsBackup();
+    deleteGoal(loadGoals()[0].id);
+    restoreSettings(backup);
+    expect(loadGoals()[0]).toMatchObject({ name: "Save", kind: "number", target: 100, unit: "₹" });
+  });
+});

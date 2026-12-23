@@ -236,6 +236,7 @@ export type GoalProgress = {
   repeats: DailyTask[]; // repeating tasks still running
   focused: number; // focus-timer minutes
   lastDone: string | null;
+  finished: string[]; // the day of each of `done`, unsorted
 };
 
 // How a goal is going. A repeating task's past copies count from before it was linked.
@@ -266,5 +267,6 @@ export function computeGoalProgress(goalId: string, days: Days, daily: DailyTask
     repeats,
     focused,
     lastDone: finished.length ? finished.reduce((a, b) => (a > b ? a : b)) : null,
+    finished,
   };
 }

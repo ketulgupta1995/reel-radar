@@ -3,8 +3,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-// The laptop's large window in the centre of the page, for a task's details and a new task. It takes the keyboard while
-// it's open (so the page's own keys rest) and gives it back to where it was.
+// A window over the page: in the centre on a laptop (a task's details, a new task), a sheet from the bottom on a phone
+// (a goal, a plan, a why). It takes the keyboard while it is open (so the page's own keys rest) and gives it back to
+// where it was.
 export function Window({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -26,9 +27,9 @@ export function Window({ label, onClose, children }: { label: string; onClose: (
   };
   // Drawn at the top of the planner, or the header would stand over it.
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={label} onKeyDown={onKeyDown} className="fixed inset-0 z-50 grid place-items-center p-6">
+    <div role="dialog" aria-modal="true" aria-label={label} onKeyDown={onKeyDown} className="fixed inset-0 z-50 grid place-items-center p-6 max-lg:items-end max-lg:p-0">
       <button type="button" tabIndex={-1} aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-black/50" />
-      <div ref={panel} tabIndex={-1} className={`relative max-h-full w-full max-w-[880px] overflow-y-auto overscroll-contain rounded-[20px] bg-bf-s1 px-7 pb-5 pt-6 text-bf-ink shadow-2xl focus:outline-none ${PLAIN}`}>
+      <div ref={panel} tabIndex={-1} className={`relative max-h-full w-full max-w-[880px] overflow-y-auto overscroll-contain rounded-[20px] bg-bf-s1 px-7 pb-5 pt-6 max-lg:max-h-[92dvh] max-lg:rounded-b-none max-lg:px-4 max-lg:pt-4 text-bf-ink shadow-2xl focus:outline-none ${PLAIN}`}>
         {children}
       </div>
     </div>,

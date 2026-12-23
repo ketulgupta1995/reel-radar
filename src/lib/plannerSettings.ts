@@ -5,6 +5,7 @@ import { merge3, same } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs } from "@/lib/sync";
 import type { Priority } from "@/lib/todos";
 import type { PlannerEvent } from "@/lib/plannerEvents";
+import { cleanPlan, mergeEntries, planProblem, type GoalEntry, type GoalPlan } from "@/lib/goals";
 
 // The planner's own settings, one synced doc: changes to tags, saved day templates, goals, and day log
 // items. Built-in tags and log items have no entry until they're changed. A removed tag keeps its entry, so tasks and
@@ -26,7 +27,7 @@ export const BUILTIN_TAGS: TagDef[] = ["Work", "Home", "Health", "Personal", "Le
 export type TemplateItem = { text: string; note?: string; priority?: Priority; tag?: string; start?: number; duration?: number; subtasks?: string[] };
 export type DayTemplate = { id: string; name: string; items: TemplateItem[]; createdAt: number };
 
-export type Goal = { id: string; name: string; by?: string; createdAt: number; doneAt?: number; order?: number; archivedAt?: number }; // by: YYYY-MM-DD; doneAt: when it was achieved; order: its place once arranged; archivedAt: put away ("not now")
+export type Goal = { id: string; name: string; by?: string; createdAt: number; doneAt?: number; order?: number; archivedAt?: number } & GoalPlan; // by: YYYY-MM-DD; doneAt: when it was achieved; order: its place once arranged; archivedAt: put away ("not now")
 
 // Something to tick off or count in each day's log. Like a tag, a removed item keeps its entry, so its
 // history still shows.
@@ -96,11 +97,17 @@ const writeDoc = (doc: SettingsDoc) => localStorage.setItem(STORAGE_KEY, JSON.st
 
 const idOf = <T extends { id: string }>(e: Entry<T>) => e.value.id;
 const newer = <T>(local: Entry<T>, server: Entry<T>) => (server.updatedAt > local.updatedAt ? server : local);
+// A goal changed on two devices keeps the amounts logged on both.
+const newerGoal = (local: Entry<Goal>, server: Entry<Goal>): Entry<Goal> => {
+  const [win, lose] = server.updatedAt > local.updatedAt ? [server, local] : [local, server];
+  const entries = mergeEntries(win.value.entries, lose.value.entries);
+  return entries === win.value.entries ? win : { ...win, value: { ...win.value, entries } };
+};
 
 export const mergeSettings = (local: SettingsDoc, server: SettingsDoc, base?: SettingsDoc): SettingsDoc => ({
   tags: merge3(local.tags || [], server.tags || [], base?.tags, idOf, newer),
   templates: merge3(local.templates || [], server.templates || [], base?.templates, idOf, newer),
-  goals: merge3(local.goals || [], server.goals || [], base?.goals, idOf, newer),
+  goals: merge3(local.goals || [], server.goals || [], base?.goals, idOf, newerGoal),
   logItems: merge3(local.logItems || [], server.logItems || [], base?.logItems, idOf, newer),
 });
 
@@ -254,25 +261,63 @@ function storeGoals(goals: Goal[]): void {
   save(storedTags(), allTemplates(), goals);
 }
 
-// Add a goal. Returns why it couldn't, or null when it worked.
-export function addGoal(name: string, by?: string): string | null {
+const PLAN_KEYS = ["area", "why", "kind", "startOn", "target", "unit", "from", "per", "source", "entries", "stages"] as const;
+
+// Add a goal, with a plan or as just a name and date. Returns why it couldn't, or null when it worked.
+export function addGoal(name: string, by?: string, plan: GoalPlan = {}, id: string = crypto.randomUUID()): string | null {
   const clean = name.trim().slice(0, MAX_GOAL_NAME);
   if (!clean) return "Give the goal a name";
   if (allGoals().some((g) => !g.doneAt && sameLabel(g.name, clean))) return `There's already a goal called ${clean}`;
-  storeGoals([...allGoals(), { id: crypto.randomUUID(), name: clean, createdAt: Date.now(), ...(by ? { by } : {}) }]);
+  const problem = planProblem(plan);
+  if (problem) return problem;
+  storeGoals([...allGoals(), { ...cleanPlan(plan), id, name: clean, createdAt: Date.now(), ...(by ? { by } : {}) }]);
   return null;
 }
 
-// Change a goal's name or date; an empty date removes it, and an empty name is ignored.
-export function updateGoal(id: string, changes: { name?: string; by?: string }): void {
-  storeGoals(
-    allGoals().map((g) => {
-      if (g.id !== id) return g;
-      const { by: _by, ...rest } = g;
-      const by = changes.by === undefined ? g.by : changes.by;
-      return { ...rest, name: changes.name?.trim().slice(0, MAX_GOAL_NAME) || g.name, ...(by ? { by } : {}) };
-    })
-  );
+const changeGoal = (id: string, change: (g: Goal) => Goal): void => storeGoals(allGoals().map((g) => (g.id === id ? change(g) : g)));
+
+// Change a goal's name, date or plan; an empty date removes it, and an empty name is ignored. A `plan` replaces
+// the old one, apart from the amounts logged. Returns why it couldn't, or null when it worked.
+export function updateGoal(id: string, changes: { name?: string; by?: string; plan?: GoalPlan }): string | null {
+  const problem = changes.plan ? planProblem(changes.plan) : null;
+  if (problem) return problem;
+  changeGoal(id, (g) => {
+    const { by: _by, ...rest } = g;
+    const by = changes.by === undefined ? g.by : changes.by;
+    const next: Goal = { ...rest, name: changes.name?.trim().slice(0, MAX_GOAL_NAME) || g.name, ...(by ? { by } : {}) };
+    if (!changes.plan) return next;
+    for (const k of PLAN_KEYS) delete next[k];
+    return { ...next, ...cleanPlan({ ...changes.plan, entries: g.entries }) };
+  });
+  return null;
+}
+
+// Log an amount, a reading or a habit's day (n = 1) on a goal; a habit's day counts once.
+export function logGoal(id: string, date: string, n: number): void {
+  if (!Number.isFinite(n) || n === 0) return;
+  changeGoal(id, (g) => {
+    if (g.kind === "habit" && g.entries?.some((e) => e.date === date)) return g;
+    return { ...g, entries: cleanPlan({ entries: [...(g.entries ?? []), { id: crypto.randomUUID(), date, n }] }).entries };
+  });
+}
+
+export function removeGoalEntry(id: string, entryId: string): void {
+  changeGoal(id, (g) => {
+    const { entries, ...rest } = g;
+    const left = (entries ?? []).filter((e: GoalEntry) => e.id !== entryId);
+    return left.length ? { ...rest, entries: left } : rest;
+  });
+}
+
+export function setGoalStage(id: string, stageId: string, done: boolean): void {
+  changeGoal(id, (g) => ({
+    ...g,
+    stages: g.stages?.map((s) => {
+      if (s.id !== stageId) return s;
+      const { doneAt: _d, ...rest } = s;
+      return done ? { ...rest, doneAt: Date.now() } : rest;
+    }),
+  }));
 }
 
 export function setGoalDone(id: string, done: boolean): void {
@@ -614,6 +659,7 @@ export function restoreSettings(backup: unknown): { tags: number; templates: num
     const g = raw as Partial<Goal> | null;
     if (typeof g?.id !== "string" || typeof g.name !== "string" || !g.name.trim()) return [];
     return [{
+      ...cleanPlan(g),
       id: g.id,
       name: g.name.trim().slice(0, MAX_GOAL_NAME),
       createdAt: typeof g.createdAt === "number" ? g.createdAt : Date.now(),

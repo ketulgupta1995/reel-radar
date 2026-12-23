@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { requests, routeFetch } from "@/test/pages";
-import { activeGoals, addGoal, loadGoals, setGoalArchived, setGoalDone } from "@/lib/plannerSettings";
+import { activeGoals, addGoal, loadGoals, logGoal, setGoalArchived, setGoalDone } from "@/lib/plannerSettings";
 import { act } from "@testing-library/react";
 import { loadDailyTasks, loadTodos, saveDailyTasks, saveTodos, type Todo } from "@/lib/todos";
 
@@ -33,16 +33,24 @@ describe("Goals in Plans", () => {
   it("starts empty, adds a goal, and pulls every month once", async () => {
     render(<GoalsPage />);
     expect(await screen.findByText(/No goals yet/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Add goal"));
-    expect(screen.getByText("Give the goal a name")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("New goal"), { target: { value: "Run 10K" } });
-    fireEvent.change(screen.getByLabelText("Goal date (optional)"), { target: { value: "2026-03-15" } });
-    fireEvent.click(screen.getByText("Add goal"));
-    expect(loadGoals()[0]).toMatchObject({ name: "Run 10K", by: "2026-03-15" });
+    fireEvent.click(screen.getByRole("button", { name: "New goal" }));
+    const d = within(screen.getByRole("dialog", { name: "New goal" }));
+    fireEvent.click(d.getByRole("button", { name: "Something else" }));
+    fireEvent.click(d.getByText("Next"));
+    expect(d.getByRole("alert").textContent).toBe("Say what you want to have done");
+    fireEvent.change(d.getByLabelText("Goal"), { target: { value: "Run 10K" } });
+    fireEvent.click(d.getByText("Next"));
+    fireEvent.change(d.getByLabelText("Done by"), { target: { value: "2026-03-01" } });
+    fireEvent.click(d.getByText("Next"));
+    expect(d.getByRole("alert").textContent).toBe("The end is before the start");
+    fireEvent.change(d.getByLabelText("Done by"), { target: { value: "2026-03-15" } });
+    fireEvent.click(d.getByText("Next"));
+    fireEvent.click(d.getByText("Add goal"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(loadGoals()[0]).toMatchObject({ name: "Run 10K", by: "2026-03-15", area: "other" });
     expect(screen.getByRole("heading", { name: "Run 10K" })).toBeTruthy();
     expect(screen.getByText("By Mar 15 · 10 days left")).toBeTruthy();
-    expect((screen.getByLabelText("New goal") as HTMLInputElement).value).toBe("");
-    expect(screen.queryByText("Give the goal a name")).toBeNull();
+    expect(onMessage).toHaveBeenCalledWith("Added “Run 10K”");
     await waitFor(() => expect(requests(fetchMock, "/api/sync").length).toBeGreaterThan(0));
     expect(requests(fetchMock, "/api/sync")[0].url.searchParams.get("keys")).toContain("planner-settings");
   });
@@ -121,12 +129,15 @@ describe("Goals in Plans", () => {
     render(<GoalsPage />);
     await screen.findByRole("heading", { name: "Run" });
     option("Run", "Edit goal");
-    const name = screen.getByLabelText("Name of “Run”");
-    fireEvent.blur(Object.assign(name, { value: "Run far" }));
-    expect(loadGoals()[0].name).toBe("Run far");
-    fireEvent.change(screen.getByLabelText("Date of “Run far”"), { target: { value: "" } });
+    const d = within(screen.getByRole("dialog", { name: "Edit goal" }));
+    fireEvent.change(d.getByLabelText("Goal"), { target: { value: "" } });
+    fireEvent.click(d.getByText("Save goal"));
+    expect(d.getByRole("alert").textContent).toBe("Give the goal a name");
+    fireEvent.change(d.getByLabelText("Goal"), { target: { value: "Run far" } });
+    fireEvent.change(d.getByLabelText("Done by"), { target: { value: "" } });
+    fireEvent.click(d.getByText("Save goal"));
+    expect(loadGoals()[0]).toMatchObject({ name: "Run far" });
     expect(loadGoals()[0].by).toBeUndefined();
-    fireEvent.click(screen.getByText("Done editing"));
     expect(screen.getByRole("heading", { name: "Run far" })).toBeTruthy();
   });
 
@@ -266,5 +277,115 @@ describe("archiving goals", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(screen.getByLabelText("Options for “Run”"));
     expect(screen.getByRole("menuitem", { name: "Delete goal…" })).toBeTruthy();
+  });
+});
+
+describe("goals with a plan", () => {
+  const next = () => fireEvent.click(screen.getByText("Next"));
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("makes a year goal from an example, with a first stage and a first step", async () => {
+    vi.setSystemTime(new Date(2026, 11, 24, 12)); // from December on, goals are for the next year
+    render(<GoalsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reading" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read 12 books" }));
+    type("Target", "");
+    next();
+    expect(screen.getByRole("alert").textContent).toBe("Give a number to aim for");
+    type("Target", "12");
+    next();
+    expect((screen.getByLabelText("Starts") as HTMLInputElement).value).toBe("2027-01-01");
+    expect((screen.getByLabelText("Done by") as HTMLInputElement).value).toBe("2027-12-31");
+    type("Why it matters", "So that I scroll less");
+    type("By the end of the quarter", "3 books read");
+    fireEvent.click(screen.getByText("Back"));
+    next();
+    next();
+    type("First step", "Choose the first book");
+    fireEvent.click(screen.getByText("Add goal"));
+    await waitFor(() => expect(loadTodos("2027-01-01")).toHaveLength(1));
+    const [g] = loadGoals();
+    expect(g).toMatchObject({ area: "reading", kind: "number", target: 12, unit: "books", why: "So that I scroll less", startOn: "2027-01-01", stages: [{ text: "3 books read", by: "2027-03-31" }] });
+    expect(loadTodos("2027-01-01")[0]).toMatchObject({ text: "Choose the first book", goalId: g.id });
+    expect(await screen.findByText("Starts later")).toBeTruthy();
+    expect(screen.getByText("1 start later")).toBeTruthy();
+    expect(card("Read 12 books").queryByText(/No next step/)).toBeNull();
+    expect(screen.queryByLabelText("Amount to add for “Read 12 books”")).toBeNull(); // not before it starts
+  });
+
+  it("adds amounts to a number goal, undoes one, and offers Mark done once it's reached", async () => {
+    addGoal("Books", "2026-12-31", { kind: "number", target: 2, unit: "books", startOn: "2026-03-01" });
+    render(<GoalsPage />);
+    await screen.findByText("0 of 2 books");
+    const add = (n: string) => {
+      type("Amount to add for “Books”", n);
+      fireEvent.submit(screen.getByLabelText("Amount to add for “Books”"));
+    };
+    add("x");
+    expect(loadGoals()[0].entries).toBeUndefined();
+    add("1");
+    expect(await screen.findByText("1 of 2 books")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Undo the last amount on “Books”"));
+    expect(await screen.findByText("0 of 2 books")).toBeTruthy();
+    add("2");
+    fireEvent.click(await screen.findByText("You made it. Mark done"));
+    expect(loadGoals()[0].doneAt).toEqual(expect.any(Number));
+  });
+
+  it("ticks a habit for today and back", async () => {
+    addGoal("Study", undefined, { kind: "habit", target: 3 });
+    render(<GoalsPage />);
+    fireEvent.click(await screen.findByText("Did it today"));
+    expect(await screen.findByText("1 of 3 days this week")).toBeTruthy();
+    fireEvent.click(screen.getByText("✓ Done today"));
+    expect(await screen.findByText("0 of 3 days this week")).toBeTruthy();
+  });
+
+  it("shows the stages of a project, what's ahead, and what's late; ticks and reopens one", async () => {
+    addGoal("Trip", undefined, { area: "travel", kind: "project", stages: [{ id: "a", text: "Choose", by: "2026-03-01" }, { id: "b", text: "Book", by: "2026-03-20" }] });
+    addGoal("Fit", undefined, { area: "health", kind: "project" });
+    render(<GoalsPage />);
+    const ahead = within(await screen.findByRole("region", { name: "Stages ahead" }));
+    expect(ahead.getByText("By Mar 31")).toBeTruthy();
+    expect(ahead.getByText("Trip · was due Mar 1")).toBeTruthy();
+    expect(card("Trip").getByText("Behind")).toBeTruthy();
+    fireEvent.click(ahead.getByLabelText("Finish stage “Choose”"));
+    expect(await card("Trip").findByText("1 of 2 stages")).toBeTruthy();
+    fireEvent.click(card("Trip").getByLabelText("Finish stage “Book”"));
+    expect(await card("Trip").findByText("2 of 2 stages")).toBeTruthy();
+    fireEvent.click(card("Trip").getByLabelText("Reopen the last stage of “Trip”"));
+    expect(await card("Trip").findByText("1 of 2 stages")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Health" }));
+    expect(screen.queryByRole("heading", { name: "Trip" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Fit" })).toBeTruthy();
+  });
+
+  it("edits a plan: type, source and stages, keeping what was logged", async () => {
+    addGoal("Weight", undefined, { kind: "level", target: 72, from: 80, unit: "kg", stages: [{ id: "a", text: "Under 78" }] });
+    logGoal(loadGoals()[0].id, TODAY, 79);
+    render(<GoalsPage />);
+    await screen.findByText("Now 79 kg · aim 72 kg");
+    option("Weight", "Edit goal");
+    type("Starts at", "82");
+    type("Stage", "Under 77");
+    type("Date for “Under 77”", "2026-04-01");
+    type("New stage", "Under 75");
+    fireEvent.keyDown(screen.getByLabelText("New stage"), { key: "Enter" });
+    type("New stage", "Oops");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByLabelText("Remove “Oops”"));
+    fireEvent.click(screen.getByText("Save goal"));
+    expect(loadGoals()[0]).toMatchObject({ from: 82, entries: [{ n: 79 }], stages: [{ text: "Under 77", by: "2026-04-01" }, { text: "Under 75" }] });
+    option("Weight", "Edit goal");
+    type("Counted from", "weight");
+    fireEvent.click(screen.getByText("Save goal"));
+    expect(loadGoals()[0].source).toBe("weight");
+    option("Weight", "Edit goal");
+    fireEvent.click(screen.getByRole("button", { name: /^Stay under/ }));
+    type("Every", "month");
+    type("Unit", "₹");
+    fireEvent.click(screen.getByText("Save goal"));
+    expect(loadGoals()[0]).toMatchObject({ kind: "limit", per: "month", unit: "₹" });
+    expect(loadGoals()[0].source).toBeUndefined();
   });
 });

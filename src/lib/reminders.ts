@@ -76,3 +76,56 @@ export function reminderBody(t: Todo, now: number): string {
   const when = `${lead} · ${fmtTime(t.start!)}–${fmtTime(t.start! + (t.duration ?? DEFAULT_DURATION))}`;
   return t.note ? `${when}\n${t.note}` : when;
 }
+
+// ---------------- Checks: the planner steps in ----------------
+
+// A few moments a day when the planner asks something, on top of the reminder before each block: plan the day, a block
+// that ended unticked, falling behind, and what's left at night. Minutes since midnight on the device's clock.
+export type Checks = { morning: number; night: number };
+export const DEFAULT_CHECKS: Checks = { morning: 8 * 60 + 30, night: 21 * 60 + 30 };
+export const validChecks = (c: unknown): c is Checks => {
+  const { morning, night } = (c ?? {}) as Partial<Checks>;
+  return Number.isInteger(morning) && Number.isInteger(night) && morning! >= 0 && night! < 24 * 60 && morning! < night!;
+};
+
+export type CheckAct = "plan" | "ended" | "replan" | "night"; // what tapping it opens
+export const CHECK_ACTS: readonly CheckAct[] = ["plan", "ended", "replan", "night"];
+export type Check = { key: string; title: string; body: string; act: CheckAct };
+
+const endOf = (t: Todo) => t.start! + (t.duration ?? DEFAULT_DURATION);
+const MAX_ENDED = 3; // a day, so that with the morning, the night and two re-plans it stays near 6
+const MAX_BEHIND = 2;
+const AFTER_END = 2; // minutes to tick a block before being asked
+
+// Blocks that ended without being ticked. A calendar event isn't something to tick, so it's never missed.
+export const missedBlocks = (todos: Todo[], now: number): Todo[] => todos.filter((t) => !t.completed && !t.calendarId && t.start !== undefined && endOf(t) <= now);
+
+// The checks to send now. `sent` holds the keys already sent; `late` is how long after its moment one still goes out.
+export function dueChecks(date: string, todos: Todo[], now: number, checks: Checks, sent: Iterable<string>, late: number): Check[] {
+  const had = [...sent];
+  const count = (prefix: string) => had.filter((k) => k.startsWith(`${date}:${prefix}:`)).length;
+  const fresh = (at: number) => now >= at && now <= at + late;
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const open = todos.filter((t) => !t.completed);
+  const out: Check[] = [];
+  if (fresh(checks.morning)) {
+    const loose = open.filter((t) => t.start === undefined).length;
+    const body = !open.length ? "Nothing planned yet. Take 2 minutes to choose what matters." : loose ? `${plural(loose, "task")} without a time. See a plan that fits your day.` : `${plural(open.length, "task")} planned. Have a quick look.`;
+    out.push({ key: `${date}:plan`, title: "Plan today", body, act: "plan" });
+  }
+  // Repeating tasks aren't owed: tomorrow has its own copy.
+  const left = open.filter((t) => !t.dailyId && !t.calendarId).length;
+  if (fresh(checks.night) && left) out.push({ key: `${date}:night`, title: `${left} left today`, body: "Where should they go? Then plan tomorrow.", act: "night" });
+
+  const busy = todos.some((t) => t.calendarId && t.start !== undefined && t.start <= now && now < endOf(t));
+  if (now > checks.morning && now < checks.night && !busy) {
+    const missed = missedBlocks(todos, now);
+    const just = missed.find((t) => fresh(endOf(t) + AFTER_END));
+    if (just && missed.length > 1) {
+      if (count("behind") < MAX_BEHIND) out.push({ key: `${date}:behind:${just.id}:${endOf(just)}`, title: `${missed.length} blocks not done`, body: "What got in the way? Re-plan the rest of the day.", act: "replan" });
+    } else if (just && count("end") < MAX_ENDED) {
+      out.push({ key: `${date}:end:${just.id}:${endOf(just)}`, title: `Did you finish “${just.text}”?`, body: "Tick it, give it more time, or move it.", act: "ended" });
+    }
+  }
+  return out.filter((c) => !had.includes(c.key));
+}

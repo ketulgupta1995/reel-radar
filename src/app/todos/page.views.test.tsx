@@ -5,6 +5,7 @@ import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from "@
 import { renderToString } from "react-dom/server";
 import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
+import { loadChecks } from "@/lib/push";
 import { addItem, addList, loadItems } from "@/lib/lists";
 import { addGoal, allLogItems, loadGoals, saveEvent, setGoalArchived, waterGoal } from "@/lib/plannerSettings";
 import { addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
@@ -463,7 +464,7 @@ describe("plans", () => {
     fireEvent.click(screen.getByRole("button", { name: "events" }));
     expect(await screen.findByLabelText("Event name")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "goals" }));
-    expect(screen.getByLabelText("New goal")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
   });
 
   it("opens on All, with goals, lists and Coming up stacked, and tapping the tab again goes back to All", async () => {
@@ -975,6 +976,13 @@ describe("settings", () => {
     await openMore("Reminders");
     const group = within(screen.getByRole("group", { name: "Reminders" }));
     fireEvent.click(group.getByText("5 min before"));
+    fireEvent.change(screen.getByLabelText("Plan the day at"), { target: { value: "07:00" } });
+    fireEvent.change(screen.getByLabelText("Sort out what's left at"), { target: { value: "06:00" } }); // before the morning: ignored
+    expect(loadChecks()).toEqual({ morning: 420, night: 1290 });
+    fireEvent.click(within(screen.getByRole("group", { name: "The planner asks" })).getByText("Off"));
+    expect(loadChecks()).toBeNull();
+    fireEvent.click(within(screen.getByRole("group", { name: "The planner asks" })).getByText("On"));
+    expect(loadChecks()).toEqual({ morning: 510, night: 1290 });
     expect(await flashed("Reminders on while this page is open")).toBeTruthy();
     expect(group.getByText("5 min before").getAttribute("aria-pressed")).toBe("true");
     expect(localStorage.getItem("reel-radar-reminder-lead")).toBe("5");

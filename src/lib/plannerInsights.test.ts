@@ -204,7 +204,7 @@ describe("computeGoalProgress", () => {
   const noon = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
 
   it("is empty for a goal with nothing linked", () => {
-    expect(computeGoalProgress("g", { "2026-03-02": [todo("Other", { goalId: "h" })] }, [], ...WEEK)).toEqual({ done: 0, doneInRange: 0, percent: null, open: [], repeats: [], focused: 0, lastDone: null });
+    expect(computeGoalProgress("g", { "2026-03-02": [todo("Other", { goalId: "h" })] }, [], ...WEEK)).toEqual({ done: 0, doneInRange: 0, percent: null, open: [], repeats: [], focused: 0, lastDone: null, finished: [] });
   });
 
   it("counts one-off tasks, on the day they were finished, with the earliest open one first", () => {

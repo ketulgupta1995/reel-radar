@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { logout } from "@/components/LogoutButton";
 import { exportPlanner, importPlanner } from "@/lib/plannerBackup";
-import { REMINDER_LEADS } from "@/lib/reminders";
+import { DEFAULT_CHECKS, REMINDER_LEADS, validChecks } from "@/lib/reminders";
 import { BIN_DAYS, loadBin, restoreFromBin, syncBin, type BinItem } from "@/lib/todos";
 import {
   MAX_LOG_ITEMS,
@@ -26,7 +26,7 @@ import {
   type TagDef,
 } from "@/lib/plannerSettings";
 import { WEEK_ORDER, dayList, targetLabel } from "@/lib/plannerHabits";
-import { formatDate } from "./planner";
+import { formatDate, fromInputTime, toInputTime } from "./planner";
 import { Templates, type Reminders } from "./Tools";
 import type { ThemeChoice } from "./theme";
 import type { Day } from "./useDay";
@@ -44,7 +44,7 @@ const GROUPS: { title: string | null; screens: Screen[] }[] = [
       { id: "log", title: "Habits & day log", sub: "The ticks and counts on Today, with their targets" },
       { id: "tags", title: "Tags", sub: "Names, up to 8" },
       { id: "templates", title: "Day templates", sub: "Save a day's layout, add it to another" },
-      { id: "reminders", title: "Reminders", sub: "A notification before each block" },
+      { id: "reminders", title: "Reminders", sub: "Before each block, and when the planner asks" },
       { id: "calendar", title: "Google Calendar", sub: "Your events on the timeline, read only" },
     ],
   },
@@ -164,6 +164,12 @@ function SyncDot({ status }: { status: Day["syncStatus"] }) {
 const leadLabel = (m: number) => (m === 0 ? "At start" : `${m} min before`);
 
 function ReminderScreen({ reminders }: { reminders: Reminders }) {
+  const { checks, changeChecks } = reminders;
+  const setTime = (key: "morning" | "night", value: string) => {
+    const at = fromInputTime(value);
+    const next = { ...checks!, [key]: at };
+    if (at !== null && validChecks(next)) changeChecks(next);
+  };
   const options: [string, string][] = [["", "Off"], ...REMINDER_LEADS.map((m): [string, string] => [String(m), leadLabel(m)])];
   return (
     <section className={PANEL}>
@@ -178,6 +184,27 @@ function ReminderScreen({ reminders }: { reminders: Reminders }) {
         })}
       </div>
       <p className={NOTE}>A notification on this device before each time block. Once push is set up on the server, it arrives even with the app closed; otherwise only while the planner is open. It&apos;s set per device.</p>
+      <div className="mt-4 border-t border-bf-line pt-3">
+        <h3 className="text-sm font-black">The planner asks</h3>
+        <div role="group" aria-label="The planner asks" className="mt-2 flex gap-1.5">
+          {[true, false].map((want) => (
+            <button key={String(want)} onClick={() => changeChecks(want ? (checks ?? DEFAULT_CHECKS) : null)} aria-pressed={!!checks === want} className={`rounded-[10px] px-3 py-2 text-xs font-extrabold ${!!checks === want ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}>
+              {want ? "On" : "Off"}
+            </button>
+          ))}
+        </div>
+        {checks && (
+          <div className="mt-2.5 flex flex-wrap gap-3 text-xs font-semibold">
+            {(["morning", "night"] as const).map((key) => (
+              <label key={key} className="flex flex-col gap-1">
+                {key === "morning" ? "Plan the day at" : "Sort out what's left at"}
+                <input type="time" value={toInputTime(checks[key])} onChange={(e) => setTime(key, e.target.value)} className="rounded-lg bg-bf-s2 px-2 py-1.5 text-sm font-bold" />
+              </label>
+            ))}
+          </div>
+        )}
+        <p className={NOTE}>Between those times it also asks when a block ends unticked, and offers to re-plan when two or more weren&apos;t done: at most about 7 notifications a day, none during a calendar event. They need reminders on; the line on Today shows either way.</p>
+      </div>
     </section>
   );
 }

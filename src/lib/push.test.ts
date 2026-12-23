@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { disablePush, enablePush, notify } from "./push";
+import { disablePush, enablePush, loadChecks, saveChecks, notify } from "./push";
 import { requests, routeFetch } from "@/test/pages";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -47,7 +47,23 @@ describe("enablePush", () => {
       subscription: { endpoint: "https://fcm.googleapis.com/new", keys: { p256dh: "p", auth: "a" } },
       lead: 10,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      checks: { morning: 510, night: 1290 },
     });
+  });
+
+  it("sends the check times saved here, or none when they're off", async () => {
+    stubWorker(sub());
+    const fetchMock = routeFetch();
+    const sent = () => JSON.parse(requests(fetchMock, "/api/push").at(-1)!.init!.body as string).checks;
+    saveChecks({ morning: 420, night: 1320 });
+    await enablePush(5);
+    expect(sent()).toEqual({ morning: 420, night: 1320 });
+    saveChecks(null);
+    expect(loadChecks()).toBeNull();
+    await enablePush(5);
+    expect(sent()).toBeUndefined();
+    localStorage.setItem("reel-radar-planner-checks", "{broken");
+    expect(loadChecks()).toEqual({ morning: 510, night: 1290 });
   });
 
   it("reuses an existing subscription without asking for the key", async () => {

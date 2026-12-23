@@ -29,7 +29,7 @@ describe("manifest", () => {
 
 describe("service worker", () => {
   // Run public/sw.js against a fake worker scope and collect its event handlers.
-  function load(windows: { url: string; focus: () => unknown }[] = []) {
+  function load(windows: { url: string; focus: () => unknown; postMessage?: (m: unknown) => void }[] = []) {
     const handlers: Record<string, (event: unknown) => void> = {};
     const self = {
       addEventListener: (type: string, fn: (event: unknown) => void) => void (handlers[type] = fn),
@@ -62,7 +62,7 @@ describe("service worker", () => {
     const e = event({ data: { json: () => ({ title: "Gym", body: "In 5 min", tag: "k" }) } });
     handlers.push(e);
     expect(e.waits).toHaveLength(1);
-    expect(self.registration.showNotification).toHaveBeenCalledWith("Gym", { body: "In 5 min", tag: "k", icon: "/icon-192.png" });
+    expect(self.registration.showNotification).toHaveBeenCalledWith("Gym", { body: "In 5 min", tag: "k", icon: "/icon-192.png", data: { act: undefined } });
   });
 
   it("still shows something for an unreadable push", () => {
@@ -87,5 +87,20 @@ describe("service worker", () => {
     none.handlers.notificationclick(e2);
     await Promise.all(e2.waits);
     expect(none.self.clients.openWindow).toHaveBeenCalledWith("/todos");
+  });
+
+  it("says what a check opens: a message to an open planner, or the address", async () => {
+    const notification = { close: vi.fn(), data: { act: "night" } };
+    const postMessage = vi.fn();
+    const open = load([{ url: "https://x.test/todos", focus: vi.fn(), postMessage }]);
+    const e1 = event({ notification });
+    open.handlers.notificationclick(e1);
+    await Promise.all(e1.waits);
+    expect(postMessage).toHaveBeenCalledWith({ plannerDo: "night" });
+    const none = load([]);
+    const e2 = event({ notification });
+    none.handlers.notificationclick(e2);
+    await Promise.all(e2.waits);
+    expect(none.self.clients.openWindow).toHaveBeenCalledWith("/todos?do=night");
   });
 });

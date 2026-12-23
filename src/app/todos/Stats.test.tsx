@@ -275,6 +275,17 @@ describe("Stats", () => {
     expect(onOpenReview).toHaveBeenCalled();
   });
 
+  it("counts what gets in the way, the most common first", () => {
+    routeFetch();
+    const today = getTodayDate();
+    const at = shiftDate(today, -1);
+    saveTodos([todo("Taxes", { whys: [{ at, why: "boring" }, { at, why: "boring" }] }), todo("Call", { whys: [{ at, why: "big" }] })], today);
+    render(<PlannerStatsPage />);
+    show("Tasks");
+    expect(screen.getByText(/Mostly “boring”/)).toBeTruthy();
+    expect(screen.getByText("Too big")).toBeTruthy();
+  });
+
   it("opens each section with summary tiles", async () => {
     const today = getTodayDate();
     routeFetch({ "/api/usage": { buckets: [{ t: `${shiftDate(today, -1)}T12:00`, reads: 40, writes: 2 }, { t: `${today}T12:00`, reads: 10, writes: 4 }] } });

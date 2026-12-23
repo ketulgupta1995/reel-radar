@@ -11,6 +11,7 @@ import { clampStart, clock12, fmtDuration, fromInputTime, getRelativeDateLabel, 
 import { AddBox, type Destination, type Shared } from "./AddBox";
 import type { NewTaskStart } from "./NewTask";
 import { AnyTime } from "./AnyTime";
+import { MomentStrip, type Moment } from "./Moments";
 import { AllDone, CurrentCard, DayProgress } from "./CurrentCard";
 import { CheckIn, useLogs } from "./CheckIn";
 import { DayLine } from "./DayLine";
@@ -77,7 +78,7 @@ function scrollToNow(laptop: boolean) {
 // the tray is a panel in a right column with what's left from earlier and the day's progress; from xl the calendar,
 // heads-up and habits have a left column. `opened` counts the times Today was gone to, each of which opens at now;
 // null = come back to with Back, where the page puts its scroll back.
-export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, shared, opened }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; onNewTask: (start: NewTaskStart) => void; shared?: Shared; opened: number | null }) {
+export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMoment, onWhy, shared, opened }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; onNewTask: (start: NewTaskStart) => void; onMoment: (m: Moment) => void; onWhy: () => void; shared?: Shared; opened: number | null }) {
   const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed, synced } = day;
   const [toolsOpen, setToolsOpen] = useState(false);
   // The calendar only exists from xl (read after the first render), so a phone never loads its days.
@@ -387,6 +388,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, share
         {view === "hours" ? (
           <div className="flex flex-col gap-3 max-lg:pl-2">
             {checkInNode}
+            <MomentStrip day={day} onOpen={onMoment} onWhy={onWhy} />
             {card}
             <Timeline todos={shown} log={log} habits={habits} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} />
             <WrapUp ref={wrapRef} date={date} log={log} onChange={setLog} />
@@ -394,6 +396,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, share
         ) : (
           <DayLine
             items={items}
+            ask={<MomentStrip day={day} onOpen={onMoment} onWhy={onWhy} />}
             todos={todos}
             date={date}
             today={today}

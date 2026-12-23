@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { goalStart, hasStarted, judgeGoal, lateStages, stagesAhead, wantsStep, type GoalStatus, type GoalVerdict } from "@/lib/goalProgress";
+import { fmtAmount, GOAL_AREAS, goalArea, goalYear, quarterEnd } from "@/lib/goals";
 import { computeGoalProgress } from "@/lib/plannerInsights";
-import { addGoal, deleteGoal, reorderGoals, setGoalArchived, setGoalDone, tagColor, tagLabel, updateGoal, useGoals, type Goal } from "@/lib/plannerSettings";
+import { allLogItems, deleteGoal, logGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, tagColor, tagLabel, useGoals, type Goal } from "@/lib/plannerSettings";
 import { weekStart } from "@/lib/plannerStats";
-import { parseQuickAdd } from "@/lib/quickAdd";
-import { addTodo, getTodayDate, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos";
+import { getTodayDate, loadAllDayLogs, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos";
 import { Arrange } from "./Arrange";
 import { daysUntil } from "./Deadlines";
+import { addGoalStep, GoalGuide } from "./GoalGuide";
 import { fmtDuration, formatDate, formatShortDate } from "./planner";
 import { repeatLabel } from "./RepeatPicker";
 
@@ -27,9 +29,8 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   const goals = useGoals();
   const [today, setToday] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  const [name, setName] = useState("");
-  const [by, setBy] = useState("");
-  const [problem, setProblem] = useState("");
+  const [guide, setGuide] = useState<{ goal?: Goal; area?: string } | null>(null);
+  const [only, setOnly] = useState(""); // the area shown; "" = all
   const [showAchieved, setShowAchieved] = useState(false);
   const [showArchived, setShowArchived] = useState(initialArchived);
   const [arranging, setArranging] = useState(false);
@@ -40,32 +41,80 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
     syncAllPlanner().then(() => setVersion((v) => v + 1));
   }, []);
 
-  const add = (e: React.FormEvent) => {
-    e.preventDefault();
-    const why = addGoal(name, by || undefined);
-    setProblem(why ?? "");
-    if (why) return;
-    setName("");
-    setBy("");
-  };
   // Archived wins over achieved: a goal that's both shows only under Archived.
   const active = goals.filter((g) => !g.doneAt && !g.archivedAt);
   const achieved = goals.filter((g) => g.doneAt && !g.archivedAt);
   const archived = goals.filter((g) => g.archivedAt);
+  const areas = GOAL_AREAS.filter((a) => active.some((g) => g.area === a.id));
+  const shown = areas.some((a) => a.id === only) ? active.filter((g) => g.area === only) : active;
+  // One verdict per goal, for its tile and the summary.
+  const verdicts = useMemo(() => {
+    const out = new Map<string, GoalVerdict>();
+    if (!today) return out;
+    const days = loadAllTodos();
+    const daily = loadDailyTasks();
+    const logs = loadAllDayLogs();
+    const items = allLogItems();
+    for (const g of goals) {
+      const finished = g.kind === "habit" ? computeGoalProgress(g.id, days, daily, today, today).finished : [];
+      const v = judgeGoal(g, { logs, items, finished, today });
+      if (v) out.set(g.id, v);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goals, today, version]);
+  const having = (...s: GoalStatus[]) => active.filter((g) => s.includes(verdicts.get(g.id)?.status as GoalStatus)).length;
+  const summary = [[having("on"), "on track"], [having("behind", "over"), "need attention"], [having("reached"), "reached"], [having("soon"), "start later"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
+  const ahead = today ? stagesAhead(active, today, quarterEnd) : null;
 
   return (
     <div className="flex flex-col gap-3">
-      <form onSubmit={add} className="flex flex-wrap items-center gap-1.5 rounded-[14px] bg-bf-s1 p-2.5">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New goal, e.g. Run a 10K" aria-label="New goal" className={`${FIELD} min-w-0 flex-1 basis-40`} />
-        <label className="flex items-center gap-1.5 font-bfm text-[11px] text-bf-muted">
-          by
-          <input type="date" value={by} onChange={(e) => setBy(e.target.value)} aria-label="Goal date (optional)" className={FIELD} />
-        </label>
-        <button type="submit" className="rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-black uppercase text-bf-bg">
-          Add goal
+      <div className="flex items-center gap-3 rounded-[14px] bg-bf-s1 p-2.5 pl-3.5">
+        <p className="min-w-0 flex-1 text-sm font-semibold">{summary.length ? summary.join(" · ") : "What do you want from the year?"}</p>
+        <button onClick={() => setGuide({})} className="shrink-0 rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-black uppercase text-bf-bg">
+          New goal
         </button>
-        {problem && <p className="basis-full text-xs font-semibold text-bf-late">{problem}</p>}
-      </form>
+      </div>
+      {guide && (
+        <GoalGuide
+          goal={guide.goal}
+          area={guide.area}
+          onClose={() => setGuide(null)}
+          onSaved={(text) => {
+            setVersion((v) => v + 1);
+            onMessage(text);
+          }}
+        />
+      )}
+
+      {ahead && today && !arranging && (
+        <section aria-label="Stages ahead" className="rounded-[14px] bg-bf-s1 px-3.5 py-2.5">
+          <h4 className="text-[13px] font-black uppercase [font-stretch:110%]">By {formatShortDate(ahead.by)}</h4>
+          <ul>
+            {ahead.stages.map(({ goal, stage }) => (
+              <li key={stage.id} className="flex items-center gap-2 border-t border-bf-line py-1 text-sm first:border-t-0">
+                <StageTick label={`Finish stage “${stage.text}”`} onClick={() => setGoalStage(goal.id, stage.id, true)} />
+                <span className="min-w-0 flex-1 break-words font-bold">
+                  {stage.text}
+                  <small className={`block font-bfm text-[11px] font-normal ${stage.by! < today ? "text-bf-late" : "text-bf-muted"}`}>
+                    {goal.name} · {stage.by! < today ? "was due" : "by"} {formatShortDate(stage.by!)}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {areas.length > 1 && !arranging && (
+        <div role="group" aria-label="Show area" className="flex flex-wrap gap-1.5">
+          {[{ id: "", label: "All" }, ...areas].map((a) => (
+            <button key={a.id} onClick={() => setOnly(a.id)} aria-pressed={only === a.id} className={`min-h-9 rounded-lg px-2.5 text-xs font-bold ${only === a.id ? "bg-bf-ink text-bf-bg" : "bg-bf-s1"}`}>
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {active.length > 1 && !arranging && (
         <button onClick={() => setArranging(true)} className="self-end font-bfm text-xs font-bold text-bf-muted underline">
@@ -74,11 +123,22 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
       )}
       {arranging && active.length > 0 && <Arrange label="Arrange goals" rows={active} onOrder={reorderGoals} onDone={() => setArranging(false)} />}
 
-      {today && active.length === 0 && !arranging && <p className="rounded-[14px] border-2 border-dashed border-bf-line p-6 text-center text-sm text-bf-muted">No goals yet. Add one, then link tasks and repeats to it.</p>}
+      {today && active.length === 0 && !arranging && (
+        <div className="rounded-[14px] border-2 border-dashed border-bf-line p-4 text-sm">
+          <p className="text-bf-muted">No goals yet. Pick a part of your life to start with, and answer a few short questions. You&apos;ll get examples for {goalYear(today).year}.</p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {GOAL_AREAS.map((a) => (
+              <button key={a.id} onClick={() => setGuide({ area: a.id })} className="min-h-11 rounded-xl bg-bf-s1 px-3 font-extrabold">
+                <span aria-hidden>{a.emoji}</span> {a.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {today && !arranging && (
         <ul className="grid gap-2 sm:grid-cols-2">
-          {active.map((g) => (
-            <GoalTile key={g.id} goal={g} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
+          {shown.map((g) => (
+            <GoalTile key={g.id} goal={g} verdict={verdicts.get(g.id) ?? null} onEdit={() => setGuide({ goal: g })} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
           ))}
         </ul>
       )}
@@ -129,8 +189,22 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   );
 }
 
-function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { goal: Goal; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
-  const [editing, setEditing] = useState(false);
+const StageTick = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <button onClick={onClick} aria-label={label} className="grid h-9 w-7 shrink-0 place-items-center">
+    <span aria-hidden className="h-5 w-5 rounded-md border-2 border-current opacity-70" />
+  </button>
+);
+
+const STATUS: Record<GoalStatus, string> = { soon: "Starts later", on: "On track", behind: "Behind", over: "Over", reached: "Reached" };
+
+const Bar = ({ name, percent, coloured }: { name: string; percent: number; coloured: boolean }) => (
+  <div className={`h-1.5 overflow-hidden rounded-full ${coloured ? "bg-black/15" : "bg-bf-s2"}`} role="progressbar" aria-label={`Progress on “${name}”`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+    <div className={`h-full rounded-full ${coloured ? "bg-bf-ontag" : "bg-bf-ink"}`} style={{ width: `${percent}%` }} />
+  </div>
+);
+
+function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, onMessage }: { goal: Goal; verdict: GoalVerdict | null; onEdit: () => void; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
+  const [amount, setAmount] = useState("");
   const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [step, setStep] = useState("");
@@ -145,24 +219,37 @@ function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { go
 
   const addStep = async (e: React.FormEvent) => {
     e.preventDefault();
-    const q = parseQuickAdd(step);
-    if (!q.text) return;
+    const line = step;
+    if (!line.trim()) return;
     setStep("");
-    const schedule = q.start !== undefined ? { start: q.start, duration: q.duration } : undefined;
-    // Typed for another day ("15 nov"), whose month this device may not have pulled yet.
-    if (q.date) await syncPlanner([q.date]);
-    addTodo(q.text, q.date ?? today, q.priority, schedule, q.repeat ?? q.daily, undefined, q.tag, { due: q.due, goalId: goal.id });
+    await addGoalStep(line, goal.id, today);
     onChange();
   };
   const next = progress.open.find((s) => s.date >= today) ?? progress.open[0];
-  const stuck = progress.open.length === 0 && progress.repeats.length === 0;
+  const stuck = progress.open.length === 0 && progress.repeats.length === 0 && wantsStep(goal, today) && verdict?.status !== "reached";
   const toToday = async () => {
     await syncPlanner([today]);
     moveTodoToDate(next!.todo.id, next!.date, today);
     onChange();
     onMessage(`Moved “${next!.todo.text}” to today`);
   };
-  const coloured = Boolean(tag) && !stuck;
+  const area = goalArea(goal.area);
+  const colour = area?.color ?? (tag && tagColor(tag));
+  const coloured = Boolean(colour) && !stuck;
+  const status = verdict?.status;
+  const openStages = (goal.stages ?? []).filter((s) => !s.doneAt);
+  const late = new Set(lateStages(goal, today).map((s) => s.id));
+  // Logged here rather than by the day log: an amount, a reading, or today's tick.
+  const logs = goal.kind && goal.kind !== "project" && !goal.source && hasStarted(goal, today);
+  const last = goal.entries?.at(-1);
+  const tickedToday = goal.kind === "habit" && goal.entries?.some((e) => e.date === today);
+  const logAmount = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(amount.replace(/[,₹\s]/g, ""));
+    if (!amount.trim() || !Number.isFinite(n) || n === 0) return;
+    logGoal(goal.id, today, n);
+    setAmount("");
+  };
   const muted = coloured ? "opacity-75" : "text-bf-muted";
   const chip = coloured ? "rounded-lg bg-bf-ontag px-2.5 py-1 text-xs font-extrabold text-white" : "rounded-lg bg-bf-ink px-2.5 py-1 text-xs font-extrabold text-bf-bg";
 
@@ -170,10 +257,10 @@ function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { go
     <li
       aria-label={goal.name}
       className={`flex flex-col gap-2 rounded-[16px] p-3.5 ${coloured ? "text-bf-ontag" : "bg-bf-s1"} ${stuck ? "ring-2 ring-bf-late" : ""}`}
-      style={coloured ? { background: tagColor(tag!) } : undefined}
+      style={coloured ? { background: colour } : undefined}
     >
       <div className={`flex items-start justify-between gap-2 font-bfm text-[10.5px] font-bold uppercase ${muted}`}>
-        <span>{tag ? tagLabel(tag) : "Goal"}</span>
+        <span>{area ? `${area.emoji} ${area.label}` : tag ? tagLabel(tag) : "Goal"}</span>
         <span className="ml-auto flex items-start gap-1.5">
           {goal.by && (
             <span className={daysUntil(goal.by, today) < 0 ? "text-bf-late opacity-100" : ""}>
@@ -198,7 +285,7 @@ function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { go
                 <button role="menuitem" onClick={() => (setGoalDone(goal.id, true), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
                   Mark done
                 </button>
-                <button role="menuitem" onClick={() => (setEditing(true), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
+                <button role="menuitem" onClick={() => (onEdit(), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
                   Edit goal
                 </button>
                 <button role="menuitem" onClick={() => (setGoalArchived(goal.id, true), setMenu(false), onMessage(`Archived “${goal.name}”`))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
@@ -218,27 +305,83 @@ function GoalTile({ goal, today, version, onChange, onOpenDay, onMessage }: { go
           </span>
         </span>
       </div>
-      {editing ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <input defaultValue={goal.name} onBlur={(e) => updateGoal(goal.id, { name: e.target.value })} aria-label={`Name of “${goal.name}”`} className={`${coloured ? ON_TILE : FIELD} min-w-0 flex-1 basis-40`} />
-          <input type="date" defaultValue={goal.by ?? ""} onChange={(e) => updateGoal(goal.id, { by: e.target.value })} aria-label={`Date of “${goal.name}”`} className={coloured ? ON_TILE : FIELD} />
-          <button onClick={() => setEditing(false)} className={chip}>
-            Done editing
+      <h3 className="break-words text-[19px] font-black leading-tight [font-stretch:110%]">{goal.name}</h3>
+      {goal.why && <p className="break-words text-[13px] font-semibold italic">{goal.why}</p>}
+      {verdict && (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 flex-1 text-[15px] font-extrabold">{verdict.label}</span>
+            {status && (
+              <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${status === "behind" || status === "over" ? "bg-bf-late text-white" : coloured ? "bg-bf-ontag text-white" : "bg-bf-ink text-bf-bg"}`}>{STATUS[status]}</span>
+            )}
+          </div>
+          {verdict.fraction !== null && <Bar name={goal.name} percent={Math.round(verdict.fraction * 100)} coloured={coloured} />}
+          <p className={`font-bfm text-[11.5px] ${muted}`}>{status === "soon" ? `Starts ${formatShortDate(goalStart(goal))}` : verdict.detail}</p>
+          {status === "behind" && (
+            <p className="text-[13px] font-bold">
+              What&apos;s in the way? Add a smaller step below, or{" "}
+              <button onClick={onEdit} className="underline underline-offset-2">
+                change the target or date
+              </button>
+              .
+            </p>
+          )}
+        </div>
+      )}
+      {logs && goal.kind === "habit" && (
+        <button onClick={() => (tickedToday ? removeGoalEntry(goal.id, goal.entries!.find((e) => e.date === today)!.id) : logGoal(goal.id, today, 1))} aria-pressed={tickedToday} className={`${chip} min-h-9 self-start`}>
+          {tickedToday ? "✓ Done today" : "Did it today"}
+        </button>
+      )}
+      {logs && goal.kind !== "habit" && (
+        <form onSubmit={logAmount} className="flex flex-wrap items-center gap-1.5">
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={`${goal.kind === "level" ? "New reading" : "Amount to add"} for “${goal.name}”`} placeholder={goal.kind === "level" ? "Now at" : "Add"} className={`${coloured ? ON_TILE : FIELD} w-24`} />
+          <button type="submit" className={`${chip} min-h-8`}>
+            {goal.kind === "level" ? "Log" : "Add"}
           </button>
-        </div>
-      ) : (
-        <h3 className="break-words text-[19px] font-black leading-tight [font-stretch:110%]">{goal.name}</h3>
+          {last && (
+            <span className={`font-bfm text-[11px] ${muted}`}>
+              last {fmtAmount(last.n, goal.unit)}, {formatShortDate(last.date)} ·{" "}
+              <button type="button" onClick={() => removeGoalEntry(goal.id, last.id)} aria-label={`Undo the last amount on “${goal.name}”`} className="underline">
+                undo
+              </button>
+            </span>
+          )}
+        </form>
       )}
-      {progress.percent !== null && (
-        <div className={`h-1.5 overflow-hidden rounded-full ${coloured ? "bg-black/15" : "bg-bf-s2"}`} role="progressbar" aria-label={`Progress on “${goal.name}”`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
-          <div className={`h-full rounded-full ${coloured ? "bg-bf-ontag" : "bg-bf-ink"}`} style={{ width: `${progress.percent}%` }} />
-        </div>
+      {!!goal.stages?.length && (
+        <ul aria-label={`Stages of “${goal.name}”`} className="flex flex-col text-sm font-semibold">
+          {openStages.slice(0, 4).map((s) => (
+            <li key={s.id} className="flex items-center gap-2">
+              <StageTick label={`Finish stage “${s.text}”`} onClick={() => setGoalStage(goal.id, s.id, true)} />
+              <span className="min-w-0 flex-1 break-words">
+                {s.text}
+                {s.by && <span className={`font-bfm text-[11px] font-normal ${late.has(s.id) && !coloured ? "text-bf-late" : muted}`}> {late.has(s.id) ? "was due" : "by"} {formatShortDate(s.by)}</span>}
+              </span>
+            </li>
+          ))}
+          {openStages.length < goal.stages.length && (
+            <li className={`font-bfm text-[11px] font-normal ${muted}`}>
+              {goal.stages.length - openStages.length} done{" "}
+              <button onClick={() => setGoalStage(goal.id, goal.stages!.filter((s) => s.doneAt).sort((a, b) => b.doneAt! - a.doneAt!)[0].id, false)} aria-label={`Reopen the last stage of “${goal.name}”`} className="underline">
+                reopen last
+              </button>
+            </li>
+          )}
+        </ul>
       )}
-      <p className={`font-bfm text-[11.5px] ${muted}`}>
+      {status === "reached" && (
+        <button onClick={() => setGoalDone(goal.id, true)} className={`${chip} min-h-9 self-start`}>
+          You made it. Mark done
+        </button>
+      )}
+      {!verdict && progress.percent !== null && <Bar name={goal.name} percent={progress.percent} coloured={coloured} />}
+      {(!verdict || progress.done > 0 || progress.open.length > 0) && (      <p className={`font-bfm text-[11.5px] ${muted}`}>
         {progress.done} done · {progress.doneInRange} this week · {progress.open.length} still open
         {progress.focused > 0 && ` · ${fmtDuration(progress.focused)} focused`}
         {progress.lastDone && ` · last ${formatShortDate(progress.lastDone)}`}
       </p>
+      )}
       {progress.repeats.length > 0 && (
         <ul className="flex flex-col gap-0.5 text-sm font-semibold">
           {progress.repeats.map((d) => (

@@ -5,10 +5,12 @@ import { AppSwitcher } from "@/components/AppSwitcher";
 import { fromShare } from "@/lib/quickAdd";
 import { sharedTextIn } from "@/lib/articleUrl";
 import type { Shared } from "./AddBox";
+import { CHECK_ACTS } from "@/lib/reminders";
 import { getTodayDate, shiftDate, weekday } from "@/lib/todos";
 import { DAY_NAMES, shiftMonth, useLaptop } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
 import { Icon, type IconName } from "./Icon";
+import { NightWindow, PlanWindow, type Moment } from "./Moments";
 import { NewTask, type NewTaskStart } from "./NewTask";
 import { Plans, type PlansView } from "./Plans";
 import { Search } from "./Search";
@@ -19,6 +21,7 @@ import { useDaypart, useTheme } from "./theme";
 import { Today } from "./Today";
 import { useDay } from "./useDay";
 import { WeekStrip } from "./WeekStrip";
+import { WhyMoved } from "./WhyMoved";
 
 type Tab = "today" | "calendar" | "plans" | "stats";
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
@@ -90,6 +93,8 @@ export default function PlannerPage() {
   const [slim, setSlim] = useState(false);
   const laptop = useLaptop();
   const [newTask, setNewTask] = useState<NewTaskStart | null>(null); // a laptop's New task window
+  const [moment, setMoment] = useState<Moment | null>(null); // the plan or the end-of-day window, over today
+  const [asking, setAsking] = useState(false); // "Why did this move?"
   // Where to scroll once the screen just moved to has rendered: the top for a new screen, the saved place after Back.
   const scrollAfter = useRef<number | null>(null);
   const [moved, setMoved] = useState(0);
@@ -160,6 +165,23 @@ export default function PlannerPage() {
     go(hashOf("calendar", view, plansView));
   };
 
+  // A tapped notification: today, with the window it was about. "ended" has none: the strip at now asks.
+  const act = (what: unknown) => {
+    if (!CHECK_ACTS.some((a) => a === what)) return;
+    setDate(getTodayDate());
+    go("");
+    setMoment(what === "night" ? "night" : what === "ended" ? null : "plan");
+  };
+  const latestAct = useRef(act);
+  latestAct.current = act;
+  useEffect(() => {
+    const worker = navigator.serviceWorker; // missing without https
+    if (!worker?.addEventListener) return;
+    const onTold = (e: MessageEvent) => latestAct.current(e.data?.plannerDo);
+    worker.addEventListener("message", onTold);
+    return () => worker.removeEventListener("message", onTold);
+  }, []);
+
   // Search and Goals link straight to a day (?date=) or a list item (?list=&item=), and the phone's Share menu
   // opens ?shared_title=&shared_text=&shared_url=. The parameters are cleared, so a later reload opens on the tab in the
   // address (Today without one). A reload with #search or #settings opens Today.
@@ -174,6 +196,10 @@ export default function PlannerPage() {
       hash = "#plans/lists";
     }
     const share = fromShare(q.get("shared_title"), q.get("shared_text"), q.get("shared_url"));
+    const what = q.get("do");
+    if (what === "night") setMoment("night");
+    else if (what === "plan" || what === "replan") setMoment("plan");
+    if (what) hash = "";
     if (share) setShared({ line: share, reading: sharedTextIn(q.get("shared_title"), q.get("shared_text")) });
     if ([...q.keys()].length || hash !== window.location.hash) window.history.replaceState(null, "", window.location.pathname + hash);
     show(screenOf(hash));
@@ -386,6 +412,8 @@ export default function PlannerPage() {
         <Today
           day={day}
           opened={opened}
+          onMoment={setMoment}
+          onWhy={() => setAsking(true)}
           shared={shared}
           reminders={reminders}
           onSearch={(q) => {
@@ -447,6 +475,8 @@ export default function PlannerPage() {
           </button>
         </div>
       )}
+      {moment && date && date === today && day.now > 0 && (moment === "plan" ? <PlanWindow day={day} onClose={() => setMoment(null)} /> : <NightWindow day={day} onClose={() => setMoment(null)} />)}
+      <WhyMoved day={day} open={asking} onOpen={setAsking} held={moment !== null} />
     </main>
   );
 }

@@ -120,6 +120,22 @@ describe("/api/push", () => {
     expect(subs[0]).toMatchObject({ lead: 10, timeZone: "Europe/Paris", sent: [`${DAY}:a:${17 * 60 + 33}`] });
   });
 
+  it("sends the day's checks to a device that wants them, once each", async () => {
+    const device = newDevice();
+    const checks = { morning: 8 * 60, night: 17 * 60 + 30 }; // it's 17:30
+    expect((await push.POST(json({ subscription: device.subscription, lead: 5, timeZone: "Asia/Kolkata", checks }))).status).toBe(200);
+    await writeData(MONTH_FILE, monthWith({ id: "a", text: "Call" }, { id: "b", text: "Done one", completed: true }));
+    expect(await runCron()).toMatchObject({ sent: 1 });
+    expect(pushedTo(device)).toEqual([{ title: "1 left today", body: expect.any(String), tag: `${DAY}:night`, act: "night" }]);
+    expect(await runCron()).toMatchObject({ sent: 0 });
+  });
+
+  it("refuses check times that make no sense", async () => {
+    for (const checks of [{ morning: 1300, night: 500 }, { morning: 1 }, "x"]) {
+      expect((await push.POST(json({ subscription: newDevice().subscription, lead: 5, timeZone: "Asia/Kolkata", checks }))).status).toBe(400);
+    }
+  });
+
   it("writes nothing when a device re-sends the same settings", async () => {
     const device = newDevice();
     await addDevice(device);
