@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue, loadSayings, saveSaying, removeSaying, mergeSayings, hasOldPlaces, movePlaces, isOldMark } from "./booksDoc";
+import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue, loadSayings, saveSaying, removeSaying, mergeSayings, hasOldPlaces, movePlaces, isOldMark, Feed, loadFeeds, followFeed, unfollowFeed, dropPosts, mergeFeeds } from "./booksDoc";
 import { MAX_SAYINGS } from "./sayings";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
@@ -569,5 +569,31 @@ describe("moving places to the new numbering", () => {
     expect(stored().position).toEqual({ chapter: 0, sentence: 6 });
     put({ position: { chapter: 0, sentence: 5 }, removed: true });
     expect([hasOldPlaces("a"), hasOldPlaces("missing")]).toEqual([false, false]);
+  });
+});
+
+describe("sites you follow", () => {
+  it("are kept with their dealt-with posts through library changes, and queued for syncing", () => {
+    followFeed("https://a.example/feed", "A", ["old", "one"]);
+    expect(dirty()).toBe(true);
+    addEntry(entry("a"));
+    dropPosts("https://a.example/feed", ["two"], ["one", "two"]); // "old" has left the feed
+    dropPosts("https://none.example/feed", ["x"], []);
+    unfollowFeed("https://none.example/feed");
+    expect(loadFeeds()).toMatchObject([{ title: "A", gone: ["one", "two"] }]);
+    unfollowFeed("https://a.example/feed");
+    expect(loadFeeds()).toEqual([]);
+    expect(loadLibrary()).toHaveLength(1);
+  });
+
+  it("merge by address: the later follow or unfollow wins, and dealt-with posts add up", () => {
+    const feed = (at: number, gone: string[], extra: Partial<Feed> = {}): Feed => ({ url: "u", title: "U", at, gone, ...extra });
+    expect(mergeFeeds([feed(1, ["a"])], [feed(1, ["b"])])).toEqual([feed(1, ["a", "b"])]);
+    const gone = feed(2, [], { deleted: true });
+    expect(mergeFeeds([gone], [feed(1, ["a"])])).toEqual([gone]);
+    expect(mergeFeeds([feed(1, ["a"])], [gone])).toEqual([gone]);
+    expect(mergeFeeds([gone], [feed(3, ["a"])])).toEqual([feed(3, ["a"])]);
+    // A tab from before feeds pushes the doc without them: they come back from this device.
+    expect(mergeBooks({ items: [], feeds: [feed(1, [])] }, { items: [] }, { items: [], feeds: [feed(1, [])] }).feeds).toEqual([feed(1, [])]);
   });
 });

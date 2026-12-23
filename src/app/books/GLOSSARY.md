@@ -11,8 +11,16 @@ An EPUB or PDF in your library, read aloud one sentence at a time.
 _Avoid_: Title, ebook, document
 
 **Article**:
-A web page added to the library from its link; it is listened to like a book.
+A web page added to the library from its link, or text you pasted; it is listened to like a book.
 _Avoid_: Link, page, post
+
+**Followed site**:
+A blog or newsletter whose new posts are listed for you.
+_Avoid_: Feed, subscription, RSS
+
+**New post**:
+Something a followed site published that you haven't added or skipped; it becomes an article when you add it.
+_Avoid_: Item, entry, unread
 
 ### Where you are
 

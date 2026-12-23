@@ -11,7 +11,7 @@ import { SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from 
 import { merge3 } from "./syncDocs";
 import { MAX_SAYINGS, Saying, cleanSaying } from "./sayings";
 
-export type BookSource = "upload" | "standard-ebooks" | "gutenberg" | "article"; // article: a web page, sourceId "article:<address>"
+export type BookSource = "upload" | "standard-ebooks" | "gutenberg" | "article"; // article: a web page, sourceId "article:<address>", or pasted text, without a sourceId
 export type BookEntry = {
   id: string;
   title: string;
@@ -68,7 +68,10 @@ export type StoredSaying = Saying & { at: number; deleted?: true };
 // Seconds listened per local day ("YYYY-MM-DD"), per device: each device only adds to its own count,
 // so a merge takes the larger of each and two devices listening on one day add up.
 export type Listening = Record<string, Record<string, number>>;
-export type BooksDoc = { items: Item[]; listening?: Listening };
+// A site you follow (lib/feeds.ts): its feed's address and name. `gone` holds short keys of posts already added
+// or let go. Unfollowing keeps a marker (`deleted`), and the later `at` wins a merge.
+export type Feed = { url: string; title: string; at: number; gone: string[]; deleted?: true };
+export type BooksDoc = { items: Item[]; listening?: Listening; feeds?: Feed[] };
 
 export const BOOKS_DOC = "books";
 const STORAGE_KEY = "reel-radar-books";
@@ -115,7 +118,7 @@ function readDoc(): BooksDoc {
   }
   const doc = parse<Partial<BooksDoc>>(raw, {});
   const listening = doc.listening && typeof doc.listening === "object" ? doc.listening : undefined;
-  return { items: Array.isArray(doc.items) ? doc.items : [], ...(listening && { listening }) };
+  return { items: Array.isArray(doc.items) ? doc.items : [], ...(listening && { listening }), ...(Array.isArray(doc.feeds) && { feeds: doc.feeds }) };
 }
 
 const writeDoc = (doc: BooksDoc) => localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
@@ -193,10 +196,26 @@ export function mergeListening(a: Listening = {}, b: Listening = {}): Listening 
   return out;
 }
 
+/** Both copies' followed sites: the later follow or unfollow wins, and posts dealt with on either stay so. */
+export function mergeFeeds(a: Feed[] = [], b: Feed[] = []): Feed[] {
+  const out = new Map<string, Feed>();
+  for (const f of [...a, ...b]) {
+    const had = out.get(f.url);
+    if (!had) {
+      out.set(f.url, f);
+      continue;
+    }
+    const winner = f.at > had.at ? f : had;
+    out.set(f.url, winner.deleted ? winner : { ...winner, gone: [...new Set([...had.gone, ...f.gone])] });
+  }
+  return [...out.values()];
+}
+
 export const mergeBooks = (local: BooksDoc, server: BooksDoc, base?: BooksDoc): BooksDoc => {
   const items = merge3(local.items || [], server.items || [], base?.items, (i) => i.entry.id, both);
   const listening = mergeListening(local.listening, server.listening);
-  return Object.keys(listening).length ? { items, listening } : { items };
+  const feeds = mergeFeeds(local.feeds, server.feeds);
+  return { items, ...(Object.keys(listening).length && { listening }), ...(feeds.length && { feeds }) };
 };
 
 registerDocs((key) => (key === BOOKS_DOC ? { read: readDoc, write: writeDoc, merge: mergeBooks, empty: emptyDoc, flushDelay: 5000 } : undefined));
@@ -227,6 +246,32 @@ export function addListening(seconds: number): void {
 /** Seconds listened per day, all devices together. */
 export const loadListening = (): Record<string, number> =>
   Object.fromEntries(Object.entries(readDoc().listening ?? {}).map(([day, devices]) => [day, Object.values(devices).reduce((a, b) => a + b, 0)]));
+
+// ---------------- Sites you follow ----------------
+
+export const MAX_FEEDS = 20;
+
+/** The sites you follow, in the order you followed them. */
+export const loadFeeds = (): Feed[] => (readDoc().feeds ?? []).filter((f) => !f.deleted).sort((a, b) => a.at - b.at);
+
+const putFeed = (feed: Feed): void => {
+  const doc = readDoc();
+  writeDoc({ ...doc, feeds: [...(doc.feeds ?? []).filter((f) => f.url !== feed.url), feed] });
+  markDirty(BOOKS_DOC);
+};
+
+export const followFeed = (url: string, title: string, gone: string[]): void => putFeed({ url, title, at: Date.now(), gone });
+
+export function unfollowFeed(url: string): void {
+  const feed = loadFeeds().find((f) => f.url === url);
+  if (feed) putFeed({ ...feed, at: Date.now(), gone: [], deleted: true });
+}
+
+/** Note posts as dealt with. `current` is every post in the feed now: keys of older ones are dropped, so the list stays short. */
+export function dropPosts(url: string, keys: string[], current: string[]): void {
+  const feed = loadFeeds().find((f) => f.url === url);
+  if (feed) putFeed({ ...feed, gone: [...new Set([...feed.gone.filter((k) => current.includes(k)), ...keys])] });
+}
 
 /** Your library, newest first. */
 export const loadLibrary = (): BookEntry[] =>

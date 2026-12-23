@@ -9,7 +9,8 @@ export const maxDuration = 15;
 // aloud (the browser can't fetch other sites itself). This makes the server fetch an address it is
 // given, so: http(s) only, never to private, local or link-local addresses (checked on every redirect,
 // after resolving the name), at most MAX_HOPS redirects, a time limit and a size limit, HTML only.
-// The HTML goes back as a JSON string and is never served as a page.
+// The HTML goes back as a JSON string and is never served as a page. With &feed=1 (a site to follow,
+// lib/feeds.ts) XML and plain text are let through too, since that is how feeds are sent.
 
 const MAX_HOPS = 4;
 const MAX_BYTES = 3_000_000;
@@ -47,7 +48,9 @@ async function readCapped(res: Response): Promise<string | null> {
 }
 
 export async function GET(req: Request) {
-  const start = cleanArticleUrl(new URL(req.url).searchParams.get("url") ?? "");
+  const params = new URL(req.url).searchParams;
+  const start = cleanArticleUrl(params.get("url") ?? "");
+  const feed = params.get("feed") === "1";
   if (!start) return fail("That isn't a web address.", 400);
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
@@ -57,7 +60,7 @@ export async function GET(req: Request) {
       const res = await fetch(url, {
         redirect: "manual",
         signal,
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; Books reader)", Accept: "text/html,application/xhtml+xml" },
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; Books reader)", Accept: feed ? "application/rss+xml,application/atom+xml,application/xml,text/xml,text/html;q=0.8" : "text/html,application/xhtml+xml" },
       });
       if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
         if (hop >= MAX_HOPS) return fail("That page redirects too many times.", 502);
@@ -68,7 +71,8 @@ export async function GET(req: Request) {
       }
       if (!res.ok) return fail(`That site answered with an error (${res.status}).`, 502);
       const type = (res.headers.get("content-type") || "").toLowerCase();
-      if (!type.includes("text/html") && !type.includes("application/xhtml")) return fail("That link isn't a web page.", 415);
+      const allowed = type.includes("text/html") || type.includes("application/xhtml") || (feed && (type.includes("xml") || type.includes("text/plain")));
+      if (!allowed) return fail("That link isn't a web page.", 415);
       const html = await readCapped(res);
       if (html === null) return fail("That page is too big.", 413);
       return Response.json({ html, url: url.href }, { headers: noStore });

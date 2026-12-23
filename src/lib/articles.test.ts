@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { addArticle, articleEpub, readArticle } from "./articles";
+import { MAX_PASTE, addArticle, addText, articleEpub, readArticle, textArticle } from "./articles";
 import { loadLibrary, openBook } from "./books";
 import { parseEpub } from "./epub";
 import { jsonResponse } from "@/test/fixtures";
@@ -78,5 +78,39 @@ describe("addArticle", () => {
     await expect(addArticle("https://x.example/")).rejects.toThrow("Couldn't fetch the article (502).");
     stub({ html: "<html><body></body></html>" });
     await expect(addArticle("https://x.example/")).rejects.toThrow("Couldn't find an article");
+  });
+});
+
+describe("textArticle", () => {
+  it("joins wrapped lines, keeps headings and list items apart, and drops Markdown signs", () => {
+    const a = textArticle("# Better **sleep**\n\nGo to bed\r\nat the *same* time.\n\n---\n\n## Tips\n- No `phone`\n- Read [a book](https://x.example/b)\n1. Then sleep\u0001\n\n```\n2 * 3 * 4\n```");
+    expect(a).toMatchObject({ title: "Better sleep", site: "Pasted text" });
+    expect(a.paragraphs).toEqual(["Go to bed at the same time.", "Tips", "No phone", "Read a book", "1. Then sleep", "2 * 3 * 4"]);
+  });
+
+  it("makes each line a paragraph when there are no blank lines, and takes a title of your own", () => {
+    expect(textArticle("First line.\nSecond line.", " My  notes ")).toMatchObject({ title: "My notes", paragraphs: ["First line.", "Second line."] });
+  });
+
+  it("names one paragraph, or a long first one, by the day", () => {
+    const day = new Date(2026, 11, 23);
+    expect(textArticle("Only this.", "", day)).toMatchObject({ title: "Pasted text, 23 Dec 2026", paragraphs: ["Only this."] });
+    expect(textArticle(`${"long ".repeat(30)}\n\nNext.`, "", day).paragraphs).toHaveLength(2);
+  });
+
+  it("refuses text with nothing to read, and too much of it", () => {
+    expect(() => textArticle(" \n ... \n")).toThrow("no text to read");
+    expect(() => textArticle("a".repeat(MAX_PASTE + 1))).toThrow("too long");
+  });
+});
+
+describe("addText", () => {
+  it("adds the text as an article without a link, once", async () => {
+    const { entry } = await addText("A & B\n\nSome <b>notes</b> here.");
+    expect(entry).toMatchObject({ title: "A & B", author: "Pasted text", source: "article" });
+    expect(entry.sourceId).toBeUndefined();
+    expect((await openBook(entry.id))?.chapters[0].sentences).toEqual(["A & B", "Some <b>notes</b> here."]);
+    expect((await addText("A & B\n\nSome <b>notes</b> here.")).existing).toBe(true);
+    expect(loadLibrary()).toHaveLength(1);
   });
 });

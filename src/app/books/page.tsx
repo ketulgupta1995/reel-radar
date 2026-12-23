@@ -2,10 +2,12 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, loadVoicePrefs, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
-import { ShelfBook, loadPauseMarks, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
+import { Feed, ShelfBook, loadFeeds, loadPauseMarks, loadShelf, syncBooks, unfollowFeed, useBooksSync } from "@/lib/booksDoc";
 import { coverOf } from "@/lib/bookCovers";
 import { BookCover } from "./BookCover";
-import { addArticle } from "@/lib/articles";
+import { addArticle, addText } from "@/lib/articles";
+import { NewPost, checkFeeds, feedProblem, follow, letGo, newPosts } from "@/lib/feeds";
+import { FIELD, Following, NewPosts, SECONDARY } from "./Feeds";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
 import { articleQueue, moveInQueue } from "@/lib/articleQueue";
 import { voiceOnDevice } from "@/lib/neuralVoices";
@@ -132,13 +134,21 @@ export default function BooksPage() {
   }, [here]); // the title being stored online
   const [link, setLink] = useState(""); // an article's address, typed or pasted
   const [fetchingArticle, setFetchingArticle] = useState("");
+  const [paste, setPaste] = useState({ title: "", text: "" }); // text to add as an article
+  const [site, setSite] = useState(""); // a site to follow, typed or pasted
+  const [feeds, setFeeds] = useState<Feed[]>([]);
+  const [posts, setPosts] = useState<NewPost[]>([]);
+  const [feedBusy, setFeedBusy] = useState<"" | "following" | "checking">("");
   const [addOpen, setAddOpen] = useState(false); // the + Add panel: upload a file or paste an article link
   const [nothing, setNothing] = useState<NothingFound | "checking" | null>(null); // why a search found nothing
   const searchRun = useRef(0); // only the latest search may show its results
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const refresh = useCallback(() => {
-    setBooks(loadLibrary());
+    const library = loadLibrary();
+    setBooks(library);
+    setFeeds(loadFeeds());
+    setPosts(newPosts(new Set(library.map((b) => b.sourceId))));
     const next = loadShelf();
     setShelf(next);
     // Pause marks to sort across all books, and the book with the most.
@@ -164,7 +174,9 @@ export default function BooksPage() {
       .then(() => {
         refresh();
         storeOnline();
-      });
+        return checkFeeds(); // only sites not asked in the last few hours
+      })
+      .then((asked) => asked && refresh());
   }, [refresh, storeOnline]);
   useBooksSync(() => void purgeRemoved().then(refresh));
 
@@ -271,6 +283,63 @@ export default function BooksPage() {
     },
     [refresh, storeOnline]
   );
+
+  async function addPasted() {
+    setMessage("");
+    try {
+      setMessage(added(await addText(paste.text, paste.title)));
+      setPaste({ title: "", text: "" });
+      setAddOpen(false);
+      refresh();
+      storeOnline();
+    } catch (err) {
+      setMessage(errorText(err));
+    }
+  }
+
+  async function followSite() {
+    setFeedBusy("following");
+    setMessage("");
+    try {
+      const { title, existing } = await follow(site);
+      setMessage(existing ? `You already follow ${title}.` : `Following ${title}. Its new posts show under your articles.`);
+      setSite("");
+      refresh();
+    } catch (err) {
+      setMessage(errorText(err));
+    }
+    setFeedBusy("");
+  }
+
+  async function checkNow() {
+    setFeedBusy("checking");
+    await checkFeeds(true);
+    refresh();
+    setFeedBusy("");
+  }
+
+  // Posts become articles one after another; one that can't be fetched stays on the new list.
+  async function addPosts(chosen: NewPost[]) {
+    setMessage("");
+    const done: NewPost[] = [];
+    let problem = "";
+    for (const post of chosen) {
+      setFetchingArticle(post.url);
+      try {
+        await addArticle(post.url);
+        done.push(post);
+      } catch (err) {
+        problem = `Couldn't add “${post.title}”: ${errorText(err)}`;
+      }
+    }
+    letGo(done);
+    setFetchingArticle("");
+    const failed = chosen.length - done.length;
+    const count = `Added ${done.length} ${done.length === 1 ? "article" : "articles"}.`;
+    setMessage(!failed ? (chosen.length === 1 ? `Added “${chosen[0].title}”.` : count) : chosen.length === 1 ? problem : `${count} ${failed} couldn't be added. ${problem}`);
+    refresh();
+    if (done.length) storeOnline();
+  }
 
   // A link shared from another app (the Planner's "Read aloud in Books") arrives as ?article=; the
   // address is cleared at once, so a reload doesn't add it again.
@@ -495,15 +564,69 @@ export default function BooksPage() {
                 value={link}
                 onChange={(e) => setLink(e.target.value)}
                 placeholder="Paste a link to an article"
-                className="min-w-0 flex-1 rounded-xl border border-bf-line/60 bg-bf-ink/[.06] px-3 py-2 text-sm text-bf-ink outline-none placeholder:text-bf-ink/35 focus:border-gold/50"
+                className={FIELD}
               />
               <button
                 disabled={!!fetchingArticle || !link.trim()}
-                className="rounded-xl border border-bf-line px-4 py-2 text-sm font-semibold transition hover:border-gold/40 disabled:opacity-50"
+                className={SECONDARY}
               >
                 {fetchingArticle ? "Fetching…" : "Add article"}
               </button>
             </form>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (paste.text.trim()) void addPasted();
+              }}
+              className="space-y-2"
+            >
+              <textarea
+                aria-label="Text to listen to"
+                rows={4}
+                value={paste.text}
+                onChange={(e) => setPaste({ ...paste, text: e.target.value })}
+                placeholder="Or paste text: notes, a long message, an answer"
+                className={`${FIELD} block w-full`}
+              />
+              {paste.text.trim() && (
+                <div className="flex gap-2">
+                  <input aria-label="Title for the text" value={paste.title} maxLength={200} onChange={(e) => setPaste({ ...paste, title: e.target.value })} placeholder="Title (optional)" className={FIELD} />
+                  <button className={SECONDARY}>Add text</button>
+                </div>
+              )}
+            </form>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (site.trim() && !feedBusy) void followSite();
+              }}
+              className="flex gap-2"
+            >
+              <input
+                aria-label="Site to follow"
+                inputMode="url"
+                autoCapitalize="none"
+                value={site}
+                onChange={(e) => setSite(e.target.value)}
+                placeholder="Blog or newsletter address"
+                className={FIELD}
+              />
+              <button disabled={!!feedBusy || !site.trim()} className={SECONDARY}>
+                {feedBusy === "following" ? "Looking…" : "Follow"}
+              </button>
+            </form>
+            {feeds.length > 0 && (
+              <Following
+                feeds={feeds}
+                problem={feedProblem}
+                checking={feedBusy === "checking"}
+                onCheck={() => void checkNow()}
+                onUnfollow={(url) => {
+                  unfollowFeed(url);
+                  refresh();
+                }}
+              />
+            )}
           </section>
         )}
         {fetchingArticle && !addOpen && (
@@ -742,6 +865,17 @@ export default function BooksPage() {
                 )}
               </>
             )}
+            <NewPosts
+              posts={posts}
+              busy={fetchingArticle}
+              onAdd={(p) => void addPosts([p])}
+              onAddAll={(p) => void addPosts(p)}
+              onLetGo={(p) => {
+                letGo([p]);
+                refresh();
+              }}
+              label={LABEL}
+            />
           </>
         )}
       </div>

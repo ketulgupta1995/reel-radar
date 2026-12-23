@@ -79,4 +79,15 @@ describe("GET /api/books/article", () => {
     expect(slow.status).toBe(502);
     expect((await slow.json()).error).toBe("That site took too long to answer.");
   });
+
+  it("passes on a feed's XML only when asked for a feed", async () => {
+    const xml = () => new Response("<rss/>", { headers: { "Content-Type": "application/rss+xml" } });
+    fetchMock.mockImplementation(async () => xml());
+    expect((await call("https://example.com/feed")).status).toBe(415);
+    const feed = (u: string) => GET(new Request(`http://localhost/api/books/article?feed=1&url=${encodeURIComponent(u)}`));
+    expect(await (await feed("https://example.com/feed")).json()).toEqual({ html: "<rss/>", url: "https://example.com/feed" });
+    fetchMock.mockImplementation(async () => new Response("%PDF", { headers: { "Content-Type": "application/pdf" } }));
+    expect((await feed("https://example.com/feed")).status).toBe(415);
+    expect((await feed("http://127.0.0.1/feed")).status).toBe(400);
+  });
 });
