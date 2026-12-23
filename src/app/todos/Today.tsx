@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, sortTodos, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
-import { dayProgress, todayCard } from "@/lib/plannerToday";
+import { flushSync } from "react-dom";
+import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
+import { checkInLeft, checkInOpen, dayLine, leftFromEarlier, leftoverHidden, todayCard } from "@/lib/plannerToday";
 import { canAutoSchedule } from "@/lib/autoSchedule";
 import type { Goal } from "@/lib/plannerSettings";
-import { clampStart, fmtDuration, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
+import { clampStart, clock12, fmtDuration, fromInputTime, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
 import { AddBox, type Destination, type Shared } from "./AddBox";
-import { CurrentCard, Segments } from "./CurrentCard";
-import { Icon } from "./Icon";
+import { AnyTime } from "./AnyTime";
+import { AllDone, CurrentCard, DayProgress } from "./CurrentCard";
+import { CheckIn, useLogs } from "./CheckIn";
+import { DayLine } from "./DayLine";
+import { useHold } from "./gestures";
 import { motionOK } from "./motion";
-import { CheckIn } from "./CheckIn";
 import { HeadsUp } from "./HeadsUp";
 import { Habits } from "./Habits";
 import { Leftover } from "./Leftover";
@@ -21,28 +23,9 @@ import { FocusScreen } from "./FocusScreen";
 import { Timeline, type ScheduleActions } from "./Schedule";
 import { useCalendarEvents } from "./CalendarLink";
 import { TaskDetails } from "./TaskDetails";
-import { DayTools, Filters, filterTodos, NO_FILTER, NoMatches, type Filter, type Reminders, type ToolPanel } from "./Tools";
-import { Tasks } from "./Tasks";
+import { DayTools, filterTodos, NO_FILTER, NoMatches, type DayView, type Filter, type Reminders, type ToolPanel } from "./Tools";
+import { Tasks, useStreaks, type RowActions } from "./Tasks";
 import type { Day } from "./useDay";
-
-function Progress({ todos }: { todos: Todo[] }) {
-  const p = dayProgress(todos);
-  return (
-    <div>
-      <div className="flex justify-between gap-2 font-bfm text-[11px] text-bf-muted tabular-nums">
-        <span>
-          {p.done} of {p.total} done
-        </span>
-        {p.plannedMinutes > 0 && (
-          <span>
-            {fmtDuration(p.doneMinutes)} of {fmtDuration(p.plannedMinutes)} planned
-          </span>
-        )}
-      </div>
-      <Segments todos={todos} className="mt-1.5 text-bf-ink" />
-    </div>
-  );
-}
 
 // The burst when the day's last task is ticked: pieces in the tag palette's warm colours fly out from the middle and
 // fade. It takes no taps and goes after 1.6 s.
@@ -77,28 +60,65 @@ function currentTask(todos: Todo[], now: number, focusId?: string): Todo | null 
   return card?.kind === "free" ? card.next ?? card.anytime[0] ?? null : null;
 }
 
-// The day shown, top to bottom: what's on now (with the day's progress), what was left from earlier, the heads-up,
-// the check-in, the habits, the add box, the tasks (or the timeline) and the wrap-up.
-export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, shared }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; checkInSlot?: HTMLElement | null; shared?: Shared }) {
+const HEADER_PX = 60; // the phone's slim header, with a little air
+// Scrolls so the line at now sits just under the header: always on a phone, and on a laptop only when it's off the screen.
+function scrollToNow(laptop: boolean) {
+  const el = document.querySelector("[data-now-anchor]");
+  if (!el) return;
+  const box = el.getBoundingClientRect();
+  if (laptop && box.bottom < window.innerHeight - 40) return;
+  document.documentElement.scrollTop = Math.max(0, document.documentElement.scrollTop + box.top - (laptop ? 200 : HEADER_PX));
+}
+
+// The day shown. On a phone one column: the habits as rings, the nearest heads-up, then the day's timeline (check-in, what's
+// done, now, what's next, wrap-up), with the tasks without a time in a tray that always stands above the tab bar. From lg
+// the tray is a panel in a right column with what's left from earlier and the day's progress; from xl the calendar,
+// heads-up and habits have a left column. `opened` counts the times Today was gone to, each of which opens at now;
+// null = come back to with Back, where the page puts its scroll back.
+export function Today({ day, reminders, onSearch, onOpenEvents, shared, opened }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; shared?: Shared; opened: number | null }) {
   const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed, synced } = day;
   const [toolsOpen, setToolsOpen] = useState(false);
-  // The week calendar only exists from xl (read after the first render), so a phone never loads its days.
+  // The calendar only exists from xl (read after the first render), so a phone never loads its days.
   const xl = useMedia("(min-width: 1280px)");
-  // From lg the check-in sits in the header's date row (the page's slot); on a phone it stays in the column.
   const laptop = useLaptop();
   const [panel, setPanel] = useState<ToolPanel>(null);
   const [destination, setDestination] = useState<Destination>({ kind: "day" });
   // A task opened for its details; a deadline from the heads-up can be planned on another day than the one shown.
   const [openTask, setOpenTask] = useState<{ id: string; date: string } | null>(null);
   const [focusScreen, setFocusScreen] = useState(false);
-  const [view, setView] = useState<"list" | "timeline">("list");
+  const [view, setView] = useState<DayView>("line");
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
+  const [tray, setTray] = useState(false);
+  // A phone's check-in turned the other way by a tap; null follows the day (open while it waits to be filled in).
+  const [checkIn, setCheckIn] = useState<boolean | null>(null);
+  const [typing, setTyping] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const checkInRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLElement>(null);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   // Bumped when the last open task of today is ticked; each bump plays the burst once.
   const [burst, setBurst] = useState(0);
+  const logs = useLogs(date ?? "", log);
+  const streaks = useStreaks(todos, date ?? "");
+
+  const reorder = (id: string, before: string | null) => {
+    if (!date) return;
+    reorderTodo(id, before, date);
+    refresh();
+  };
+  const place = (id: string, start: number) => {
+    const t = todos.find((x) => x.id === id);
+    if (!t || !date) return;
+    const duration = t.duration ?? DEFAULT_DURATION;
+    scheduleTodo(id, { start: clampStart(start, duration), duration }, date);
+    refresh();
+  };
+  const hold = useHold({ onPlace: place, onReorder: reorder });
+  // Dragged out of the tray onto the timeline: the tray stays down.
+  const overLine = !!hold.held && !hold.held.inTray;
+  useEffect(() => {
+    if (overLine) setTray(false);
+  }, [overLine]);
 
   // N or / jumps to the add box; on today, F focuses on the current task, Space finishes it, L jumps to the check-in.
   useEffect(() => {
@@ -112,7 +132,12 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, sha
   useEffect(() => {
     setOpenTask(null);
     setPanel(null);
+    setCheckIn(null);
   }, [date]);
+  // Something shared waits in the add box, so the tray it's in is up.
+  useEffect(() => {
+    if (shared) setTray(true);
+  }, [shared]);
 
   const external = useCalendarEvents(date); // a hook, so it sits above the early return
   // Timed calendar events on today and later days become tasks once the day has synced (Google Calendar is only read).
@@ -121,11 +146,51 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, sha
     if (importCalendarEvents(date, external, today)) refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, today, synced, external]);
+
+  const isToday = !!date && date === today;
+  const left = date ? checkInLeft(logs, date) : 0;
+  // Today's check-in stands open at now until the first block starts. Typing the weight, often the last thing in, doesn't fold it.
+  const waiting = isToday && !laptop && (checkInOpen(left, todos, now) || (typing && now > 0));
+  const checkInAtNow = waiting && checkIn !== false;
+
+  // Opening Today (or moving to it from another day) shows now, unless the check-in is waiting at the top. What's above
+  // now can still arrive (the sync, the laptop's layout), so it is put right until the page is touched or a moment passes.
+  const seek = useRef(false);
+  const lastDate = useRef<string | null>(null);
+  useEffect(() => {
+    if (opened === null && (lastDate.current === null || lastDate.current === date)) return;
+    seek.current = true;
+    const stop = () => (seek.current = false);
+    const timer = setTimeout(stop, 2500);
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const e of events) window.addEventListener(e, stop, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      for (const e of events) window.removeEventListener(e, stop);
+    };
+  }, [opened, date]);
+  useEffect(() => {
+    if (!date || !today) return;
+    const changed = lastDate.current !== null && lastDate.current !== date;
+    lastDate.current = date;
+    if (changed && !isToday) document.documentElement.scrollTop = 0;
+    if (!seek.current || !isToday || !now) return;
+    const frame = requestAnimationFrame(() => {
+      if (checkInAtNow) document.documentElement.scrollTop = 0;
+      else scrollToNow(laptop);
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened, date, today, todos, log, laptop, now > 0]);
+
+  if (!date || !today) return null;
   // An event that is a task on this day shows as the task, not also as a grey block.
   const madeTasks = new Set(todos.map((t) => t.calendarId).filter(Boolean));
   const shownEvents = external.filter((e) => e.allDay || !e.id || !madeTasks.has(e.id));
-  if (!date || !today) return null;
-  const isToday = date === today;
+  const allDay = shownEvents.filter((e) => e.allDay);
+  const day0 = new Date(`${date}T00:00`).getTime();
+  const minuteOf = (ms: number) => Math.max(0, Math.min(24 * 60, (ms - day0) / 60000));
+  const timed = shownEvents.flatMap((e) => (e.allDay ? [] : [{ title: e.title, start: minuteOf(e.start), end: minuteOf(e.end) }])).filter((e) => e.end > e.start);
 
   // Ticking the last open task on today sets off the burst.
   const celebrate = (t: Todo) => {
@@ -153,18 +218,24 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, sha
     refresh();
     flash(minutes > 0 ? `Recorded ${fmtDuration(minutes)} on “${focus.text}”` : "Under a minute, so nothing was recorded");
   };
+  // Opens the tray (a phone's) with the cursor in the add box. Drawn at once, so the tap that asked for it still counts as
+  // the one that brings up the phone's keyboard.
+  const toAdd = () => {
+    if (!laptop) flushSync(() => setTray(true));
+    inputRef.current?.focus();
+  };
   const toCheckIn = () => {
     checkInRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     checkInRef.current?.focus({ preventScroll: true });
   };
-  // The wrap-up button and card: scroll to it and put the cursor in its first field.
+  // The all-done card's button: scroll to the wrap-up and put the cursor in its first field.
   const toWrapUp = () => {
     wrapRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     wrapRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
   };
   const addStep = (goal: Goal) => {
     setDestination({ kind: "goal", id: goal.id });
-    inputRef.current?.focus();
+    toAdd();
   };
   const swipeDone = (t: Todo) => {
     celebrate(t);
@@ -195,13 +266,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, sha
   const schedule: ScheduleActions = {
     onOpen: (t) => setOpenTask({ id: t.id, date }),
     onTick: tick,
-    onPlace: (id, start) => {
-      const t = todos.find((x) => x.id === id);
-      if (!t) return;
-      const duration = t.duration ?? DEFAULT_DURATION;
-      scheduleTodo(id, { start: clampStart(start, duration), duration }, date);
-      refresh();
-    },
+    onPlace: place,
     onLength: (t, duration) => {
       scheduleTodo(t.id, { start: clampStart(t.start!, duration), duration }, date);
       refresh();
@@ -211,18 +276,13 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, sha
       refresh();
     },
   };
-  const moveBy = (t: Todo, delta: -1 | 1) => {
-    const ids = sortTodos(todos).filter((x) => !x.completed).map((x) => x.id);
-    const at = ids.indexOf(t.id);
-    if (at + delta < 0 || at + delta >= ids.length) return;
-    reorderTodo(t.id, delta < 0 ? ids[at - 1] : ids[at + 2] ?? null, date);
-    refresh();
-  };
+  const open = (t: Todo) => setOpenTask({ id: t.id, date });
+  const rows: RowActions = { onTick: tick, onFocus: beginFocus, onOpen: open, onSwipeDone: swipeDone, onSwipeTomorrow: toTomorrow };
 
   keys.current = (e) => {
     if (e.key === "n" || e.key === "/") {
       e.preventDefault();
-      inputRef.current?.focus();
+      toAdd();
       return;
     }
     if (!isToday) return;
@@ -241,113 +301,159 @@ export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, sha
   };
 
   const openedDate = openTask?.date ?? date;
-  const opened = openTask ? (openedDate === date ? todos : loadTodos(openedDate)).find((t) => t.id === openTask.id) : undefined;
+  const details = openTask ? (openedDate === date ? todos : loadTodos(openedDate)).find((t) => t.id === openTask.id) : undefined;
   const shown = filterTodos(todos, filter);
-  const card = isToday && (
-    <CurrentCard todos={todos} now={now} focus={focus} onFinish={tick} onFocus={beginFocus} onStopFocus={endFocus} onOpenFocus={() => setFocusScreen(true)} onWrapUp={toWrapUp} />
-  );
+  const filtered = shown.length < todos.length;
+  const anytime = shown.filter((t) => t.start === undefined && !t.completed);
+  const allDone = todos.length > 0 && todos.every((t) => t.completed);
+  const earlier = leftFromEarlier(date, today, day.attention.overdue, day.attention.yesterday).items;
+  const leftCount = isToday && leftoverHidden(today, earlier.map((i) => i.todo.id)) ? 0 : earlier.length;
 
-  // Today is one flat set of sections that CSS places. Phone: one column in the order of `order-*`. From lg: the left pane's
-  // sections (week calendar from xl, heads-up, habits; the check-in moves up into the header's date row) and the centre's (card, left from earlier, add box, tasks,
-  // wrap-up) stack in one column with the timeline beside it; from xl the left pane is its own 300 px column. The timeline is
-  // one component, always there, and task details open over it.
+  const items = dayLine(shown, { date, now: isToday ? now : null, past: date < today, events: timed, focusId: isToday ? focus?.todoId : undefined, gaps: !filtered });
+  const atNow = items.find((i) => i.kind === "now");
+  // Every task ticked: the card stands at now, or on another day above its wrap-up.
+  const done = allDone && <AllDone count={todos.length} today={isToday} dayName={getRelativeDateLabel(date)} nextName={getRelativeDateLabel(shiftDate(date, 1)).toLowerCase()} onWrapUp={toWrapUp} onNext={() => day.setDate(shiftDate(date, 1))} />;
+  const session = isToday ? focus : null;
+  const card =
+    atNow?.todo || session ? (
+      <CurrentCard todo={atNow?.todo ?? null} end={atNow?.end ?? now} now={now} focus={session} onOpen={open} onFinish={tick} onFocus={beginFocus} onStopFocus={endFocus} onOpenFocus={() => setFocusScreen(true)} />
+    ) : (
+      isToday && done
+    );
+  const checkInOpened = checkIn ?? waiting;
+  const checkInNode = (
+    <CheckIn
+      ref={checkInRef}
+      date={date}
+      now={now}
+      log={log}
+      onChange={setLog}
+      look={laptop ? "columns" : checkInOpened ? "boxes" : "line"}
+      onFold={() => setCheckIn(!checkInOpened)}
+      onTyping={setTyping}
+    />
+  );
+  const woke = log.wake ? (fromInputTime(log.wake) ?? undefined) : undefined;
+
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-2.5 px-3 pb-36 pt-3 lg:grid lg:max-w-[1600px] lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-x-4 lg:px-6 lg:pb-12 xl:grid-cols-[300px_minmax(0,1fr)_380px]">
-      <div className="max-lg:contents lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-2.5 xl:row-span-2 xl:sticky xl:top-[8.5rem] xl:max-h-[calc(100vh-8.5rem)] xl:overflow-y-auto xl:pb-4">
-        {xl && (
-          <div className="max-xl:hidden">
-            <WeekCalendar date={date} today={today} todos={todos} onPick={day.setDate} />
+    <div className="mx-auto max-w-2xl pb-44 lg:grid lg:max-w-[1600px] lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 lg:px-7 lg:pb-12 lg:pt-6 xl:grid-cols-[272px_minmax(0,1fr)_350px] xl:grid-rows-none">
+      <div className="lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-6 lg:pb-6 xl:sticky xl:top-[6.5rem] xl:max-h-[calc(100vh-6.5rem)] xl:overflow-y-auto">
+        {xl && <WeekCalendar date={date} today={today} todos={todos} onPick={day.setDate} />}
+        <div className="flex flex-col lg:gap-6 xl:contents">
+          <div className="px-3 pb-2 pt-3 lg:order-2 lg:p-0">
+            <Habits date={date} log={log} onChange={setLog} laptop={laptop} />
           </div>
-        )}
-        <div className="order-3 empty:hidden">
-          <HeadsUp day={day} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from })} onOpenEvents={onOpenEvents} />
-        </div>
-        <div className="order-4 empty:hidden">
-          {laptop && checkInSlot ? createPortal(<CheckIn ref={checkInRef} date={date} log={log} onChange={setLog} bar />, checkInSlot) : <CheckIn ref={checkInRef} date={date} log={log} onChange={setLog} />}
-        </div>
-        <div className="order-5">
-          <Habits date={date} log={log} onChange={setLog} />
+          <div className="pl-4 pr-1.5 empty:hidden lg:order-1 lg:p-0">
+            <HeadsUp day={day} laptop={laptop} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from })} onOpenEvents={onOpenEvents} />
+          </div>
         </div>
       </div>
-      <div className="max-lg:contents lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:gap-2.5 xl:col-start-2 xl:row-start-1 xl:row-span-2">
-        {/* On today the card holds the progress; on other days it stays a thin line in the card's place. */}
-        <div className="order-1 empty:hidden">
-          {!isToday && <Progress todos={todos} />}
-          {card}
-        </div>
-        <div className="order-2 empty:hidden">
-          <Leftover day={day} />
-        </div>
-        <div className="order-6">
-          <AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} prefill={shared} />
-        </div>
-        <div className="order-7 flex gap-1.5">
-          <div role="group" aria-label="Show" className="flex flex-1 gap-1.5 lg:hidden">
-            {(["list", "timeline"] as const).map((v) => (
-              <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold uppercase [font-stretch:115%] ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
-                {v}
-              </button>
+      <div className="min-w-0 py-1 pl-1 pr-3 lg:col-start-1 lg:row-start-2 lg:p-0 xl:col-start-2 xl:row-start-1">
+        {allDay.length > 0 && view === "line" && (
+          <ul aria-label="All-day events" className="mb-1 flex flex-wrap gap-1 pl-[84px] lg:pl-[106px]">
+            {allDay.map((e, i) => (
+              <li key={i} className="rounded-full bg-bf-s2 px-2.5 py-1 font-bfm text-[11px] font-semibold text-bf-muted">
+                {e.title}
+              </li>
             ))}
-          </div>
-          {todos.some(canAutoSchedule) && (
-            <button onClick={() => setPanel((p) => (p === "plan" ? null : "plan"))} aria-expanded={panel === "plan"} title="Place unscheduled tasks in your free time. You can change the plan before it's saved." className="rounded-xl bg-bf-s1 px-3 py-2 text-xs font-extrabold max-lg:hidden">
-              <span className="inline-flex items-center gap-1.5">
-                <Icon name="sparkle" className="text-amber-500" />
-                Auto-plan
-              </span>
-            </button>
-          )}
-          <button onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-label="Day tools" title="Auto-schedule, templates and reminders" className={`grid w-11 shrink-0 place-items-center rounded-xl text-lg font-black max-lg:py-0 lg:ml-auto lg:h-9 ${toolsOpen ? "bg-bf-ink text-bf-bg" : "bg-bf-s1"}`}>
-            <Icon name="more" />
-          </button>
-        </div>
-        {/* Hidden outright (not just its chips) while nothing shows, so it adds no gap between the sections. */}
-        <div className={`order-8 ${toolsOpen || panel ? "" : "hidden"}`}>
-          <DayTools todos={todos} date={date} reminders={reminders} panel={panel} onPanel={setPanel} chips={toolsOpen} onApplied={refresh} onMessage={flash} />
-        </div>
-        {todos.length > 0 && todos.every((t) => t.completed) && (
-          <div className="order-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-gold px-3.5 py-2.5 text-sm font-bold text-bf-ontag">
-            <span>All done for {getRelativeDateLabel(date)}. Take a breath, or get a head start.</span>
-            <button onClick={() => day.setDate(shiftDate(date, 1))} className="rounded-lg bg-bf-ontag px-3 py-1.5 text-xs text-white">
-              Plan {getRelativeDateLabel(shiftDate(date, 1)).toLowerCase()} →
-            </button>
-          </div>
+          </ul>
         )}
-        <div className={`order-[11] flex-col gap-2.5 ${view === "timeline" ? "max-lg:hidden lg:flex" : "flex"}`}>
-          {todos.length > 0 && <Filters todos={todos} filter={filter} onChange={setFilter} />}
-          {todos.length > 0 && !shown.length ? (
-            <NoMatches query={filter.query} onSearch={onSearch} />
-          ) : (
-            <Tasks
-              todos={shown}
-              date={date}
-              today={today}
-              onReorder={(id, before) => {
-                reorderTodo(id, before, date);
-                refresh();
-              }}
-              onClearDone={() => {
-                const before = todos.filter((t) => t.completed).length;
-                clearCompletedTodos(date);
-                refresh();
-                flash(`Cleared ${before} done ${before === 1 ? "task" : "tasks"}`);
-              }}
-              actions={{ onTick: tick, onFocus: beginFocus, onOpen: (t) => setOpenTask({ id: t.id, date }), onSwipeDone: swipeDone, onSwipeTomorrow: toTomorrow, onMoveBy: moveBy }}
-            />
-          )}
-        </div>
-        <div className="order-[12]">
-          <WrapUp ref={wrapRef} date={date} log={log} onChange={setLog} />
-        </div>
+        {view === "hours" ? (
+          <div className="flex flex-col gap-3 max-lg:pl-2">
+            {checkInNode}
+            {card}
+            <Timeline todos={shown} log={log} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} />
+            <WrapUp ref={wrapRef} date={date} log={log} onChange={setLog} />
+          </div>
+        ) : (
+          <DayLine
+            items={items}
+            todos={todos}
+            date={date}
+            today={today}
+            laptop={laptop}
+            streaks={streaks}
+            checkIn={{ node: checkInNode, time: woke === undefined ? undefined : clock12(woke), atNow: checkInAtNow }}
+            card={card || null}
+            wrapUp={
+              <>
+                {!isToday && done && <div className="mb-2">{done}</div>}
+                <WrapUp ref={wrapRef} date={date} log={log} open={isToday ? (todayCard(todos, now)?.kind === "wrap" ? todos.filter((t) => !t.completed).length : 0) : 0} onChange={setLog} />
+              </>
+            }
+            actions={rows}
+            hold={hold}
+            onAdd={schedule.onQuickAdd}
+            onPlace={place}
+          />
+        )}
       </div>
-      {/* The right pane: the timeline, with the task's details over it. On a phone it only takes part when Timeline is chosen,
-          and the details are a bottom sheet. */}
-      <aside className="max-lg:contents lg:relative lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-[8.5rem] xl:col-start-3">
-        <div className={`order-9 ${view === "timeline" ? "" : "max-lg:hidden"}`}>
-          <Timeline todos={todos} log={log} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} />
+      {/* The right column, with the task's details over it. On a phone the tray stands on its own and the details are a sheet. */}
+      <aside className="lg:sticky lg:top-[6.5rem] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:min-h-[calc(100vh-8rem)] xl:col-start-3 xl:row-span-1">
+        <div className="lg:flex lg:max-h-[calc(100vh-8rem)] lg:flex-col lg:gap-5 lg:overflow-y-auto">
+          <AnyTime
+            count={anytime.length}
+            left={leftCount}
+            open={tray && !overLine}
+            onOpen={setTray}
+            onAdd={toAdd}
+            plan={{ can: todos.some(canAutoSchedule), open: panel === "plan", toggle: () => setPanel((p) => (p === "plan" ? null : "plan")) }}
+            tools={{
+              open: toolsOpen,
+              toggle: () => {
+                setToolsOpen((o) => !o);
+                if (toolsOpen && panel === "templates") setPanel(null);
+              },
+              panel: (
+                <DayTools
+                  todos={todos}
+                  date={date}
+                  reminders={reminders}
+                  panel={panel}
+                  onPanel={setPanel}
+                  chips={toolsOpen}
+                  view={view}
+                  onView={(v) => {
+                    setView(v);
+                    setTray(false);
+                  }}
+                  filter={filter}
+                  onFilter={setFilter}
+                  onClearDone={() => {
+                    const before = todos.filter((t) => t.completed).length;
+                    clearCompletedTodos(date);
+                    refresh();
+                    flash(`Cleared ${before} done ${before === 1 ? "task" : "tasks"}`);
+                  }}
+                  onApplied={refresh}
+                  onMessage={flash}
+                />
+              ),
+            }}
+            list={
+              <>
+                {filtered && !toolsOpen && (
+                  <button onClick={() => setFilter(NO_FILTER)} className="min-h-9 self-start text-xs font-bold underline underline-offset-4">
+                    Filtered: show all {todos.length} tasks
+                  </button>
+                )}
+                {!todos.length && <p className="py-2 text-sm text-bf-muted">Nothing planned yet. Add the first task below.</p>}
+                {todos.length > 0 && !shown.length ? <NoMatches query={filter.query} onSearch={onSearch} /> : <Tasks todos={anytime} date={date} today={today} actions={rows} hold={hold} laptop={laptop} onReorder={reorder} />}
+              </>
+            }
+            leftover={!laptop && <Leftover day={day} laptop={false} />}
+            add={<AddBox date={date} destination={destination} onDestination={setDestination} inputRef={inputRef} onAdded={refresh} onMessage={flash} prefill={shared} />}
+          />
+          {laptop && <Leftover day={day} laptop />}
+          {laptop && <DayProgress todos={todos} />}
         </div>
-        {opened && <TaskDetails todo={opened} date={openedDate} onClose={() => setOpenTask(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
+        {details && <TaskDetails todo={details} date={openedDate} onClose={() => setOpenTask(null)} onChanged={refresh} onFocus={beginFocus} onMessage={flash} onRemoved={removed} />}
       </aside>
+      {hold.held && (
+        <div aria-hidden className="pointer-events-none fixed left-0 top-0 z-[60] max-w-[16rem] truncate rounded-xl bg-bf-ink px-3.5 py-2.5 text-sm font-extrabold text-bf-bg shadow-2xl" style={{ transform: `translate(calc(${hold.held.x}px - 50%), calc(${hold.held.y}px - 130%))` }}>
+          {hold.held.todo.text}
+        </div>
+      )}
       {burst > 0 && <Celebration key={burst} />}
       {focus && focusScreen && <FocusScreen session={focus} onClose={() => setFocusScreen(false)} onStop={endFocus} onChanged={refresh} />}
     </div>

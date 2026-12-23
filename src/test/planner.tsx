@@ -12,6 +12,19 @@ export const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({ id, text
 export const at = (h: number, m = 0) => vi.setSystemTime(new Date(2026, 10, 8, h, m));
 export const open = () => render(<PlannerPage />);
 export const tasks = () => within(screen.getByRole("list", { name: "Tasks" }));
+// The day's timeline: the check-in, what's done, now, the blocks and free time, the wrap-up.
+export const line = () => within(screen.getByRole("list", { name: "Timeline" }));
+// The day shown, as the header names it ("Today", "Nov 12").
+export const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
+// ⋯: the view, templates, reminders, filters. showHours picks the hour grid instead of the timeline there.
+export const showTools = async () => {
+  const more = await screen.findByRole("button", { name: "Day tools" });
+  if (more.getAttribute("aria-expanded") === "false") fireEvent.click(more);
+};
+export const showHours = async () => {
+  await showTools();
+  fireEvent.click(screen.getByRole("button", { name: "Hours" }));
+};
 export const tiles = () => within(screen.getByRole("group", { name: "Log items" }));
 export const flashed = (text: string | RegExp) => screen.findByText(text);
 export const add = (text: string) => {

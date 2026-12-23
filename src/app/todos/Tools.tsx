@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { canAutoSchedule, dayWindow, planDay, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/autoSchedule";
+import { dayWindow, planDay, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/autoSchedule";
 import { disablePush, enablePush, loadReminderLead, notify, saveReminderLead } from "@/lib/push";
 import { REMINDER_LEADS, reminderBody, reminderKey } from "@/lib/reminders";
 import { applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadTodos, saveDayAsTemplate, scheduleTodo, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
@@ -9,8 +9,9 @@ import { deleteTemplate, loadTemplates, tagColor, tagLabel, type DayTemplate } f
 import { SYNC_EVENT } from "@/lib/sync";
 import { LengthSelect, clampStart, fmtTime, fromInputTime, toInputTime } from "./planner";
 import { focusClock } from "./CurrentCard";
+import { Icon } from "./Icon";
 
-const CHIP = "rounded-lg bg-bf-s1 px-2.5 py-1.5 text-xs font-bold";
+const CHIP = "min-h-9 rounded-lg bg-bf-s2 px-2.5 text-xs font-bold";
 const FIELD = "rounded-lg bg-bf-s2 px-2 py-1 text-xs font-bold text-bf-ink focus:outline-none focus:ring-2 focus:ring-bf-ink";
 const PRIMARY = "rounded-lg bg-bf-ink px-3 py-1.5 text-xs font-bold text-bf-bg disabled:opacity-40";
 
@@ -93,7 +94,7 @@ function AutoPlan({ todos, date, onApplied, onMessage, onClose }: { todos: Todo[
     onClose();
   };
   return (
-    <section aria-label="Proposed schedule" className="rounded-2xl bg-bf-s1 p-3 text-sm">
+    <section aria-label="Proposed schedule" className="rounded-xl border border-bf-line bg-bf-s1 p-3 text-sm">
       <p className="text-xs text-bf-muted">
         {placed.length ? "Proposed" : "No free time"} between {fmtTime(plan.window.from)} and {fmtTime(plan.window.to)}
         {plan.window.usual ? " (your usual times)" : ""}, most important first. Change anything, then apply.
@@ -166,7 +167,7 @@ export function Templates({ date, onApplied, onMessage }: { date: string; onAppl
     onMessage(added ? `Added ${added} ${added === 1 ? "task" : "tasks"} from “${t.name}”` : `Everything in “${t.name}” is already on this day`);
   };
   return (
-    <section aria-label="Day templates" className="rounded-2xl bg-bf-s1 p-3 text-sm">
+    <section aria-label="Day templates" className="rounded-xl border border-bf-line bg-bf-s1 p-3 text-sm">
       {templates.length === 0 ? (
         <p className="text-xs text-bf-muted">Save a day&apos;s tasks and times as a layout, then add them to any other day. Repeating tasks stay out, since they arrive on their own.</p>
       ) : (
@@ -210,32 +211,83 @@ export function Templates({ date, onApplied, onMessage }: { date: string; onAppl
   );
 }
 
-// The day tools: auto-schedule, day templates and the reminders lead. The page owns which panel is open and whether the
-// chips show (behind ⋯), so a laptop's Auto-plan button can open the plan beside the add box. On a laptop the chips leave
-// auto-schedule out, because that button is there.
+// The day tools, behind ⋯ in the Any time header: the hours view, the filters, day templates, the reminders lead and
+// clearing what's done. Today owns which panel is open, so the header's Auto-plan can open the plan without them.
 export type ToolPanel = "plan" | "templates" | null;
-export function DayTools({ todos, date, reminders, panel, onPanel, chips, onApplied, onMessage }: { todos: Todo[]; date: string; reminders: Reminders; panel: ToolPanel; onPanel: (p: ToolPanel) => void; chips: boolean; onApplied: () => void; onMessage: (text: string) => void }) {
-  const toggle = (p: "plan" | "templates") => onPanel(panel === p ? null : p);
+export type DayView = "line" | "hours";
+export function DayTools({
+  todos,
+  date,
+  reminders,
+  panel,
+  onPanel,
+  chips,
+  view,
+  onView,
+  filter,
+  onFilter,
+  onClearDone,
+  onApplied,
+  onMessage,
+}: {
+  todos: Todo[];
+  date: string;
+  reminders: Reminders;
+  panel: ToolPanel;
+  onPanel: (p: ToolPanel) => void;
+  chips: boolean;
+  view: DayView;
+  onView: (v: DayView) => void;
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  onClearDone: () => void;
+  onApplied: () => void;
+  onMessage: (text: string) => void;
+}) {
+  const [clearing, setClearing] = useState(false);
+  const done = todos.filter((t) => t.completed).length;
+  if (!chips && !panel) return null;
   return (
     <div className="flex flex-col gap-2">
-      <div className={`flex-wrap items-center gap-1.5 ${chips ? "flex" : "hidden"}`}>
-        {todos.some(canAutoSchedule) && (
-          <button onClick={() => toggle("plan")} aria-expanded={panel === "plan"} title="Place unscheduled tasks in your free time. You can change the plan before it's saved." className={`${CHIP} lg:hidden`}>
-            ✨ Auto-schedule
-          </button>
-        )}
-        <button onClick={() => toggle("templates")} aria-expanded={panel === "templates"} className={CHIP}>
-          Templates {panel === "templates" ? "▴" : "▾"}
-        </button>
-        <select value={reminders.lead ?? ""} onChange={(e) => reminders.change(e.target.value)} aria-label="Reminders" title="Notification on this device before each block" className={`${CHIP} focus:outline-none`}>
-          <option value="">🔕 No reminders</option>
-          {REMINDER_LEADS.map((m) => (
-            <option key={m} value={m}>
-              🔔 {m === 0 ? "At start" : `${m} min before`}
-            </option>
-          ))}
-        </select>
-      </div>
+      {chips && (
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div role="group" aria-label="View" className="flex rounded-lg bg-bf-s2 p-0.5 text-xs font-bold">
+              {(["line", "hours"] as const).map((v) => (
+                <button key={v} aria-pressed={view === v} onClick={() => onView(v)} title={v === "line" ? "The day as one line" : "The day by the hour: change a block's length, see when things were done"} className={`min-h-8 rounded-lg px-2.5 ${view === v ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
+                  {v === "line" ? "Timeline" : "Hours"}
+                </button>
+              ))}
+            </div>
+            <button onClick={() => onPanel(panel === "templates" ? null : "templates")} aria-expanded={panel === "templates"} className={CHIP}>
+              Templates <Icon name={panel === "templates" ? "chevronUp" : "chevronDown"} />
+            </button>
+            <select value={reminders.lead ?? ""} onChange={(e) => reminders.change(e.target.value)} aria-label="Reminders" title="Notification on this device before each block" className={`${CHIP} focus:outline-none`}>
+              <option value="">No reminders</option>
+              {REMINDER_LEADS.map((m) => (
+                <option key={m} value={m}>
+                  Remind me {m === 0 ? "at the start" : `${m} min before`}
+                </option>
+              ))}
+            </select>
+            {/* Takes them off the day; asks once more, since there's no undo (a repeat's copy stays done for its streak). */}
+            {done > 0 && (
+              <button
+                onClick={() => {
+                  if (!clearing) return setClearing(true);
+                  setClearing(false);
+                  onClearDone();
+                }}
+                onBlur={() => setClearing(false)}
+                className={`${CHIP} ${clearing ? "text-bf-late" : ""}`}
+              >
+                {clearing ? `Clear ${done} done? Tap again` : "Clear completed"}
+              </button>
+            )}
+          </div>
+          {todos.length > 0 && <Filters todos={todos} filter={filter} onChange={onFilter} />}
+        </>
+      )}
       {panel === "plan" && <AutoPlan todos={todos} date={date} onApplied={onApplied} onMessage={onMessage} onClose={() => onPanel(null)} />}
       {panel === "templates" && <Templates date={date} onApplied={onApplied} onMessage={onMessage} />}
     </div>
@@ -262,7 +314,7 @@ export function Filters({ todos, filter, onChange }: { todos: Todo[]; filter: Fi
   if (filter.tag !== "all" && !tags.includes(filter.tag)) tags.push(filter.tag);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <div role="group" aria-label="Show" className="flex rounded-lg bg-bf-s1 p-0.5 text-xs font-bold">
+      <div role="group" aria-label="Show" className="flex rounded-lg bg-bf-s2 p-0.5 text-xs font-bold">
         {(["all", "active", "done"] as const).map((s) => (
           <button key={s} aria-pressed={filter.show === s} onClick={() => onChange({ ...filter, show: s })} className={`rounded-lg px-2.5 py-1 capitalize ${filter.show === s ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
             {s}
@@ -278,7 +330,7 @@ export function Filters({ todos, filter, onChange }: { todos: Todo[]; filter: Fi
               key={tag}
               aria-pressed={filter.tag === tag}
               onClick={() => onChange({ ...filter, tag })}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold ${filter.tag === tag ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}
+              className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold ${filter.tag === tag ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-muted"}`}
             >
               {tag !== "all" && <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: tagColor(tag) }} />}
               {tag === "all" ? "All tags" : tagLabel(tag)}
@@ -292,7 +344,7 @@ export function Filters({ todos, filter, onChange }: { todos: Todo[]; filter: Fi
 
 export function NoMatches({ query, onSearch }: { query: string; onSearch: (q: string) => void }) {
   return (
-    <p className="rounded-2xl bg-bf-s1 p-5 text-center text-sm text-bf-muted">
+    <p className="py-3 text-center text-sm text-bf-muted">
       No tasks match this filter.
       {query.trim() && (
         <>

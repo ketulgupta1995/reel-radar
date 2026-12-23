@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 
 // A time field with a clock-face picker: tap the hour, then the minute, and choose AM or PM.
 // `value` and `onChange` use 24-hour "HH:MM"; an empty string means no time is set.
@@ -33,7 +34,7 @@ export function ClockTimePicker({
   title,
   main,
   sub,
-  compact,
+  look,
 }: {
   label: string;
   value: string;
@@ -44,7 +45,7 @@ export function ClockTimePicker({
   title?: string; // what the cell shows as its name, when it isn't the label
   main?: string; // what the cell shows in place of the time (Check-in's "Slept" shows the hours)
   sub?: string; // a line under it
-  compact?: boolean; // a smaller cell, four to a row
+  look?: "box" | "column"; // the check-in's: a large box with a chevron (phone), or a bare column (laptop)
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(parse(fallback)!);
@@ -103,16 +104,21 @@ export function ClockTimePicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={value ? `${label}: ${formatClock(value)}` : `${label}: not set`}
-        className={`flex h-full w-full flex-col items-start gap-0.5 rounded-xl border text-left transition ${compact ? "px-2 py-1.5" : "px-3 py-2"} ${
-          open ? "border-bf-ink bg-bf-s1" : "border-transparent bg-bf-s1"
-        }`}
+        className={
+          look
+            ? `flex h-full w-full items-center justify-between gap-1 text-left ${look === "box" ? `min-h-16 rounded-xl bg-bf-s2 py-2 pl-3 pr-2 ${open ? "ring-2 ring-bf-ink" : ""}` : ""}`
+            : `flex h-full w-full flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition ${open ? "border-bf-ink bg-bf-s1" : "border-transparent bg-bf-s1"}`
+        }
       >
-        <span className={`${compact ? "text-[11px]" : "text-xs"} uppercase tracking-wide font-bfm text-bf-muted`}>{title ?? label}</span>
-        <span className={`text-sm font-semibold tabular-nums ${value || main ? "text-bf-ink" : "text-bf-muted"}`}>
-          {main ?? (value ? formatClock(value) : "Set time")}
+        <span className={look ? "flex min-w-0 flex-col items-start gap-[3px]" : "contents"}>
+          <span className={look ? "text-xs text-bf-muted" : "font-bfm text-xs uppercase tracking-wide text-bf-muted"}>{title ?? label}</span>
+          <span className={look ? "whitespace-nowrap text-base font-extrabold leading-tight tabular-nums" : `text-sm font-semibold tabular-nums ${value || main ? "text-bf-ink" : "text-bf-muted"}`}>
+            {main ?? (value ? formatClock(value) : "Set time")}
+          </span>
+          {sub && <span className="whitespace-nowrap font-bfm text-[11px] tracking-tight text-bf-muted">{sub}</span>}
+          {bedtime && value && afterMidnight(value) && <span className="font-bfm text-[11px] text-bf-muted">after midnight</span>}
         </span>
-        {sub && <span className="font-bfm text-[11px] text-bf-muted">{sub}</span>}
-        {bedtime && value && afterMidnight(value) && <span className="font-bfm text-[11px] text-bf-muted">after midnight</span>}
+        {look === "box" && <Icon name="chevronRight" className="text-lg" />}
       </button>
 
       {open && (

@@ -6,6 +6,7 @@ import { daysBetween, nextDate } from "@/lib/plannerEvents";
 import { weekStart } from "@/lib/plannerStats";
 import { useEvents } from "@/lib/plannerSettings";
 import { DAY_LETTERS, DAY_NAMES, formatShortDate, shiftMonth } from "./planner";
+import { Icon } from "./Icon";
 import { LoadBar, tagCounts } from "./WeekStrip";
 
 type Mode = "week" | "month";
@@ -41,11 +42,11 @@ function useLoads(dates: string[], shown: string, todos: Todo[]) {
   return { lists, due };
 }
 
-// The laptop's left-pane calendar: a week (Monday to Sunday, a row each with a tag-coloured load bar, the task count and
-// any deadline, event or the weekly review) or a month grid with the same colouring. ‹ › page it; a day opens in the
+// The laptop's left-column calendar: a month grid with tag-coloured load bars, or a week (Monday to Sunday, a row each with a tag-coloured load bar, the task count and
+// any deadline, event or the weekly review) ‹ › page it; a day opens in the
 // centre. It follows the day shown.
 export function WeekCalendar({ date, today, todos, onPick }: { date: string; today: string; todos: Todo[]; onPick: (date: string) => void }) {
-  const [mode, setMode] = useState<Mode>("week");
+  const [mode, setMode] = useState<Mode>("month");
   const [anchor, setAnchor] = useState(date);
   useEffect(() => setAnchor(date), [date]);
   const events = useEvents();
@@ -73,25 +74,25 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
   };
 
   return (
-    <section aria-label="Week calendar" className="rounded-2xl bg-bf-s1 p-2.5">
-      <div className="flex items-center gap-1.5">
-        <button onClick={() => step(-1)} aria-label={mode === "week" ? "Previous week" : "Previous month"} className="grid h-7 w-7 place-items-center rounded-lg bg-bf-s2 text-sm">
-          ‹
+    <section aria-label="Week calendar">
+      <div className="flex items-center">
+        <h3 className="min-w-0 flex-1 truncate text-[15px] font-extrabold">{title}</h3>
+        <div role="group" aria-label="Week or month" className="mr-1 flex font-bfm text-[11px] font-bold uppercase">
+          {(["week", "month"] as const).map((m) => (
+            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`h-8 px-1.5 capitalize ${mode === m ? "underline underline-offset-4" : "text-bf-muted hover:text-bf-ink"}`}>
+              {m}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => step(-1)} aria-label={mode === "week" ? "Previous week" : "Previous month"} className="grid h-8 w-7 place-items-center rounded-lg text-base text-bf-muted hover:bg-bf-s2">
+          <Icon name="chevronLeft" />
         </button>
-        <h3 className="min-w-0 flex-1 truncate text-center font-bfm text-[11px] font-bold uppercase tracking-[.06em]">{title}</h3>
-        <button onClick={() => step(1)} aria-label={mode === "week" ? "Next week" : "Next month"} className="grid h-7 w-7 place-items-center rounded-lg bg-bf-s2 text-sm">
-          ›
+        <button onClick={() => step(1)} aria-label={mode === "week" ? "Next week" : "Next month"} className="grid h-8 w-7 place-items-center rounded-lg text-base text-bf-muted hover:bg-bf-s2">
+          <Icon name="chevronRight" />
         </button>
-      </div>
-      <div role="group" aria-label="Week or month" className="mt-2 flex gap-1 rounded-lg bg-bf-s2 p-0.5 text-xs font-bold">
-        {(["week", "month"] as const).map((m) => (
-          <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`flex-1 rounded-lg py-1 capitalize ${mode === m ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
-            {m}
-          </button>
-        ))}
       </div>
       {mode === "week" ? (
-        <ul aria-label="Days of the week" className="mt-2 grid grid-cols-7 gap-1">
+        <ul aria-label="Days of the week" className="mt-1 grid grid-cols-7 gap-0.5">
           {dates.map((d) => {
             const list = listOf(d);
             const notes = [...(due[d] ?? []).map((t) => `${t} due`), ...eventsOn(d), ...(weekday(d) === 0 ? ["Weekly review"] : [])];
@@ -102,10 +103,10 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
                   aria-label={notes.length ? `${label(d)}, ${notes.join(", ")}` : label(d)}
                   title={hover(label(d), list, notes)}
                   aria-current={d === date ? "date" : undefined}
-                  className={`flex w-full flex-col items-center gap-1 rounded-lg py-1 ${d === date ? "bg-bf-s2 ring-2 ring-bf-ink" : "hover:bg-bf-s2"}`}
+                  className={`flex w-full flex-col items-center gap-1 rounded-lg py-1.5 ${d === date ? "bg-bf-ink text-bf-bg" : "text-bf-ink hover:bg-bf-s2"}`}
                 >
-                  <span className="font-bfm text-[11px] font-bold uppercase leading-none text-bf-muted">{DAY_NAMES[weekday(d)]}</span>
-                  <span className="text-[13px] font-black leading-none text-bf-ink">
+                  <span className={`font-bfm text-[11px] font-bold uppercase leading-none ${d === date ? "opacity-70" : "text-bf-muted"}`}>{DAY_NAMES[weekday(d)]}</span>
+                  <span className="text-[13px] font-black leading-none">
                     {Number(d.slice(8))}
                     {d === today && <span className="ml-0.5 inline-block h-1 w-1 rounded-full bg-gold align-top" />}
                   </span>
@@ -118,13 +119,13 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
           })}
         </ul>
       ) : (
-        <div className="mt-2">
-          <div className="grid grid-cols-7 gap-1 text-center font-bfm text-[11px] font-bold text-bf-muted">
+        <div className="mt-1">
+          <div className="grid grid-cols-7 gap-0.5 text-center font-bfm text-[11px] font-bold text-bf-muted">
             {[1, 2, 3, 4, 5, 6, 0].map((w) => (
               <span key={w}>{DAY_LETTERS[w]}</span>
             ))}
           </div>
-          <div role="grid" aria-label="Month" className="mt-1 grid grid-cols-7 gap-1">
+          <div role="grid" aria-label="Month" className="mt-1 grid grid-cols-7 gap-0.5">
             {Array.from({ length: (weekday(dates[0]) + 6) % 7 }, (_, i) => (
               <span key={`blank-${i}`} />
             ))}
@@ -136,13 +137,13 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
                   onClick={() => onPick(d)}
                   aria-label={label(d)}
                   aria-current={d === date ? "date" : undefined}
-                  className={`flex flex-col items-center rounded-lg py-1 ${d === date ? "bg-bf-s2 ring-2 ring-bf-ink" : "hover:bg-bf-s2"}`}
+                  className={`flex h-8 flex-col items-center justify-center rounded-[10px] ${d === date ? "bg-bf-ink text-bf-bg" : "hover:bg-bf-s2"}`}
                 >
-                  <span className="text-xs font-black tabular-nums">
+                  <span className="text-[13px] font-extrabold leading-none tabular-nums">
                     {Number(d.slice(8))}
                     {d === today && <span className="ml-0.5 inline-block h-1 w-1 rounded-full bg-gold align-top" />}
                   </span>
-                  <LoadBar tags={tagCounts(list)} total={list.length} track="bg-bf-s2" className="mt-0.5 h-1 w-5" />
+                  {list.length > 0 && <LoadBar tags={tagCounts(list)} total={list.length} track={d === date ? "bg-bf-muted" : "bg-bf-s2"} className="mt-1 h-[3px] w-5" />}
                 </button>
               );
             })}

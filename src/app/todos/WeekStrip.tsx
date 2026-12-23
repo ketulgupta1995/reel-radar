@@ -34,7 +34,7 @@ export function WeekStrip({ date, today, todos, onPick }: { date: string; today:
     return { date: d, total: list.length, done: list.filter((t) => t.completed).length, tags: tagCounts(list) };
   });
   return (
-    <div role="group" aria-label="Days around this one" className="grid grid-cols-7 gap-1">
+    <div role="group" aria-label="Days around this one" className="grid grid-cols-7 gap-0.5">
       {days.map((d) => {
         const selected = d.date === date;
         const label = `${formatDate(d.date)}: ${d.total ? `${d.done} of ${d.total} done` : "nothing planned"}`;
@@ -45,14 +45,14 @@ export function WeekStrip({ date, today, todos, onPick }: { date: string; today:
             aria-label={label}
             aria-current={selected ? "date" : undefined}
             title={label}
-            className={`flex flex-col items-center rounded-lg py-1.5 ${selected ? "bg-white text-ink" : "bg-white/10 text-white/80 hover:bg-white/15"}`}
+            className={`relative flex min-h-11 items-center justify-center gap-1 rounded-xl ${selected ? "bg-white text-ink" : "text-white hover:bg-white/10"}`}
           >
             <span className={`font-bfm text-[11px] font-bold ${selected ? "text-ink/60" : "text-white/50"}`}>{DAY_LETTERS[weekday(d.date)]}</span>
-            <span className="text-[15px] font-black tabular-nums">
+            <span className="relative text-[15px] font-black tabular-nums">
               {Number(d.date.slice(8))}
-              {d.date === today && !selected && <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-gold align-top" />}
+              {d.date === today && !selected && <span className="absolute -right-1.5 top-0 h-1.5 w-1.5 rounded-full bg-gold" />}
             </span>
-            <LoadBar tags={d.tags} total={d.total} track={selected ? "bg-ink/15" : "bg-white/10"} />
+            {d.total > 0 && <LoadBar tags={d.tags} total={d.total} track={selected ? "bg-ink/15" : "bg-white/10"} className="absolute bottom-1 h-[3px] w-6" />}
           </button>
         );
       })}

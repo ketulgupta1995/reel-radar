@@ -29,8 +29,9 @@ const LANE_RIGHT = "right-[46px]";
 // The id of a task being dragged, from a row or a block.
 const draggedId = (e: React.DragEvent) => e.dataTransfer.getData("text/todo-id");
 
-// A time slot to type a task into, opened by a tap on an empty part of the schedule.
-function QuickAdd({ start, style, onDone }: { start: number; style: React.CSSProperties; onDone: (text: string | null) => void }) {
+// A time slot to type a task into, opened by a tap on an empty part of the hours (placed by `style`) or on the free time in
+// the day's timeline (in the line, without one).
+export function QuickAdd({ start, style, onDone }: { start: number; style?: React.CSSProperties; onDone: (text: string | null) => void }) {
   const [text, setText] = useState("");
   const done = useRef(false);
   const finish = (value: string | null) => {
@@ -39,7 +40,7 @@ function QuickAdd({ start, style, onDone }: { start: number; style: React.CSSPro
     onDone(value);
   };
   return (
-    <div className="absolute z-30 rounded-lg bg-bf-s1 p-1 shadow-xl ring-2 ring-bf-ink" style={style} onClick={(e) => e.stopPropagation()}>
+    <div className={`${style ? "absolute z-30" : "my-1"} rounded-lg bg-bf-s1 p-1 shadow-xl ring-2 ring-bf-ink`} style={style} onClick={(e) => e.stopPropagation()}>
       <input
         autoFocus
         value={text}
@@ -57,8 +58,8 @@ function QuickAdd({ start, style, onDone }: { start: number; style: React.CSSPro
   );
 }
 
-// The day's timeline, on the phone and in the laptop's right pane (one component; a laptop is told by a media query read
-// after the first render). Phone: the whole day by the hour at 64 px. Laptop: 55 px an hour, from the earlier of the wake
+// The day by the hour: the other view of the timeline, picked behind ⋯ (a laptop is told by a media query read after the
+// first render). Phone: the whole day by the hour at 64 px. Laptop: 55 px an hour, from the earlier of the wake
 // time and the first block (06:00 if neither) to midnight, scrolled to now on today. It has the time now, blocks in their tag colours, the time now, and the
 // Done lane down the right edge (wake, sleep, water and what was ticked without a block of its own; a block
 // shows its own tick time). Tap a gap to add; drag a block to move it, or its bottom edge to change its length.
@@ -109,7 +110,7 @@ export function Timeline({ todos, log, date, now, actions, external }: { todos: 
         ))}
       </ul>
     )}
-    <section aria-label="Timeline" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-2xl bg-bf-s1 lg:h-[calc(100vh-10rem)]">
+    <section aria-label="Hours" ref={scrollRef} className="relative h-[65vh] overflow-y-auto rounded-2xl bg-bf-s1 lg:h-[calc(100vh-8rem)]">
       <div
         ref={gridRef}
         data-testid="timeline-grid"

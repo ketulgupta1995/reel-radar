@@ -142,6 +142,14 @@ button {
   100% { transform: scale(1); }
 }
 .bf-pop { animation: bf-pop 0.5s ease-out; }
+/* The Any time tray coming up on a phone (AnyTime.tsx). */
+@keyframes bf-rise {
+  0% { transform: translateY(40%); }
+  100% { transform: translateY(0); }
+}
+@media (max-width: 1023px) {
+  .bf-rise { animation: bf-rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
 
 /* Rows moving between the list and Done slide rather than jump (withTransition in motion.ts). */
 ::view-transition-group(*) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }

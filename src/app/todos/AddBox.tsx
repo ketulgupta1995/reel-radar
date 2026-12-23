@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { fromSpeech, parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
 import { SHARED_TEXT_KEY, articleUrlIn, type SharedText } from "@/lib/articleUrl";
 import { addTodo, DEFAULT_DURATION, getTodayDate, normalizeRepeat, repeatsOn, shiftDate, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
@@ -23,7 +24,8 @@ const decode = (v: string): Destination => {
 // What another app shared: one short line for the add box, and the whole text when Books could read it aloud.
 export type Shared = { line: string; reading: SharedText | null };
 
-// The one add box: the shorthand and its preview as everywhere in the planner, plus where it goes.
+// The one add box, at the foot of the Any time tray: the shorthand and its preview as everywhere in the planner, plus where
+// it goes.
 export function AddBox({
   date,
   destination,
@@ -101,16 +103,17 @@ export function AddBox({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2">
-      <div className="flex gap-1.5">
+    <form onSubmit={submit} className="group flex flex-col gap-2">
+      <div className="flex min-h-[52px] items-center rounded-[14px] border-2 border-bf-ink bg-bf-s1 pl-3.5 pr-1">
+        <Icon name="plus" className="mr-2.5 text-lg" />
         <input
           ref={inputRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           aria-label="Add a task"
-          placeholder={toList ? "Add to the list, e.g. Headphones ₹2,999" : `Add to ${getRelativeDateLabel(otherDay ?? date)}, e.g. Gym 6pm 45m #health`}
+          placeholder={toList ? "Add to the list, like Headphones ₹2,999" : `Add a task${date === getTodayDate() && !otherDay ? "" : ` to ${getRelativeDateLabel(otherDay ?? date)}`}, like gym 6pm`}
           autoComplete="off"
-          className="min-w-0 flex-1 rounded-2xl border-2 border-bf-s2 bg-bf-bg px-3.5 py-3 text-base font-bold text-bf-ink placeholder:font-medium placeholder:text-bf-muted focus:border-bf-ink focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent py-2.5 text-base font-semibold text-bf-ink placeholder:text-[15px] placeholder:font-medium placeholder:text-bf-muted focus:outline-none"
         />
         {voice.supported && (
           <button
@@ -119,16 +122,17 @@ export function AddBox({
             aria-pressed={voice.listening}
             aria-label={voice.listening ? "Stop listening" : "Say a task"}
             title={voice.listening ? "Listening… tap to stop" : "Say a task, e.g. call bank tomorrow 4pm 15 minutes"}
-            className={`shrink-0 rounded-2xl border-2 px-3 ${voice.listening ? "animate-pulse border-bf-late bg-bf-late text-bf-bg" : "border-bf-s2 text-bf-ink"}`}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${voice.listening ? "animate-pulse bg-bf-late text-bf-bg" : ""}`}
           >
             <Icon name="mic" className="text-lg" />
           </button>
         )}
-        <button type="submit" className="shrink-0 rounded-2xl bg-bf-ink px-4 font-black uppercase text-bf-bg [font-stretch:115%]">
+        <button type="submit" className={`h-10 shrink-0 rounded-[10px] bg-bf-ink px-3.5 text-[13px] font-black uppercase text-bf-bg [font-stretch:115%] ${text.trim() ? "" : "hidden"}`}>
           Add
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      {/* Where it goes, the options and the shorthand come up while the box is in use. */}
+      <div className={`flex-wrap items-center gap-1.5 text-xs group-focus-within:flex ${text.trim() || more || encode(destination) !== "day" ? "flex" : "hidden"}`}>
         <label className="flex items-center gap-1.5 font-bfm text-bf-muted">
           to
           <select
@@ -213,7 +217,8 @@ function ShareSheet({
   const tomorrow = shiftDate(getTodayDate(), 1);
   const day = (d: string): Destination => (d === date ? { kind: "day" } : { kind: "day", date: d });
   const link = articleUrlIn(text);
-  return (
+  // Drawn at the top of the planner: the add box sits in the tray, which stands under the tab bar.
+  return createPortal(
     <div role="dialog" aria-label="Where should this go?" className="fixed inset-0 z-50 flex">
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/45" />
       <div className="relative mx-auto mt-auto max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink sm:mb-auto sm:rounded-2xl">
@@ -282,7 +287,8 @@ function ShareSheet({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.querySelector(".bf") ?? document.body
   );
 }
 
@@ -294,7 +300,7 @@ const OPT = "rounded-lg bg-bf-s2 px-2 py-1.5 text-xs font-bold text-bf-ink focus
 function MoreOptions({ date, opts, onChange, tags }: { date: string; opts: Options; onChange: (o: Options) => void; tags: TagDef[] }) {
   const set = (o: Partial<Options>) => onChange({ ...opts, ...o });
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-bf-s1 p-2.5">
+    <div className="flex flex-col gap-2 rounded-xl bg-bf-s2/60 p-2.5">
       <div className="flex flex-wrap gap-1.5">
         <select value={opts.priority ?? ""} onChange={(e) => set({ priority: (e.target.value || undefined) as Priority | undefined })} aria-label="Priority" className={OPT}>
           <option value="">No priority</option>

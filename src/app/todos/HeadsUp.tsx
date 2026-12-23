@@ -1,23 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { moveTodoToDate, toggleTodo, type OverdueTodo, type Todo } from "@/lib/todos";
 import { forToday } from "@/lib/plannerEvents";
 import { useEvents, type Goal } from "@/lib/plannerSettings";
-import { dueLabel } from "./Deadlines";
+import { daysUntil, dueLabel } from "./Deadlines";
 import { Icon } from "./Icon";
 import { formatShortDate } from "./planner";
 import type { Day } from "./useDay";
 
-const CHIP = "inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold [&>span]:truncate";
+// One line: an icon, what it is, and when.
+type Line = { key: string; days: number; icon: ReactNode; name: string; when: string; label: string; late?: boolean; today?: boolean; onClick: () => void; expanded?: boolean };
 
-// The heads-up row: late and due-soon deadlines and goals with no next step (on today only), and countdown
-// events (on any day), each a chip you can tap. A deadline opens a small popover with Done, Today (when it's
-// planned on another day) and Open; a goal opens the add box on it; an event opens Plans › Events. Late ones
-// are red. The row isn't there when it's empty.
-export function HeadsUp({ day, onAddStep, onOpenTask, onOpenEvents }: { day: Day; onAddStep: (goal: Goal) => void; onOpenTask: (todo: Todo, date: string) => void; onOpenEvents: () => void }) {
+// The heads-up: late and due-soon deadlines and goals with no next step (on today only), and countdown events (on any
+// day), nearest first. A phone shows the nearest one and "+n" for the rest; a laptop lists them all. A deadline opens a
+// small panel with Done, Today (when it's planned on another day) and Open; a goal opens the add box on it; an event
+// opens Plans › Events. Late ones are red. The section isn't there when it's empty.
+export function HeadsUp({ day, laptop, onAddStep, onOpenTask, onOpenEvents }: { day: Day; laptop: boolean; onAddStep: (goal: Goal) => void; onOpenTask: (todo: Todo, date: string) => void; onOpenEvents: () => void }) {
   const events = useEvents();
   const [pop, setPop] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   const { attention, date, today, refresh, flash } = day;
   if (!date || !today) return null;
   const { today: happening, soon } = forToday(events, date);
@@ -36,44 +38,39 @@ export function HeadsUp({ day, onAddStep, onOpenTask, onOpenEvents }: { day: Day
     flash("Moved to today");
   };
   const open = attention.due.find((d) => d.todo.id === pop);
-  const label = (d: OverdueTodo) => {
-    const l = dueLabel(d.todo.due!, today);
-    return `${d.todo.text} ${l.startsWith("Due") ? `due${l.slice(3)}` : l}`;
-  };
+  const icon = (u: { event: { emoji?: string } }) => (u.event.emoji ? <span>{u.event.emoji}</span> : <Icon name="calendar" />);
+  const lines: Line[] = [
+    ...attention.due.map((d): Line => {
+      const l = dueLabel(d.todo.due!, today);
+      const when = l.startsWith("Due") ? `due${l.slice(3)}` : l;
+      return { key: d.todo.id, days: daysUntil(d.todo.due!, today), icon: <Icon name="due" />, name: d.todo.text, when, label: `Deadline: ${d.todo.text} ${when}`, late: d.todo.due! < today, onClick: () => setPop((p) => (p === d.todo.id ? null : d.todo.id)), expanded: pop === d.todo.id };
+    }),
+    ...happening.map((u): Line => ({ key: u.event.id, days: 0, icon: icon(u), name: u.event.name, when: "today", label: `Event: ${u.event.name}, today`, today: true, onClick: onOpenEvents })),
+    ...soon.map((u): Line => ({ key: u.event.id, days: u.days, icon: icon(u), name: u.event.name, when: u.days === 1 ? "tomorrow" : `in ${u.days} days`, label: `Event: ${u.event.name}, ${formatShortDate(u.date)}`, onClick: onOpenEvents })),
+    ...attention.stuck.map((g): Line => ({ key: g.id, days: Infinity, icon: <Icon name="target" />, name: g.name, when: "no next step", label: `Goal with no next step: ${g.name}`, onClick: () => onAddStep(g) })),
+  ].sort((x, y) => (x.days === y.days ? 0 : x.days - y.days));
+  const shown = laptop || all ? lines : lines.slice(0, 1);
 
   return (
-    <section aria-label="Heads-up" className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap gap-1.5">
-        {attention.due.map((d) => {
-          const late = d.todo.due! < today;
-          return (
-            <button key={d.todo.id} onClick={() => setPop((p) => (p === d.todo.id ? null : d.todo.id))} aria-expanded={pop === d.todo.id} aria-label={`Deadline: ${label(d)}`} className={`${CHIP} ${late ? "bg-bf-late text-white" : "bg-bf-s1"}`}>
-              <Icon name="due" />
-              <span>{label(d)}</span>
+    <section aria-label="Heads-up" className="flex flex-col">
+      {laptop && <h2 className="pb-1.5 text-[15px] font-black uppercase tracking-tight [font-stretch:115%]">Heads-up</h2>}
+      <ul className="flex flex-col">
+        {shown.map((l, i) => (
+          <li key={l.key} className="flex items-center lg:border-t lg:border-bf-line">
+            <button onClick={l.onClick} aria-label={l.label} aria-expanded={l.expanded} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm font-bold lg:min-h-[52px] lg:gap-2.5 lg:text-[15px]">
+              <span className={`inline-flex shrink-0 text-base ${l.late ? "text-bf-late" : l.today ? "text-amber-500" : "lg:text-bf-muted"}`}>{l.icon}</span>
+              <span className="min-w-0 truncate">
+                {l.name} <span className={l.late ? "text-bf-late" : "font-medium text-bf-muted"}>{l.when}</span>
+              </span>
             </button>
-          );
-        })}
-        {attention.stuck.map((g) => (
-          <button key={g.id} onClick={() => onAddStep(g)} aria-label={`Goal with no next step: ${g.name}`} className={`${CHIP} bg-bf-s1`}>
-            <Icon name="target" />
-            <span>{g.name} · no next step</span>
-          </button>
+            {i === 0 && !laptop && lines.length > 1 && (
+              <button onClick={() => setAll((a) => !a)} aria-expanded={all} aria-label={all ? "Fold the heads-up" : `${lines.length - 1} more heads-up`} className="grid h-11 min-w-11 shrink-0 place-items-center text-[13px] font-extrabold">
+                <span className="rounded-lg bg-bf-s2 px-2 py-1">{all ? <Icon name="chevronUp" /> : `+${lines.length - 1}`}</span>
+              </button>
+            )}
+          </li>
         ))}
-        {happening.map((u) => (
-          <button key={u.event.id} onClick={onOpenEvents} aria-label={`Event: ${u.event.name}, today`} className={`${CHIP} bg-gold text-bf-ontag`}>
-            {u.event.emoji ? <span>{u.event.emoji}</span> : <Icon name="calendar" />}
-            <span>{u.event.name} today</span>
-          </button>
-        ))}
-        {soon.map((u) => (
-          <button key={u.event.id} onClick={onOpenEvents} aria-label={`Event: ${u.event.name}, ${formatShortDate(u.date)}`} className={`${CHIP} bg-bf-s1`}>
-            {u.event.emoji ? <span>{u.event.emoji}</span> : <Icon name="calendar" />}
-            <span>
-              {u.event.name} {u.days === 1 ? "tomorrow" : `in ${u.days} days`}
-            </span>
-          </button>
-        ))}
-      </div>
+      </ul>
       {open && (
         <div role="group" aria-label={`${open.todo.text}: deadline`} className="flex flex-wrap items-center gap-1.5 rounded-xl bg-bf-s1 px-3 py-2">
           <span className="min-w-0 flex-1 basis-32 text-sm font-semibold">

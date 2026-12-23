@@ -28,12 +28,13 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ];
 const PLANS_VIEWS: readonly PlansView[] = ["all", "goals", "lists", "events", "review"];
 
-// "Sun · Today" over "8 Nov"; a day further off shows its year when it isn't this one.
+// "Sun · Nov 8" over "Today"; a day further off is its own title ("Nov 12", with the year when it isn't this one).
 const dayLabel = (date: string, today: string) => {
   const near = date === today ? "Today" : date === shiftDate(today, -1) ? "Yesterday" : date === shiftDate(today, 1) ? "Tomorrow" : null;
   const sameYear = date.slice(0, 4) === today.slice(0, 4);
-  const title = new Date(date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
-  return { kicker: `${DAY_NAMES[weekday(date)]}${near ? ` · ${near}` : ""}`, title };
+  const day = new Date(date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  const name = DAY_NAMES[weekday(date)];
+  return near ? { kicker: `${name} · ${day}`, title: near } : { kicker: name, title: day };
 };
 
 // Each screen has its own address, so a phone's Back goes to the screen before and a reload stays on the tab:
@@ -82,8 +83,10 @@ export default function PlannerPage() {
   // Settings opens over the tab too, with its own history entry (#settings) so a phone's Back closes it.
   const [settings, setSettings] = useState(false);
   const [theme, setTheme] = useTheme();
-  // On a laptop Today puts its check-in into the date row here (a portal), so it sits beside the date.
-  const [checkInSlot, setCheckInSlot] = useState<HTMLDivElement | null>(null);
+  // Counts the times Today was gone to, each of which opens it at now; null after Back, which restores the scroll instead.
+  const [opened, setOpened] = useState<number | null>(1);
+  // A phone's header drops to one line once the page is scrolled.
+  const [slim, setSlim] = useState(false);
   // Where to scroll once the screen just moved to has rendered: the top for a new screen, the saved place after Back.
   const scrollAfter = useRef<number | null>(null);
   const [moved, setMoved] = useState(0);
@@ -100,6 +103,16 @@ export default function PlannerPage() {
     if (s.cal) setCalView(s.cal);
     if (s.plans) setPlansView(s.plans);
   };
+  const openAtNow = () => setOpened((n) => (n ?? 0) + 1);
+  const goToday = () => {
+    setDate(getTodayDate());
+    openAtNow();
+  };
+  useEffect(() => {
+    const onScroll = () => setSlim(scrollTop() > 40);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const scrollSoon = (y: number) => {
     scrollAfter.current = y;
     setMoved((n) => n + 1);
@@ -126,9 +139,11 @@ export default function PlannerPage() {
     setFrom(opts.from ?? null);
     show(screenOf(hash));
     if (!opts.keepScroll) scrollSoon(0);
+    openAtNow();
   };
   // Closes Search or Settings: Back, when they have their own entry, which also brings back the tab's scroll.
   const closeOverlay = () => {
+    setOpened(null);
     show({}); // at once; Back's popstate then shows the same screen and its scroll
     const h = window.location.hash;
     if (h === "#settings" || h === "#search") window.history.back();
@@ -161,6 +176,7 @@ export default function PlannerPage() {
     show(screenOf(hash));
     setFrom(entry()?.from ?? null);
     const onPop = () => {
+      setOpened(null);
       show(screenOf(window.location.hash));
       setFrom(entry()?.from ?? null);
       scrollSoon(entry()?.y ?? 0);
@@ -177,15 +193,15 @@ export default function PlannerPage() {
   }, []);
 
   // The keys' handler is set up once, so it reads this render's state and actions through a ref.
-  const latest = useRef({ tab, calView, search, settings, date, go, closeOverlay, openCalendar });
-  latest.current = { tab, calView, search, settings, date, go, closeOverlay, openCalendar };
+  const latest = useRef({ tab, calView, search, settings, date, go, closeOverlay, openCalendar, goToday });
+  latest.current = { tab, calView, search, settings, date, go, closeOverlay, openCalendar, goToday };
 
   // ← → change the day (or the week or month in Calendar), T goes back to today (or this week), W and M open the
   // week and month and, pressed again, go back to the day.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable], [role=dialog]"))) return;
-      const { tab, calView, search, settings, date, go, closeOverlay, openCalendar } = latest.current;
+      const { tab, calView, search, settings, date, go, closeOverlay, openCalendar, goToday } = latest.current;
       if (settings) {
         if (e.key === "Escape") closeOverlay();
         return;
@@ -207,7 +223,7 @@ export default function PlannerPage() {
       else if (e.key === "ArrowRight") step(1);
       else if (e.key === "t") {
         if (tab === "calendar") setCalDate(getTodayDate());
-        else setDate(getTodayDate());
+        else goToday();
       } else if (e.key === "w") open("week");
       else if (e.key === "m") open("month");
     };
@@ -236,7 +252,7 @@ export default function PlannerPage() {
 
   // Tapping the tab that's open takes it back to its start: today, this week, all of Plans, the top of Stats.
   const again = (t: Tab) => {
-    if (t === "today") setDate(getTodayDate());
+    if (t === "today") goToday();
     if (t === "calendar") setCalDate(getTodayDate());
     if (t === "plans" && plansView !== "all") go("#plans", { replace: true });
     scrollSoon(0);
@@ -244,6 +260,13 @@ export default function PlannerPage() {
 
   const label = date && today ? dayLabel(date, today) : null;
   const backTo = from && BACK_LABEL[from];
+  const onDay = tab === "today" && !overlayOpen;
+  // A phone's days strip already has today in it, three days either side.
+  const inStrip = !!date && !!today && date >= shiftDate(today, -3) && date <= shiftDate(today, 3);
+  const total = day.todos.length;
+  const done = day.todos.filter((t) => t.completed).length;
+  const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl";
+  const pressed = (on: boolean) => (on ? "bg-white text-ink" : "hover:bg-white/10");
   const tabButton = (t: (typeof TABS)[number], place: "bar" | "header") => {
     const current = tab === t.id && !overlayOpen;
     return (
@@ -255,8 +278,8 @@ export default function PlannerPage() {
           go(hashOf(t.id, calView, plansView));
         }}
         aria-current={current ? "page" : undefined}
-        className={`relative rounded-xl font-extrabold uppercase [font-stretch:110%] ${place === "bar" ? "flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px]" : "px-3 py-2 text-xs"} ${
-          current ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-white/15 text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
+        className={`relative rounded-xl font-extrabold uppercase [font-stretch:110%] ${place === "bar" ? "flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px]" : "h-10 px-3.5 text-[13px]"} ${
+          current ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-[#2b2b31] text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
         }`}
       >
         {place === "bar" && <Icon name={t.icon} className="text-lg" />}
@@ -268,66 +291,68 @@ export default function PlannerPage() {
 
   return (
     <main>
-      <header className="sticky top-0 z-40 bg-ink text-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-x-2 lg:gap-x-4 gap-y-2 px-3 py-2.5 lg:px-6">
-          <AppSwitcher current="planner" />
-          <nav aria-label="Planner" className="ml-auto hidden gap-1 lg:flex">
+      <header className="sticky top-0 z-40 border-b border-[#232329] bg-ink text-white">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-1 px-1.5 lg:h-20 lg:gap-2 lg:px-7">
+          <AppSwitcher current="planner" compact />
+          {onDay && label ? (
+            <div data-testid="day-swipe" className="min-w-0 flex-1 select-none lg:min-w-44 lg:flex-none lg:pl-1" {...swipeProps}>
+              <div className={`truncate font-bfm text-[11px] uppercase text-white/60 ${slim && !backTo ? "max-lg:hidden" : ""}`}>
+                {backTo && (
+                  <button onClick={() => window.history.back()} className="relative mr-2 font-bold text-gold before:absolute before:-inset-3">
+                    ‹ {backTo}
+                  </button>
+                )}
+                {label.kicker}
+                {total > 0 && <span className="lg:hidden">{` · ${done}/${total} done`}</span>}
+              </div>
+              <div className="flex items-baseline gap-2.5">
+                <h1 className={`truncate font-black uppercase leading-tight [font-stretch:125%] lg:text-[28px] ${slim || date !== today ? "text-[19px]" : "text-[22px]"}`}>{label.title}</h1>
+                {slim && !backTo && total > 0 && <span className="shrink-0 font-bfm text-xs text-white/60 lg:hidden">{`${done}/${total} done`}</span>}
+              </div>
+            </div>
+          ) : (
+            <p className="min-w-0 flex-1 truncate text-[19px] font-black uppercase [font-stretch:125%] lg:pl-1 lg:text-[28px]">Planner</p>
+          )}
+          {onDay && (
+            <>
+              <button onClick={() => setDate((d) => d && shiftDate(d, -1))} aria-label="Previous day" className={`${iconButton} hover:bg-white/10 max-lg:hidden`}>
+                <Icon name="chevronLeft" />
+              </button>
+              <button onClick={() => setDate((d) => d && shiftDate(d, 1))} aria-label="Next day" className={`${iconButton} hover:bg-white/10 max-lg:hidden`}>
+                <Icon name="chevronRight" />
+              </button>
+              {date !== today && (
+                <button onClick={goToday} aria-label="Go to today" className={`h-9 shrink-0 rounded-lg bg-white/10 px-2.5 text-[11px] font-extrabold uppercase lg:px-3 lg:text-xs ${inStrip ? "max-lg:hidden" : ""}`}>
+                  Today
+                </button>
+              )}
+              <span className="flex-1 max-lg:hidden" />
+            </>
+          )}
+          <nav aria-label="Planner" className="mr-4 hidden gap-1 lg:flex">
             {TABS.map((t) => tabButton(t, "header"))}
           </nav>
-          <button
-            onClick={() => (search !== null ? closeOverlay() : go("#search"))}
-            aria-label="Search the planner" aria-pressed={search !== null} className={`ml-auto grid h-9 w-9 place-items-center rounded-lg lg:ml-0 ${search !== null ? "bg-white text-ink" : "bg-white/10"}`}>
-            ⌕
+          <button onClick={() => (search !== null ? closeOverlay() : go("#search"))} aria-label="Search the planner" aria-pressed={search !== null} className={`${iconButton} ${pressed(search !== null)}`}>
+            <Icon name="search" />
           </button>
-          <button onClick={() => (settings ? closeOverlay() : go("#settings"))} aria-label="Settings" aria-pressed={settings} className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold uppercase ${settings ? "bg-white text-ink" : "bg-white/10"}`}>
-            <span aria-hidden className="text-base leading-none">
-              ⚙
-            </span>
-            <span className="hidden lg:inline">Settings</span>
+          <button onClick={() => (settings ? closeOverlay() : go("#settings"))} aria-label="Settings" aria-pressed={settings} className={`${iconButton} ${pressed(settings)}`}>
+            <Icon name="sliders" />
           </button>
           <button
             onClick={sync}
             disabled={syncStatus === "syncing"}
             aria-label={syncStatus === "syncing" ? "Syncing" : syncStatus === "error" ? "Sync failed, try again" : syncStatus === "synced" ? "Synced" : "Sync now"}
             title="Sync with your other devices now"
-            className="grid h-9 w-9 place-items-center rounded-lg bg-white/10"
+            className={iconButton}
           >
-            <span className={`h-2 w-2 rounded-full ${syncStatus === "error" ? "bg-red-400" : syncStatus === "syncing" ? "animate-pulse bg-gold" : "bg-emerald-400"}`} />
+            <span className={`h-2.5 w-2.5 rounded-full ${syncStatus === "error" ? "bg-red-400" : syncStatus === "syncing" ? "animate-pulse bg-gold" : "bg-emerald-400"}`} />
           </button>
         </div>
-        {tab === "today" && !overlayOpen && label && (
-          <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 pb-3 lg:px-6">
-            <div data-testid="day-swipe" className="min-w-0 flex-1 select-none" {...swipeProps}>
-              <div className="font-bfm text-[11px] uppercase text-white/60">
-                {backTo && (
-                  <button onClick={() => window.history.back()} className="mr-2 font-bold text-gold">
-                    ‹ {backTo}
-                  </button>
-                )}
-                {label.kicker}
-              </div>
-              <h1 className="text-[22px] font-black uppercase leading-tight [font-stretch:125%]">{label.title}</h1>
-            </div>
-            {/* Dark tokens inside the always-dark header; empty (and hidden) on a phone. */}
-            <div ref={setCheckInSlot} data-theme="dark" className="bf hidden shrink-0 empty:hidden lg:block lg:w-[30rem] xl:w-[36rem]" />
-            {date !== today && (
-              <button onClick={() => setDate(getTodayDate())} aria-label="Go to today" className="rounded-lg bg-white/10 px-3 py-2 text-xs font-extrabold uppercase">
-                Today
-              </button>
-            )}
-            <button onClick={() => setDate((d) => d && shiftDate(d, -1))} aria-label="Previous day" className="grid h-9 w-9 place-items-center rounded-lg bg-white/10">
-              ‹
-            </button>
-            <button onClick={() => setDate((d) => d && shiftDate(d, 1))} aria-label="Next day" className="grid h-9 w-9 place-items-center rounded-lg bg-white/10">
-              ›
-            </button>
-          </div>
-        )}
       </header>
-      {/* Scrolls away with the page, so the sticky header stays short on a phone. From xl the left pane has a week calendar instead. */}
-      {tab === "today" && !overlayOpen && date && today && (
-        <div className="bg-ink pb-3 text-white xl:hidden">
-          <div className="mx-auto max-w-6xl px-3 lg:px-6" {...swipeProps}>
+      {/* Scrolls away with the page, so the sticky header stays one line. From xl the left column has a calendar instead. */}
+      {onDay && date && today && (
+        <div className="bg-ink pb-2 text-white xl:hidden">
+          <div className="mx-auto max-w-[1600px] px-1.5 lg:px-7" {...swipeProps}>
             <WeekStrip date={date} today={today} todos={day.todos} onPick={setDate} />
           </div>
         </div>
@@ -352,7 +377,7 @@ export default function PlannerPage() {
       ) : tab === "today" ? (
         <Today
           day={day}
-          checkInSlot={checkInSlot}
+          opened={opened}
           shared={shared}
           reminders={reminders}
           onSearch={(q) => {
@@ -394,12 +419,12 @@ export default function PlannerPage() {
         </div>
       )}
 
-      <nav aria-label="Planner tabs" className="fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-4 gap-1 rounded-[18px] bg-bf-s1 p-1.5 shadow-lg ring-1 ring-bf-s2 lg:hidden">
+      <nav aria-label="Planner tabs" className={`fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-[43] grid grid-cols-4 gap-1 rounded-[18px] bg-bf-s1 p-1.5 ring-1 ring-bf-s2 lg:hidden ${onDay ? "" : "shadow-lg"}`}>
         {TABS.map((t) => tabButton(t, "bar"))}
       </nav>
 
       {message && (
-        <div role="status" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-bf-ink px-4 py-2.5 text-sm font-bold text-bf-bg shadow-xl lg:bottom-6">
+        <div role="status" className={`fixed ${onDay ? "bottom-[calc(9.25rem+env(safe-area-inset-bottom))]" : "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]"} left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-bf-ink px-4 py-2.5 text-sm font-bold text-bf-bg shadow-xl lg:bottom-6`}>
           <span className="min-w-0 truncate">{message.text}</span>
           {message.undo && (
             <button onClick={message.undo} className="shrink-0 font-black uppercase text-gold underline">

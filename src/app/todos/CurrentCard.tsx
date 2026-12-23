@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { DEFAULT_DURATION, loadTodos, sortTodos, type FocusSession, type Todo } from "@/lib/todos";
-import { dayProgress, todayCard } from "@/lib/plannerToday";
+import { dayProgress } from "@/lib/plannerToday";
 import { tagColor, tagLabel } from "@/lib/plannerSettings";
 import { Icon } from "./Icon";
-import { fmtDuration, fmtTime } from "./planner";
+import { clock12, fmtDuration, fmtTime } from "./planner";
 
 // 5:07 / 1:02:30
 export function fmtClock(totalSeconds: number): string {
@@ -43,20 +43,20 @@ export function focusClock(session: FocusSession, nowMs: number) {
   };
 }
 
-// One segment per task in the day's order, solid once done. On a plain card each segment takes its tag's colour (untagged
-// ones the text colour), so what's left reads at a glance; on a tag-coloured card they take the card's text colour.
-export function Segments({ todos, tinted = true, className = "" }: { todos: Todo[]; tinted?: boolean; className?: string }) {
+// One segment per task, done ones first and solid, each in its tag's colour (untagged ones the text colour), so
+// what's left reads at a glance.
+function Segments({ todos }: { todos: Todo[] }) {
   const p = dayProgress(todos);
-  const shown = sortTodos(todos);
+  const shown = sortTodos(todos).sort((a, b) => Number(b.completed) - Number(a.completed));
   return (
-    <div className={`flex h-1.5 gap-[3px] ${className}`} role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.done}>
+    <div className="mt-1.5 flex h-1.5 gap-[3px]" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={p.total} aria-valuenow={p.done}>
       {shown.length ? (
         shown.map((t) => (
           <span
             key={t.id}
             data-done={t.completed || undefined}
-            className={`min-w-[3px] flex-1 rounded-full transition-opacity duration-300 ${t.completed ? "" : "opacity-30"} ${tinted && t.tag ? "" : "bg-current"}`}
-            style={tinted && t.tag ? { background: tagColor(t.tag) } : undefined}
+            className={`min-w-[3px] flex-1 rounded-full transition-opacity duration-300 ${t.completed ? "" : "opacity-30"} ${t.tag ? "" : "bg-current"}`}
+            style={t.tag ? { background: tagColor(t.tag) } : undefined}
           />
         ))
       ) : (
@@ -66,180 +66,141 @@ export function Segments({ todos, tinted = true, className = "" }: { todos: Todo
   );
 }
 
-// "5/10 today" with the segments, inside the card; it takes the card's text colour.
-function CardProgress({ todos, tinted = false }: { todos: Todo[]; tinted?: boolean }) {
+// "2 of 9 done · 1h 15m of 5h" over the segments: under the laptop's right column, and with a phone's finished tasks.
+export function DayProgress({ todos }: { todos: Todo[] }) {
   const p = dayProgress(todos);
+  if (!p.total) return null;
   return (
-    <div className="mt-2">
-      <div className="flex justify-between font-bfm text-[11px] opacity-80 tabular-nums">
-        <span>
-          {p.done}/{p.total} today
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-extrabold lg:text-[15px]">
+          {p.done} of {p.total} done
         </span>
         {p.plannedMinutes > 0 && (
-          <span>
+          <span className="font-bfm text-xs text-bf-muted tabular-nums">
             {fmtDuration(p.doneMinutes)} of {fmtDuration(p.plannedMinutes)}
           </span>
         )}
       </div>
-      <Segments todos={todos} tinted={tinted} className="mt-1" />
+      <Segments todos={todos} />
     </div>
   );
 }
 
-// How far through its block the time is, 0 to 1, for the card's fill.
-const blockShare = (todo: Todo, end: number, nowMs: number) => {
-  const start = todo.start ?? end;
-  const secs = (nowMs - new Date(nowMs).setHours(0, 0, 0, 0)) / 1000;
-  return end > start ? Math.min(1, Math.max(0, (secs - start * 60) / ((end - start) * 60))) : 0;
-};
+const BTN = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold max-lg:flex-1 lg:min-h-11";
+const DARK = `${BTN} bg-bf-ontag text-white`;
+const LINED = `${BTN} border-2 border-bf-ontag`;
 
-const KICKER = "font-bfm text-[11px] font-bold uppercase tracking-[.08em] opacity-75";
-const BIG = "font-bfm text-2xl font-bold leading-none tracking-tight tabular-nums";
-const BTN = "flex-1 rounded-lg px-2 py-2 text-[13px] font-extrabold";
+// "11:20" on the gold line that marks the time now. On its own between two things, or across the card of the block under
+// way, where it starts at the timeline's left edge (50 or 72 px of time, 34 px of rail and the card's padding away).
+export function NowLine({ now, inCard }: { now: number; inCard?: boolean }) {
+  return (
+    <div role="img" aria-label={`Now, ${fmtTime(now)}`} className={`pointer-events-none relative h-1 ${inCard ? "my-4 lg:my-6" : "my-[13px]"}`}>
+      <span className={`absolute inset-y-0 rounded bg-gold shadow-[0_0_0_2px_rgba(11,11,13,.9)] ${inCard ? "-left-[100px] -right-[18px] lg:-left-[130px] lg:-right-[26px]" : "left-0 right-0"}`}>
+        <span className="absolute -top-[11px] left-0 rounded-lg bg-gold px-[7px] font-bfm text-[13px] font-bold leading-[26px] text-bf-ontag shadow-[0_0_0_2px_rgba(11,11,13,.9)] lg:px-2.5">{clock12(now)}</span>
+      </span>
+    </div>
+  );
+}
 
-// The top of Today: what's under way, the free time before the next block, a wrap-up, or all done.
+// The card at the time now: the block under way with the time it has left, or the task being focused on with its session.
 export function CurrentCard({
-  todos,
+  todo,
+  end,
   now,
   focus,
+  onOpen,
   onFinish,
   onFocus,
   onStopFocus,
   onOpenFocus,
-  onWrapUp,
 }: {
-  todos: Todo[];
+  todo: Todo | null;
+  end: number;
   now: number;
   focus: FocusSession | null;
+  onOpen: (todo: Todo) => void;
   onFinish: (todo: Todo) => void;
   onFocus: (todo: Todo) => void;
   onStopFocus: (markDone: boolean) => void;
-  onOpenFocus?: () => void;
-  onWrapUp: () => void;
+  onOpenFocus: () => void;
 }) {
-  const card = todayCard(todos, now);
-  const ticking = Boolean(focus) || card?.kind === "block";
-  const nowMs = useClock(ticking);
-
-  if (focus) {
-    const f = focusClock(focus, nowMs);
-    return (
-      <section aria-label="Focusing" className="rounded-2xl px-3.5 py-2.5 text-bf-ontag" style={{ background: tagColor(f.todo?.tag ?? "") }}>
-        <div className={KICKER}>Focusing{f.todo?.tag ? ` · ${tagLabel(f.todo.tag)}` : ""}</div>
-        <h2 className="mt-0.5 break-words text-lg font-black leading-tight [font-stretch:110%]">{focus.text}</h2>
-        <div className="mt-1 flex items-baseline gap-2">
-          <span className={BIG} data-testid="focus-clock">
-            {f.clock}
-          </span>
-          <span className="font-bfm text-[11px] opacity-80">{f.note}</span>
-        </div>
-        <CardProgress todos={todos} />
-        <div className="mt-2 flex gap-1.5">
-          {onOpenFocus && (
-            <button onClick={onOpenFocus} className={`${BTN} bg-bf-ontag text-white`}>
-              Open focus
-            </button>
-          )}
-          <button onClick={() => onStopFocus(false)} className={`${BTN} bg-black/15`}>
-            Stop
-          </button>
-          <button onClick={() => onStopFocus(true)} className={`${BTN} bg-black/15`}>
-            Finish
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  if (!card) return null;
-
-  if (card.kind === "block") {
-    const left = card.end * 60 - Math.floor((nowMs - new Date(nowMs).setHours(0, 0, 0, 0)) / 1000);
-    const share = blockShare(card.todo, card.end, nowMs);
-    return (
-      <section aria-label="Under way" className="relative isolate overflow-hidden rounded-2xl px-3.5 py-2.5 text-bf-ontag" style={{ background: tagColor(card.todo.tag ?? "") }}>
-        {/* The time gone: a darker wash that fills the card from the left as the block runs. */}
-        <div aria-hidden data-testid="block-fill" className="absolute inset-y-0 left-0 -z-10 bg-black/10 transition-[width] duration-1000 ease-linear" style={{ width: `${share * 100}%` }} />
-        <div className={KICKER}>Under way{card.todo.tag ? ` · ${tagLabel(card.todo.tag)}` : ""}</div>
-        <h2 className="mt-0.5 break-words text-lg font-black leading-tight [font-stretch:110%]">{card.todo.text}</h2>
-        <div className="mt-1 flex items-baseline gap-2">
-          <span className={BIG}>{fmtClock(Math.max(0, left))}</span>
-          <span className="font-bfm text-[11px] opacity-80">left · ends {fmtTime(card.end)}</span>
-        </div>
-        <CardProgress todos={todos} />
-        <div className="mt-2 flex gap-1.5">
-          <button onClick={() => onFinish(card.todo)} className={`${BTN} bg-bf-ontag text-white`}>
-            Finish
-          </button>
-          <button onClick={() => onFocus(card.todo)} className={`${BTN} bg-black/15`}>
-            <span className="inline-flex items-center justify-center gap-1.5">
-              <Icon name="play" />
-              Focus
-            </span>
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  if (card.kind === "done")
-    return (
-      <section aria-label="All done" className="bf-pop rounded-2xl bg-gold px-3.5 py-2.5 text-bf-ontag">
-        <div className={KICKER}>All done</div>
-        <h2 className="mt-0.5 text-lg font-black [font-stretch:110%]">Everything&apos;s finished</h2>
-        <p className="mt-1 font-bfm text-[11px] opacity-80">
-          {card.count} {card.count === 1 ? "task" : "tasks"} done
-        </p>
-        <CardProgress todos={todos} />
-        <div className="mt-2 flex">
-          <button onClick={onWrapUp} className={`${BTN} bg-bf-ontag text-white`}>
-            Write the wrap-up
-          </button>
-        </div>
-      </section>
-    );
-
-  const plain = "rounded-2xl bg-bf-s1 px-3.5 py-2.5 ring-1 ring-bf-s2";
-  if (card.kind === "wrap")
-    return (
-      <section aria-label="Wrap up" className={plain}>
-        <div className={KICKER}>Evening</div>
-        <h2 className="mt-0.5 text-lg font-black [font-stretch:110%]">Wrap up the day</h2>
-        <p className="mt-1 font-bfm text-[11px] text-bf-muted">{card.open} still open</p>
-        <CardProgress todos={todos} tinted />
-        <div className="mt-2 flex">
-          <button onClick={onWrapUp} className={`${BTN} bg-bf-ink text-bf-bg`}>
-            Write the wrap-up
-          </button>
-        </div>
-      </section>
-    );
-
+  const nowMs = useClock(true);
+  const f = focus && focusClock(focus, nowMs);
+  if (!f && !todo) return null;
+  const shown = f ? f.todo : todo;
+  const left = end * 60 - Math.floor((nowMs - new Date(nowMs).setHours(0, 0, 0, 0)) / 1000);
+  const steps = shown?.subtasks?.length ? `${shown.subtasks.filter((s) => s.done).length}/${shown.subtasks.length} steps` : "";
+  const kicker = [f ? "Focusing" : "", shown?.tag ? tagLabel(shown.tag) : "", steps].filter(Boolean).join(" · ");
+  const text = f ? focus!.text : shown!.text;
   return (
-    <section aria-label="Free time" className={plain}>
-      <div className={KICKER}>Free time</div>
-      <h2 className="mt-0.5 text-lg font-black [font-stretch:110%]">{card.next ? `Free until ${fmtTime(card.next.start!)}` : "No blocks left"}</h2>
-      {card.next && (
-        <p className="mt-1 font-bfm text-[11px] text-bf-muted">
-          {fmtDuration(card.next.start! - now)} · then {card.next.text}
-        </p>
-      )}
-      <CardProgress todos={todos} tinted />
-      {card.anytime.length > 0 && (
-        <ul className="mt-2 flex flex-col gap-1">
-          {card.anytime.map((t) => (
-            <li key={t.id}>
-              <button onClick={() => onFocus(t)} aria-label={`Start “${t.text}”`} className="flex w-full justify-between gap-2.5 rounded-lg bg-bf-s2 px-2.5 py-2 text-left text-[13px] font-bold">
-                <span className="min-w-0 break-words">{t.text}</span>
-                <span className="inline-flex shrink-0 items-center gap-1 font-bfm text-[11px] text-bf-muted">
-                  <Icon name="play" />
-                  Start
-                </span>
+    <section aria-label={f ? "Focusing" : "Under way"} className="relative flex flex-col rounded-[20px] p-4 text-bf-ontag lg:p-6" style={{ background: tagColor(shown?.tag ?? "") }}>
+      {kicker && <div className="mb-1 font-bfm text-xs font-bold leading-4">{kicker}</div>}
+      <h2 className="break-words text-[25px] font-black leading-[27px] tracking-tight [font-stretch:112%] lg:text-[34px] lg:leading-9">
+        {shown ? (
+          <button onClick={() => onOpen(shown)} aria-label={`Open “${text}”`} className="text-left">
+            {text}
+          </button>
+        ) : (
+          text
+        )}
+      </h2>
+      <NowLine now={now} inCard />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+          <span className="font-bfm text-[32px] font-bold leading-[34px] tracking-tighter tabular-nums lg:text-4xl" data-testid={f ? "focus-clock" : undefined}>
+            {f ? f.clock : fmtClock(Math.max(0, left))}
+          </span>
+          <span className="text-sm font-bold">{f ? f.note : `left, ends ${clock12(end)}`}</span>
+        </div>
+        <div className="flex gap-2 lg:flex-row-reverse">
+          {f ? (
+            <>
+              <button onClick={() => onStopFocus(true)} className={DARK}>
+                Finish
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
+              <button onClick={() => onStopFocus(false)} className={LINED}>
+                Stop
+              </button>
+              <button onClick={onOpenFocus} className={LINED}>
+                Open focus
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => onFinish(todo!)} className={DARK}>
+                Finish
+              </button>
+              <button onClick={() => onFocus(todo!)} className={LINED}>
+                <Icon name="play" />
+                Focus
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Every task on the day is ticked: how many, the wrap-up (on today) and a head start on the next day.
+export function AllDone({ count, today, dayName, nextName, onWrapUp, onNext }: { count: number; today: boolean; dayName: string; nextName: string; onWrapUp: () => void; onNext: () => void }) {
+  return (
+    <section aria-label="All done" className="bf-pop rounded-[20px] bg-gold p-4 text-bf-ontag lg:p-6">
+      <h2 className="text-[22px] font-black leading-tight tracking-tight [font-stretch:112%]">All done for {dayName}</h2>
+      <p className="mt-1 text-sm font-semibold">
+        {count} {count === 1 ? "task" : "tasks"} done. Take a breath, or get a head start.
+      </p>
+      <div className="mt-3 flex gap-2">
+        {today && (
+          <button onClick={onWrapUp} className={DARK}>
+            Write the wrap-up
+          </button>
+        )}
+        <button onClick={onNext} className={LINED}>
+          Plan {nextName}
+        </button>
+      </div>
     </section>
   );
 }

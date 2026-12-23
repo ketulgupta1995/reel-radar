@@ -195,3 +195,108 @@ export function timelineFrom(wake: string | undefined, todos: Todo[]): number {
   if (wake && /^\d{2}:\d{2}$/.test(wake)) starts.push(Number(wake.slice(0, 2)) * 60 + Number(wake.slice(3)));
   return starts.length ? Math.floor(Math.min(...starts) / 60) * 60 : 6 * 60;
 }
+
+// ---------------- The day as one line ----------------
+
+// Today's timeline, top to bottom: what's done (at the time it was ticked), blocks that came and went, the time now with
+// the block under way, then what's next with the free time between. Only the order and the times are decided here.
+export type LineItem =
+  | { kind: "done"; key: string; at: number | null; todo: Todo }
+  | { kind: "block"; key: string; at: number; end: number; todo: Todo }
+  | { kind: "event"; key: string; at: number; end: number; title: string }
+  | { kind: "now"; key: string; at: number; todo: Todo | null; end: number }
+  | { kind: "gap"; key: string; from: number; to: number; first: boolean };
+export type LineEvent = { title: string; start: number; end: number };
+
+export const DAY_END = 24 * 60;
+const MIN_GAP = 15; // shorter breaks aren't worth a line
+const LAST_GAP = 23 * 60; // nor is what's left of the day after this
+
+// `now` is null on any day but today; `past` leaves out the free time (it's gone). A task being focused on (`focusId`)
+// takes the place at now, whenever it was planned for. `gaps: false` while a filter hides some of the blocks.
+export function dayLine(todos: Todo[], opts: { date: string; now: number | null; past?: boolean; events?: LineEvent[]; focusId?: string; gaps?: boolean }): LineItem[] {
+  const { date, now, past, events = [], focusId, gaps = true } = opts;
+  const open = todos.filter((t) => !t.completed);
+  const focused = now === null || !focusId ? undefined : open.find((t) => t.id === focusId);
+  const blocks = open.filter((t) => t.start !== undefined && t.id !== focused?.id);
+  const live = now === null || focusId ? undefined : blocks.filter((t) => t.start! <= now && now < endOf(t)).sort((a, b) => a.start! - b.start!)[0];
+  const doneAt = (t: Todo) => {
+    if (t.doneAt === undefined || toDateString(new Date(t.doneAt)) !== date) return t.start ?? null;
+    const d = new Date(t.doneAt);
+    return d.getHours() * 60 + d.getMinutes();
+  };
+  const done = todos
+    .filter((t) => t.completed)
+    .map((todo): LineItem & { kind: "done" } => ({ kind: "done", key: todo.id, at: doneAt(todo), todo }))
+    .sort((a, b) => (a.at ?? -1) - (b.at ?? -1));
+  const timed = [
+    ...blocks.filter((t) => t !== live).map((todo): LineItem & { kind: "block" } => ({ kind: "block", key: todo.id, at: todo.start!, end: endOf(todo), todo })),
+    ...events.map((e, i): LineItem & { kind: "event" } => ({ kind: "event", key: `event-${i}`, at: e.start, end: e.end, title: e.title })),
+  ].sort((a, b) => a.at - b.at);
+
+  const place = (i: LineItem) => (i.kind === "gap" ? i.from : (i.at ?? -1));
+  const merge = (a: LineItem[], b: LineItem[]) => [...a, ...b].sort((x, y) => place(x) - place(y));
+  const withGaps = (items: typeof timed, from: number | null): LineItem[] => {
+    const out: LineItem[] = [];
+    let cursor = from;
+    const gap = (to: number) => {
+      if (gaps && !past && cursor !== null && to - cursor >= MIN_GAP) out.push({ kind: "gap", key: `gap-${cursor}`, from: cursor, to, first: cursor === now && !live });
+    };
+    for (const i of items) {
+      gap(i.at);
+      out.push(i);
+      cursor = Math.max(cursor ?? 0, i.end);
+    }
+    if (cursor !== null && cursor < LAST_GAP) gap(DAY_END);
+    return out;
+  };
+
+  if (now === null) return merge(done, withGaps(timed, null));
+  const over = timed.filter((i) => i.end <= now);
+  const ahead = timed.filter((i) => i.end > now);
+  const end = live ? endOf(live) : now;
+  return [...merge(done, over), { kind: "now", key: "now", at: now, todo: focused ?? live ?? null, end }, ...withGaps(ahead, end)];
+}
+
+// Where a task goes when it's added to a gap: its first quarter hour, or its start when the gap is too short for that.
+export function gapStart(from: number, to: number): number {
+  const next = Math.ceil(from / 15) * 15;
+  return next < to ? next : from;
+}
+
+// The times offered in a gap while a task is being dragged: every half hour of a short one, every hour of a long one.
+export function gapSlots(from: number, to: number): number[] {
+  const first = gapStart(from, to);
+  const step = to - first <= 120 ? 30 : 60;
+  const out = [first];
+  for (let t = Math.floor(first / step) * step + step; t < to; t += step) out.push(t);
+  return out;
+}
+
+// ---------------- The check-in ----------------
+
+const NIGHT_FROM = 18 * 60; // from 6 PM the bedtime asked for is tonight's
+
+// The day whose `sleep` the check-in's bedtime reads and writes. A bedtime belongs to the day its night began on, so during
+// today it's last night's, on yesterday's log, unless one after midnight was put on today's already; from 6 PM it's tonight's.
+// On any other day it is that day's own.
+export function bedtimeDay(logs: Record<string, DayLog>, date: string, today: string, now: number): string {
+  if (date !== today || now >= NIGHT_FROM) return date;
+  const own = logs[date]?.sleep;
+  const before = shiftDate(date, -1);
+  return own && own < "12:00" && !logs[before]?.sleep ? date : before;
+}
+
+// What the check-in still waits for: the wake time, last night's bedtime (on the day before, or after midnight on this one)
+// and the weight. Water has no end to wait for.
+export function checkInLeft(logs: Record<string, DayLog>, date: string): number {
+  const log = logs[date] ?? {};
+  const bed = logs[shiftDate(date, -1)]?.sleep || (log.sleep && log.sleep < "12:00");
+  return [log.wake, bed, log.weight].filter((v) => v === undefined || v === "" || v === false).length;
+}
+
+// Whether today's unfilled check-in stands open at the time now: until the first block starts, or noon on a day without blocks.
+export function checkInOpen(left: number, todos: Todo[], now: number): boolean {
+  const starts = todos.filter((t) => t.start !== undefined).map((t) => t.start!);
+  return left > 0 && now < (starts.length ? Math.min(...starts) : 12 * 60);
+}

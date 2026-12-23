@@ -4,21 +4,21 @@ import { useState } from "react";
 import { binTodo, carryOverFromYesterday, carryOverdueTo, moveTodoToDate, postponeCount, SLIPPING_AFTER, type OverdueTodo } from "@/lib/todos";
 import { hideLeftover, leftFromEarlier, leftoverHidden } from "@/lib/plannerToday";
 import { Icon } from "./Icon";
-import { formatShortDate, useLaptop } from "./planner";
+import { formatShortDate } from "./planner";
 import type { Day } from "./useDay";
 
-const SMALL = "rounded-lg bg-bf-s2 px-2.5 py-1.5 text-xs font-bold";
-const PRIMARY = "rounded-lg bg-gold px-2.5 py-1.5 text-xs font-bold text-bf-ontag";
+const SMALL = "min-h-9 rounded-lg bg-bf-bg px-3 text-xs font-bold lg:bg-bf-s2";
+const UNDER = "min-h-11 shrink-0 text-sm font-extrabold underline underline-offset-4";
 
-// "Left from earlier": the unfinished tasks from before, in one place. On today it holds the overdue ones, on
-// any other day the day before's. A dashed strip with Add all and a ⌄ that opens the list; each task can be
-// added to the day shown (Today on today), moved to a day you pick, or dropped. ✕ puts it away for the rest
-// of today on this device.
-export function Leftover({ day }: { day: Day }) {
-  // Closed on a phone; open by default on a laptop (read after the first render), until it is toggled.
-  const [toggled, setOpen] = useState<boolean | null>(null);
-  const laptop = useLaptop();
-  const open = toggled ?? laptop;
+// "Left from earlier": the unfinished tasks from before, in one place. On today it holds the overdue ones, on any other day
+// the day before's. In the phone's Any time tray it is one line with Add all, which opens the list; on a laptop the list
+// is a section of its own. Each task can be added to the day shown (Today on today) and, behind ⋯, moved to a day you pick
+// or dropped. "Hide until tomorrow" puts it away for the rest of today on this device.
+export function Leftover({ day, laptop }: { day: Day; laptop: boolean }) {
+  const [toggled, setOpen] = useState(false);
+  const open = laptop || toggled;
+  // The task whose ⋯ is open.
+  const [more, setMore] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [, redraw] = useState(0);
   const { attention, date, today, refresh, flash, removed } = day;
@@ -54,61 +54,77 @@ export function Leftover({ day }: { day: Day }) {
   };
 
   return (
-    <section aria-label="Left from earlier" className="rounded-2xl border border-dashed border-bf-line">
-      <div className="flex items-center gap-1.5 px-3 py-2">
-        <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${title}, ${open ? "close" : "open"} the list`} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px] font-bold">
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          <Icon name={open ? "chevronUp" : "chevronDown"} className="text-bf-muted" />
-        </button>
-        <button onClick={addAll} className={SMALL}>
+    <section aria-label="Left from earlier" className="lg:flex lg:flex-col lg:gap-2">
+      <div className="flex items-center gap-2">
+        {laptop ? (
+          <h2 title={title} className="flex-1 text-[15px] font-black uppercase tracking-tight [font-stretch:115%]">
+            {title.replace(/^\d+ l/, "L")}
+          </h2>
+        ) : (
+          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${title}, ${open ? "close" : "open"} the list`} className="flex min-h-11 min-w-0 flex-1 items-center text-left text-sm font-bold">
+            {title}
+          </button>
+        )}
+        <button onClick={addAll} className={UNDER}>
           Add all
         </button>
-        {isToday && (
-          <button
-            onClick={() => {
-              hideLeftover(today, items.map((i) => i.todo.id));
-              redraw((n) => n + 1);
-            }}
-            aria-label="Hide until tomorrow"
-            title="Hide for the rest of today on this device"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-bf-muted"
-          >
-            <Icon name="x" />
+        {!laptop && (
+          <button onClick={() => setOpen(!open)} tabIndex={-1} aria-hidden className="grid h-11 w-7 place-items-center text-base text-bf-muted">
+            <Icon name={open ? "chevronUp" : "chevronDown"} />
           </button>
         )}
       </div>
       {open && (
-        <ul className="px-3 pb-1.5">
-          {items.map((o) => {
-            const moved = postponeCount(o.todo);
-            return (
-              <li key={o.todo.id} className="flex items-center gap-2 border-t border-bf-s2 py-2">
-                <div className="min-w-0 flex-1 break-words text-sm font-semibold">
-                  {o.todo.text}
-                  <small className="block text-xs font-normal text-bf-muted">
-                    {formatShortDate(o.date)}
-                    {moved > 0 && ` · moved ${moved}×`}
-                  </small>
-                  {moved >= SLIPPING_AFTER && <small className="block text-xs font-semibold text-bf-ink">Drop it or break it down?</small>}
-                  {picking === o.todo.id && (
-                    <input type="date" autoFocus aria-label={`Pick a day for “${o.todo.text}”`} min="2000-01-01" onChange={(e) => pick(o, e.target.value)} onBlur={() => setPicking(null)} className="mt-1 rounded-lg bg-bf-s2 px-2 py-1 text-xs font-bold text-bf-ink" />
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-wrap justify-end gap-1">
-                  <button onClick={() => add(o)} aria-label={`${isToday ? "Today" : "Add"}: ${o.todo.text}`} className={PRIMARY}>
+        <>
+          <ul className="rounded-xl bg-bf-s2 px-3 lg:max-h-[21rem] lg:overflow-y-auto lg:bg-bf-s1">
+            {items.map((o) => {
+              const moved = postponeCount(o.todo);
+              return (
+                <li key={o.todo.id} className="flex flex-wrap items-center gap-1.5 border-t border-bf-line py-1 first:border-t-0 lg:border-bf-s2">
+                  <div className="min-w-0 flex-1 break-words py-1 text-sm font-bold">
+                    {o.todo.text}
+                    <small className="block font-bfm text-[11px] font-normal text-bf-muted">
+                      {formatShortDate(o.date)}
+                      {moved > 0 && ` · moved ${moved}×`}
+                    </small>
+                    {moved >= SLIPPING_AFTER && <small className="block text-xs font-semibold">Drop it or break it down?</small>}
+                  </div>
+                  <button onClick={() => add(o)} aria-label={`${isToday ? "Today" : "Add"}: ${o.todo.text}`} className="min-h-11 rounded-xl bg-bf-ink px-3 text-[13px] font-extrabold text-bf-bg">
                     {isToday ? "Today" : "Add"}
                   </button>
-                  <button onClick={() => setPicking((p) => (p === o.todo.id ? null : o.todo.id))} aria-label={`Pick day for ${o.todo.text}`} className={SMALL}>
-                    Pick day
+                  <button onClick={() => setMore((m) => (m === o.todo.id ? null : o.todo.id))} aria-expanded={more === o.todo.id} aria-label={`More for ${o.todo.text}`} className="grid h-11 w-10 place-items-center text-lg">
+                    <Icon name="more" />
                   </button>
-                  <button onClick={() => drop(o)} aria-label={`Drop ${o.todo.text}`} className={SMALL}>
-                    Drop
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  {more === o.todo.id && (
+                    <div className="flex basis-full items-center gap-1.5 pb-2">
+                      <button onClick={() => setPicking((p) => (p === o.todo.id ? null : o.todo.id))} aria-label={`Pick day for ${o.todo.text}`} className={SMALL}>
+                        Pick day
+                      </button>
+                      <button onClick={() => drop(o)} aria-label={`Drop ${o.todo.text}`} className={SMALL}>
+                        Drop
+                      </button>
+                      {picking === o.todo.id && (
+                        <input type="date" autoFocus aria-label={`Pick a day for “${o.todo.text}”`} min="2000-01-01" onChange={(e) => pick(o, e.target.value)} onBlur={() => setPicking(null)} className="rounded-lg bg-bf-bg px-2 py-1.5 text-xs font-bold text-bf-ink" />
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {isToday && (
+            <button
+              onClick={() => {
+                hideLeftover(today, items.map((i) => i.todo.id));
+                redraw((n) => n + 1);
+              }}
+              title="Hide for the rest of today on this device"
+              className="min-h-9 self-start text-xs font-bold text-bf-muted"
+            >
+              Hide until tomorrow
+            </button>
+          )}
+        </>
       )}
     </section>
   );

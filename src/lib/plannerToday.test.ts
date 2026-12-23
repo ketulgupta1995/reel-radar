@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { LEFTOVER_HIDDEN_KEY, dayMarks, dayProgress, groupMarks, hhmm, hideLeftover, laneMarks, leftFromEarlier, leftoverHidden, stackMarks, timelineFrom, todayCard } from "./plannerToday";
+import { LEFTOVER_HIDDEN_KEY, bedtimeDay, checkInLeft, checkInOpen, dayLine, dayMarks, dayProgress, gapSlots, gapStart, groupMarks, hhmm, hideLeftover, laneMarks, leftFromEarlier, leftoverHidden, stackMarks, timelineFrom, todayCard, type LineItem } from "./plannerToday";
 import type { Todo } from "./todos";
 
 const t = (id: string, extra: Partial<Todo> = {}): Todo => ({ id, text: id, completed: false, createdAt: "2026-11-08T00:00:00.000Z", ...extra });
@@ -220,5 +220,74 @@ describe("timelineFrom", () => {
 
   it("ignores a wake time that isn't a time", () => {
     expect(timelineFrom("soon", [])).toBe(360);
+  });
+});
+
+describe("dayLine", () => {
+  const D = "2026-11-08";
+  const tick = (h: number, m = 0) => new Date(2026, 10, 8, h, m).getTime();
+  const show = (items: LineItem[]) =>
+    items.map((i) => (i.kind === "gap" ? `gap ${i.from}-${i.to}${i.first ? " first" : ""}` : i.kind === "now" ? `now ${i.at} ${i.todo?.id ?? "-"}` : i.kind === "event" ? `event ${i.title}` : `${i.kind} ${i.key}`));
+
+  it("runs from what's done, through the block under way, to what's next with the free time between", () => {
+    const day = [t("Dentist", { start: 900, duration: 45 }), t("Loose"), t("Report", { start: 630, duration: 90 }), t("Mail", { completed: true, doneAt: tick(9, 50) }), t("Walk", { start: 480, completed: true, doneAt: tick(8, 34) }), t("Missed", { start: 540, duration: 30 })];
+    expect(show(dayLine(day, { date: D, now: 680 }))).toEqual(["done Walk", "block Missed", "done Mail", "now 680 Report", "gap 720-900", "block Dentist", "gap 945-1440"]);
+  });
+
+  it("starts with the free time until the first block when nothing is under way", () => {
+    expect(show(dayLine([t("Walk", { start: 480, duration: 30 }), t("Mail", { start: 520, duration: 30 })], { date: D, now: 410 }))).toEqual(["now 410 -", "gap 410-480 first", "block Walk", "block Mail", "gap 550-1440"]);
+    expect(show(dayLine([], { date: D, now: 1400 }))).toEqual(["now 1400 -"]); // too late for a gap
+  });
+
+  it("gives the focused task the place at now and keeps the block under way in the line", () => {
+    const day = [t("Report", { start: 630, duration: 90 }), t("Loose"), t("Later", { start: 800 })];
+    expect(show(dayLine(day, { date: D, now: 680, focusId: "Loose" })).slice(0, 2)).toEqual(["now 680 Loose", "block Report"]);
+    expect(show(dayLine(day, { date: D, now: 680, focusId: "Later" }))).not.toContain("block Later");
+  });
+
+  it("keeps a second block that runs at the same time, and counts calendar events as busy", () => {
+    const day = [t("A", { start: 600, duration: 120 }), t("B", { start: 660, duration: 60 })];
+    expect(show(dayLine(day, { date: D, now: 680, events: [{ title: "Call", start: 720, end: 780 }] }))).toEqual(["now 680 A", "block B", "event Call", "gap 780-1440"]);
+  });
+
+  it("has no time now on other days, no free time on past ones, and none while filtered", () => {
+    const day = [t("A", { start: 600 }), t("B", { start: 900 }), t("Old", { completed: true }), t("Late", { completed: true, start: 700, doneAt: new Date(2026, 10, 12, 9, 0).getTime() })];
+    expect(show(dayLine(day, { date: D, now: null }))).toEqual(["done Old", "block A", "gap 660-900", "done Late", "block B", "gap 960-1440"]);
+    expect(show(dayLine(day, { date: D, now: null, past: true }))).toEqual(["done Old", "block A", "done Late", "block B"]);
+    expect(show(dayLine(day, { date: D, now: 610, gaps: false }))).toEqual(["done Old", "done Late", "now 610 A", "block B"]);
+  });
+
+  it("offers times in a gap: the next quarter hour, then half hours, or hours in a long one", () => {
+    expect(gapStart(727, 780)).toBe(735);
+    expect(gapStart(727, 734)).toBe(727);
+    expect(gapSlots(720, 780)).toEqual([720, 750]);
+    expect(gapSlots(727, 1000)).toEqual([735, 780, 840, 900, 960]);
+  });
+});
+
+describe("the check-in's rules", () => {
+  const [D, B] = ["2026-11-08", "2026-11-07"];
+
+  it("asks for last night's bedtime by day and tonight's from 6 PM", () => {
+    expect(bedtimeDay({}, D, D, 410)).toBe(B);
+    expect(bedtimeDay({}, D, D, 18 * 60)).toBe(D);
+    expect(bedtimeDay({ [D]: { sleep: "00:30" } }, D, D, 410)).toBe(D); // went to bed after midnight, logged on today
+    expect(bedtimeDay({ [D]: { sleep: "23:10" } }, D, D, 410)).toBe(B);
+    expect(bedtimeDay({}, B, D, 410)).toBe(B); // another day has its own
+  });
+
+  it("counts what's missing: woke up, last night's bedtime, weight", () => {
+    expect(checkInLeft({}, D)).toBe(3);
+    expect(checkInLeft({ [D]: { sleep: "23:10" } }, D)).toBe(3); // that's tonight's
+    expect(checkInLeft({ [D]: { sleep: "00:30", wake: "07:00" } }, D)).toBe(1);
+    expect(checkInLeft({ [B]: { sleep: "23:10" }, [D]: { wake: "07:00", weight: 70 } }, D)).toBe(0);
+  });
+
+  it("stands open until the first block starts, or noon without blocks", () => {
+    expect(checkInOpen(3, [t("a", { start: 480 })], 410)).toBe(true);
+    expect(checkInOpen(3, [t("a", { start: 480 })], 480)).toBe(false);
+    expect(checkInOpen(3, [t("a")], 700)).toBe(true);
+    expect(checkInOpen(1, [], 720)).toBe(false);
+    expect(checkInOpen(0, [], 410)).toBe(false);
   });
 });

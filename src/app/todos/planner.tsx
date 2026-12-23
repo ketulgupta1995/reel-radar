@@ -119,6 +119,8 @@ export function shiftMonth(date: string, n: number): string {
 }
 export const fmtDuration = (mins: number): string =>
   mins % 60 === 0 ? `${mins / 60}h` : mins > 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+// 13:05 -> "1:05": the time beside the day's timeline, where the order says which half of the day it is.
+export const clock12 = (mins: number): string => `${Math.floor(mins / 60) % 12 || 12}:${String(mins % 60).padStart(2, "0")}`;
 export const snap = (mins: number) => Math.round(mins / SNAP) * SNAP;
 export const clampStart = (start: number, duration: number) => Math.max(0, Math.min(start, 24 * 60 - duration));
 
