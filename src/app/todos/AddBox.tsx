@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fromSpeech, parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
-import { articleUrlIn } from "@/lib/articleUrl";
+import { SHARED_TEXT_KEY, articleUrlIn, type SharedText } from "@/lib/articleUrl";
 import { addTodo, DEFAULT_DURATION, getTodayDate, normalizeRepeat, repeatsOn, shiftDate, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
 import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/lists";
 import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
@@ -20,6 +20,9 @@ const decode = (v: string): Destination => {
   return { kind, id };
 };
 
+// What another app shared: one short line for the add box, and the whole text when Books could read it aloud.
+export type Shared = { line: string; reading: SharedText | null };
+
 // The one add box: the shorthand and its preview as everywhere in the planner, plus where it goes.
 export function AddBox({
   date,
@@ -36,14 +39,14 @@ export function AddBox({
   inputRef: RefObject<HTMLInputElement | null>;
   onAdded: () => void;
   onMessage: (text: string) => void;
-  prefill?: string; // text another app shared into the planner, waiting for a destination
+  prefill?: Shared; // text another app shared into the planner, waiting for a destination
 }) {
   const [text, setText] = useState("");
   // Something shared waits in the "Where should this go?" sheet until a place is picked or the sheet is closed.
   const [choosing, setChoosing] = useState(false);
   useEffect(() => {
     if (!prefill) return;
-    setText(prefill);
+    setText(prefill.line);
     setChoosing(true);
   }, [prefill]);
   const choose = (d: Destination) => {
@@ -179,7 +182,7 @@ export function AddBox({
         </span>
       </div>
       {more && !toList && <MoreOptions date={date} opts={opts} onChange={setOpts} tags={tags} />}
-      {choosing && <ShareSheet text={text} date={date} goals={goals} lists={lists} onChoose={choose} onClose={() => choose(destination)} />}
+      {choosing && <ShareSheet text={text} reading={prefill?.reading ?? null} date={date} goals={goals} lists={lists} onChoose={choose} onClose={() => choose(destination)} />}
     </form>
   );
 }
@@ -188,9 +191,11 @@ const PLACE = "flex w-full items-center gap-2 rounded-xl bg-bf-s1 px-3 py-3 text
 
 // What another app shared, and the places it can go: the day shown, tomorrow, a picked day, a goal or a list.
 // Picking one only chooses the add box's destination; the text stays in the box to edit before Add. A shared
-// web link can instead go to Books, to be read aloud (a full page load to /books?article=).
+// web link or text can instead go to Books, to be read aloud (a full page load to /books?article=, or to /books with the
+// text left in sessionStorage).
 function ShareSheet({
   text,
+  reading,
   date,
   goals,
   lists,
@@ -198,6 +203,7 @@ function ShareSheet({
   onClose,
 }: {
   text: string;
+  reading: SharedText | null;
   date: string;
   goals: { id: string; name: string }[];
   lists: RememberList[];
@@ -224,6 +230,12 @@ function ShareSheet({
           <a href={`/books?article=${encodeURIComponent(link)}`} className={`${PLACE} mt-3`}>
             <Icon name="book" className="text-bf-muted" />
             Read aloud in Books
+          </a>
+        )}
+        {reading && (
+          <a href="/books" onClick={() => sessionStorage.setItem(SHARED_TEXT_KEY, JSON.stringify(reading))} className={`${PLACE} ${link ? "mt-1.5" : "mt-3"}`}>
+            <Icon name="book" className="text-bf-muted" />
+            Read this text aloud in Books
           </a>
         )}
         <div className="mt-3 flex flex-col gap-1.5">

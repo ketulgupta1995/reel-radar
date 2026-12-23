@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SHARED_TEXT_KEY } from "@/lib/articleUrl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
@@ -533,6 +534,18 @@ describe("links into the planner", () => {
     open();
     await sheet().findByRole("button", { name: "Tomorrow" });
     expect(sheet().queryByRole("link", { name: "Read aloud in Books" })).toBeNull();
+  });
+
+  it("hands shared text to Books whole, with its line breaks and not in the address", async () => {
+    const text = `First paragraph.\n\n${"A long second one. ".repeat(60)}`.trim();
+    window.history.replaceState(null, "", `/todos?${new URLSearchParams({ shared_title: "My notes", shared_text: text })}`);
+    open();
+    const books = await sheet().findByRole("link", { name: "Read this text aloud in Books" });
+    expect(books.getAttribute("href")).toBe("/books");
+    books.addEventListener("click", (e) => e.preventDefault()); // jsdom can't navigate
+    fireEvent.click(books);
+    expect(JSON.parse(sessionStorage.getItem(SHARED_TEXT_KEY)!)).toEqual({ title: "My notes", text });
+    sessionStorage.clear();
   });
 
   it("sends a share to tomorrow, then the box goes back to the day shown", async () => {

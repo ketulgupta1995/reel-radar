@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articleUrlIn, cleanArticleUrl, isPrivateAddress } from "./articleUrl";
+import { articleUrlIn, cleanArticleUrl, isPrivateAddress, sharedTextIn } from "./articleUrl";
 
 describe("cleanArticleUrl", () => {
   it("keeps http(s) addresses without their #part", () => {
@@ -20,6 +20,20 @@ describe("articleUrlIn", () => {
     expect(articleUrlIn("Worth reading: https://example.com/a-story. Also http://other.org")).toBe("https://example.com/a-story");
     expect(articleUrlIn("(see https://example.com/x)")).toBe("https://example.com/x");
     expect(articleUrlIn("No link here")).toBeNull();
+  });
+});
+
+describe("sharedTextIn", () => {
+  it("keeps text with its line breaks, without links or a title the text already starts with", () => {
+    expect(sharedTextIn("Notes", "One.\n\nTwo https://x.example/a end.")).toBeNull(); // a link and a few words: the page is meant
+    const long = "A passage picked on a page. ".repeat(5).trim();
+    expect(sharedTextIn("The Page", `"${long}"\n https://x.example/a#:~:text=A`)).toEqual({ title: "The Page", text: `"${long}"` });
+    expect(sharedTextIn("One.", "One.\n\nTwo.")).toEqual({ title: "", text: "One.\n\nTwo." });
+    expect(sharedTextIn(null, "Just this")).toEqual({ title: "", text: "Just this" });
+  });
+
+  it("is null when only a link, or nothing, was shared", () => {
+    for (const text of ["https://x.example/a", " ... ", "", null]) expect(sharedTextIn("Title", text)).toBeNull();
   });
 });
 

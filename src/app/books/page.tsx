@@ -6,6 +6,7 @@ import { Feed, ShelfBook, loadFeeds, loadPauseMarks, loadShelf, syncBooks, unfol
 import { coverOf } from "@/lib/bookCovers";
 import { BookCover } from "./BookCover";
 import { addArticle, addText } from "@/lib/articles";
+import { SHARED_TEXT_KEY, SharedText } from "@/lib/articleUrl";
 import { NewPost, checkFeeds, feedProblem, follow, letGo, newPosts } from "@/lib/feeds";
 import { FIELD, Following, NewPosts, SECONDARY } from "./Feeds";
 import { bookProgress, progressLabel } from "@/lib/bookProgress";
@@ -284,18 +285,32 @@ export default function BooksPage() {
     [refresh, storeOnline]
   );
 
-  async function addPasted() {
-    setMessage("");
-    try {
-      setMessage(added(await addText(paste.text, paste.title)));
-      setPaste({ title: "", text: "" });
-      setAddOpen(false);
-      refresh();
-      storeOnline();
-    } catch (err) {
-      setMessage(errorText(err));
-    }
-  }
+  const addPasted = useCallback(
+    async ({ title, text }: { title: string; text: string }) => {
+      setMessage("");
+      try {
+        setMessage(added(await addText(text, title)));
+        setPaste({ title: "", text: "" });
+        setAddOpen(false);
+        refresh();
+        storeOnline();
+      } catch (err) {
+        // The text stays in the box (also text shared from another app), so it isn't lost.
+        setPaste({ title, text });
+        setAddOpen(true);
+        setMessage(errorText(err));
+      }
+    },
+    [refresh, storeOnline]
+  );
+
+  // Text shared from another app (the Planner's "Read this text aloud in Books"), taken once.
+  useEffect(() => {
+    const raw = sessionStorage.getItem(SHARED_TEXT_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(SHARED_TEXT_KEY);
+    void addPasted(JSON.parse(raw) as SharedText);
+  }, [addPasted]);
 
   async function followSite() {
     setFeedBusy("following");
@@ -576,7 +591,7 @@ export default function BooksPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (paste.text.trim()) void addPasted();
+                if (paste.text.trim()) void addPasted(paste);
               }}
               className="space-y-2"
             >

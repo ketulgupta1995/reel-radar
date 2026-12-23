@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import { fromShare } from "@/lib/quickAdd";
+import { sharedTextIn } from "@/lib/articleUrl";
+import type { Shared } from "./AddBox";
 import { getTodayDate, shiftDate, weekday } from "@/lib/todos";
 import { DAY_NAMES, shiftMonth } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
@@ -74,7 +76,7 @@ export default function PlannerPage() {
   // The tab a day was opened from, for the link back to it on Today; null when Today was reached any other way.
   const [from, setFrom] = useState<Tab | null>(null);
   // Text another app shared to the planner (the manifest's share_target), put in Today's add box.
-  const [shared, setShared] = useState<string>();
+  const [shared, setShared] = useState<Shared>();
   // Search opens over whichever tab is showing; null when it's closed.
   const [search, setSearch] = useState<string | null>(null);
   // Settings opens over the tab too, with its own history entry (#settings) so a phone's Back closes it.
@@ -154,7 +156,7 @@ export default function PlannerPage() {
       hash = "#plans/lists";
     }
     const share = fromShare(q.get("shared_title"), q.get("shared_text"), q.get("shared_url"));
-    if (share) setShared(share);
+    if (share) setShared({ line: share, reading: sharedTextIn(q.get("shared_title"), q.get("shared_text")) });
     if ([...q.keys()].length || hash !== window.location.hash) window.history.replaceState(null, "", window.location.pathname + hash);
     show(screenOf(hash));
     setFrom(entry()?.from ?? null);

@@ -7,7 +7,7 @@ import { dayProgress, todayCard } from "@/lib/plannerToday";
 import { canAutoSchedule } from "@/lib/autoSchedule";
 import type { Goal } from "@/lib/plannerSettings";
 import { clampStart, fmtDuration, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
-import { AddBox, type Destination } from "./AddBox";
+import { AddBox, type Destination, type Shared } from "./AddBox";
 import { CurrentCard, Segments } from "./CurrentCard";
 import { Icon } from "./Icon";
 import { motionOK } from "./motion";
@@ -79,7 +79,7 @@ function currentTask(todos: Todo[], now: number, focusId?: string): Todo | null 
 
 // The day shown, top to bottom: what's on now (with the day's progress), what was left from earlier, the heads-up,
 // the check-in, the habits, the add box, the tasks (or the timeline) and the wrap-up.
-export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, shared }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; checkInSlot?: HTMLElement | null; shared?: string }) {
+export function Today({ day, reminders, onSearch, onOpenEvents, checkInSlot, shared }: { day: Day; reminders: Reminders; onSearch: (q: string) => void; onOpenEvents: () => void; checkInSlot?: HTMLElement | null; shared?: Shared }) {
   const { date, today, todos, log, setLog, now, focus, setFocus, refresh, flash, removed, synced } = day;
   const [toolsOpen, setToolsOpen] = useState(false);
   // The week calendar only exists from xl (read after the first render), so a phone never loads its days.

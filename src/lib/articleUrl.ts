@@ -21,6 +21,22 @@ export function articleUrlIn(text: string): string | null {
   return m ? cleanArticleUrl(m[0].replace(/[).,;:!?]+$/, "")) : null;
 }
 
+// Text shared from another app to be read aloud: what is left without its links, and its title. Null when
+// nothing is left to read, or when there is a link and only a few words with it (a shared page's name).
+export type SharedText = { title: string; text: string };
+const FEW_WORDS = 100; // characters
+export function sharedTextIn(title?: string | null, text?: string | null): SharedText | null {
+  const strip = (s?: string | null) => (s ?? "").replace(/https?:\/\/\S+/gi, "").trim();
+  const body = strip(text);
+  if (!/[\p{L}\p{N}]/u.test(body)) return null;
+  if (articleUrlIn(text ?? "") && body.length < FEW_WORDS) return null;
+  const name = strip(title).replace(/\s+/g, " ");
+  return { title: body.replace(/\s+/g, " ").startsWith(name) ? "" : name, text: body };
+}
+
+// How the Planner hands that text to Books: kept in this tab's sessionStorage, so it never goes into an address.
+export const SHARED_TEXT_KEY = "books-shared-text-v1";
+
 // Addresses a server must never be sent to: this machine, private networks, link-local and the like.
 // Takes an IPv4 or IPv6 address as text.
 export function isPrivateAddress(ip: string): boolean {

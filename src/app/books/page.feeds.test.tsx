@@ -6,6 +6,7 @@ import { jsonResponse } from "@/test/fixtures";
 import { routeFetch } from "@/test/pages";
 import { loadLibrary } from "@/lib/books";
 import { followFeed, loadFeeds } from "@/lib/booksDoc";
+import { SHARED_TEXT_KEY } from "@/lib/articleUrl";
 import BooksPage from "./page";
 
 configure({ asyncUtilTimeout: 5000 });
@@ -54,6 +55,25 @@ describe("pasted text", () => {
     openAdd();
     type("Text to listen to", "...");
     fireEvent.click(screen.getByRole("button", { name: "Add text" }));
+    expect(await screen.findByText("There's no text to read there.")).toBeTruthy();
+    expect((screen.getByLabelText("Text to listen to") as HTMLTextAreaElement).value).toBe("...");
+  });
+});
+
+describe("text shared from the Planner", () => {
+  const share = (text: string) => sessionStorage.setItem(SHARED_TEXT_KEY, JSON.stringify({ title: "Shared note", text }));
+
+  it("is added on opening, once", async () => {
+    share("Hello there.\n\nGoodbye.");
+    render(<BooksPage />);
+    expect(await screen.findByText("Added “Shared note”.")).toBeTruthy();
+    expect(loadLibrary()).toHaveLength(1);
+    expect(sessionStorage.getItem(SHARED_TEXT_KEY)).toBeNull();
+  });
+
+  it("waits in the text box when it can't be added", async () => {
+    share("...");
+    render(<BooksPage />);
     expect(await screen.findByText("There's no text to read there.")).toBeTruthy();
     expect((screen.getByLabelText("Text to listen to") as HTMLTextAreaElement).value).toBe("...");
   });
