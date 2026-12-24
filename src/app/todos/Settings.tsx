@@ -15,18 +15,21 @@ import {
   removeTag,
   renameLogItem,
   renameTag,
+  setLogRemind,
   setLogTarget,
   setLogItemKind,
   setWaterGoal,
+  WATER_ID,
   useLogItems,
   useTags,
   useWaterGoal,
+  useWaterRemindAt,
   type LogItemDef,
   type LogTarget,
   type TagDef,
 } from "@/lib/plannerSettings";
 import { WEEK_ORDER, dayList, targetLabel } from "@/lib/plannerHabits";
-import { formatDate, fromInputTime, toInputTime } from "./planner";
+import { fmtTime, formatDate, fromInputTime, toInputTime } from "./planner";
 import { Templates, type Reminders } from "./Tools";
 import type { ThemeChoice } from "./theme";
 import type { Day } from "./useDay";
@@ -41,10 +44,10 @@ const GROUPS: { title: string | null; screens: Screen[] }[] = [
   {
     title: "Your day",
     screens: [
-      { id: "log", title: "Habits & day log", sub: "The ticks and counts on Today, with their targets" },
+      { id: "log", title: "Habits & day log", sub: "The ticks and counts on Today, with targets and reminder times" },
       { id: "tags", title: "Tags", sub: "Names, up to 8" },
       { id: "templates", title: "Day templates", sub: "Save a day's layout, add it to another" },
-      { id: "reminders", title: "Reminders", sub: "Before each block, and when the planner asks" },
+      { id: "reminders", title: "Reminders", sub: "Before each block, for habits, and when the planner asks" },
       { id: "calendar", title: "Google Calendar", sub: "Your events on the timeline, read only" },
     ],
   },
@@ -111,7 +114,7 @@ export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day
         <div className={`flex min-w-0 flex-1 flex-col gap-3 lg:max-w-2xl ${view ? "" : "max-lg:hidden"}`}>
           <h2 className="text-[26px] font-black uppercase [font-stretch:125%] lg:text-[20px]">{screen.title}</h2>
           {screen.id === "appearance" && <Appearance theme={theme} onTheme={onTheme} />}
-          {screen.id === "log" && <LogItems onMessage={day.flash} />}
+          {screen.id === "log" && <LogItems onMessage={day.flash} remindersOn={reminders.lead !== null} />}
           {screen.id === "tags" && <Tags onMessage={day.flash} />}
           {screen.id === "templates" && day.date && (
             <>
@@ -183,7 +186,7 @@ function ReminderScreen({ reminders }: { reminders: Reminders }) {
           );
         })}
       </div>
-      <p className={NOTE}>A notification on this device before each time block. Once push is set up on the server, it arrives even with the app closed; otherwise only while the planner is open. It&apos;s set per device.</p>
+      <p className={NOTE}>A notification on this device before each time block, and at a habit&apos;s own time if it isn&apos;t done (set it in Habits &amp; day log). Once push is set up on the server, it arrives even with the app closed; otherwise only while the planner is open. It&apos;s set per device.</p>
       <div className="mt-4 border-t border-bf-line pt-3">
         <h3 className="text-sm font-black">The planner asks</h3>
         <div role="group" aria-label="The planner asks" className="mt-2 flex gap-1.5">
@@ -388,8 +391,10 @@ function Tags({ onMessage }: { onMessage: (text: string) => void }) {
   );
 }
 
-function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
+function LogItems({ onMessage, remindersOn }: { onMessage: (text: string) => void; remindersOn: boolean }) {
   const items = useLogItems();
+  const timed = items.some((i) => i.remindAt !== undefined);
+  const waterAt = useWaterRemindAt();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Track>("tick");
   const add = (e: React.FormEvent) => {
@@ -408,6 +413,10 @@ function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
   return (
     <section className={PANEL}>
       <WaterGoal onMessage={onMessage} />
+      <div className="mb-2.5 ml-[54px]">
+        <RemindAt label="Water" value={waterAt} onChange={(at) => setLogRemind(WATER_ID, at)} className="bg-bf-s2" />
+      </div>
+      {!remindersOn && (timed || waterAt !== undefined) && <p className="mb-2.5 text-xs font-bold text-bf-late">Reminders are off on this device. Turn them on in Settings › Reminders.</p>}
       <ul className="flex flex-col gap-1.5">
         {items.map((item, i) => (
           <li key={item.id + item.label + JSON.stringify(item.target ?? null)} className="flex flex-col gap-1">
@@ -428,7 +437,8 @@ function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
               <TargetEditor item={item} onDone={() => setTargeting(null)} onMessage={onMessage} />
             ) : (
               <button onClick={() => setTargeting(item.id)} aria-label={`Target for ${item.label}`} className="ml-[54px] self-start font-bfm text-[11px] text-bf-muted underline-offset-2 hover:underline">
-                {item.target ? `Target: ${targetLabel(item)}` : "+ Target"}
+                {item.target ? `Target: ${targetLabel(item)}` : item.remindAt === undefined ? "+ Target or time" : "+ Target"}
+                {item.remindAt !== undefined && <span> · reminds at {fmtTime(item.remindAt)}</span>}
               </button>
             )}
           </li>
@@ -448,7 +458,7 @@ function LogItems({ onMessage }: { onMessage: (text: string) => void }) {
         </button>
       </form>
       <p className={NOTE}>
-        Tick items are done or not each day; minutes and number items take a count, such as steps. Tap an item&apos;s target to change it, or to switch the item between a tick, minutes and a number (days logged the old way stay in the log but stop counting). A target turns an item into a habit: chosen days or times a week for a tick, at least or at most a day for a number. A day only counts towards the streak when it meets the target. A removed item leaves Today but keeps its history in Stats.
+        Tick items are done or not each day; minutes and number items take a count, such as steps. Tap an item&apos;s target to change it, or to switch the item between a tick, minutes and a number (days logged the old way stay in the log but stop counting). A target turns an item into a habit: chosen days or times a week for a tick, at least or at most a day for a number. A day only counts towards the streak when it meets the target. Give an item a time to be reminded then if it isn&apos;t done yet; it needs Reminders on. A removed item leaves Today but keeps its history in Stats.
       </p>
     </section>
   );
@@ -491,6 +501,23 @@ function WaterGoal({ onMessage }: { onMessage: (text: string) => void }) {
   );
 }
 
+// An optional time to be reminded about a habit that isn't done yet.
+function RemindAt({ label, value, onChange, className }: { label: string; value: number | undefined; onChange: (at: number | undefined) => void; className: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-bf-muted">
+      <label className="flex items-center gap-1.5">
+        Remind me at
+        <input type="time" value={value === undefined ? "" : toInputTime(value)} onChange={(e) => onChange(fromInputTime(e.target.value) ?? undefined)} aria-label={`Reminder time for ${label}`} className={`${FIELD} ${className}`} />
+      </label>
+      {value !== undefined && (
+        <button onClick={() => onChange(undefined)} aria-label={`No reminder for ${label}`} className="px-1">
+          Clear
+        </button>
+      )}
+    </div>
+  );
+}
+
 const DAY_LETTER = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // How an item is tracked, as the add form and the editor offer it: minutes are a number in "min".
@@ -512,6 +539,7 @@ function TargetEditor({ item, onDone, onMessage }: { item: LogItemDef; onDone: (
   const [kind, setKind] = useState<Kind>(t?.kind ?? "none");
   const [n, setN] = useState(t && t.n !== undefined ? String(t.n) : "");
   const [days, setDays] = useState<number[]>(t && t.kind !== "week" ? (t.days ?? []) : []);
+  const [remindAt, setRemindAt] = useState(item.remindAt);
   const isTick = track === "tick";
   const options: [Kind, string][] = isTick
     ? [["none", "No target"], ["daily", "On chosen days"], ["week", "Times a week"]]
@@ -529,8 +557,9 @@ function TargetEditor({ item, onDone, onMessage }: { item: LogItemDef; onDone: (
     const target: LogTarget | undefined =
       kind === "none" ? undefined : kind === "week" ? { kind, n: count } : { kind, ...(needsN ? { n: count } : {}), ...(days.length ? { days } : {}) } as LogTarget;
     const problem = (track !== trackOf(item) || (track === "number" && (item.unit ?? "") !== unit.trim()) ? setLogItemKind(item.id, isTick ? "tick" : "number", shownUnit) : null) ?? setLogTarget(item.id, target);
-    if (problem) onMessage(problem);
-    else onDone();
+    if (problem) return onMessage(problem);
+    setLogRemind(item.id, kind === "atMost" ? undefined : remindAt);
+    onDone();
   };
   const toggle = (d: number) => setDays((now) => (now.includes(d) ? now.filter((x) => x !== d) : [...now, d]));
   return (
@@ -580,6 +609,8 @@ function TargetEditor({ item, onDone, onMessage }: { item: LogItemDef; onDone: (
           <span className="self-center font-bfm text-[10.5px] text-bf-muted">{days.length && days.length < 7 ? dayList(days) : "every day"}</span>
         </div>
       )}
+      {/* An at-most habit has nothing to do, so nothing to be reminded of. */}
+      {kind !== "atMost" && <RemindAt label={item.label} value={remindAt} onChange={setRemindAt} className="bg-bf-s1" />}
       <div className="flex gap-2">
         <button onClick={save} className={PRIMARY}>
           Save

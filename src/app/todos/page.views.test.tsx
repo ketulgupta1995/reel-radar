@@ -7,7 +7,7 @@ import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
 import { loadChecks } from "@/lib/push";
 import { addItem, addList, loadItems } from "@/lib/lists";
-import { addGoal, allLogItems, loadGoals, saveEvent, setGoalArchived, waterGoal } from "@/lib/plannerSettings";
+import { addGoal, allLogItems, loadGoals, saveEvent, setGoalArchived, setLogRemind, waterGoal } from "@/lib/plannerSettings";
 import { addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
 import { T, Y, todo, at, open, tasks, line, heading, showTools, flashed, FakeNotification, resetNotifications, weekDrag } from "@/test/planner";
 
@@ -847,6 +847,31 @@ describe("settings", () => {
     expect(joined.indexOf("Brush")).toBeLessThan(joined.indexOf("Stools"));
     expect(joined).toContain("Metformin");
     expect(joined).not.toContain("Yoga");
+  });
+
+  it("gives a habit a reminder time, shown on Today, and reminds at it", async () => {
+    resetNotifications();
+    vi.stubGlobal("Notification", FakeNotification);
+    localStorage.setItem("reel-radar-reminder-lead", "5");
+    await openMore("Habits & day log");
+    const yoga = () => allLogItems().find((i) => i.id === "yoga")!;
+    fireEvent.click(await screen.findByLabelText("Target for Yoga"));
+    fireEvent.change(screen.getByLabelText("Reminder time for Yoga"), { target: { value: "19:00" } });
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByText(/reminds at 7 PM/)).toBeTruthy();
+    expect(yoga().remindAt).toBe(1140);
+    expect(screen.queryByText(/Reminders are off on this device/)).toBeNull();
+    fireEvent.click(screen.getByLabelText("Target for Yoga"));
+    fireEvent.click(screen.getByLabelText("No reminder for Yoga"));
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(yoga().remindAt).toBeUndefined());
+    fireEvent.change(screen.getByLabelText("Reminder time for Water"), { target: { value: "18:00" } });
+    expect(await screen.findByLabelText("No reminder for Water")).toBeTruthy();
+    cleanup();
+    setLogRemind("yoga", 580); // it is 9:40 now
+    open();
+    await waitFor(() => expect(FakeNotification.sent.map((n) => n.title)).toContain("Yoga"));
+    expect(within(await screen.findByRole("group", { name: "Log items" })).getByText("9:40 AM")).toBeTruthy();
   });
 
   it("sets habit targets and the water goal", async () => {

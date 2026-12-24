@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dueReminders, fmtTime, missingDailyTasks, reminderBody, reminderKey, repeatsOn } from "./reminders";
+import { dueHabits, dueReminders, fmtTime, missingDailyTasks, reminderBody, reminderKey, repeatsOn } from "./reminders";
+import type { LogItemDef } from "./plannerSettings";
 import type { DailyTask, Todo } from "./todos";
 
 const todo = (extra: Partial<Todo> = {}): Todo => ({ id: "t", text: "Gym", completed: false, createdAt: "", ...extra });
@@ -18,6 +19,40 @@ describe("dueReminders", () => {
     const list = [todo({ start: 600 })];
     expect(dueReminders(list, 603, 0, 5)).toHaveLength(1);
     expect(dueReminders(list, 606, 0, 5)).toEqual([]);
+  });
+});
+
+describe("dueHabits", () => {
+  const habit = (extra: Partial<LogItemDef> = {}): LogItemDef => ({ id: "h", label: "Yoga", kind: "tick", order: 0, remindAt: 600, ...extra });
+  const due = (item: LogItemDef, logs = {}, now = 600, late = 0) => dueHabits(MON, [item], logs, now, late).map((h) => h.body);
+
+  it("reminds at its time only while it isn't done", () => {
+    expect(dueHabits(MON, [habit()], {}, 600)).toEqual([{ key: `${MON}:habit:h:600`, title: "Yoga", body: "Not done yet today" }]);
+    expect(due(habit(), {}, 599)).toEqual([]);
+    expect(due(habit(), {}, 601)).toEqual([]);
+    expect(due(habit(), {}, 605, 5)).toHaveLength(1);
+    expect(due(habit(), {}, 606, 5)).toEqual([]);
+    expect(due(habit(), { [MON]: { ticks: { h: {} } } })).toEqual([]);
+    expect(due(habit({ remindAt: undefined }))).toEqual([]);
+    expect(due(habit({ remindAt: 0 }), {}, 0)).toHaveLength(1);
+  });
+
+  it("says how far a number has got, and stops at its target", () => {
+    const piano = habit({ kind: "number", unit: "min", target: { kind: "daily", n: 20 } });
+    expect(due(piano, { [MON]: { counts: { h: 12 } } })).toEqual(["12 of 20 min so far"]);
+    expect(due(piano, { [MON]: { counts: { h: 20 } } })).toEqual([]);
+  });
+
+  it("skips days off, a met week, at-most habits and removed ones, but not water", () => {
+    expect(due(habit({ target: { kind: "daily", days: [2] } }))).toEqual([]);
+    const weekly = habit({ target: { kind: "week", n: 1 } });
+    expect(due(weekly)).toHaveLength(1);
+    expect(due(weekly, { "2026-03-04": { ticks: { h: {} } } })).toEqual([]);
+    expect(due(weekly, { "2026-03-01": { ticks: { h: {} } } })).toHaveLength(1); // last week's
+    expect(due(habit({ kind: "number", target: { kind: "atMost", n: 2 } }))).toEqual([]);
+    expect(due(habit({ removed: true }))).toEqual([]);
+    const water = habit({ id: "water", kind: "number", unit: "ml", removed: true, target: { kind: "daily", n: 2500 } });
+    expect(due(water, { [MON]: { water: 1250 } })).toEqual(["1,250 of 2,500 ml so far"]);
   });
 });
 

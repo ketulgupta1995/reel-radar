@@ -1,4 +1,5 @@
-import type { DailyTask, Todo } from "@/lib/todos";
+import type { LogItemDef } from "@/lib/plannerSettings";
+import type { DailyTask, DayLog, Todo } from "@/lib/todos";
 
 // Rules shared by the planner page and the server that sends reminders. lib/todos.ts is client-only,
 // so anything the server also needs lives here and is re-exported from there.
@@ -76,6 +77,54 @@ export function reminderBody(t: Todo, now: number): string {
   const when = `${lead} · ${fmtTime(t.start!)}–${fmtTime(t.start! + (t.duration ?? DEFAULT_DURATION))}`;
   return t.note ? `${when}\n${t.note}` : when;
 }
+
+// ---------------- Habits ----------------
+// How a day-log item did on a day. plannerHabits.ts builds on these and re-exports them.
+
+export const WATER_ID = "water"; // see plannerSettings
+
+// done: target met. partial: some, short of a daily number. missed: not met (or over an at-most limit).
+// off: a weekday the target doesn't cover. none: not judged on its own (a weekly habit's untouched day,
+// or an at-most habit's day with nothing in the log at all).
+export type DayStatus = "done" | "partial" | "missed" | "off" | "none";
+
+// The day's amount for a number item (water included), or 1 for a tick; undefined when nothing's logged.
+export function valueOf(log: DayLog | undefined, item: LogItemDef): number | undefined {
+  if (item.id === WATER_ID) return log?.water || undefined;
+  if (item.kind === "number") return log?.counts?.[item.id] || undefined;
+  return log?.ticks?.[item.id] ? 1 : undefined;
+}
+
+export function dayStatus(log: DayLog | undefined, item: LogItemDef, date: string): DayStatus {
+  const t = item.target;
+  if (t && t.kind !== "week" && t.days && !t.days.includes(weekday(date))) return "off";
+  const v = valueOf(log, item);
+  if (t?.kind === "week") return v ? "done" : "none";
+  if (t?.kind === "atMost") return !log ? "none" : (v ?? 0) <= t.n ? "done" : "missed";
+  if (item.kind === "number" && t?.n) return !v ? "missed" : v >= t.n ? "done" : "partial";
+  return v ? "done" : "missed";
+}
+
+// The habits whose own time (`remindAt`) is now, or up to `late` minutes ago, and that still need doing: not on a day
+// off, not once the target (or the week's) is met. An at-most habit has nothing to do, so it never reminds. An item
+// marked removed is skipped, apart from water, which is always stored that way.
+export type HabitReminder = { key: string; title: string; body: string };
+export function dueHabits(date: string, items: LogItemDef[], logs: Record<string, DayLog>, now: number, late = 0): HabitReminder[] {
+  return habitsAt(items, now, late).flatMap((item) => {
+    const t = item.target;
+    const log = logs[date];
+    const status = dayStatus(log, item, date);
+    if (status === "done" || status === "off") return [];
+    if (t?.kind === "week" && weekOf(date).filter((d) => valueOf(logs[d], item)).length >= t.n) return [];
+    const value = valueOf(log, item);
+    const body = value && t?.n ? `${value.toLocaleString("en-IN")} of ${t.n.toLocaleString("en-IN")}${item.unit ? ` ${item.unit}` : ""} so far` : "Not done yet today";
+    return [{ key: `${date}:habit:${item.id}:${item.remindAt}`, title: item.label, body }];
+  });
+}
+
+// The items whose time has come, done or not: the server reads the day log only when there are any.
+export const habitsAt = (items: LogItemDef[], now: number, late = 0): LogItemDef[] =>
+  items.filter((i) => i.remindAt !== undefined && (!i.removed || i.id === WATER_ID) && i.target?.kind !== "atMost" && now >= i.remindAt && now <= i.remindAt + late);
 
 // ---------------- Checks: the planner steps in ----------------
 

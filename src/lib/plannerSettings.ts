@@ -5,6 +5,7 @@ import { merge3, same } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs } from "@/lib/sync";
 import type { Priority } from "@/lib/todos";
 import type { PlannerEvent } from "@/lib/plannerEvents";
+import { WATER_ID } from "@/lib/reminders";
 import { cleanPlan, mergeEntries, planProblem, type GoalEntry, type GoalPlan } from "@/lib/goals";
 
 // The planner's own settings, one synced doc: changes to tags, saved day templates, goals, and day log
@@ -31,7 +32,8 @@ export type Goal = { id: string; name: string; by?: string; createdAt: number; d
 
 // Something to tick off or count in each day's log. Like a tag, a removed item keeps its entry, so its
 // history still shows.
-export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; order: number; unit?: string; removed?: boolean; target?: LogTarget; from?: LogSource };
+export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; order: number; unit?: string; removed?: boolean; target?: LogTarget; from?: LogSource; remindAt?: number };
+// `remindAt`: minutes after midnight to remind about it if it isn't done by then (dueHabits); unset = never.
 // `from`: another app fills the item in each day (Piano's practice minutes; see linkLogItem). Additive: older
 // copies without it read as typed by hand.
 export type LogSource = "piano";
@@ -49,7 +51,7 @@ export type LogTarget = { kind: "daily"; n?: number; days?: number[] } | { kind:
 
 // Water's goal is kept as a log item entry with this id, marked removed so that tabs from before habits
 // (which list every stored item) never show it as a tile. allLogItems() leaves it out.
-export const WATER_ID = "water";
+export { WATER_ID };
 export const DEFAULT_WATER_GOAL = 2500; // ml
 export const MIN_WATER_GOAL = 250;
 export const MAX_WATER_GOAL = 10000;
@@ -511,24 +513,43 @@ export function setLogTarget(id: string, target: LogTarget | undefined): string 
   return null;
 }
 
+const cleanTime = (at: unknown) => wholeIn(at, 0, 24 * 60 - 1);
+
+// Set when to be reminded about an item that isn't done yet (minutes after midnight), or never (undefined).
+export function setLogRemind(id: string, at: number | undefined): void {
+  const item = id === WATER_ID ? (waterEntry() ?? waterOf(DEFAULT_WATER_GOAL)) : allLogItems().find((i) => i.id === id);
+  if (!item || item.remindAt === cleanTime(at)) return;
+  storeLogItems([withoutUndefined({ ...item, remindAt: cleanTime(at) })]);
+}
+
+const waterEntry = () => (readDoc().logItems ?? []).find((e) => e.value.id === WATER_ID)?.value;
+const waterOf = (n: number): LogItemDef => ({ id: WATER_ID, label: "Water", kind: "number", unit: "ml", order: -1, removed: true, target: { kind: "daily", n } });
+export const waterRemindAt = (): number | undefined => waterEntry()?.remindAt;
+
+// Every item that can remind: those in use, and water.
+export const remindableItems = (): LogItemDef[] => [...activeLogItems(), ...[waterEntry()].filter((i) => i !== undefined)];
+
 // Water's daily goal in ml.
 export function waterGoal(): number {
-  const entry = (readDoc().logItems ?? []).find((e) => e.value.id === WATER_ID)?.value;
+  const entry = waterEntry();
   return (entry?.target?.kind === "daily" && wholeIn(entry.target.n, MIN_WATER_GOAL, MAX_WATER_GOAL)) || DEFAULT_WATER_GOAL;
 }
 
 export function setWaterGoal(ml: number): string | null {
   const n = Math.round(ml);
   if (!wholeIn(n, MIN_WATER_GOAL, MAX_WATER_GOAL)) return `Pick a goal from ${MIN_WATER_GOAL / 1000} to ${MAX_WATER_GOAL / 1000} L`;
-  storeLogItems([{ id: WATER_ID, label: "Water", kind: "number", unit: "ml", order: -1, removed: true, target: { kind: "daily", n } }]);
+  storeLogItems([withoutUndefined({ ...waterOf(n), remindAt: waterRemindAt() })]);
   return null;
 }
 
 // Water's goal, for React: the default on the first render, then the stored one.
-export function useWaterGoal(): number {
-  const [goal, setGoal] = useState(DEFAULT_WATER_GOAL);
+export const useWaterGoal = (): number => useStored(DEFAULT_WATER_GOAL, waterGoal);
+export const useWaterRemindAt = (): number | undefined => useStored(undefined, waterRemindAt);
+
+function useStored<T>(first: T, read: () => T): T {
+  const [value, setValue] = useState(first);
   useEffect(() => {
-    const refresh = () => setGoal(waterGoal());
+    const refresh = () => setValue(read());
     refresh();
     window.addEventListener(SYNC_EVENT, refresh);
     window.addEventListener(TAGS_EVENT, refresh);
@@ -536,8 +557,8 @@ export function useWaterGoal(): number {
       window.removeEventListener(SYNC_EVENT, refresh);
       window.removeEventListener(TAGS_EVENT, refresh);
     };
-  }, []);
-  return goal;
+  }, [read]);
+  return value;
 }
 
 // The items to offer, for React: the built-ins on the first render (pages are prerendered), then the real ones.
@@ -680,6 +701,7 @@ export function restoreSettings(backup: unknown): { tags: number; templates: num
       ...(typeof i.unit === "string" && i.unit.trim() ? { unit: i.unit.trim().slice(0, 12) } : {}),
       ...(i.removed === true ? { removed: true } : {}),
       ...(i.target !== undefined && cleanTarget(i.target, i.kind) ? { target: cleanTarget(i.target, i.kind)! } : {}),
+      ...(cleanTime(i.remindAt) !== undefined ? { remindAt: i.remindAt } : {}),
     }];
   });
   const byId = <T extends { id: string }>(current: T[], incoming: T[]) => [...current.filter((c) => !incoming.some((i) => i.id === c.id)), ...incoming];

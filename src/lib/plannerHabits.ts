@@ -1,13 +1,11 @@
 // Habits: how a day-log item is going against its target (pure). An item without a target counts a day
 // as done when it's ticked or has a count, as before targets existed. See LogTarget in plannerSettings.
 import { WATER_ID, type LogItemDef } from "./plannerSettings";
+import { dayStatus, valueOf, type DayStatus } from "./reminders";
 import { weekStart } from "./plannerStats";
 import { shiftDate, weekday, type DayLog } from "./todos";
 
-// done: target met. partial: some, short of a daily number. missed: not met (or over an at-most limit).
-// off: a weekday the target doesn't cover. none: not judged on its own (a weekly habit's untouched day,
-// or an at-most habit's day with nothing in the log at all).
-export type DayStatus = "done" | "partial" | "missed" | "off" | "none";
+export { dayStatus, valueOf, type DayStatus };
 export type Streak = { n: number; unit: "day" | "week" };
 
 const MAX_DAYS = 366;
@@ -15,23 +13,6 @@ const MAX_WEEKS = 104;
 
 // Water as a habit: its own tile, its amount in DayLog.water, and its goal from waterGoal().
 export const waterItem = (goal: number): LogItemDef => ({ id: WATER_ID, label: "Water", kind: "number", unit: "ml", order: -1, target: { kind: "daily", n: goal } });
-
-// The day's amount for a number item (water included), or 1 for a tick; undefined when nothing's logged.
-export function valueOf(log: DayLog | undefined, item: LogItemDef): number | undefined {
-  if (item.id === WATER_ID) return log?.water || undefined;
-  if (item.kind === "number") return log?.counts?.[item.id] || undefined;
-  return log?.ticks?.[item.id] ? 1 : undefined;
-}
-
-export function dayStatus(log: DayLog | undefined, item: LogItemDef, date: string): DayStatus {
-  const t = item.target;
-  if (t && t.kind !== "week" && t.days && !t.days.includes(weekday(date))) return "off";
-  const v = valueOf(log, item);
-  if (t?.kind === "week") return v ? "done" : "none";
-  if (t?.kind === "atMost") return !log ? "none" : (v ?? 0) <= t.n ? "done" : "missed";
-  if (item.kind === "number" && t?.n) return !v ? "missed" : v >= t.n ? "done" : "partial";
-  return v ? "done" : "missed";
-}
 
 // The habits done on a day, with when (minutes after midnight), for the timeline: a tick, or a number that has met its
 // target (`note` is its amount). One without a time (filled in on a later day) isn't placed.

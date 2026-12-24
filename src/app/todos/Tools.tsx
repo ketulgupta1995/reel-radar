@@ -5,9 +5,9 @@ import { dayWindow, planDay, readyToPlan, type DayPlan, type DayWindow, type Pla
 import { goalSteps, type GoalOffer } from "@/lib/goalSteps";
 import { WHYS, type WhyId } from "@/lib/postpone";
 import { disablePush, enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead } from "@/lib/push";
-import { dueChecks, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, type Checks } from "@/lib/reminders";
+import { dueChecks, dueHabits, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, type Checks } from "@/lib/reminders";
 import { addTodo, answerWhy, applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadAllTodos, loadTodos, moveTodoToDate, saveDayAsTemplate, scheduleTodo, shiftDate, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
-import { deleteTemplate, loadTemplates, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
+import { deleteTemplate, loadTemplates, remindableItems, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
 import { SYNC_EVENT } from "@/lib/sync";
 import { LengthSelect, clampStart, fmtTime, fromInputTime, toInputTime } from "./planner";
 import { focusClock } from "./CurrentCard";
@@ -39,6 +39,11 @@ export function useReminders(todayTodos: Todo[], now: number, flash: (text: stri
       if (fired.current.has(key)) continue;
       fired.current.add(key);
       notify(t.text, { body: reminderBody(t, now), tag: key });
+    }
+    for (const h of dueHabits(today, remindableItems(), loadAllDayLogs(), now)) {
+      if (fired.current.has(h.key)) continue;
+      fired.current.add(h.key);
+      notify(h.title, { body: h.body, tag: h.key });
     }
     if (!checks) return;
     for (const c of dueChecks(today, loadTodos(today), now, checks, fired.current, 0)) {

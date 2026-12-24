@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogTarget, setLogItemKind, linkLogItem, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, ensureLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, activeGoals, setGoalArchived, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
+import { MAX_EVENTS, cleanEvent, deleteEvent, loadEvents, saveEvent, useEvents, BUILTIN_LOG_ITEMS, DEFAULT_WATER_GOAL, MAX_LOG_ITEMS, cleanTarget, setLogRemind, setLogTarget, remindableItems, waterRemindAt, setLogItemKind, linkLogItem, setWaterGoal, useWaterGoal, waterGoal, MAX_TAGS, TAG_PALETTE, activeLogItems, activeTags, addGoal, addLogItem, ensureLogItem, addTag, allLogItems, allTags, moveLogItem, removeLogItem, renameLogItem, useLogItems, activeGoals, setGoalArchived, deleteGoal, deleteTemplate, loadGoals, loadTemplates, mergeSettings, removeTag, renameTag, restoreSettings, saveTemplate, setGoalDone, settingsBackup, tagColor, tagLabel, updateGoal, useGoals, useTags } from "./plannerSettings";
 import { SYNC_EVENT, syncKeys } from "./sync";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -490,6 +490,27 @@ describe("habit targets", () => {
     localStorage.clear();
     restoreSettings({ logItems: [{ id: "water", label: "Water", kind: "number", order: -1, removed: true, target: { kind: "daily", n: 2000 } }] });
     expect(waterGoal()).toBe(2000);
+  });
+
+  it("keeps a reminder time through other changes and a backup, water's too", () => {
+    const yoga = () => allLogItems().find((i) => i.id === "yoga")!;
+    setLogRemind("yoga", 1140);
+    setLogTarget("yoga", { kind: "week", n: 3 });
+    setLogRemind("water", 1080);
+    setWaterGoal(3000);
+    setLogRemind("gone", 5);
+    expect(yoga().remindAt).toBe(1140);
+    expect(waterRemindAt()).toBe(1080);
+    expect(remindableItems().filter((i) => i.remindAt !== undefined).map((i) => i.id)).toEqual(["yoga", "water"]);
+    const backup = settingsBackup();
+    localStorage.clear();
+    restoreSettings({ logItems: [...backup.logItems, { id: "bad", label: "Bad", kind: "tick", order: 1, remindAt: 5000 }] });
+    expect(yoga().remindAt).toBe(1140);
+    expect(waterGoal()).toBe(3000);
+    expect(waterRemindAt()).toBe(1080);
+    expect(allLogItems().find((i) => i.id === "bad")).not.toHaveProperty("remindAt");
+    setLogRemind("yoga", undefined);
+    expect(yoga()).not.toHaveProperty("remindAt");
   });
 
   it("useWaterGoal starts on the default, then follows changes", () => {

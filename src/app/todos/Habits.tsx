@@ -21,7 +21,8 @@ const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$
 const RING = 2 * Math.PI * 20;
 
 // What a habit shows, whichever way it's drawn: its state, how full it is and the small text.
-type Look = { state: "open" | "done" | "over" | "off"; share: number; sub: string; streak: Streak };
+// `at`: its reminder time, until something's logged that day.
+type Look = { state: "open" | "done" | "over" | "off"; share: number; sub: string; streak: Streak; at?: string };
 
 // The habits (day log items). On a phone, a row of rings: the ones still to do, each with an arc for how far along it is,
 // then one solid "n done" ring that opens the finished ones, so they can still be undone. On a laptop, pills: a bar along
@@ -46,17 +47,18 @@ export function Habits({ date, log, onChange, laptop }: { date: string; log: Day
     const status = dayStatus(log, i, date);
     const progress = habitProgress(logs, i, date);
     const streak = streaks[i.id];
+    const at = i.remindAt === undefined ? undefined : fmtTime(i.remindAt);
     const share = progress?.of ? Math.min(1, progress.value / progress.of) : 0;
     if (i.kind === "tick") {
       const tick = log.ticks?.[i.id];
       const week = progress ? `${progress.value}/${progress.of} wk` : "";
       const sub = tick ? [tick.at !== undefined ? fmtTime(tick.at) : "done", week].filter(Boolean).join(" · ") : status === "off" ? "rest day" : week || "tap";
-      return { state: tick || status === "done" ? "done" : status === "off" ? "off" : "open", share, sub, streak };
+      return { state: tick || status === "done" ? "done" : status === "off" ? "off" : "open", share, sub, streak, at: tick || status === "off" ? undefined : at };
     }
     const n = log.counts?.[i.id];
     const unit = i.unit === "min" ? "m" : "";
     const sub = progress?.of ? `${short(n ?? 0)}/${short(progress.of)}${unit}${i.target?.kind === "atMost" ? " max" : ""}` : n ? `${n.toLocaleString("en-IN")}${unit}` : (i.unit ?? "add");
-    return { state: progress?.over ? "over" : status === "done" ? "done" : status === "off" ? "off" : "open", share, sub, streak };
+    return { state: progress?.over ? "over" : status === "done" ? "done" : status === "off" ? "off" : "open", share, sub, streak, at: n || status !== "missed" ? undefined : at };
   };
   const tap = (i: LogItemDef) => {
     if (i.kind === "tick") return onChange(setLogTick(date, i.id, !log.ticks?.[i.id], onDay ? minuteNow() : undefined));
@@ -98,7 +100,7 @@ export function Habits({ date, log, onChange, laptop }: { date: string; log: Day
       <button key={i.id} onClick={() => tap(i)} aria-pressed={i.kind === "tick" ? !!log.ticks?.[i.id] : undefined} aria-label={name(i)} title={l.state === "done" ? l.sub : undefined} className={`relative flex min-h-[34px] items-center gap-1.5 overflow-hidden rounded-[10px] px-2.5 text-[13px] font-extrabold active:scale-95 ${solid}`}>
         {l.state === "done" && <Icon name="check" />}
         <span>{i.label}</span>
-        {l.state !== "done" && <span className={`font-bfm text-[11px] font-medium ${l.state === "over" ? "" : "text-bf-muted"}`}>{l.sub === "tap" ? "" : l.sub}</span>}
+        {l.state !== "done" && <span className={`font-bfm text-[11px] font-medium ${l.state === "over" ? "" : "text-bf-muted"}`}>{[l.sub === "tap" ? "" : l.sub, l.at].filter(Boolean).join(" · ")}</span>}
         <Flame item={i} streak={l.streak} />
         {l.state === "open" && l.share > 0 && <span aria-hidden className="absolute bottom-0 left-0 h-1 bg-bf-ink" style={{ width: `${l.share * 100}%` }} />}
       </button>
@@ -125,7 +127,7 @@ export function Habits({ date, log, onChange, laptop }: { date: string; log: Day
           )}
         </span>
         <span className="max-w-full truncate text-xs font-extrabold">{i.label}</span>
-        <span className={`max-w-full truncate font-bfm text-[11px] ${l.state === "over" ? "text-bf-late" : "text-bf-muted"}`}>{l.sub}</span>
+        <span className={`max-w-full truncate font-bfm text-[11px] ${l.state === "over" ? "text-bf-late" : "text-bf-muted"}`}>{l.at ?? l.sub}</span>
         {l.state === "done" && <Flame item={i} streak={l.streak} />}
       </button>
     );

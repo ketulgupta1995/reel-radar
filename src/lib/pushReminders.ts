@@ -1,8 +1,9 @@
 import { ConflictError, readDoc, writeDoc, type ReadResult } from "@/lib/docStore";
-import { DEFAULT_DURATION, REMINDER_LEADS, dueChecks, dueReminders, missingDailyTasks, reminderBody, reminderKey, validChecks, weekOf, type Checks } from "@/lib/reminders";
+import { DEFAULT_DURATION, REMINDER_LEADS, dueChecks, dueHabits, dueReminders, habitsAt, missingDailyTasks, reminderBody, reminderKey, validChecks, weekOf, type Checks } from "@/lib/reminders";
 import { same } from "@/lib/syncDocs";
 import { sendPush, vapidConfig, type PushTarget } from "@/lib/webPush";
-import type { DailyTask, Todo } from "@/lib/todos";
+import type { LogItemDef } from "@/lib/plannerSettings";
+import type { DailyTask, DayLog, Todo } from "@/lib/todos";
 
 // Reminders for when the app is closed. Each device that turned reminders on has an entry in the
 // "push-subscriptions" doc (never served by /api/sync, so it stays out of DOC_KEY). An outside
@@ -127,7 +128,7 @@ function dayTodos(month: { date: string; pos: number; todo: Todo }[], daily: Dai
 export type SendResult = { sent: number; failed: number; removed: number };
 
 // Send every reminder that's due and hasn't gone out. Reads the subscriptions, then only if there
-// are any, the daily tasks and the current month; writes only after something was sent or a device
+// are any, the daily tasks, the settings (habit times) and the current month, and the day log when a habit's time has come; writes only after something was sent or a device
 // has gone. A failed send isn't recorded, so the next run tries again.
 export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
   const result: SendResult = { sent: 0, failed: 0, removed: 0 };
@@ -138,9 +139,13 @@ export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
 
   const clocks = new Map(subs.map((s) => [s.endpoint, localClock(s.timeZone, now)]));
   const months = Array.from(new Set(Array.from(clocks.values(), (c) => c.date.slice(0, 7))));
-  const [daily, ...monthDocs] = await Promise.all([readDoc("planner-daily"), ...months.map((m) => readDoc(`planner-${m}`))]);
+  const [daily, settings, ...monthDocs] = await Promise.all([readDoc("planner-daily"), readDoc("planner-settings"), ...months.map((m) => readDoc(`planner-${m}`))]);
   const dailyTasks = itemsOf<{ task: DailyTask }>(daily).map((i) => i.task);
   const monthItems = new Map(months.map((m, i) => [m, itemsOf<{ date: string; pos: number; todo: Todo }>(monthDocs[i])]));
+
+  const habits = settings && "data" in settings ? ((settings.data as { logItems?: { value: LogItemDef }[] }).logItems ?? []).map((e) => e.value) : [];
+  const wantLog = Array.from(clocks.values()).some((c) => habitsAt(habits, c.minutes, LATE).length);
+  const logs = Object.fromEntries(wantLog ? itemsOf<{ date: string; log: DayLog }>(await readDoc("planner-log")).map((i) => [i.date, i.log]) : []);
 
   const delivered = new Map<string, string[]>();
   const gone = new Set<string>();
@@ -150,6 +155,7 @@ export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
       const todos = dayTodos(monthItems.get(date.slice(0, 7))!, dailyTasks, date);
       const due = [
         ...dueReminders(todos, minutes, sub.lead, LATE).map((t) => ({ title: t.text, body: reminderBody(t, minutes), tag: reminderKey(date, t) })),
+        ...dueHabits(date, habits, logs, minutes, LATE).map((h) => ({ title: h.title, body: h.body, tag: h.key })),
         ...(sub.checks ? dueChecks(date, todos, minutes, sub.checks, sub.sent, LATE).map((c) => ({ title: c.title, body: c.body, tag: c.key, act: c.act })) : []),
       ];
       for (const d of due) {

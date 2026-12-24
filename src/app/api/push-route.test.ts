@@ -244,6 +244,18 @@ describe("/api/push/send", () => {
     expect(pushedTo(device)).toHaveLength(1);
   });
 
+  it("reminds about a habit at its own time, once, unless it's done", async () => {
+    const device = newDevice();
+    await addDevice(device);
+    const remindAt = 17 * 60 + 30;
+    const item = (id: string, extra: object = {}) => ({ updatedAt: 1, value: { id, label: id, kind: "tick", order: 0, remindAt, ...extra } });
+    await writeData("planner-settings.json", { tags: [], templates: [], goals: [], logItems: [item("yoga"), item("bath"), item("later", { remindAt: 1200 })] });
+    await writeData("planner-log.json", { items: [{ date: DAY, updatedAt: 1, log: { ticks: { bath: {} } } }] });
+    expect(await runCron()).toEqual({ sent: 1, failed: 0, removed: 0 });
+    expect(pushedTo(device)).toEqual([{ title: "yoga", body: "Not done yet today", tag: `${DAY}:habit:yoga:${remindAt}` }]);
+    expect((await runCron()).sent).toBe(0);
+  });
+
   it("uses each device's lead and time zone", async () => {
     const india = newDevice();
     const paris = newDevice();
