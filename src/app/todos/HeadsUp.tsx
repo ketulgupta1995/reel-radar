@@ -15,15 +15,17 @@ type Line = { key: string; days: number; icon: ReactNode; name: string; when: st
 // The heads-up: late and due-soon deadlines and goals with no next step (on today only), and countdown events (on any
 // day), nearest first. A phone shows the nearest one and "+n" for the rest; a laptop lists them all. A deadline opens a
 // small panel with Done, Today (when it's planned on another day) and Open; a goal opens the add box on it; an event
-// opens Plans › Events. Late ones are red. The section isn't there when it's empty.
-export function HeadsUp({ day, laptop, onAddStep, onOpenTask, onOpenEvents }: { day: Day; laptop: boolean; onAddStep: (goal: Goal) => void; onOpenTask: (todo: Todo, date: string) => void; onOpenEvents: () => void }) {
+// opens Plans › Events. A goal that needs time says how far behind it is, or that the day has no room (`full`: ids). Late ones are red. The section isn't there when it's empty.
+export function HeadsUp({ day, laptop, onAddStep, onOpenTask, onOpenEvents, full }: { day: Day; laptop: boolean; full: Set<string>; onAddStep: (goal: Goal) => void; onOpenTask: (todo: Todo, date: string) => void; onOpenEvents: () => void }) {
   const events = useEvents();
   const [pop, setPop] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const { attention, date, today, refresh, flash } = day;
   if (!date || !today) return null;
   const { today: happening, soon } = forToday(events, date);
-  if (!attention.due.length && !attention.stuck.length && !happening.length && !soon.length) return null;
+  const { nudges } = attention.goals;
+  const stuck = attention.stuck.filter((g) => !nudges.some((n) => n.goal.id === g.id));
+  if (!attention.due.length && !stuck.length && !nudges.length && !happening.length && !soon.length) return null;
 
   const done = ({ todo, date: from }: OverdueTodo) => {
     toggleTodo(todo.id, from);
@@ -47,7 +49,11 @@ export function HeadsUp({ day, laptop, onAddStep, onOpenTask, onOpenEvents }: { 
     }),
     ...happening.map((u): Line => ({ key: u.event.id, days: 0, icon: icon(u), name: u.event.name, when: "today", label: `Event: ${u.event.name}, today`, today: true, onClick: onOpenEvents })),
     ...soon.map((u): Line => ({ key: u.event.id, days: u.days, icon: icon(u), name: u.event.name, when: u.days === 1 ? "tomorrow" : `in ${u.days} days`, label: `Event: ${u.event.name}, ${formatShortDate(u.date)}`, onClick: onOpenEvents })),
-    ...attention.stuck.map((g): Line => ({ key: g.id, days: Infinity, icon: <Icon name="target" />, name: g.name, when: "no next step", label: `Goal with no next step: ${g.name}`, onClick: () => onAddStep(g) })),
+    ...nudges.map((n): Line => {
+      const when = full.has(n.goal.id) ? "no room today" : n.why;
+      return { key: n.goal.id, days: Infinity, icon: <Icon name="target" />, name: n.goal.name, when, label: `Goal: ${n.goal.name}, ${when}`, onClick: () => onAddStep(n.goal) };
+    }),
+    ...stuck.map((g): Line => ({ key: g.id, days: Infinity, icon: <Icon name="target" />, name: g.name, when: "no next step", label: `Goal with no next step: ${g.name}`, onClick: () => onAddStep(g) })),
   ].sort((x, y) => (x.days === y.days ? 0 : x.days - y.days));
   const shown = laptop || all ? lines : lines.slice(0, 1);
 

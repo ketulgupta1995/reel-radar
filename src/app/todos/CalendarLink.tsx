@@ -62,6 +62,10 @@ async function readDay(date: string): Promise<CalEvent[] | null> {
   return list;
 }
 
+// The events of several days, for the week's plan: what's kept is used, and only days not read in the last hour are asked for.
+export const eventsOnDays = (dates: string[]): Promise<Record<string, CalEvent[]>> =>
+  Promise.all(dates.map(async (d) => [d, fresh(`${d}|${zone()}`)?.events ?? (await readDay(d)) ?? []] as const)).then(Object.fromEntries);
+
 // Settings › Sync now: reads today's events again (one request) and has every open timeline show them.
 export async function syncCalendarNow(date: string): Promise<boolean> {
   clearCalendarCache();

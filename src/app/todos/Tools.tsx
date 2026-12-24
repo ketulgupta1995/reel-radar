@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dayWindow, planDay, readyToPlan, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/autoSchedule";
-import { goalSteps, type GoalOffer } from "@/lib/goalSteps";
+import { addGoalTask, goalAsks, goalSteps, type GoalOffer } from "@/lib/goalSteps";
+import type { Nudge } from "@/lib/goalWork";
 import { WHYS, type WhyId } from "@/lib/postpone";
 import { disablePush, enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead, withButtons } from "@/lib/push";
 import { dueChecks, dueHabits, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, taskButtons, type Checks } from "@/lib/reminders";
@@ -95,10 +96,10 @@ export function useFocusAlert(focus: FocusSession | null) {
 }
 
 // A proposed plan for the day's tasks without a time and, on today, its missed blocks: the morning's plan and the re-plan.
-// Nothing is saved until it's applied. What doesn't fit can go to the next day, and goals with nothing on this day offer
+// Goals that need time get a step each, after the tasks. Nothing is saved until it's applied. What doesn't fit can go to the next day, and goals with nothing on this day offer
 // their next step.
 export function AutoPlan({ todos, date, onApplied, onMessage, onClose, framed = true }: { todos: Todo[]; date: string; onApplied: () => void; onMessage: (text: string) => void; onClose: () => void; framed?: boolean }) {
-  const [plan, setPlan] = useState<{ plan: DayPlan; window: DayWindow; missed: Todo[]; offers: GoalOffer[] } | null>(null);
+  const [plan, setPlan] = useState<{ plan: DayPlan; window: DayWindow; missed: Todo[]; offers: GoalOffer[]; goals: Map<string, Nudge> } | null>(null);
   const [why, setWhy] = useState<WhyId | null>(null);
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -109,7 +110,10 @@ export function AutoPlan({ todos, date, onApplied, onMessage, onClose, framed = 
     const current = round ? loadTodos(date) : todos;
     const missed = isToday ? missedBlocks(current, now!).filter((t) => !t.dailyId) : [];
     const days = loadAllTodos();
-    setPlan({ plan: planDay(sortTodos(readyToPlan(current, new Set(missed.map((t) => t.id)), days)), window, now), window, missed, offers: goalSteps(date, days) });
+    const goals = new Map(goalAsks(date, getTodayDate()).nudges.map((n) => [`goal:${n.goal.id}`, n]));
+    const tasks = sortTodos(readyToPlan(current, new Set(missed.map((t) => t.id)), days));
+    const steps = [...goals].map(([id, n]): Todo => ({ id, text: n.work.text, completed: false, createdAt: "", duration: n.minutes, priority: "low" }));
+    setPlan({ plan: planDay([...tasks, ...steps], window, now), window, missed, goals, offers: goalSteps(date, days, new Set([...goals.values()].map((n) => n.goal.id))) });
     // Planned when opened, and again after a task is added or moved here: other edits are the user's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round]);
@@ -129,9 +133,15 @@ export function AutoPlan({ todos, date, onApplied, onMessage, onClose, framed = 
     else addTodo(o.text, date, undefined, undefined, false, undefined, undefined, { goalId: o.goal.id });
     again();
   };
+  const unplaced = plan.plan.unplaced.filter((t) => !plan.goals.has(t.id));
+  const noRoom = plan.plan.unplaced.filter((t) => plan.goals.has(t.id));
   const repeating = todos.filter((t) => t.dailyId && !t.completed && t.start === undefined).length;
   const apply = () => {
-    for (const b of placed) scheduleTodo(b.id, { start: b.start, duration: b.duration }, date);
+    for (const b of placed) {
+      const step = plan.goals.get(b.id);
+      if (step) addGoalTask(date, step.goal, step.work, b.duration, b.start);
+      else scheduleTodo(b.id, { start: b.start, duration: b.duration }, date);
+    }
     if (why) for (const t of plan.missed) answerWhy(t.id, date, why);
     onApplied();
     onMessage(`Scheduled ${placed.length} ${placed.length === 1 ? "task" : "tasks"}`);
@@ -162,7 +172,10 @@ export function AutoPlan({ todos, date, onApplied, onMessage, onClose, framed = 
         <ul className="mt-2 flex flex-col gap-1.5">
           {[...placed].sort((a, b) => a.start - b.start).map((b) => (
             <li key={b.id} className="flex flex-wrap items-center gap-1.5">
-              <span className="min-w-0 flex-1 basis-24 break-words font-bold">{b.text}</span>
+              <span className="min-w-0 flex-1 basis-24 break-words font-bold">
+                {b.text}
+                {plan.goals.has(b.id) && <small className="block font-bfm text-[11px] font-normal text-bf-muted">{plan.goals.get(b.id)!.goal.name}</small>}
+              </span>
               <input
                 type="time"
                 step={900}
@@ -182,12 +195,13 @@ export function AutoPlan({ todos, date, onApplied, onMessage, onClose, framed = 
           ))}
         </ul>
       )}
-      {plan.plan.unplaced.length > 0 && (
+      {noRoom.length > 0 && <p className="mt-2.5 text-xs text-bf-muted">No room today for your goals&apos; {noRoom.map((t) => t.text).join(", ")}</p>}
+      {unplaced.length > 0 && (
         <div className="mt-2.5">
-          <p className="text-xs text-bf-muted">Didn&apos;t fit: {plan.plan.unplaced.map((t) => t.text).join(", ")}</p>
+          <p className="text-xs text-bf-muted">Didn&apos;t fit: {unplaced.map((t) => t.text).join(", ")}</p>
           <p className="mt-1 text-xs font-bold">This is more than the day holds. Move what matters least:</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {plan.plan.unplaced.map((t) => (
+            {unplaced.map((t) => (
               <button key={t.id} onClick={() => toNextDay(t)} aria-label={`Move “${t.text}” to the next day`} className={CHIP}>
                 {t.text} → next day
               </button>

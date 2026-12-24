@@ -40,6 +40,7 @@ export type Todo = {
   order?: number; // place in the list after the user dragged tasks into their own order
   due?: string; // YYYY-MM-DD the task must be done by; one-off tasks only, and moving the task keeps it
   goalId?: string; // the goal this task works towards; see lib/plannerSettings.ts
+  goalStep?: string; // the goal's step (GoalWork) or stage this task was made from
   media?: MediaRef[]; // photos, voice notes and files on this day's copy only; never on a repeating task's template
   calendarId?: string; // the Google Calendar event this task was made from (CalEvent.id); see importCalendarEvents
 };
@@ -250,7 +251,7 @@ export function addTodo(
   daily?: boolean | number[] | RepeatRule, // true = every day, the weekdays to repeat on, or any other rule
   note?: string,
   tag?: TagId,
-  extra: { due?: string; goalId?: string } = {}
+  extra: { due?: string; goalId?: string; goalStep?: string } = {}
 ): Todo[] {
   const todos = loadTodos(date);
   const newTodo: Todo = {
@@ -262,7 +263,7 @@ export function addTodo(
     ...(priority ? { priority } : {}),
     ...(tag ? { tag } : {}),
     ...(schedule ? { start: schedule.start, duration: schedule.duration ?? DEFAULT_DURATION } : {}),
-    ...(extra.goalId ? { goalId: extra.goalId } : {}),
+    ...(extra.goalId ? { goalId: extra.goalId, ...(extra.goalStep ? { goalStep: extra.goalStep } : {}) } : {}),
     // A repeating task comes round again, so it has no one date to be done by.
     ...(extra.due && !daily ? { due: extra.due } : {}),
   };
@@ -330,7 +331,7 @@ export function setTodoGoal(id: string, goalId: string | undefined, date?: strin
   const todos = loadTodos(date);
   const updated = todos.map((t) => {
     if (t.id !== id) return t;
-    const { goalId: _old, ...rest } = t;
+    const { goalId: _old, goalStep: _step, ...rest } = t;
     return goalId ? { ...rest, goalId } : rest;
   });
   saveTodos(updated, date);

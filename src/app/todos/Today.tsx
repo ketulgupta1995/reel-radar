@@ -3,15 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
-import { checkInLeft, checkInOpen, dayLine, leftFromEarlier, leftoverHidden, todayCard } from "@/lib/plannerToday";
+import { checkInLeft, checkInOpen, dayLine, leftFromEarlier, leftoverHidden, todayCard, withOffers, type LineItem } from "@/lib/plannerToday";
 import { habitsDone } from "@/lib/plannerHabits";
-import { canAutoSchedule } from "@/lib/autoSchedule";
+import { canAutoSchedule, dayWindow } from "@/lib/autoSchedule";
+import { addGoalTask, goalRowState, removeGoalTasks, setGoalRowState } from "@/lib/goalSteps";
+import { busyOf, placeNudges, type PlacedNudge } from "@/lib/goalWork";
 import { useLogItems, type Goal } from "@/lib/plannerSettings";
-import { clampStart, clock12, fmtDuration, fromInputTime, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
+import { clampStart, clock12, fmtDuration, fmtTime, fromInputTime, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
 import { AddBox, type Destination, type Shared } from "./AddBox";
 import type { NewTaskStart } from "./NewTask";
 import { AnyTime } from "./AnyTime";
-import { MomentStrip, type Moment } from "./Moments";
+import { GoalRow } from "./GoalRow";
+import { currentAsk, MomentStrip, type Moment } from "./Moments";
 import { AllDone, CurrentCard, DayProgress } from "./CurrentCard";
 import { CheckIn, useLogs } from "./CheckIn";
 import { DayLine } from "./DayLine";
@@ -63,6 +66,13 @@ function currentTask(todos: Todo[], now: number, focusId?: string): Todo | null 
   return card?.kind === "free" ? card.next ?? card.anytime[0] ?? null : null;
 }
 
+// When the task under way (the one focused on, or the block at now) is over: nothing else is offered before that.
+function atEnd(todos: Todo[], now: number, focusId?: string): number {
+  const t = currentTask(todos, now, focusId);
+  if (!t || t.start === undefined || t.start > now) return now;
+  return Math.max(now, t.start + (t.duration ?? DEFAULT_DURATION));
+}
+
 const HEADER_PX = 60; // the phone's slim header, with a little air
 // Scrolls so the line at now sits just under the header: always on a phone, and on a laptop only when it's off the screen.
 function scrollToNow(laptop: boolean) {
@@ -96,6 +106,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
   // A phone's check-in turned the other way by a tap; null follows the day (open while it waits to be filled in).
   const [checkIn, setCheckIn] = useState<boolean | null>(null);
   const [typing, setTyping] = useState(false);
+  const [goalsOpen, setGoalsOpen] = useState(false); // every goal's offer is shown, not only the first
+  const [, redraw] = useState(0); // something was put away on this device
   const inputRef = useRef<HTMLInputElement>(null);
   const checkInRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLElement>(null);
@@ -138,6 +150,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
     setOpenTask(null);
     setPanel(null);
     setCheckIn(null);
+    setGoalsOpen(false);
   }, [date]);
   // Something shared waits in the add box, so the tray it's in is up.
   useEffect(() => {
@@ -317,6 +330,57 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
 
   const habits = filtered ? [] : habitsDone(log, logItems, date); // a filter is for tasks
   const items = dayLine(shown, { date, now: isToday ? now : null, past: date < today, events: timed, focusId: isToday ? focus?.todoId : undefined, gaps: !filtered, habits, drinks: filtered ? [] : log.drinks });
+
+  // Goals that need time, each in its own free time. They wait while the planner asks something else.
+  const hours = dayWindow(logs, date);
+  const nudges = placeNudges(day.attention.goals.nudges, [...busyOf(todos.filter((t) => !t.completed)), ...timed.map((e) => ({ from: e.start, to: e.end }))], isToday ? Math.max(hours.from, atEnd(todos, now, focus?.todoId)) : hours.from, hours.to);
+  const rowState = goalRowState(date);
+  const fitting = nudges.filter((n) => n.start !== null);
+  const offered = filtered || rowState === "away" || currentAsk(day) ? [] : goalsOpen ? fitting : fitting.slice(0, 1);
+  const put = (state: "away" | "added" | null) => {
+    setGoalRowState(date, state);
+    if (state === "away") setGoalsOpen(false);
+    redraw((n) => n + 1);
+  };
+  const addOffers = (list: PlacedNudge[]) => {
+    const added = list.map((n) => ({ id: addGoalTask(date, n.goal, n.work, n.minutes, n.start), date }));
+    setGoalsOpen(false);
+    put("added");
+    refresh();
+    flash(list.length === 1 ? `Added “${list[0].work.text}” at ${fmtTime(list[0].start!)}` : `Added ${list.length} steps`, () => {
+      removeGoalTasks(added);
+      put(rowState);
+      day.setMessage(null);
+      refresh();
+    });
+  };
+  const goalRow = ({ offer }: LineItem & { kind: "goal" }) => {
+    if (!goalsOpen && rowState === "added")
+      return (
+        <button onClick={() => setGoalsOpen(true)} className="flex min-h-9 w-full items-center text-left text-xs font-semibold text-bf-muted underline-offset-2 hover:underline">
+          {fitting.length} more {fitting.length === 1 ? "goal needs" : "goals need"} time
+        </button>
+      );
+    const last = offer === offered[offered.length - 1];
+    return (
+      <>
+        <GoalRow nudge={offer} more={goalsOpen ? 0 : fitting.length - 1} onMore={() => setGoalsOpen(true)} onAdd={() => addOffers([offer])} />
+        {last && (goalsOpen || fitting.length === 1) && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {fitting.length > 1 && (
+              <button onClick={() => addOffers(fitting)} className="min-h-10 rounded-[10px] bg-bf-ink px-3.5 text-[13px] font-extrabold text-bf-bg lg:min-h-8">
+                Add all {fitting.length}
+              </button>
+            )}
+            <button onClick={() => put("away")} className="min-h-10 rounded-[10px] bg-bf-s2 px-3.5 text-[13px] font-extrabold lg:min-h-8">
+              Not today
+            </button>
+          </div>
+        )}
+      </>
+    );
+  };
+  const full = new Set(nudges.filter((n) => n.start === null).map((n) => n.goal.id));
   const atNow = items.find((i) => i.kind === "now");
   // Off the line (hour by hour, filtered out, its time cleared) it opens in the window after all.
   const onLine = laptop && !!openTask?.line && view === "line" && items.some((i) => (i.kind === "done" || i.kind === "block" || i.kind === "now") && i.todo?.id === openTask.id);
@@ -371,7 +435,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
             <Habits date={date} log={log} onChange={setLog} laptop={laptop} />
           </div>
           <div className="pl-4 pr-1.5 empty:hidden lg:order-1 lg:p-0">
-            <HeadsUp day={day} laptop={laptop} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from, line: from === date && t.start !== undefined })} onOpenEvents={onOpenEvents} />
+            <HeadsUp day={day} laptop={laptop} full={full} onAddStep={addStep} onOpenTask={(t, from) => setOpenTask({ id: t.id, date: from, line: from === date && t.start !== undefined })} onOpenEvents={onOpenEvents} />
           </div>
         </div>
       </div>
@@ -388,15 +452,16 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
         {view === "hours" ? (
           <div className="flex flex-col gap-3 max-lg:pl-2">
             {checkInNode}
-            <MomentStrip day={day} onOpen={onMoment} onWhy={onWhy} />
+            <MomentStrip day={day} onOpen={onMoment} onWhy={onWhy} onHide={() => redraw((n) => n + 1)} />
             {card}
-            <Timeline todos={shown} log={log} habits={habits} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} />
+            <Timeline todos={shown} log={log} habits={habits} date={date} now={isToday ? now : null} actions={schedule} external={shownEvents} offers={offered} onOffer={(n) => addOffers([n])} />
             <WrapUp ref={wrapRef} date={date} log={log} onChange={setLog} />
           </div>
         ) : (
           <DayLine
-            items={items}
-            ask={<MomentStrip day={day} onOpen={onMoment} onWhy={onWhy} />}
+            items={withOffers(items, offered)}
+            goalRow={goalRow}
+            ask={<MomentStrip day={day} onOpen={onMoment} onWhy={onWhy} onHide={() => redraw((n) => n + 1)} />}
             todos={todos}
             date={date}
             today={today}

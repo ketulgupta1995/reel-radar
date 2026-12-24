@@ -66,7 +66,7 @@ describe("judgeGoal", () => {
     expect(judge({ ...g, entries: [entry("2026-02-01", 12)] }, "2026-07-01")?.status).toBe("reached");
     expect(judge({ ...g, by: undefined }, "2026-07-01")?.status).toBeNull();
     expect(judge(g, "2027-02-01")).toMatchObject({ status: "behind", detail: undefined });
-    expect(judge({ kind: "number", target: 52000, unit: "₹" }, "2026-01-01")).toMatchObject({ label: "₹0 of ₹52,000", detail: "₹997.3 a week gets you there" });
+    expect(judge({ kind: "number", target: 52000, unit: "₹" }, "2026-01-01")).toMatchObject({ label: "₹0 of ₹52,000", detail: "₹998 a week gets you there" });
   });
 
   it("follows a level up or down, from the check-in's weight too", () => {

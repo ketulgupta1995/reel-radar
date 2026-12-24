@@ -1,13 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { GOAL_AREAS, GOAL_KINDS, goalArea, goalYear, planProblem, quarterEnd, WEIGHT_SOURCE, type GoalExample, type GoalKind, type GoalPlan, type GoalStage } from "@/lib/goals";
-import { addGoal, updateGoal, useLogItems, type Goal } from "@/lib/plannerSettings";
+import { spreadStages, suggestStages } from "@/lib/goalCoach";
+import { goalContext } from "@/lib/goalSteps";
+import { loadWith, smaller, type Load } from "@/lib/goalWork";
+import { BOOKS_SOURCE, cleanPlan, GOAL_AREAS, GOAL_KINDS, goalArea, goalYear, planProblem, quarterEnd, SAVINGS_SOURCE, SPENDING_SOURCE, WEIGHT_SOURCE, type GoalExample, type GoalKind, type GoalPlan, type GoalStage, type GoalWork } from "@/lib/goals";
+import { activeGoals, addGoal, updateGoal, useLogItems, type Goal } from "@/lib/plannerSettings";
 import { parseQuickAdd } from "@/lib/quickAdd";
 import { addTodo, getTodayDate, shiftDate, syncPlanner } from "@/lib/todos";
+import { GoalSource, type SourceDraft } from "./GoalSource";
+import { firstWork, StepIdeas } from "./GoalSteps";
 import { Icon } from "./Icon";
 import { formatShortDate } from "./planner";
 import { BTN, FIELD, FOOT, PRIMARY, Section, WIDE } from "./TaskDetails";
+import { TooMany, type Fit } from "./TooMany";
 import { Window } from "./Window";
 
 const newId = () => crypto.randomUUID();
@@ -15,7 +21,7 @@ const num = (s: string): number | undefined => {
   const n = Number(s.replace(/[,₹\s]/g, ""));
   return s.trim() && Number.isFinite(n) ? n : undefined;
 };
-const STEPS = ["Area", "Result", "Why and when", "First step"];
+const STEPS = ["Area", "Result", "Why and when", "Steps"];
 
 // Adds a step to a goal from a line of the add box's shorthand, on `day` unless the line names another.
 export async function addGoalStep(line: string, goalId: string, day: string): Promise<void> {
@@ -28,8 +34,8 @@ export async function addGoalStep(line: string, goalId: string, day: string): Pr
   addTodo(q.text, to, q.priority, schedule, q.repeat ?? q.daily, undefined, q.tag, { due: q.due, goalId });
 }
 
-// Makes a goal by asking a few things in turn (area, result, why and when, first step), or edits one with everything
-// on one page. Only the result has to be filled in. From December on, a new goal is for the coming year.
+// Makes a goal by asking a few things in turn (area, result, why and when, steps), or edits one with everything on one
+// page. Only the result has to be filled in. When all goals together would be too much, it asks about that before saving. From December on, a new goal is for the coming year.
 export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: Goal; area?: string; onClose: () => void; onSaved: (message: string) => void }) {
   const today = getTodayDate();
   const plan = goalYear(today);
@@ -42,7 +48,13 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
   const [from, setFrom] = useState(goal?.from?.toString() ?? "");
   const [unit, setUnit] = useState(goal?.unit ?? "");
   const [per, setPer] = useState<"week" | "month">(goal?.per ?? "week");
-  const [source, setSource] = useState(goal?.source ?? "");
+  const [link, setLink] = useState<SourceDraft>({ source: goal?.source, accounts: goal?.accounts, count: goal?.count, category: goal?.category });
+  const source = link.source ?? "";
+  const setSource = (s: string) => setLink({ source: s || undefined });
+  const [work, setWork] = useState<GoalWork[] | null>(goal ? (goal.work ?? []) : null); // null: not come to yet
+  const [load, setLoad] = useState<Load | null>(null); // too much with this goal: what to do is being asked
+  const [fit, setFit] = useState<Fit>("later");
+  const [id] = useState(goal?.id ?? newId);
   const [stages, setStages] = useState<GoalStage[]>(goal?.stages ?? []);
   const [stage, setStage] = useState("");
   const [why, setWhy] = useState(goal?.why ?? "");
@@ -55,7 +67,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
   const [saving, setSaving] = useState(false);
   const picked = goalArea(area);
   const editing = step === -1;
-  const at = (n: number) => editing || step === n;
+  const at = (n: number) => editing || (step === n && !load);
   const counts = kind === "number" || kind === "habit" || kind === "limit" || kind === "level";
   const sources = kind === "level" ? [{ id: WEIGHT_SOURCE, label: "Weight in the check-in" }] : items.filter((i) => kind === "habit" || i.kind === "number").map((i) => ({ id: i.id, label: `${i.label} in the day log` }));
   const quarterDay = quarterEnd(startOn > today ? startOn : today);
@@ -68,7 +80,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
     setPer(e.per ?? "week");
     // Piano's minutes and Books' listening are day log items once they're linked there.
     const own = area === "piano" && e.kind === "habit" ? items.find((i) => i.from === "piano")?.id : undefined;
-    setSource(own ?? (e.source === WEIGHT_SOURCE || items.some((i) => i.id === e.source) ? (e.source ?? "") : ""));
+    setSource(own ?? (e.source === WEIGHT_SOURCE || e.source === BOOKS_SOURCE || items.some((i) => i.id === e.source) ? (e.source ?? "") : ""));
     setStages((e.stages ?? []).map((text) => ({ id: newId(), text })));
     setHint(e.step);
     setProblem("");
@@ -83,7 +95,8 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
     why,
     kind: kind || undefined,
     startOn: startOn || undefined,
-    ...(counts ? { target: num(target), unit: kind === "habit" ? undefined : unit, source: source || undefined } : {}),
+    ...(counts ? { target: num(target), unit: kind === "habit" ? undefined : unit, ...link } : {}),
+    ...(work?.length ? { work } : {}),
     ...(kind === "level" ? { from: num(from) } : {}),
     ...(kind === "habit" || kind === "limit" ? { per } : {}),
     stages: [...stages, ...(stage.trim() ? [{ id: newId(), text: stage.trim() }] : []), ...(quarter.trim() ? [{ id: newId(), text: quarter.trim(), by: quarterDay }] : [])],
@@ -96,8 +109,14 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
     }
     if (step === 2 && by && startOn && by < startOn) return setProblem("The end is before the start");
     setProblem("");
+    // The first idea is there to begin with; it follows the goal until the steps are changed.
+    if (step === 2 && !work) setWork(firstWork({ ...build(), name, by: by || undefined }, today));
     setStep(step + 1);
   };
+  const draft = (plan: GoalPlan = build()): Goal => ({ ...cleanPlan(plan), id, name: name.trim(), createdAt: Date.now(), ...(by ? { by } : {}) });
+  // The start of the quarter after the goal's own start, when that still leaves it time.
+  const nextQuarter = shiftDate(quarterEnd(startOn > today ? startOn : today), 1);
+  const later = !by || nextQuarter < by ? nextQuarter : null;
   const save = async () => {
     if (saving) return;
     if (by && startOn && by < startOn) return setProblem("The end is before the start");
@@ -107,17 +126,28 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
       onSaved(`Saved “${name.trim()}”`);
       return onClose();
     }
-    const id = newId();
-    const why = addGoal(name, by || undefined, build(), id);
+    let plan = build();
+    if (!load) {
+      const all = loadWith(draft(plan), activeGoals(), goalContext(today));
+      if (all.tooMuch && !addProblem(plan)) {
+        setFit(later ? "later" : "smaller");
+        return setLoad(all);
+      }
+    } else if (fit === "later" && later) plan = { ...plan, startOn: later };
+    else if (fit === "smaller") plan = { ...plan, ...cleanPlan(smaller(draft(plan))) };
+    const start = plan.startOn ?? today;
+    const why = addGoal(name, by || undefined, plan, id);
     if (why) {
       setProblem(why);
+      setLoad(null);
       return setStep(1);
     }
     setSaving(true);
-    if (first.trim()) await addGoalStep(first, id, startOn > today ? startOn : today);
+    if (first.trim()) await addGoalStep(first, id, start > today ? start : today);
     onSaved(`Added “${name.trim()}”`);
     onClose();
   };
+  const addProblem = (plan: GoalPlan) => (name.trim() ? planProblem(plan) : "Give the goal a name");
   const choice = (on: boolean) => `${on ? PRIMARY : BTN} text-left`;
 
   return (
@@ -132,8 +162,8 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
       >
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-2xl font-black leading-tight [font-stretch:110%]">{goal ? "Edit goal" : step === 0 ? `What matters in ${plan.year}?` : (picked?.ask ?? "What do you want to have done?")}</h2>
-            {!goal && (
+            <h2 className="text-2xl font-black leading-tight [font-stretch:110%]">{load ? (load.usual === null ? "That's a lot at once" : "That's more than you usually manage") : goal ? "Edit goal" : step === 0 ? `What matters in ${plan.year}?` : (picked?.ask ?? "What do you want to have done?")}</h2>
+            {!goal && !load && (
               <p className="mt-1 font-bfm text-[11px] uppercase text-bf-muted">
                 Step {step + 1} of {STEPS.length} · {STEPS[step]}
               </p>
@@ -144,6 +174,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
           </button>
         </div>
 
+        {load && <TooMany goal={draft()} load={load} later={later} fit={fit} onFit={setFit} />}
         {at(0) && (
           <div role="group" aria-label="Area" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {GOAL_AREAS.map((a) => (
@@ -227,6 +258,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
                     </select>
                   </label>
                 )}
+                {(kind === "habit" || kind === "level") && (
                 <label className="flex min-w-0 flex-col gap-1 text-xs">
                   Counted from
                   <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Counted from" className={FIELD}>
@@ -238,7 +270,25 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
                     ))}
                   </select>
                 </label>
+                )}
               </div>
+            )}
+            {(kind === "number" || kind === "limit") && (
+              <GoalSource
+                kind={kind}
+                value={link}
+                onChange={(v) => {
+                  setLink(v);
+                  setProblem("");
+                  if (!unit.trim() || v.source !== link.source) {
+                    if (v.source === SAVINGS_SOURCE || v.source === SPENDING_SOURCE) setUnit("₹");
+                    if (v.source === BOOKS_SOURCE) setUnit("books");
+                  }
+                }}
+                items={items.filter((i) => i.kind === "number")}
+                plan={build()}
+                by={by || undefined}
+              />
             )}
             {(kind === "project" || (editing && stages.length > 0)) && (
               <Section label="Stages">
@@ -270,6 +320,18 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
                     Add
                   </button>
                 </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {!stages.length && (
+                    <button type="button" onClick={() => setStages(suggestStages({ name, area, unit }).map((text) => ({ id: newId(), text })))} className={BTN}>
+                      Suggest stages
+                    </button>
+                  )}
+                  {by && stages.some((s) => !s.by && !s.doneAt) && (
+                    <button type="button" onClick={() => setStages((all) => spreadStages(all, startOn > today ? startOn : today, by))} className={BTN}>
+                      Spread them until {formatShortDate(by)}
+                    </button>
+                  )}
+                </div>
               </Section>
             )}
           </>
@@ -296,9 +358,10 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
           </>
         )}
 
-        {step === 3 && (
-          <Section label={startOn > today ? `The first small step, for ${formatShortDate(startOn)}` : "The first small step, for today"}>
-            <input autoFocus value={first} onChange={(e) => setFirst(e.target.value)} aria-label="First step" placeholder={hint} className={`${FIELD} min-h-11`} />
+        {at(3) && <StepIdeas goal={{ ...build(), name, by: by || undefined }} work={work ?? []} onChange={setWork} />}
+        {step === 3 && !load && (
+          <Section label={startOn > today ? `Something small to start with on ${formatShortDate(startOn)}` : "Something small to start with today"}>
+            <input value={first} onChange={(e) => setFirst(e.target.value)} aria-label="First step" placeholder={hint} className={`${FIELD} min-h-11`} />
             <p className="text-xs text-bf-muted">You can add a day and time (“{shiftDate(today, 1).slice(8)} {new Date(shiftDate(today, 1) + "T00:00:00").toLocaleDateString("en-US", { month: "short" }).toLowerCase()} 7am”), or make it repeat (“3x week”).</p>
           </Section>
         )}
@@ -306,13 +369,13 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
         {problem && <p role="alert" className="text-sm font-bold text-bf-late">{problem}</p>}
         <div className={`flex gap-2 border-t border-bf-s2 pt-3.5 ${FOOT}`}>
           {step > 0 && (
-            <button type="button" onClick={() => setStep(step - 1)} className={`${WIDE} bg-bf-s2`}>
+            <button type="button" onClick={() => (load ? setLoad(null) : setStep(step - 1))} className={`${WIDE} bg-bf-s2`}>
               Back
             </button>
           )}
           <span className="flex-1" />
           <button type="submit" disabled={saving || (step === 0 && !area)} className={`${WIDE} bg-bf-ink text-bf-bg disabled:opacity-40`}>
-            {editing ? "Save goal" : step === 3 ? "Add goal" : "Next"}
+            {editing || load ? "Save goal" : step === 3 ? "Add goal" : "Next"}
           </button>
         </div>
       </form>

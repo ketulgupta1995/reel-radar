@@ -10,7 +10,7 @@ import { getTodayDate, shiftDate, syncPlanner, weekday } from "@/lib/todos";
 import { DAY_NAMES, shiftMonth, useLaptop } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
 import { Icon, type IconName } from "./Icon";
-import { NightWindow, PlanWindow, type Moment } from "./Moments";
+import { NightWindow, PlanWindow, WeekWindow, type Moment } from "./Moments";
 import { NewTask, type NewTaskStart } from "./NewTask";
 import { Plans, type PlansView } from "./Plans";
 import { Search } from "./Search";
@@ -479,7 +479,7 @@ export default function PlannerPage() {
           </button>
         </div>
       )}
-      {moment && date && date === today && day.now > 0 && (moment === "plan" ? <PlanWindow day={day} onClose={() => setMoment(null)} /> : <NightWindow day={day} onClose={() => setMoment(null)} />)}
+      {moment && date && date === today && day.now > 0 && (moment === "plan" ? <PlanWindow day={day} onClose={() => setMoment(null)} /> : moment === "week" ? <WeekWindow day={day} onClose={() => setMoment(null)} /> : <NightWindow day={day} onClose={() => setMoment(null)} />)}
       <WhyMoved day={day} open={asking} onOpen={setAsking} held={moment !== null} />
     </main>
   );

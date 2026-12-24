@@ -98,9 +98,13 @@ describe("re-planning", () => {
     fireEvent.click((await strip()).getByText("Plan my day"));
     const d = await dialog("Plan the day");
     fireEvent.click(await d.findByLabelText("Add “Book hotel” to this day"));
-    fireEvent.click(await d.findByLabelText("Add “Piano” to this day"));
     await waitFor(() => expect(d.queryByText("A step for your goals:")).toBeNull());
+    // The habit is short of days this week, so a go at it is already in the plan; it's a task only once applied.
+    expect(await d.findByLabelText("Leave “Piano” out")).toBeTruthy();
+    expect(loadTodos(T).map((t) => t.text).sort()).toEqual(["Bill", "Book hotel"]);
+    fireEvent.click(d.getByText("Apply"));
     expect(loadTodos(T).map((t) => t.text).sort()).toEqual(["Bill", "Book hotel", "Piano"]);
+    expect(loadTodos(T).find((t) => t.text === "Piano")).toMatchObject({ goalId: loadGoals()[0].id, start: expect.any(Number) });
   });
 });
 

@@ -22,13 +22,15 @@ import {
   type OverdueTodo,
   type Todo,
 } from "@/lib/todos";
+import { LINKS_EVENT, refreshGoalLinks } from "@/lib/goalLinks";
+import { goalAsks, NO_GOAL_ASKS, settleStages, type GoalAsks } from "@/lib/goalSteps";
 import { computeGoalProgress } from "@/lib/plannerInsights";
 import { wantsStep } from "@/lib/goalProgress";
 import { weekStart } from "@/lib/plannerStats";
-import { activeGoals, useGoals, useTags, type Goal } from "@/lib/plannerSettings";
+import { activeGoals, setGoalStage, useGoals, useTags, type Goal } from "@/lib/plannerSettings";
 
-export type Attention = { due: OverdueTodo[]; overdue: OverdueTodo[]; yesterday: Todo[]; stuck: Goal[] };
-const NO_ATTENTION: Attention = { due: [], overdue: [], yesterday: [], stuck: [] };
+export type Attention = { due: OverdueTodo[]; overdue: OverdueTodo[]; yesterday: Todo[]; stuck: Goal[]; goals: GoalAsks };
+const NO_ATTENTION: Attention = { due: [], overdue: [], yesterday: [], stuck: [], goals: NO_GOAL_ASKS };
 
 // Active goals that need a next step (wantsStep) and have none: no open one-off step and no linked repeat.
 function stuckGoals(today: string): Goal[] {
@@ -60,7 +62,7 @@ export function useDay() {
   const pastSynced = useRef(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useTags(); // redraw when a tag changes: rows read tagLabel()
-  useGoals();
+  const goals = useGoals();
 
   useEffect(() => {
     const t = getTodayDate();
@@ -87,6 +89,12 @@ export function useDay() {
     setTodos(loadTodosWithDaily(d));
     setLog(loadDayLog(d));
     const isToday = d === today;
+    // A stage is done once the task made from it is.
+    for (const s of settleStages())
+      flash(`Stage done: ${s.text}`, () => {
+        setGoalStage(s.goal.id, s.stageId, false);
+        setMessage(null);
+      });
     // A task with a deadline coming up shows there, not in both groups.
     const due = isToday ? getDueTodos(today) : [];
     setAttention({
@@ -94,6 +102,7 @@ export function useDay() {
       overdue: isToday ? getOverdueTodos(today).filter((o) => !due.some((x) => x.todo.id === o.todo.id)) : [],
       yesterday: isToday ? [] : getUnfinishedFromYesterday(d),
       stuck: isToday ? stuckGoals(today) : [],
+      goals: goalAsks(d, today),
     });
     setReviewDue(weekday(today) === 0 && !loadDayLog(today).reviewedAt);
   };
@@ -116,6 +125,7 @@ export function useDay() {
       pastSynced.current = true;
       syncTrayPlanner().then((changed) => {
         if (changed && !cancelled) refresh(date);
+        void refreshGoalLinks();
       });
     });
     return () => {
@@ -123,6 +133,16 @@ export function useDay() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, today]);
+
+  // A goal changed, or a number arrived from Books or Money: what's asked about goals may change with it.
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => latest.current(), [goals]);
+  useEffect(() => {
+    const again = () => latest.current();
+    window.addEventListener(LINKS_EVENT, again);
+    return () => window.removeEventListener(LINKS_EVENT, again);
+  }, []);
 
   // Edits from another device, picked up when this tab comes back into view.
   usePlannerSync(dates, () => refresh());

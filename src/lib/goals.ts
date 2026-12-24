@@ -6,8 +6,11 @@
 // habit: days done in each week or month. limit: no more than an amount in each week or month. project: stages.
 export type GoalKind = "number" | "level" | "habit" | "limit" | "project";
 export type GoalPer = "week" | "month";
-export type GoalEntry = { id: string; date: string; n: number }; // an amount, a reading, or 1 for a habit's day
-export type GoalStage = { id: string; text: string; by?: string; doneAt?: number };
+export type GoalEntry = { id: string; date: string; n: number; name?: string }; // an amount, a reading, or 1 for a habit's day; name: the book it is
+// doneBy: the task that ticked it (see settleStages); reopenedAt: unticked by hand, so that task doesn't tick it again.
+export type GoalStage = { id: string; text: string; by?: string; doneAt?: number; doneBy?: string; reopenedAt?: number };
+// Something to do for a goal: how long it takes, and how often (`times` a week or month; 0 = just once).
+export type GoalWork = { id: string; text: string; minutes: number; times: number; per?: "month" };
 export type GoalPlan = {
   area?: string; // a GOAL_AREAS id
   why?: string;
@@ -17,12 +20,25 @@ export type GoalPlan = {
   unit?: string; // "₹" is written before the number
   from?: number; // level: where it started; unset = the first reading
   per?: GoalPer; // habit and limit; unset = week
-  source?: string; // the day log item that fills it in, or WEIGHT_SOURCE; unset = typed in here
+  source?: string; // the day log item that fills it in, WEIGHT_SOURCE or one of the app sources below; unset = typed in here
   entries?: GoalEntry[];
   stages?: GoalStage[];
+  work?: GoalWork[]; // the steps the week's plan and Today offer
+  accounts?: string[]; // SAVINGS_SOURCE: Money holding ids. Only ids are kept here, never a balance: this doc isn't encrypted
+  count?: "added" | "balance"; // SAVINGS_SOURCE: what was added since the start (unset), or the whole balance
+  category?: string; // SPENDING_SOURCE: a Money category id
+  skip?: string[]; // BOOKS_SOURCE: entry ids the user said don't count
+  pausedUntil?: string; // nothing is asked of it before this day
+  askAfter?: string; // "still behind" isn't asked again before this day
 };
 
 export const WEIGHT_SOURCE = "weight"; // the check-in's weight, for a level
+export const BOOKS_SOURCE = "app:books"; // books finished in Books, kept as entries (lib/goalLinks.ts)
+export const TASKS_SOURCE = "app:tasks"; // finished tasks of the goal
+export const SAVINGS_SOURCE = "app:savings"; // Money's savings, read when shown and never copied here
+export const SPENDING_SOURCE = "app:spending"; // a Money category's spending, for a limit
+export const fromMoney = (g: GoalPlan): boolean => g.source === SAVINGS_SOURCE || g.source === SPENDING_SOURCE;
+export const isPaused = (g: GoalPlan, today: string): boolean => !!g.pausedUntil && g.pausedUntil > today;
 
 export const GOAL_KINDS: { id: GoalKind; label: string; hint: string }[] = [
   { id: "number", label: "Reach a number", hint: "Amounts add up: 12 books, ₹1,00,000 saved" },
@@ -72,7 +88,7 @@ export const GOAL_AREAS: GoalArea[] = [
   {
     id: "reading", label: "Reading", emoji: "📚", color: "#d55181", ask: "What do you want to have read?",
     examples: [
-      { name: "Read 12 books", kind: "number", target: 12, unit: "books", step: "Choose the first book" },
+      { name: "Read 12 books", kind: "number", target: 12, unit: "books", source: BOOKS_SOURCE, step: "Choose the first book" },
       { name: "Read 5 days a week", kind: "habit", target: 5, per: "week", step: "Read for 10 minutes" },
     ],
   },
@@ -90,6 +106,8 @@ export const goalArea = (id: string | undefined): GoalArea | undefined => GOAL_A
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_WHY = 200;
 const MAX_STAGES = 30;
+export const MAX_WORK = 12;
+const MAX_IDS = 500;
 const MAX_ENTRIES = 1500; // a few a day for a year
 export const MAX_STAGE = 120;
 
@@ -104,13 +122,24 @@ export function cleanPlan(raw: unknown): GoalPlan {
   const why = text(p.why, MAX_WHY);
   const unit = text(p.unit, 12);
   const source = text(p.source, 60);
-  const entries = (Array.isArray(p.entries) ? p.entries : []).flatMap((e): GoalEntry[] => (typeof e?.id === "string" && isDate(e.date) && amount(e.n) ? [{ id: e.id, date: e.date, n: e.n }] : [])).slice(-MAX_ENTRIES);
+  const entries = (Array.isArray(p.entries) ? p.entries : []).flatMap((e): GoalEntry[] => (typeof e?.id === "string" && isDate(e.date) && amount(e.n) ? [{ id: e.id, date: e.date, n: e.n, ...(text(e.name, 120) ? { name: text(e.name, 120) } : {}) }] : [])).slice(-MAX_ENTRIES);
   const stages = (Array.isArray(p.stages) ? p.stages : [])
     .flatMap((s): GoalStage[] => {
       const t = text(s?.text, MAX_STAGE);
-      return typeof s?.id === "string" && t ? [{ id: s.id, text: t, ...(isDate(s.by) ? { by: s.by } : {}), ...(typeof s.doneAt === "number" ? { doneAt: s.doneAt } : {}) }] : [];
+      return typeof s?.id === "string" && t ? [{ id: s.id, text: t, ...(isDate(s.by) ? { by: s.by } : {}), ...(typeof s.doneAt === "number" ? { doneAt: s.doneAt } : {}), ...(typeof s.doneBy === "string" ? { doneBy: s.doneBy } : {}), ...(typeof s.reopenedAt === "number" ? { reopenedAt: s.reopenedAt } : {}) }] : [];
     })
     .slice(0, MAX_STAGES);
+  const work = (Array.isArray(p.work) ? p.work : [])
+    .flatMap((w): GoalWork[] => {
+      const t = text(w?.text, MAX_STAGE);
+      if (typeof w?.id !== "string" || !t || !amount(w.minutes) || !amount(w.times)) return [];
+      return [{ id: w.id, text: t, minutes: Math.min(720, Math.max(5, Math.round(w.minutes))), times: Math.min(31, Math.max(0, Math.round(w.times))), ...(w.per === "month" ? { per: "month" } : {}) }];
+    })
+    .slice(0, MAX_WORK);
+  const ids = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && !!x).slice(0, MAX_IDS);
+  const accounts = ids(p.accounts);
+  const skip = ids(p.skip);
+  const category = text(p.category, 40);
   return {
     ...(goalArea(p.area as string) ? { area: p.area as string } : {}),
     ...(why ? { why } : {}),
@@ -123,6 +152,13 @@ export function cleanPlan(raw: unknown): GoalPlan {
     ...(source ? { source } : {}),
     ...(entries.length ? { entries } : {}),
     ...(stages.length ? { stages } : {}),
+    ...(work.length ? { work } : {}),
+    ...(accounts.length ? { accounts } : {}),
+    ...(p.count === "added" || p.count === "balance" ? { count: p.count } : {}),
+    ...(category ? { category } : {}),
+    ...(skip.length ? { skip } : {}),
+    ...(isDate(p.pausedUntil) ? { pausedUntil: p.pausedUntil } : {}),
+    ...(isDate(p.askAfter) ? { askAfter: p.askAfter } : {}),
   };
 }
 
@@ -130,6 +166,8 @@ export function cleanPlan(raw: unknown): GoalPlan {
 export function planProblem(p: GoalPlan): string | null {
   if (!p.kind || p.kind === "project") return null;
   if (p.target === undefined) return p.kind === "habit" ? "How many days?" : "Give a number to aim for";
+  if (p.source === SAVINGS_SOURCE && !p.accounts?.length) return "Pick at least one savings account";
+  if (p.source === SPENDING_SOURCE && !p.category) return "Pick a kind of spending";
   if (p.kind === "habit" && (!Number.isInteger(p.target) || p.target > (p.per === "month" ? 31 : 7))) return p.per === "month" ? "Give whole days, 1 to 31" : "Give whole days, 1 to 7";
   return null;
 }

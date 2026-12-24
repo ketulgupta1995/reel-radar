@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { LEFTOVER_HIDDEN_KEY, bedtimeDay, checkInLeft, checkInOpen, dayLine, dayMarks, dayProgress, gapSlots, gapStart, groupMarks, hhmm, hideLeftover, laneMarks, leftFromEarlier, leftoverHidden, stackMarks, timelineFrom, todayCard, type LineItem } from "./plannerToday";
+import { LEFTOVER_HIDDEN_KEY, bedtimeDay, checkInLeft, checkInOpen, dayLine, dayMarks, dayProgress, gapSlots, gapStart, groupMarks, hhmm, hideLeftover, laneMarks, leftFromEarlier, leftoverHidden, stackMarks, timelineFrom, todayCard, type LineItem, withOffers } from "./plannerToday";
 import type { Todo } from "./todos";
 
 const t = (id: string, extra: Partial<Todo> = {}): Todo => ({ id, text: id, completed: false, createdAt: "2026-11-08T00:00:00.000Z", ...extra });
@@ -277,6 +277,19 @@ describe("dayLine", () => {
     expect(show(dayLine(day, { date: D, now: null }))).toEqual(["done Old", "block A", "gap 660-900", "done Late", "block B", "gap 960-1440"]);
     expect(show(dayLine(day, { date: D, now: null, past: true }))).toEqual(["done Old", "block A", "done Late", "block B"]);
     expect(show(dayLine(day, { date: D, now: 610, gaps: false }))).toEqual(["done Old", "done Late", "now 610 A", "block B"]);
+  });
+
+  it("puts goals' offers into the free time they're in", () => {
+    const offer = (id: string, start: number | null, minutes = 30) => ({ goal: { id, name: id, createdAt: 1 }, work: { id: "w", text: id, minutes, times: 1 }, minutes, why: "", start });
+    const day = [t("Dentist", { start: 900, duration: 45 })];
+    const kinds = (items: LineItem[]) => items.map((i) => (i.kind === "gap" ? `gap ${i.from}-${i.to}${i.first ? " first" : ""}` : i.kind === "goal" ? `goal ${i.offer.goal.id} ${i.at}` : i.kind));
+    const items = dayLine(day, { date: D, now: 680 });
+    expect(kinds(withOffers(items, [offer("a", 690), offer("b", 945), offer("none", null)]))).toEqual(["now", "goal a 690", "gap 720-900", "block", "goal b 945", "gap 975-1440"]);
+    expect(kinds(withOffers(items, [offer("a", 780)]))).toEqual(["now", "gap 680-780 first", "goal a 780", "gap 810-900", "block", "gap 945-1440"]);
+    // Late, or between two blocks, there is no gap in the line: it goes by its time.
+    expect(kinds(withOffers(dayLine([], { date: D, now: 1390 }), [offer("a", 1395)]))).toEqual(["now", "goal a 1395"]);
+    const tight = dayLine([t("A", { start: 700 }), t("B", { start: 770 })], { date: D, now: 690 });
+    expect(kinds(withOffers(tight, [offer("a", 760, 10)]))).toEqual(["now", "block", "goal a 760", "block", "gap 830-1440"]);
   });
 
   it("offers times in a gap: the next quarter hour, then half hours, or hours in a long one", () => {

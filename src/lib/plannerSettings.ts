@@ -103,7 +103,9 @@ const newer = <T>(local: Entry<T>, server: Entry<T>) => (server.updatedAt > loca
 const newerGoal = (local: Entry<Goal>, server: Entry<Goal>): Entry<Goal> => {
   const [win, lose] = server.updatedAt > local.updatedAt ? [server, local] : [local, server];
   const entries = mergeEntries(win.value.entries, lose.value.entries);
-  return entries === win.value.entries ? win : { ...win, value: { ...win.value, entries } };
+  const skip = [...new Set([...(win.value.skip ?? []), ...(lose.value.skip ?? [])])];
+  if (entries === win.value.entries && skip.length === (win.value.skip?.length ?? 0)) return win;
+  return { ...win, value: { ...win.value, ...(entries ? { entries } : {}), ...(skip.length ? { skip } : {}) } };
 };
 
 export const mergeSettings = (local: SettingsDoc, server: SettingsDoc, base?: SettingsDoc): SettingsDoc => ({
@@ -263,7 +265,7 @@ function storeGoals(goals: Goal[]): void {
   save(storedTags(), allTemplates(), goals);
 }
 
-const PLAN_KEYS = ["area", "why", "kind", "startOn", "target", "unit", "from", "per", "source", "entries", "stages"] as const;
+const PLAN_KEYS = ["area", "why", "kind", "startOn", "target", "unit", "from", "per", "source", "entries", "stages", "work", "accounts", "count", "category", "skip", "pausedUntil", "askAfter"] as const;
 
 // Add a goal, with a plan or as just a name and date. Returns why it couldn't, or null when it worked.
 export function addGoal(name: string, by?: string, plan: GoalPlan = {}, id: string = crypto.randomUUID()): string | null {
@@ -279,7 +281,7 @@ export function addGoal(name: string, by?: string, plan: GoalPlan = {}, id: stri
 const changeGoal = (id: string, change: (g: Goal) => Goal): void => storeGoals(allGoals().map((g) => (g.id === id ? change(g) : g)));
 
 // Change a goal's name, date or plan; an empty date removes it, and an empty name is ignored. A `plan` replaces
-// the old one, apart from the amounts logged. Returns why it couldn't, or null when it worked.
+// the old one, apart from what was logged, left out, paused or put off asking. Returns why it couldn't, or null when it worked.
 export function updateGoal(id: string, changes: { name?: string; by?: string; plan?: GoalPlan }): string | null {
   const problem = changes.plan ? planProblem(changes.plan) : null;
   if (problem) return problem;
@@ -289,9 +291,40 @@ export function updateGoal(id: string, changes: { name?: string; by?: string; pl
     const next: Goal = { ...rest, name: changes.name?.trim().slice(0, MAX_GOAL_NAME) || g.name, ...(by ? { by } : {}) };
     if (!changes.plan) return next;
     for (const k of PLAN_KEYS) delete next[k];
-    return { ...next, ...cleanPlan({ ...changes.plan, entries: g.entries }) };
+    return { ...next, ...cleanPlan({ skip: g.skip, pausedUntil: g.pausedUntil, askAfter: g.askAfter, ...changes.plan, entries: g.entries }) };
   });
   return null;
+}
+
+// Change some of a goal's plan and leave the rest; undefined takes a field away.
+export function patchGoal(id: string, patch: Partial<GoalPlan> & { by?: string }): void {
+  changeGoal(id, (g) => {
+    const next = { ...g };
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete next[k as keyof Goal];
+      else Object.assign(next, { [k]: v });
+    }
+    return next;
+  });
+}
+
+// Add entries that came from another app, each once (by id). Nothing is saved when all are there.
+export function addGoalEntries(id: string, found: GoalEntry[]): void {
+  changeGoal(id, (g) => {
+    const have = new Set(g.entries?.map((e) => e.id));
+    const fresh = found.filter((e) => !have.has(e.id));
+    return fresh.length ? { ...g, entries: mergeEntries(g.entries ?? [], fresh) } : g;
+  });
+}
+
+// Take a counted book out of the count for good, or put it back.
+export function skipGoalEntry(id: string, entryId: string, skip: boolean): void {
+  changeGoal(id, (g) => {
+    const rest = (g.skip ?? []).filter((x) => x !== entryId);
+    const { skip: _s, ...others } = g;
+    const next = skip ? [...rest, entryId] : rest;
+    return next.length ? { ...others, skip: next } : others;
+  });
 }
 
 // Log an amount, a reading or a habit's day (n = 1) on a goal; a habit's day counts once.
@@ -311,13 +344,14 @@ export function removeGoalEntry(id: string, entryId: string): void {
   });
 }
 
-export function setGoalStage(id: string, stageId: string, done: boolean): void {
+// `by`: the finished task that ticked it, when it wasn't ticked by hand.
+export function setGoalStage(id: string, stageId: string, done: boolean, by?: string): void {
   changeGoal(id, (g) => ({
     ...g,
     stages: g.stages?.map((s) => {
       if (s.id !== stageId) return s;
-      const { doneAt: _d, ...rest } = s;
-      return done ? { ...rest, doneAt: Date.now() } : rest;
+      const { doneAt: _d, doneBy: _b, ...rest } = s;
+      return done ? { ...rest, doneAt: Date.now(), ...(by ? { doneBy: by } : {}) } : { ...rest, reopenedAt: Date.now() };
     }),
   }));
 }

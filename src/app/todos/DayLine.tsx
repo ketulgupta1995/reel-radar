@@ -195,6 +195,7 @@ export function DayLine({
   hold,
   onAdd,
   onPlace,
+  goalRow,
 }: {
   items: LineItem[];
   todos: Todo[];
@@ -211,6 +212,7 @@ export function DayLine({
   hold: Hold;
   onAdd: (start: number, text: string) => void;
   onPlace: (id: string, start: number) => void;
+  goalRow: (item: LineItem & { kind: "goal" }) => ReactNode; // a goal's offer
 }) {
   const [doneOpen, setDoneOpen] = useState(false);
   useEffect(() => setDoneOpen(false), [date]);
@@ -258,6 +260,12 @@ export function DayLine({
     if (i.kind === "water") return <WaterRow key={i.key} water={i} />;
     if (i.kind === "block") return <Block key={i.key} todo={i.todo} date={date} today={today} streak={streaks.get(i.key)} actions={actions} hold={hold} laptop={laptop} />;
     if (i.kind === "gap") return <Gap key={i.key} gap={i} laptop={laptop} dragging={dragging} over={hold.held?.at ?? null} onAdd={onAdd} onPlace={onPlace} />;
+    if (i.kind === "goal")
+      return (
+        <Node key={i.key} time={clock12(i.at)} kind="free">
+          {goalRow(i)}
+        </Node>
+      );
     if (i.kind === "event")
       return (
         <Node key={i.key} time={clock12(Math.round(i.at))} kind="free">

@@ -79,7 +79,7 @@ export function Plans({
     return (
       <div className="mx-auto flex max-w-[1500px] flex-col gap-3 px-6 pb-12 pt-3">
         <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Plans</h2>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,0.9fr)] items-start gap-5">
+        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-5">
           <section aria-label="Goals" className="flex min-w-0 flex-col gap-2">
             {heading("Goals")}
             {goals}

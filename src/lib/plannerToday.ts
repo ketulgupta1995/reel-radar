@@ -1,3 +1,4 @@
+import type { PlacedNudge } from "./goalWork";
 import type { HabitDone } from "./plannerHabits";
 import { fmtTime } from "./reminders";
 import { DEFAULT_DURATION, shiftDate, sortTodos, toDateString, type DayLog, type OverdueTodo, type Todo } from "./todos";
@@ -213,6 +214,7 @@ export type LineItem =
   | { kind: "block"; key: string; at: number; end: number; todo: Todo }
   | { kind: "event"; key: string; at: number; end: number; title: string }
   | { kind: "now"; key: string; at: number; todo: Todo | null; end: number }
+  | { kind: "goal"; key: string; at: number; end: number; offer: PlacedNudge }
   | { kind: "gap"; key: string; from: number; to: number; first: boolean };
 export type LineEvent = { title: string; start: number; end: number };
 
@@ -276,6 +278,29 @@ export function dayLine(todos: Todo[], opts: { date: string; now: number | null;
   const ahead = timed.filter((i) => i.end > now);
   const end = live ? endOf(live) : now;
   return [...joinWater(merge(done, over)), { kind: "now", key: "now", at: now, todo: focused ?? live ?? null, end }, ...withGaps(ahead, end)];
+}
+
+// Puts goals' offers into the line at their times, each taking its part out of the free time it stands in.
+export function withOffers(items: LineItem[], offers: PlacedNudge[]): LineItem[] {
+  const out = [...items];
+  for (const offer of offers) {
+    const at = offer.start;
+    if (at === null) continue;
+    const row: LineItem = { kind: "goal", key: `goal-${offer.goal.id}`, at, end: at + offer.minutes, offer };
+    const gap = out.findIndex((i) => i.kind === "gap" && i.from <= at && at + offer.minutes <= i.to);
+    if (gap >= 0) {
+      const g = out[gap] as LineItem & { kind: "gap" };
+      const rest: LineItem[] = [row];
+      if (at - g.from >= MIN_GAP) rest.unshift({ ...g, to: at });
+      if (g.to - row.end >= MIN_GAP && row.end < LAST_GAP) rest.push({ ...g, key: `gap-${row.end}`, from: row.end, first: false });
+      out.splice(gap, 1, ...rest);
+      continue;
+    }
+    const now = out.findIndex((i) => i.kind === "now");
+    const next = out.findIndex((i, n) => n > now && (i.kind === "gap" ? i.from : (i.at ?? -1)) > at);
+    out.splice(next < 0 ? out.length : next, 0, row);
+  }
+  return out;
 }
 
 // Where a task goes when it's added to a gap: its first quarter hour, or its start when the gap is too short for that.

@@ -1,15 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { goalStart, hasStarted, judgeGoal, lateStages, stagesAhead, wantsStep, type GoalStatus, type GoalVerdict } from "@/lib/goalProgress";
-import { fmtAmount, GOAL_AREAS, goalArea, goalYear, quarterEnd } from "@/lib/goals";
+import { fmtCount, goalStart, hasStarted, lateStages, stagesAhead, wantsStep, type GoalStatus, type GoalVerdict } from "@/lib/goalProgress";
+import { timesLabel } from "@/lib/goalCoach";
+import { isBookEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "@/lib/goalLinks";
+import { addGoalTask, goalContext, settleStages, stuckBehind, weekSessions } from "@/lib/goalSteps";
+import { verdictOf, type Stuck } from "@/lib/goalWork";
+import { BOOKS_SOURCE, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE } from "@/lib/goals";
 import { computeGoalProgress } from "@/lib/plannerInsights";
-import { allLogItems, deleteGoal, logGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, tagColor, tagLabel, useGoals, type Goal } from "@/lib/plannerSettings";
+import { addGoalEntries, allLogItems, deleteGoal, logGoal, patchGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, skipGoalEntry, tagColor, tagLabel, useGoals, type Goal } from "@/lib/plannerSettings";
 import { weekStart } from "@/lib/plannerStats";
-import { getTodayDate, loadAllDayLogs, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos";
+import { getTodayDate, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos";
 import { Arrange } from "./Arrange";
 import { daysUntil } from "./Deadlines";
+import { GoalBehind } from "./GoalBehind";
 import { addGoalStep, GoalGuide } from "./GoalGuide";
+import { StepsWindow } from "./GoalSteps";
+import { GoalWeek } from "./GoalWeek";
 import { fmtDuration, formatDate, formatShortDate } from "./planner";
 import { repeatLabel } from "./RepeatPicker";
 
@@ -30,6 +37,9 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   const [today, setToday] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [guide, setGuide] = useState<{ goal?: Goal; area?: string } | null>(null);
+  const [steps, setSteps] = useState<Goal | null>(null); // whose steps are being picked
+  const [behind, setBehind] = useState<{ goal: Goal; stuck: Stuck } | null>(null);
+  const [week, setWeek] = useState(false);
   const [only, setOnly] = useState(""); // the area shown; "" = all
   const [showAchieved, setShowAchieved] = useState(false);
   const [showArchived, setShowArchived] = useState(initialArchived);
@@ -38,8 +48,21 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   // Today comes from the browser, so it's read after the first render. Steps can be on any day: pull them all.
   useEffect(() => {
     setToday(getTodayDate());
-    syncAllPlanner().then(() => setVersion((v) => v + 1));
+    const again = () => setVersion((v) => v + 1);
+    window.addEventListener(LINKS_EVENT, again);
+    syncAllPlanner().then(async () => {
+      settleStages();
+      again();
+      await refreshGoalLinks();
+    });
+    return () => window.removeEventListener(LINKS_EVENT, again);
   }, []);
+  // A goal just linked to another app gets its number at once.
+  const links = goals.map((g) => `${g.id}${g.source}${g.accounts}${g.count}${g.category}${g.startOn}`).join();
+  useEffect(() => {
+    if (today) void refreshGoalLinks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [links]);
 
   // Archived wins over achieved: a goal that's both shows only under Archived.
   const active = goals.filter((g) => !g.doneAt && !g.archivedAt);
@@ -48,23 +71,19 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   const areas = GOAL_AREAS.filter((a) => active.some((g) => g.area === a.id));
   const shown = areas.some((a) => a.id === only) ? active.filter((g) => g.area === only) : active;
   // One verdict per goal, for its tile and the summary.
-  const verdicts = useMemo(() => {
-    const out = new Map<string, GoalVerdict>();
-    if (!today) return out;
-    const days = loadAllTodos();
-    const daily = loadDailyTasks();
-    const logs = loadAllDayLogs();
-    const items = allLogItems();
+  const { verdicts, stuck, sessions } = useMemo(() => {
+    const verdicts = new Map<string, GoalVerdict>();
+    if (!today) return { verdicts, stuck: [], sessions: 0 };
+    const ctx = goalContext(today);
     for (const g of goals) {
-      const finished = g.kind === "habit" ? computeGoalProgress(g.id, days, daily, today, today).finished : [];
-      const v = judgeGoal(g, { logs, items, finished, today });
-      if (v) out.set(g.id, v);
+      const v = verdictOf(g, ctx);
+      if (v) verdicts.set(g.id, v);
     }
-    return out;
+    return { verdicts, stuck: stuckBehind(goals.filter((g) => !g.doneAt && !g.archivedAt), ctx), sessions: weekSessions(ctx, today).length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goals, today, version]);
   const having = (...s: GoalStatus[]) => active.filter((g) => s.includes(verdicts.get(g.id)?.status as GoalStatus)).length;
-  const summary = [[having("on"), "on track"], [having("behind", "over"), "need attention"], [having("reached"), "reached"], [having("soon"), "start later"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
+  const summary = [[having("on"), "on track"], [having("behind", "over"), "need attention"], [having("reached"), "reached"], [having("soon"), "start later"], [having("paused"), "paused"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
   const ahead = today ? stagesAhead(active, today, quarterEnd) : null;
 
   return (
@@ -86,6 +105,36 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
           }}
         />
       )}
+      {steps && <StepsWindow goal={steps} onClose={() => setSteps(null)} onSaved={onMessage} />}
+      {behind && <GoalBehind goal={behind.goal} stuck={behind.stuck} onClose={() => setBehind(null)} onDone={onMessage} />}
+      {week && today && (
+        <GoalWeek
+          today={today}
+          onClose={() => setWeek(false)}
+          onAdded={(text) => {
+            setVersion((v) => v + 1);
+            onMessage(text);
+          }}
+        />
+      )}
+      {sessions > 0 && !arranging && (
+        <button onClick={() => setWeek(true)} className="flex min-h-11 items-center gap-2 rounded-[14px] bg-gold px-3.5 py-2 text-left text-sm font-extrabold text-bf-ontag">
+          <span className="min-w-0 flex-1">
+            {sessions} {sessions === 1 ? "step" : "steps"} for your goals this week
+          </span>
+          Plan them
+        </button>
+      )}
+      {!arranging &&
+        stuck.slice(0, 1).map((s) => ( // one at a time; the next comes once it's decided
+          <button key={s.goal.id} onClick={() => setBehind(s)} className="flex min-h-11 items-center gap-2 rounded-[14px] bg-bf-s1 px-3.5 py-2 text-left text-sm font-extrabold ring-2 ring-bf-late">
+            <span className="min-w-0 flex-1 break-words">
+              {s.goal.name} has been behind for {s.stuck.weeks} weeks
+              {stuck.length > 1 && <span className="font-medium text-bf-muted"> · {stuck.length - 1} more</span>}
+            </span>
+            Decide
+          </button>
+        ))}
 
       {ahead && today && !arranging && (
         <section aria-label="Stages ahead" className="rounded-[14px] bg-bf-s1 px-3.5 py-2.5">
@@ -138,7 +187,7 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
       {today && !arranging && (
         <ul className="grid gap-2 sm:grid-cols-2">
           {shown.map((g) => (
-            <GoalTile key={g.id} goal={g} verdict={verdicts.get(g.id) ?? null} onEdit={() => setGuide({ goal: g })} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
+            <GoalTile key={g.id} goal={g} verdict={verdicts.get(g.id) ?? null} onEdit={() => setGuide({ goal: g })} onSteps={() => setSteps(g)} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
           ))}
         </ul>
       )}
@@ -195,7 +244,7 @@ const StageTick = ({ label, onClick }: { label: string; onClick: () => void }) =
   </button>
 );
 
-const STATUS: Record<GoalStatus, string> = { soon: "Starts later", on: "On track", behind: "Behind", over: "Over", reached: "Reached" };
+const STATUS: Record<GoalStatus, string> = { soon: "Starts later", on: "On track", behind: "Behind", over: "Over", reached: "Reached", paused: "Paused" };
 
 const Bar = ({ name, percent, coloured }: { name: string; percent: number; coloured: boolean }) => (
   <div className={`h-1.5 overflow-hidden rounded-full ${coloured ? "bg-black/15" : "bg-bf-s2"}`} role="progressbar" aria-label={`Progress on “${name}”`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
@@ -203,7 +252,7 @@ const Bar = ({ name, percent, coloured }: { name: string; percent: number; colou
   </div>
 );
 
-function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, onMessage }: { goal: Goal; verdict: GoalVerdict | null; onEdit: () => void; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
+function GoalTile({ goal, verdict, today, version, onEdit, onSteps, onChange, onOpenDay, onMessage }: { goal: Goal; verdict: GoalVerdict | null; onEdit: () => void; onSteps: () => void; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
   const [amount, setAmount] = useState("");
   const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -237,11 +286,15 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
   const colour = area?.color ?? (tag && tagColor(tag));
   const coloured = Boolean(colour) && !stuck;
   const status = verdict?.status;
+  const paused = isPaused(goal, today);
+  const ended = !!goal.by && goal.by < today && status !== "reached";
+  const books = goal.source === BOOKS_SOURCE;
+  const gone = measuredGoals()[goal.id]?.missing ?? [];
   const openStages = (goal.stages ?? []).filter((s) => !s.doneAt);
   const late = new Set(lateStages(goal, today).map((s) => s.id));
   // Logged here rather than by the day log: an amount, a reading, or today's tick.
   const logs = goal.kind && goal.kind !== "project" && !goal.source && hasStarted(goal, today);
-  const last = goal.entries?.at(-1);
+  const last = books ? undefined : goal.entries?.at(-1);
   const tickedToday = goal.kind === "habit" && goal.entries?.some((e) => e.date === today);
   const logAmount = (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,6 +341,9 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
                 <button role="menuitem" onClick={() => (onEdit(), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
                   Edit goal
                 </button>
+                <button role="menuitem" onClick={() => (onSteps(), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
+                  Choose steps
+                </button>
                 <button role="menuitem" onClick={() => (setGoalArchived(goal.id, true), setMenu(false), onMessage(`Archived “${goal.name}”`))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
                   Archive goal
                 </button>
@@ -316,8 +372,39 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
             )}
           </div>
           {verdict.fraction !== null && <Bar name={goal.name} percent={Math.round(verdict.fraction * 100)} coloured={coloured} />}
-          <p className={`font-bfm text-[11.5px] ${muted}`}>{status === "soon" ? `Starts ${formatShortDate(goalStart(goal))}` : verdict.detail}</p>
-          {status === "behind" && (
+          <p className={`font-bfm text-[11.5px] ${muted}`}>{status === "soon" ? `Starts ${formatShortDate(goalStart(goal))}. Nothing is asked of you before then` : verdict.detail}</p>
+          {paused && status !== "reached" && (
+            <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
+              Paused until {formatShortDate(goal.pausedUntil!)}
+              <button onClick={() => patchGoal(goal.id, { pausedUntil: undefined })} className={chip}>
+                Go on now
+              </button>
+            </p>
+          )}
+          {!ended && verdict.forecast && <p className="text-[13px] font-bold">{verdict.forecast}</p>}
+          {goal.source && <p className={`text-xs ${muted}`}>{sourceLine(goal)}</p>}
+          {gone.length > 0 && (
+            <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
+              {gone.length === 1 ? "An account this goal counted is" : `${gone.length} accounts this goal counted are`} no longer in Money, so it&apos;s left out.
+              <button onClick={() => patchGoal(goal.id, { accounts: goal.accounts?.filter((a) => !gone.includes(a)) })} className={chip}>
+                OK
+              </button>
+            </p>
+          )}
+          {ended && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="w-full text-[13px] font-bold">
+                Ended {formatShortDate(goal.by!)} with {verdict.label}
+              </p>
+              <button onClick={onEdit} className={`${chip} min-h-9`}>
+                Give it longer
+              </button>
+              <button onClick={() => (setGoalArchived(goal.id, true), onMessage(`Archived “${goal.name}”`))} className={`${chip} min-h-9`}>
+                Let it go
+              </button>
+            </div>
+          )}
+          {status === "behind" && !ended && (
             <p className="text-[13px] font-bold">
               What&apos;s in the way? Add a smaller step below, or{" "}
               <button onClick={onEdit} className="underline underline-offset-2">
@@ -328,6 +415,15 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
           )}
         </div>
       )}
+      {!paused && status !== "reached" && ((!goal.kind && !goal.stages?.length) || (goal.kind === "project" && !goal.stages?.length)) && (
+        <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
+          No forecast: this goal has no {goal.kind ? "stages" : "number or stages"} yet
+          <button onClick={onEdit} className={chip}>
+            {goal.kind ? "Add stages" : "Add them"}
+          </button>
+        </p>
+      )}
+      {books && hasStarted(goal, today) && <Counted goal={goal} today={today} chip={chip} field={coloured ? ON_TILE : FIELD} muted={muted} />}
       {logs && goal.kind === "habit" && (
         <button onClick={() => (tickedToday ? removeGoalEntry(goal.id, goal.entries!.find((e) => e.date === today)!.id) : logGoal(goal.id, today, 1))} aria-pressed={tickedToday} className={`${chip} min-h-9 self-start`}>
           {tickedToday ? "✓ Done today" : "Did it today"}
@@ -351,13 +447,18 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
       )}
       {!!goal.stages?.length && (
         <ul aria-label={`Stages of “${goal.name}”`} className="flex flex-col text-sm font-semibold">
-          {openStages.slice(0, 4).map((s) => (
+          {openStages.slice(0, 4).map((s, i) => (
             <li key={s.id} className="flex items-center gap-2">
               <StageTick label={`Finish stage “${s.text}”`} onClick={() => setGoalStage(goal.id, s.id, true)} />
               <span className="min-w-0 flex-1 break-words">
                 {s.text}
                 {s.by && <span className={`font-bfm text-[11px] font-normal ${late.has(s.id) && !coloured ? "text-bf-late" : muted}`}> {late.has(s.id) ? "was due" : "by"} {formatShortDate(s.by)}</span>}
               </span>
+              {i === 0 && hasStarted(goal, today) && !paused && !progress.open.some((o) => o.todo.goalStep === s.id) && (
+                <button onClick={() => (addGoalTask(today, goal, s, 60), onChange(), onMessage(`Added “${s.text}” to today`))} aria-label={`Do stage “${s.text}” today`} title="Ticking the task ticks the stage" className={chip}>
+                  + Today
+                </button>
+              )}
             </li>
           ))}
           {openStages.length < goal.stages.length && (
@@ -373,6 +474,11 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
       {status === "reached" && (
         <button onClick={() => setGoalDone(goal.id, true)} className={`${chip} min-h-9 self-start`}>
           You made it. Mark done
+        </button>
+      )}
+      {status === "reached" && goal.kind !== "project" && (
+        <button onClick={onEdit} className={`self-start text-[13px] font-bold underline underline-offset-2`}>
+          Aim higher
         </button>
       )}
       {!verdict && progress.percent !== null && <Bar name={goal.name} percent={progress.percent} coloured={coloured} />}
@@ -391,6 +497,14 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
           ))}
         </ul>
       )}
+      {!!goal.work?.length && status !== "reached" && (
+        <p className="break-words text-[13px] font-semibold">
+          {goal.work.map((w) => `${w.text} (${fmtDuration(w.minutes)}, ${timesLabel(w)})`).join(" · ")}{" "}
+          <button onClick={onSteps} aria-label={`Change the steps of “${goal.name}”`} className="underline underline-offset-2">
+            change
+          </button>
+        </p>
+      )}
       {next && (
         <div className={`flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-[13px] font-bold ${coloured ? "bg-black/10" : "bg-bf-s2"}`}>
           <button onClick={() => onOpenDay(next.date)} className="min-w-0 flex-1 break-words text-left underline-offset-2 hover:underline">
@@ -404,9 +518,72 @@ function GoalTile({ goal, verdict, today, version, onEdit, onChange, onOpenDay, 
         </div>
       )}
       {stuck && <p className="text-sm font-bold text-bf-late">No next step planned. What&apos;s the smallest thing you could do? Add a step:</p>}
+      {stuck && (
+        <button onClick={onSteps} className={`${chip} min-h-9 self-start`}>
+          Help me with steps
+        </button>
+      )}
       <form onSubmit={addStep}>
         <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a step: Book a race sat 9am, or Run 3x week" aria-label={`Add a step to “${goal.name}”`} className={`${coloured ? ON_TILE : FIELD} w-full`} />
       </form>
     </li>
+  );
+}
+
+// Where a goal's number comes from, in a few words.
+function sourceLine(goal: Goal): string {
+  if (goal.source === BOOKS_SOURCE) return "Counts books you finish in Books";
+  if (goal.source === TASKS_SOURCE) return "Counts the steps you finish";
+  if (goal.source === WEIGHT_SOURCE) return "Uses the weight in your check-in";
+  if (goal.source === SAVINGS_SOURCE) {
+    const last = measuredGoals()[goal.id]?.points?.at(-1);
+    return last ? `From Money, filled in up to ${new Date(`${last.date}T00:00:00`).toLocaleDateString("en-US", { month: "long" })}` : "From Money. No month is filled in yet";
+  }
+  if (fromMoney(goal)) return "Counts one kind of spending in Money";
+  const item = allLogItems().find((i) => i.id === goal.source);
+  return item ? `Counts ${item.label} in the day log` : "";
+}
+
+// The books a goal has counted. One can be left out, and a paper book added by hand.
+function Counted({ goal, today, chip, field, muted }: { goal: Goal; today: string; chip: string; field: string; muted: string }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const inside = (goal.entries ?? []).filter((e) => e.date >= goalStart(goal) && !(goal.by && e.date > goal.by)).reverse();
+  const out = new Set(goal.skip);
+  const last = inside.find((e) => !out.has(e.id));
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    addGoalEntries(goal.id, [{ id: crypto.randomUUID(), date: today, n: 1, name: name.trim().slice(0, 120) }]);
+    setName("");
+  };
+  return (
+    <div className="text-[13px]">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-h-9 font-bold underline underline-offset-2">
+        {last ? `Last: ${last.name ?? fmtCount(last.n, goal.unit)}, ${formatShortDate(last.date)}` : "Nothing counted yet"} {open ? "▴" : "▾"}
+      </button>
+      {open && (
+        <>
+          <ul aria-label={`Counted for “${goal.name}”`}>
+            {inside.map((e) => (
+              <li key={e.id} className="flex min-h-9 items-center gap-2">
+                <span className={`min-w-0 flex-1 break-words font-semibold ${out.has(e.id) ? "line-through opacity-60" : ""}`}>
+                  {e.name ?? fmtCount(e.n, goal.unit)} <span className={`font-bfm text-[11px] font-normal ${muted}`}>{formatShortDate(e.date)}</span>
+                </span>
+                <button onClick={() => (isBookEntry(e) ? skipGoalEntry(goal.id, e.id, !out.has(e.id)) : removeGoalEntry(goal.id, e.id))} aria-label={`${!isBookEntry(e) ? "Remove" : out.has(e.id) ? "Count" : "Don't count"} “${e.name ?? "this one"}”`} className="shrink-0 text-xs font-bold underline underline-offset-2">
+                  {!isBookEntry(e) ? "Remove" : out.has(e.id) ? "Count it" : "Don't count"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form onSubmit={add} className="mt-1 flex gap-1.5">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A paper book" aria-label={`Add a paper book to “${goal.name}”`} className={`${field} min-w-0 flex-1`} />
+            <button type="submit" className={chip}>
+              Add
+            </button>
+          </form>
+        </>
+      )}
+    </div>
   );
 }

@@ -2,17 +2,19 @@
 
 import { useState } from "react";
 import { canAutoSchedule } from "@/lib/autoSchedule";
+import { answerWeek, removeGoalTasks, weekAnswered } from "@/lib/goalSteps";
 import { loadChecks } from "@/lib/push";
 import { missedBlocks } from "@/lib/reminders";
-import { binTodo, DEFAULT_DURATION, getAskWhy, moveTodoToDate, scheduleTodo, shiftDate, toggleTodo, type Todo } from "@/lib/todos";
+import { binTodo, DEFAULT_DURATION, getAskWhy, moveTodoToDate, scheduleTodo, shiftDate, toggleTodo, weekday, type Todo } from "@/lib/todos";
 import { Icon } from "./Icon";
 import { formatShortDate, fmtTime } from "./planner";
 import { BTN, PRIMARY } from "./TaskDetails";
+import { GoalWeek } from "./GoalWeek";
 import { AutoPlan } from "./Tools";
 import type { Day } from "./useDay";
 import { Window } from "./Window";
 
-export type Moment = "plan" | "night"; // the windows; a re-plan is the plan on a day with missed blocks
+export type Moment = "plan" | "night" | "week"; // the windows; a re-plan is the plan on a day with missed blocks
 
 const NOON = 12 * 60;
 const MORE = 15; // minutes "more time" gives from now
@@ -27,12 +29,30 @@ function hidden(today: string): string[] {
   }
 }
 
-// One line at now on today, when there is something to ask: why tasks moved, what's left at night, blocks that ended
-// unticked, or a plan for the morning. The same moments reach a closed app as notifications (dueChecks).
-export function MomentStrip({ day, onOpen, onWhy }: { day: Day; onOpen: (m: Moment) => void; onWhy: () => void }) {
-  const [, redraw] = useState(0);
-  const { todos, date, today, now, refresh, flash } = day;
+type Ask = { kind: "why" | "night" | "behind" | "ended" | "week" | "plan"; key: string; missed: Todo[] };
+
+// What the planner asks now, if anything. From Monday to Wednesday it offers the week's steps for the goals, once.
+export function currentAsk({ todos, date, today, now, attention }: Pick<Day, "todos" | "date" | "today" | "now" | "attention">): Ask | null {
   if (!date || date !== today || !now) return null;
+  const put = hidden(today);
+  const ask = (kind: Ask["kind"], key: string = kind, missed: Todo[] = []): Ask | null => (put.includes(key) ? null : { kind, key, missed });
+  if (getAskWhy().length) return { kind: "why", key: "why", missed: [] };
+  const checks = loadChecks();
+  if (checks && now >= checks.night) return todos.some((t) => !t.completed && !t.dailyId && !t.calendarId) ? ask("night") : null;
+  const missed = checks ? missedBlocks(todos, now) : [];
+  if (missed.length > 1) return ask("behind", `behind:${missed.length}`, missed);
+  if (missed.length === 1) return ask("ended", `ended:${missed[0].id}:${missed[0].start! + (missed[0].duration ?? DEFAULT_DURATION)}`, missed);
+  if ([1, 2, 3].includes(weekday(today)) && attention.goals.week > 0 && !weekAnswered(today)) return ask("week");
+  if (checks && now >= checks.morning && now < NOON && todos.some(canAutoSchedule)) return ask("plan");
+  return null;
+}
+
+// One line at now on today, when there is something to ask: why tasks moved, what's left at night, blocks that ended
+// unticked, the week's steps for the goals, or a plan for the morning. The same moments reach a closed app as notifications (dueChecks).
+export function MomentStrip({ day, onOpen, onWhy, onHide }: { day: Day; onOpen: (m: Moment) => void; onWhy: () => void; onHide: () => void }) {
+  const { todos, date, today, now, refresh, flash } = day;
+  const ask = currentAsk(day);
+  if (!ask || !date || !today) return null;
   const put = hidden(today);
   const hide = (key: string) => {
     try {
@@ -40,7 +60,8 @@ export function MomentStrip({ day, onOpen, onWhy }: { day: Day; onOpen: (m: Mome
     } catch {
       // Storage unavailable: it just comes back.
     }
-    redraw((n) => n + 1);
+    if (key === "week") answerWeek(today);
+    onHide();
   };
   const row = (key: string, text: string, buttons: [string, () => void][], canHide = true) => (
     <section aria-label="The planner asks" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-gold px-3.5 py-2.5 text-bf-ontag">
@@ -58,22 +79,18 @@ export function MomentStrip({ day, onOpen, onWhy }: { day: Day; onOpen: (m: Mome
     </section>
   );
 
-  const why = getAskWhy().length;
-  if (why) return row("why", why === 1 ? "A task moved. What got in the way?" : `${why} tasks moved. What got in the way?`, [["Say why", onWhy]], false);
-  const checks = loadChecks();
-  if (!checks) return null;
-  const left = todos.filter((t) => !t.completed && !t.dailyId && !t.calendarId).length;
-  if (now >= checks.night) return left && !put.includes("night") ? row("night", `${left} left today. Where should ${left === 1 ? "it" : "they"} go?`, [["Sort them out", () => onOpen("night")]]) : null;
-  const missed = missedBlocks(todos, now);
-  if (missed.length > 1) {
-    const key = `behind:${missed.length}`;
-    return put.includes(key) ? null : row(key, `${missed.length} blocks not done. Re-plan the rest of the day?`, [["Re-plan", () => onOpen("plan")]]);
+  const { key, missed } = ask;
+  if (ask.kind === "why") {
+    const why = getAskWhy().length;
+    return row(key, why === 1 ? "A task moved. What got in the way?" : `${why} tasks moved. What got in the way?`, [["Say why", onWhy]], false);
   }
-  if (missed.length === 1) {
+  if (ask.kind === "night") {
+    const left = todos.filter((t) => !t.completed && !t.dailyId && !t.calendarId).length;
+    return row(key, `${left} left today. Where should ${left === 1 ? "it" : "they"} go?`, [["Sort them out", () => onOpen("night")]]);
+  }
+  if (ask.kind === "behind") return row(key, `${missed.length} blocks not done. Re-plan the rest of the day?`, [["Re-plan", () => onOpen("plan")]]);
+  if (ask.kind === "ended") {
     const [t] = missed;
-    const end = t.start! + (t.duration ?? DEFAULT_DURATION);
-    const key = `ended:${t.id}:${end}`;
-    if (put.includes(key)) return null;
     const more = () => {
       scheduleTodo(t.id, { start: t.start!, duration: Math.min(24 * 60, now + MORE) - t.start! }, date);
       refresh();
@@ -82,10 +99,29 @@ export function MomentStrip({ day, onOpen, onWhy }: { day: Day; onOpen: (m: Mome
     const buttons: [string, () => void][] = [["Done", () => (toggleTodo(t.id, date), refresh())]];
     // A repeat's time and day are every day's, so it can only be ticked or left.
     if (!t.dailyId) buttons.push([`+${MORE} min`, more], ["Re-plan", () => onOpen("plan")]);
-    return row(key, `“${t.text}” ended at ${fmtTime(end)}. Did you finish?`, buttons);
+    return row(key, `“${t.text}” ended at ${fmtTime(t.start! + (t.duration ?? DEFAULT_DURATION))}. Did you finish?`, buttons);
   }
-  if (now >= checks.morning && now < NOON && todos.some(canAutoSchedule) && !put.includes("plan")) return row("plan", "Shall we fit your tasks into the day?", [["Plan my day", () => onOpen("plan")]]);
-  return null;
+  const { week, nudges } = day.attention.goals;
+  if (ask.kind === "week") return row(key, `${week} ${week === 1 ? "step" : "steps"} for your goals this week. Shall we find time?`, [["Show me", () => onOpen("week")]]);
+  return row(key, nudges.length ? `Shall we fit your tasks and ${nudges.length} ${nudges.length === 1 ? "goal" : "goals"} into the day?` : "Shall we fit your tasks into the day?", [["Plan my day", () => onOpen("plan")]]);
+}
+
+// The week's steps for the goals, from the strip or the timeline.
+export function WeekWindow({ day, onClose }: { day: Day; onClose: () => void }) {
+  return (
+    <GoalWeek
+      today={day.today!}
+      onClose={onClose}
+      onAdded={(text, added) => {
+        day.refresh();
+        day.flash(text, () => {
+          removeGoalTasks(added);
+          day.setMessage(null);
+          day.refresh();
+        });
+      }}
+    />
+  );
 }
 
 // The day's plan in a window, from the strip or a notification.

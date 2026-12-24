@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { goalArea } from "@/lib/goals";
+import type { PlacedNudge } from "@/lib/goalWork";
 import { DEFAULT_DURATION, type Todo } from "@/lib/todos";
 import type { HabitDone } from "@/lib/plannerHabits";
 import { hhmm, laneMarks, timelineFrom, type DayMark } from "@/lib/plannerToday";
@@ -64,7 +66,7 @@ export function QuickAdd({ start, style, onDone }: { start: number; style?: Reac
 // time and the first block (06:00 if neither) to midnight, scrolled to now on today. It has the time now, blocks in their tag colours, the time now, and the
 // Done lane down the right edge (wake, sleep, water, habits and what was ticked without a block of its own; a block
 // shows its own tick time). Tap a gap to add; drag a block to move it, or its bottom edge to change its length.
-export function Timeline({ todos, log, habits, date, now, actions, external }: { todos: Todo[]; log: DayLog; habits?: HabitDone[]; date: string; now: number | null; actions: ScheduleActions; external?: CalEvent[] }) {
+export function Timeline({ todos, log, habits, date, now, actions, external, offers, onOffer }: { todos: Todo[]; log: DayLog; habits?: HabitDone[]; date: string; now: number | null; actions: ScheduleActions; external?: CalEvent[]; offers?: PlacedNudge[]; onOffer?: (n: PlacedNudge) => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<number | null>(null);
@@ -205,6 +207,22 @@ export function Timeline({ todos, log, habits, date, now, actions, external }: {
           );
         })}
         <div data-slot="1" className={`absolute inset-y-0 left-0 ${marks.length ? LANE_RIGHT : "right-0"}`}>
+          {offers?.map((n) => (
+            <button
+              key={n.goal.id}
+              data-testid="goal-offer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOffer?.(n);
+              }}
+              aria-label={`Add “${n.work.text}” at ${fmtTime(n.start!)}`}
+              className="absolute inset-x-0 z-[1] flex items-start gap-2 overflow-hidden rounded-lg border-2 border-dashed px-2 py-0.5 text-left text-xs font-bold leading-tight"
+              style={{ top: px(n.start!), height: Math.max(px(n.start! + n.minutes) - px(n.start!), 24), borderColor: goalArea(n.goal.area)?.color ?? "currentColor" }}
+            >
+              <span className="min-w-0 flex-1 truncate">{n.work.text}?</span>
+              <span className="shrink-0">Add</span>
+            </button>
+          ))}
           {blocks.map((t) => {
             const resizing = resize.preview?.id === t.id;
             const duration = resizing ? resize.preview!.duration : t.duration ?? DEFAULT_DURATION;
