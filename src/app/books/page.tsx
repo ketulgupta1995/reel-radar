@@ -736,7 +736,7 @@ export default function BooksPage() {
                     />
                   </section>
                 )}
-                <div className={`grid gap-x-9 gap-y-7 ${articles.length > 0 && finishedBooks.length > 0 ? "lg:grid-cols-2" : ""}`}>
+                <div className={`grid grid-cols-1 gap-x-9 gap-y-7 ${articles.length > 0 && finishedBooks.length > 0 ? "lg:grid-cols-2" : ""}`}>
                   {articles.length > 0 && (
                     <Articles
                       queue={queue}

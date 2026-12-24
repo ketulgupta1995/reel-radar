@@ -6,8 +6,11 @@ import { epubFile } from "@/test/epub";
 import { routeFetch } from "@/test/pages";
 import { addUpload, savePosition } from "@/lib/books";
 import { addEntry, setFinished } from "@/lib/booksDoc";
+import BooksLayout from "./layout";
 import BooksPage from "./page";
 import { spineWidth } from "./Shelf";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/books" }));
 
 configure({ asyncUtilTimeout: 5000 });
 vi.setConfig({ testTimeout: 20_000 });
@@ -82,6 +85,20 @@ describe("The shelves", () => {
     expect(more.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(more);
     expect(more.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // jsdom has no layout, so this checks the classes that keep the page as wide as a phone.
+  it("lets no long title or word widen the page", async () => {
+    const here = await book("Here");
+    addEntry({ ...here, id: "abcdef0123456789", title: "A long article title ".repeat(6), source: "article", sourceId: "article:https://example.com/p" });
+    const { container } = render(
+      <BooksLayout>
+        <BooksPage />
+      </BooksLayout>
+    );
+    const articles = await screen.findByRole("region", { name: "Articles" });
+    expect(articles.parentElement!.classList).toContain("grid-cols-1");
+    expect(container.firstElementChild!.classList).toContain("break-words");
   });
 
   it("keeps search behind its button once you have books, and clears it on closing", async () => {

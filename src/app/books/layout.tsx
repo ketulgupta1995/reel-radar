@@ -10,7 +10,7 @@ const reading = Source_Serif_4({ subsets: ["latin"], variable: "--font-reading",
 // Three tabs (Library is current on a book too, by its prefix): a phone gets the bottom bar (not on a book's page), a laptop the rail (neither on a book's page). Server component: no functions in props.
 export default function BooksLayout({ children }: { children: ReactNode }) {
   return (
-    <div data-theme="dark" className={`bf ${bfFonts} ${reading.variable} min-h-screen bg-bf-bg font-bfd text-bf-ink`}>
+    <div data-theme="dark" className={`bf ${bfFonts} ${reading.variable} min-h-screen break-words bg-bf-bg font-bfd text-bf-ink`}>
       <AppFrame
         app="books"
         label="Books"
