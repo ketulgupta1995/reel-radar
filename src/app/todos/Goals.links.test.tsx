@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
 import { addEntry, setFinished } from "@/lib/booksDoc";
-import { addGoal, loadGoals } from "@/lib/plannerSettings";
-import { loadTodos, saveTodos, type Todo } from "@/lib/todos";
+import { addGoal, loadGoals, setLogTarget } from "@/lib/plannerSettings";
+import { loadTodos, saveTodos, shiftDate, type Todo } from "@/lib/todos";
 import { Goals } from "./Goals";
 
 // Thursday 2026-03-05, in the week of Monday 2026-03-02.
@@ -342,5 +342,69 @@ describe("the week's steps", () => {
     if (d.queryByText("Leave them out")) fireEvent.click(d.getByText("Leave them out"));
     fireEvent.click(d.getByText("Not now"));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("habits that help", () => {
+  const logDays = (n: number, log: object) => localStorage.setItem("reel-radar-planner-log", JSON.stringify({ items: Array.from({ length: n }, (_, i) => ({ date: shiftDate(TODAY, -i), log, updatedAt: 1 })) }));
+  const weight = { kind: "level" as const, target: 62, from: 74, unit: "kg", source: "weight", startOn: "2026-01-01" };
+
+  it("are picked for a new weight goal, and its card shows their week", async () => {
+    setLogTarget("walk", { kind: "daily", n: 2000 });
+    logDays(2, { counts: { walk: 2500 }, weight: 74 });
+    show();
+    press(await screen.findByText("Health").then(() => /Health/));
+    press("Reach a healthy weight");
+    type("Target", "62");
+    type("Starts at", "74");
+    press("Next");
+    press("Next");
+    expect(screen.getByRole("button", { name: /^Walk 2,000/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByLabelText("Step")).toBeNull(); // no made-up Walk step beside the habit
+    expect(screen.queryByRole("button", { name: /^Walk 30m/ })).toBeNull();
+    press(/^Yoga/);
+    press("Show all habits");
+    press(/^Water/);
+    press("Add goal");
+    const habits = within(await screen.findByRole("list", { name: "Habits of “Reach a healthy weight”" }));
+    expect(habits.getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Walk 2 of 7", "Water 0 of 7"]);
+    expect(loadGoals()[0]).toMatchObject({ habits: ["walk", "water"], source: "weight" });
+    expect(loadGoals()[0].work).toBeUndefined();
+    expect(screen.queryByText(/No next step/)).toBeNull();
+    // Editing something else keeps them.
+    option("Reach a healthy weight", "Edit goal");
+    type("Target", "63");
+    press("Save goal");
+    expect(loadGoals()[0]).toMatchObject({ target: 63, habits: ["walk", "water"] });
+  });
+
+  it("can be taken out again", async () => {
+    addGoal("Weight", "2026-12-31", { ...weight, habits: ["walk"] });
+    show();
+    fireEvent.click(await screen.findByLabelText("Change the habits of “Weight”"));
+    press(/^Walk/);
+    press("Save steps");
+    expect(loadGoals()[0].habits).toBeUndefined();
+    option("Weight", "Choose steps");
+    press("Save steps");
+    expect(onMessage).toHaveBeenLastCalledWith("2 habits for “Weight”");
+  });
+
+  it("say what to look at first when the goal stays behind", async () => {
+    setLogTarget("walk", { kind: "daily", n: 2000 });
+    logDays(64, { counts: { walk: 100 }, weight: 74 });
+    addGoal("Weight", "2026-12-31", { ...weight, habits: ["walk"] });
+    const first = show();
+    press(await screen.findByText("Decide").then(() => /has been behind for/));
+    expect(screen.getByText(/Walk was done about 0 of 7 days a week/)).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /^Keep 62 kg by/ }).getAttribute("aria-checked")).toBe("true");
+    press("Change the habits");
+    expect(screen.queryByRole("button", { name: /^Weigh myself/ })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Steps for “Weight”" })).toBeTruthy();
+    first.unmount();
+    logDays(64, { counts: { walk: 2500 }, weight: 74 });
+    show();
+    press(await screen.findByText("Decide").then(() => /has been behind for/));
+    expect(screen.getByText(/You kept your habits/)).toBeTruthy();
   });
 });

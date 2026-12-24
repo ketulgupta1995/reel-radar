@@ -1,6 +1,6 @@
 // Habits: how a day-log item is going against its target (pure). An item without a target counts a day
 // as done when it's ticked or has a count, as before targets existed. See LogTarget in plannerSettings.
-import { WATER_ID, type LogItemDef } from "./plannerSettings";
+import { activeLogItems, WATER_ID, waterGoal, type LogItemDef } from "./plannerSettings";
 import { dayStatus, valueOf, type DayStatus } from "./reminders";
 import { weekStart } from "./plannerStats";
 import { shiftDate, weekday, type DayLog } from "./todos";
@@ -13,6 +13,19 @@ const MAX_WEEKS = 104;
 
 // Water as a habit: its own tile, its amount in DayLog.water, and its goal from waterGoal().
 export const waterItem = (goal: number): LogItemDef => ({ id: WATER_ID, label: "Water", kind: "number", unit: "ml", order: -1, target: { kind: "daily", n: goal } });
+
+// What a goal can pick as habits that help: the day log's items, and water.
+export const pickableHabits = (): LogItemDef[] => [...activeLogItems(), waterItem(waterGoal())];
+
+// How many days a week an item asks for: its own days or times, else every day. Undefined without a target.
+export const weekDays = ({ target: t }: LogItemDef): number | undefined => (!t ? undefined : t.kind === "week" ? t.n : (t.days?.length ?? 7));
+// The days of the week holding `date`, up to it, that the item was done on.
+export const doneInWeek = (logs: Record<string, DayLog>, item: LogItemDef, date: string): number => {
+  const start = weekStart(date);
+  let n = 0;
+  for (let d = start; d <= date; d = shiftDate(d, 1)) if (dayStatus(logs[d], item, d) === "done") n++;
+  return n;
+};
 
 // The habits done on a day, with when (minutes after midnight), for the timeline: a tick, or a number that has met its
 // target (`note` is its amount). One without a time (filled in on a later day) isn't placed.

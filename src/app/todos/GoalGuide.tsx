@@ -9,7 +9,7 @@ import { activeGoals, addGoal, updateGoal, useLogItems, type Goal } from "@/lib/
 import { parseQuickAdd } from "@/lib/quickAdd";
 import { addTodo, getTodayDate, shiftDate, syncPlanner } from "@/lib/todos";
 import { GoalSource, type SourceDraft } from "./GoalSource";
-import { firstWork, StepIdeas } from "./GoalSteps";
+import { firstSteps, StepIdeas } from "./GoalSteps";
 import { Icon } from "./Icon";
 import { formatShortDate } from "./planner";
 import { BTN, FIELD, FOOT, PRIMARY, Section, WIDE } from "./TaskDetails";
@@ -52,6 +52,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
   const source = link.source ?? "";
   const setSource = (s: string) => setLink({ source: s || undefined });
   const [work, setWork] = useState<GoalWork[] | null>(goal ? (goal.work ?? []) : null); // null: not come to yet
+  const [habits, setHabits] = useState<string[]>(goal?.habits ?? []);
   const [load, setLoad] = useState<Load | null>(null); // too much with this goal: what to do is being asked
   const [fit, setFit] = useState<Fit>("later");
   const [id] = useState(goal?.id ?? newId);
@@ -97,6 +98,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
     startOn: startOn || undefined,
     ...(counts ? { target: num(target), unit: kind === "habit" ? undefined : unit, ...link } : {}),
     ...(work?.length ? { work } : {}),
+    ...(habits.length && kind !== "habit" ? { habits } : {}),
     ...(kind === "level" ? { from: num(from) } : {}),
     ...(kind === "habit" || kind === "limit" ? { per } : {}),
     stages: [...stages, ...(stage.trim() ? [{ id: newId(), text: stage.trim() }] : []), ...(quarter.trim() ? [{ id: newId(), text: quarter.trim(), by: quarterDay }] : [])],
@@ -109,8 +111,12 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
     }
     if (step === 2 && by && startOn && by < startOn) return setProblem("The end is before the start");
     setProblem("");
-    // The first idea is there to begin with; it follows the goal until the steps are changed.
-    if (step === 2 && !work) setWork(firstWork({ ...build(), name, by: by || undefined }, today));
+    // Habits that help, or else the first idea, are there to begin with.
+    if (step === 2 && !work) {
+      const start = firstSteps({ ...build(), name, by: by || undefined }, today);
+      setWork(start.work);
+      setHabits(start.habits);
+    }
     setStep(step + 1);
   };
   const draft = (plan: GoalPlan = build()): Goal => ({ ...cleanPlan(plan), id, name: name.trim(), createdAt: Date.now(), ...(by ? { by } : {}) });
@@ -358,7 +364,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
           </>
         )}
 
-        {at(3) && <StepIdeas goal={{ ...build(), name, by: by || undefined }} work={work ?? []} onChange={setWork} />}
+        {at(3) && <StepIdeas goal={{ ...build(), name, by: by || undefined }} work={work ?? []} onChange={setWork} habits={habits} onHabits={setHabits} />}
         {step === 3 && !load && (
           <Section label={startOn > today ? `Something small to start with on ${formatShortDate(startOn)}` : "Something small to start with today"}>
             <input value={first} onChange={(e) => setFirst(e.target.value)} aria-label="First step" placeholder={hint} className={`${FIELD} min-h-11`} />

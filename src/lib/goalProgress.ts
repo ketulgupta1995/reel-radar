@@ -41,10 +41,10 @@ export const goalStart = (g: Goal): string => g.startOn ?? toDateString(new Date
 export const hasStarted = (g: Goal, today: string): boolean => goalStart(g) <= today;
 
 // Should the planner ask for this goal's next step? Not before it starts or while it's paused, nor when a habit, a limit
-// or the day log carries it, nor when it has steps of its own to offer.
+// or the day log carries it, nor when it has steps of its own to offer or habits that help.
 const ASKS = [BOOKS_SOURCE, TASKS_SOURCE, SAVINGS_SOURCE];
 export const wantsStep = (g: Goal, today: string): boolean =>
-  hasStarted(g, today) && !isPaused(g, today) && g.kind !== "habit" && g.kind !== "limit" && (!g.source || ASKS.includes(g.source)) && !g.work?.length;
+  hasStarted(g, today) && !isPaused(g, today) && g.kind !== "habit" && g.kind !== "limit" && (!g.source || ASKS.includes(g.source)) && !g.work?.length && !g.habits?.length;
 
 export const lateStages = (g: GoalPlan, today: string): GoalStage[] => (g.stages ?? []).filter((s) => !s.doneAt && s.by && s.by < today);
 

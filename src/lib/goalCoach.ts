@@ -3,7 +3,7 @@ import type { GoalPlan, GoalStage, GoalWork } from "./goals";
 // Helps someone turn a goal into steps, by rules on this device (no request, nothing leaves it): what the goal's name,
 // area and kind suggest, sized by how much there is to do and how long there is. Everything is a suggestion to change.
 
-export type CoachGoal = Pick<GoalPlan, "area" | "kind" | "target" | "unit" | "from" | "per" | "startOn"> & { name: string; by?: string };
+export type CoachGoal = Pick<GoalPlan, "area" | "kind" | "target" | "unit" | "from" | "per" | "startOn" | "source"> & { name: string; by?: string };
 export type StepIdea = Omit<GoalWork, "id"> & { why?: string; pick?: boolean }; // pick: ticked to begin with
 
 type Topic = {
@@ -82,6 +82,22 @@ export function suggestSteps(g: CoachGoal, today: string): StepIdea[] {
     }
   }
   return [{ ...main, pick: true }, ...topic.more.filter((m) => !(g.kind === "habit" && m.times > 0 && m.text === main.text))];
+}
+
+const MOVING = /\b(walk\w*|yoga|gym|exercise|workout|run\w*|cycl\w*|swim\w*|steps)\b/i;
+const HELPS: Record<string, RegExp> = {
+  weight: MOVING,
+  body: MOVING,
+  run: MOVING,
+  piano: /\b(piano|guitar|practi[sc]e|music|sing\w*)\b/i,
+  reading: /\b(read\w*|listen\w*|books?)\b/i,
+  calm: /\b(meditat\w*|yoga|sleep|journal|gratitude)\b/i,
+  write: /\b(writ\w*|journal)\b/i,
+};
+// The day log habits (by label) that would help with this goal. None for a goal that is a habit or a limit itself.
+export function helpfulHabits<T extends { label: string }>(g: Pick<CoachGoal, "name" | "area" | "unit" | "kind">, items: T[]): T[] {
+  const helps = g.kind === "habit" || g.kind === "limit" ? undefined : HELPS[topicOf(g).id];
+  return helps ? items.filter((i) => helps.test(i.label)) : [];
 }
 
 // Stages for a project, from its name.

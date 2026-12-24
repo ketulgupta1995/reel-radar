@@ -18,9 +18,9 @@ const SETTLE = 21; // days a change gets before the planner asks again
 const monthYear = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
 // A goal that has been behind for 3 weeks: what could be done about it, asked once, then not again until later.
-export function GoalBehind({ goal, stuck, onClose, onDone }: { goal: Goal; stuck: Stuck; onClose: () => void; onDone: (message: string) => void }) {
+export function GoalBehind({ goal, stuck, onClose, onDone, onSteps }: { goal: Goal; stuck: Stuck; onSteps: () => void; onClose: () => void; onDone: (message: string) => void }) {
   const today = getTodayDate();
-  const [pick, setPick] = useState<Pick>(stuck.smaller !== undefined ? "smaller" : stuck.restage ? "restage" : stuck.longer ? "longer" : "keep");
+  const [pick, setPick] = useState<Pick>(stuck.habits?.missed ? "keep" : stuck.smaller !== undefined ? "smaller" : stuck.restage ? "restage" : stuck.longer ? "longer" : "keep");
   const [until, setUntil] = useState(`${shiftDate(`${today.slice(0, 7)}-28`, 5).slice(0, 7)}-01`);
   const target = goal.target === undefined ? "it" : targetLabel(goal, goal.target);
   const later = shiftDate(today, SETTLE);
@@ -67,6 +67,18 @@ export function GoalBehind({ goal, stuck, onClose, onDone }: { goal: Goal; stuck
             </p>
           )}
         </div>
+        {stuck.habits && (
+          <div className="flex flex-col items-start gap-1.5 text-[13px]">
+            <p className="break-words font-bold">
+              {stuck.habits.missed
+                ? `${stuck.habits.missed.item.label} was done about ${stuck.habits.missed.done} of ${stuck.habits.missed.of} days a week. Start there before you change the goal.`
+                : "You kept your habits, but that hasn't been enough. Try changing the plan: one more habit, or more of one."}
+            </p>
+            <button type="button" onClick={() => (onClose(), onSteps())} className="min-h-9 font-bold underline underline-offset-4">
+              Change the habits
+            </button>
+          </div>
+        )}
         <div role="radiogroup" aria-label="What do you want to do?" className="flex flex-col gap-1.5">
           <h3 className="text-base font-black">What do you want to do?</h3>
           {stuck.smaller !== undefined && <Choice on={pick === "smaller"} title={`Make it ${targetLabel(goal, stuck.smaller)}`} note={goal.kind === "habit" ? ((stuck.verdict.reaches ?? 0) >= 1 ? `What you manage in most ${goal.per ?? "week"}s` : "A small start you can build on") : `Your speed now gets you there${goal.by ? ` by ${formatShortDate(goal.by)}` : ""}`} onPick={() => setPick("smaller")} />}

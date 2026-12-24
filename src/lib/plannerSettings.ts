@@ -265,7 +265,7 @@ function storeGoals(goals: Goal[]): void {
   save(storedTags(), allTemplates(), goals);
 }
 
-const PLAN_KEYS = ["area", "why", "kind", "startOn", "target", "unit", "from", "per", "source", "entries", "stages", "work", "accounts", "count", "category", "skip", "pausedUntil", "askAfter"] as const;
+const PLAN_KEYS = ["area", "why", "kind", "startOn", "target", "unit", "from", "per", "source", "entries", "stages", "work", "habits", "accounts", "count", "category", "skip", "pausedUntil", "askAfter"] as const;
 
 // Add a goal, with a plan or as just a name and date. Returns why it couldn't, or null when it worked.
 export function addGoal(name: string, by?: string, plan: GoalPlan = {}, id: string = crypto.randomUUID()): string | null {

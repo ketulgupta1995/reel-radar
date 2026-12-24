@@ -24,6 +24,7 @@ export type GoalPlan = {
   entries?: GoalEntry[];
   stages?: GoalStage[];
   work?: GoalWork[]; // the steps the week's plan and Today offer
+  habits?: string[]; // day log item ids that help reach it: ticked in the day log as always, never made into tasks
   accounts?: string[]; // SAVINGS_SOURCE: Money holding ids. Only ids are kept here, never a balance: this doc isn't encrypted
   count?: "added" | "balance"; // SAVINGS_SOURCE: what was added since the start (unset), or the whole balance
   category?: string; // SPENDING_SOURCE: a Money category id
@@ -137,6 +138,7 @@ export function cleanPlan(raw: unknown): GoalPlan {
     })
     .slice(0, MAX_WORK);
   const ids = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && !!x).slice(0, MAX_IDS);
+  const habits = [...new Set(ids(p.habits))].slice(0, MAX_WORK);
   const accounts = ids(p.accounts);
   const skip = ids(p.skip);
   const category = text(p.category, 40);
@@ -153,6 +155,7 @@ export function cleanPlan(raw: unknown): GoalPlan {
     ...(entries.length ? { entries } : {}),
     ...(stages.length ? { stages } : {}),
     ...(work.length ? { work } : {}),
+    ...(habits.length ? { habits } : {}),
     ...(accounts.length ? { accounts } : {}),
     ...(p.count === "added" || p.count === "balance" ? { count: p.count } : {}),
     ...(category ? { category } : {}),

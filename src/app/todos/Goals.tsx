@@ -5,7 +5,7 @@ import { fmtCount, goalStart, hasStarted, lateStages, stagesAhead, wantsStep, ty
 import { timesLabel } from "@/lib/goalCoach";
 import { isBookEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "@/lib/goalLinks";
 import { addGoalTask, goalContext, settleStages, stuckBehind, weekSessions } from "@/lib/goalSteps";
-import { verdictOf, type Stuck } from "@/lib/goalWork";
+import { habitsThisWeek, verdictOf, type HabitWeek, type Stuck } from "@/lib/goalWork";
 import { BOOKS_SOURCE, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE } from "@/lib/goals";
 import { computeGoalProgress } from "@/lib/plannerInsights";
 import { addGoalEntries, allLogItems, deleteGoal, logGoal, patchGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, skipGoalEntry, tagColor, tagLabel, useGoals, type Goal } from "@/lib/plannerSettings";
@@ -71,15 +71,17 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   const areas = GOAL_AREAS.filter((a) => active.some((g) => g.area === a.id));
   const shown = areas.some((a) => a.id === only) ? active.filter((g) => g.area === only) : active;
   // One verdict per goal, for its tile and the summary.
-  const { verdicts, stuck, sessions } = useMemo(() => {
+  const { verdicts, helping, stuck, sessions } = useMemo(() => {
     const verdicts = new Map<string, GoalVerdict>();
-    if (!today) return { verdicts, stuck: [], sessions: 0 };
+    const helping = new Map<string, HabitWeek[]>();
+    if (!today) return { verdicts, helping, stuck: [], sessions: 0 };
     const ctx = goalContext(today);
     for (const g of goals) {
       const v = verdictOf(g, ctx);
       if (v) verdicts.set(g.id, v);
+      if (g.habits) helping.set(g.id, habitsThisWeek(g, ctx));
     }
-    return { verdicts, stuck: stuckBehind(goals.filter((g) => !g.doneAt && !g.archivedAt), ctx), sessions: weekSessions(ctx, today).length };
+    return { verdicts, helping, stuck: stuckBehind(goals.filter((g) => !g.doneAt && !g.archivedAt), ctx), sessions: weekSessions(ctx, today).length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goals, today, version]);
   const having = (...s: GoalStatus[]) => active.filter((g) => s.includes(verdicts.get(g.id)?.status as GoalStatus)).length;
@@ -106,7 +108,7 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
         />
       )}
       {steps && <StepsWindow goal={steps} onClose={() => setSteps(null)} onSaved={onMessage} />}
-      {behind && <GoalBehind goal={behind.goal} stuck={behind.stuck} onClose={() => setBehind(null)} onDone={onMessage} />}
+      {behind && <GoalBehind goal={behind.goal} stuck={behind.stuck} onSteps={() => setSteps(behind.goal)} onClose={() => setBehind(null)} onDone={onMessage} />}
       {week && today && (
         <GoalWeek
           today={today}
@@ -187,7 +189,7 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
       {today && !arranging && (
         <ul className="grid gap-2 sm:grid-cols-2">
           {shown.map((g) => (
-            <GoalTile key={g.id} goal={g} verdict={verdicts.get(g.id) ?? null} onEdit={() => setGuide({ goal: g })} onSteps={() => setSteps(g)} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
+            <GoalTile key={g.id} goal={g} verdict={verdicts.get(g.id) ?? null} habits={helping.get(g.id) ?? []} onEdit={() => setGuide({ goal: g })} onSteps={() => setSteps(g)} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
           ))}
         </ul>
       )}
@@ -252,7 +254,7 @@ const Bar = ({ name, percent, coloured }: { name: string; percent: number; colou
   </div>
 );
 
-function GoalTile({ goal, verdict, today, version, onEdit, onSteps, onChange, onOpenDay, onMessage }: { goal: Goal; verdict: GoalVerdict | null; onEdit: () => void; onSteps: () => void; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
+function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onChange, onOpenDay, onMessage }: { goal: Goal; verdict: GoalVerdict | null; habits: HabitWeek[]; onEdit: () => void; onSteps: () => void; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
   const [amount, setAmount] = useState("");
   const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -496,6 +498,23 @@ function GoalTile({ goal, verdict, today, version, onEdit, onSteps, onChange, on
             </li>
           ))}
         </ul>
+      )}
+      {habits.length > 0 && status !== "reached" && (
+        <div className="text-[13px] font-semibold">
+          <p className={`flex items-center justify-between gap-2 text-xs ${muted}`}>
+            Habits this week
+            <button onClick={onSteps} aria-label={`Change the habits of “${goal.name}”`} className="underline underline-offset-2">
+              change
+            </button>
+          </p>
+          <ul aria-label={`Habits of “${goal.name}”`} className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5">
+            {habits.map((h) => (
+              <li key={h.item.id} className="break-words">
+                {h.item.label} <span className="font-extrabold">{h.of ? `${h.done} of ${h.of}` : h.done}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {!!goal.work?.length && status !== "reached" && (
         <p className="break-words text-[13px] font-semibold">

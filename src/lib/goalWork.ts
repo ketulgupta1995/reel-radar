@@ -3,8 +3,9 @@ import { goalStart, hasStarted, judgeGoal, lateStages, weeksBehind, type GoalVer
 import { fmtAmount, fromMoney, isPaused, type GoalStage, type GoalWork } from "./goals";
 import { computeGoalProgress } from "./plannerInsights";
 import { postponeCount, whyOf, type WhyId } from "./postpone";
+import { doneInWeek, weekDays } from "./plannerHabits";
 import type { Goal, LogItemDef } from "./plannerSettings";
-import { DEFAULT_DURATION, repeatsOn, weekday, weekOf } from "./reminders";
+import { DEFAULT_DURATION, repeatsOn, WATER_ID, weekday, weekOf } from "./reminders";
 import type { DailyTask, DayLog, Todo } from "./todos";
 
 // What goals ask of a week and a day (pure): which steps are still to do, where they fit in free time, whether the goals
@@ -30,14 +31,37 @@ const live = (g: Goal, date: string) => !g.doneAt && !g.archivedAt && hasStarted
 export const nextStage = (g: Goal): GoalStage | undefined => (g.stages ?? []).filter((s) => !s.doneAt).sort((a, b) => (a.by ?? "9999").localeCompare(b.by ?? "9999"))[0];
 
 // The steps a goal offers: its own, and a project's next stage. A number or habit goal without any gets the first idea
-// the app has for it. A habit ticked in the day log, a limit, a level and a savings goal offer only their own.
+// the app has for it, unless habits carry it. A habit ticked in the day log, a limit, a level and a savings goal offer only their own.
 export function workOf(g: Goal, today: string): GoalWork[] {
   const own = g.work ?? [];
   const stage = nextStage(g);
   if (stage) return [...own, { id: stage.id, text: stage.text, minutes: STAGE_MINUTES, times: 0 }];
-  if (own.length || fromMoney(g) || !(g.kind === "number" || (g.kind === "habit" && !g.source))) return own;
+  if (own.length || g.habits?.length || fromMoney(g) || !(g.kind === "number" || (g.kind === "habit" && !g.source))) return own;
   const { why: _w, pick: _p, ...idea } = suggestSteps(g, today)[0];
   return [{ id: "idea", ...idea }];
+}
+
+// ---------------- Habits that help ----------------
+
+export type HabitWeek = { item: LogItemDef; done: number; of?: number }; // of: days a week it asks for; unset without a target
+const helpers = (g: Goal, ctx: GoalContext) => (g.habits ?? []).flatMap((id) => ctx.items.find((i) => i.id === id && (!i.removed || i.id === WATER_ID)) ?? []);
+// This week's count for each habit of the goal, from the day log.
+export const habitsThisWeek = (g: Goal, ctx: GoalContext): HabitWeek[] => helpers(g, ctx).map((item) => ({ item, done: doneInWeek(ctx.logs, item, ctx.today), of: weekDays(item) }));
+
+const HABIT_WEEKS = 3;
+const KEPT = 0.8; // this much of what a habit asks for counts as keeping it
+// Were the habits kept over the last 3 whole weeks? `missed`: the one furthest from what it asks, with its usual week.
+// Null when none of them has a target, or the goal hasn't run for a whole week.
+export function habitsKept(g: Goal, ctx: GoalContext): { missed: HabitWeek | null } | null {
+  const monday = weekOf(ctx.today)[0];
+  const ends = Array.from({ length: HABIT_WEEKS }, (_, i) => plus(monday, -7 * i - 1)).filter((end) => plus(end, -6) >= goalStart(g));
+  const rows = helpers(g, ctx).flatMap((item): (HabitWeek & { of: number })[] => {
+    const of = weekDays(item);
+    return of && ends.length ? [{ item, of, done: ends.reduce((n, end) => n + Math.min(of, doneInWeek(ctx.logs, item, end)), 0) / ends.length }] : [];
+  });
+  if (!rows.length) return null;
+  const worst = rows.reduce((a, b) => (b.done / b.of < a.done / a.of ? b : a));
+  return { missed: worst.done / worst.of < KEPT ? { ...worst, done: Math.round(worst.done) } : null };
 }
 
 const isFor = (w: GoalWork, t: Todo) => (t.goalStep ? t.goalStep === w.id : sameText(t.text, w.text));
@@ -228,10 +252,11 @@ export function usualStart(g: Goal, ctx: GoalContext): number | undefined {
 
 // ---------------- Too many goals ----------------
 
-// Minutes a week a goal takes when it goes to plan.
+// Minutes a week a goal takes when it goes to plan. Its habits are done anyway, so they add nothing.
 export function weeklyNeed(g: Goal, today: string): number {
   if (g.work?.length) return weeklyMinutes(g.work) + (nextStage(g) && !weeklyMinutes(g.work) ? STAGE_MINUTES : 0);
   if (g.kind === "project") return STAGE_MINUTES;
+  if (g.habits?.length) return 0;
   if (g.kind === "habit" && g.source) return Math.round(((g.target ?? 0) * TILE_MINUTES) / (g.per === "month" ? 4.345 : 1));
   if ((g.kind === "number" && !fromMoney(g)) || g.kind === "habit") return weeklyMinutes([suggestSteps(g, today)[0]]);
   return 0;
@@ -289,6 +314,7 @@ export type Stuck = {
   restage?: GoalStage[]; // a project's open stages, dated again from today
   putOff: number; // times its steps were moved on
   why?: WhyId; // the reason given most
+  habits?: { missed: HabitWeek | null }; // whether the habits that help were kept, when it has any to judge
 };
 
 // A goal that has been behind for 3 weeks and what could be done about it. Null when there's nothing to ask, unless `ask` is off.
@@ -319,6 +345,7 @@ export function stayingBehind(g: Goal, ctx: GoalContext, ask = true): Stuck | nu
     restage: g.kind === "project" && g.by && lateStages(g, ctx.today).length ? spreadStages(g.stages!.map((s) => (s.doneAt ? s : { ...s, by: undefined })), ctx.today, g.by) : undefined,
     putOff: mine.reduce((n, t) => n + postponeCount(t), 0),
     why: [...reasons].sort((a, b) => b[1] - a[1])[0]?.[0],
+    habits: habitsKept(g, ctx) ?? undefined,
   };
 }
 

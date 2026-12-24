@@ -3,12 +3,13 @@ import { hasStarted } from "./goalProgress";
 import { isPaused } from "./goals";
 import { nudgesFor, sessionsLeft, stayingBehind, verdictOf, type GoalContext, type Nudge, type Session, type Stuck } from "./goalWork";
 import { computeGoalProgress, type GoalStep } from "./plannerInsights";
-import { activeGoals, allLogItems, setGoalStage, type Goal } from "./plannerSettings";
+import { waterItem } from "./plannerHabits";
+import { activeGoals, allLogItems, setGoalStage, waterGoal, type Goal } from "./plannerSettings";
 import { weekOf } from "./reminders";
 import { addTodo, deleteTodo, getTodayDate, loadAllDayLogs, loadAllTodos, loadDailyTasks, type Todo } from "./todos";
 
 // Goals and the planner's stored days, put together: what goalWork's rules need, read from this browser.
-export const goalContext = (today = getTodayDate(), days = loadAllTodos()): GoalContext => ({ today, days, daily: loadDailyTasks(), logs: loadAllDayLogs(), items: allLogItems(), measured: measuredGoals() });
+export const goalContext = (today = getTodayDate(), days = loadAllTodos()): GoalContext => ({ today, days, daily: loadDailyTasks(), logs: loadAllDayLogs(), items: [...allLogItems(), waterItem(waterGoal())], measured: measuredGoals() });
 
 const openGoals = () => activeGoals().filter((g) => !g.doneAt);
 
