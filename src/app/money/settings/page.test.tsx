@@ -1,200 +1,215 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { routeFetch } from "@/test/pages";
-import { inflation, taxSlab, taxSlabSet } from "@/lib/savings";
-import { ME, addTxn, loadAllTxns, loadSettings, peopleOf, setValue, valueOf } from "@/lib/money";
-
-vi.mock("next/navigation", () => ({ usePathname: () => "/money/settings" }));
-
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { button, card, endPage, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
+import { pay } from "@/test/money";
+import { ME, loadAllTxns } from "@/lib/money";
+import { loadMoneyAsks } from "@/lib/push";
 import MoneySettingsPage from "./page";
 
-const readBlob = (blob: Blob) =>
-  new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsText(blob);
-  });
+vi.mock("next/navigation", () => ({ usePathname: () => "/money/settings" }));
+const push = vi.hoisted(() => ({ enable: vi.fn(), stop: vi.fn() }));
+vi.mock("@/lib/push", async (real) => ({ ...(await real<typeof import("@/lib/push")>()), enablePush: push.enable, stopPush: push.stop, disablePush: vi.fn() }));
+afterEach(() => {
+  push.enable.mockReset();
+  push.stop.mockReset();
+  vi.restoreAllMocks();
+  endPage();
+});
 
 const type = (label: string, value: string) => {
   const input = screen.getByLabelText(label);
   fireEvent.change(input, { target: { value } });
   fireEvent.blur(input);
 };
+const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const said = () => screen.getByRole("status").textContent;
 
-describe("MoneySettingsPage", () => {
-  it("saves your names and family members", () => {
-    routeFetch();
-    render(<MoneySettingsPage />);
-    type("Your names in Google Pay", "Arjun Sharma, ARJUN R SHARMA");
-    expect(peopleOf(loadSettings())[0].aliases).toEqual(["Arjun Sharma", "ARJUN R SHARMA"]);
-    fireEvent.blur(screen.getByLabelText("Your names in Google Pay")); // unchanged: no save
-    expect((screen.getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Meera" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByText("Meera")).toBeTruthy();
-    type("Meera's names in Google Pay", "Meera, MEERA VIKRAM SHARMA");
-    expect(peopleOf(loadSettings())[1].aliases).toEqual(["Meera", "MEERA VIKRAM SHARMA"]);
-
-    fireEvent.submit(screen.getByLabelText("Name").closest("form")!); // empty name: nothing added
-    fireEvent.click(screen.getByLabelText("Remove Meera"));
-    expect(peopleOf(loadSettings())).toHaveLength(1);
-    expect(screen.queryByText("Meera")).toBeNull();
-  });
-
-  it("saves income, goal and limits, and clears them", () => {
-    routeFetch();
-    render(<MoneySettingsPage />);
-    type("Monthly income", "60,000");
-    type("Savings goal", "15000");
+describe("amounts", () => {
+  it("saves the salary, its day, limits and the goal, and clears them", () => {
+    seedMoney({ values: [] });
+    openPage(<MoneySettingsPage />);
+    type("Salary", "65,000");
+    pick("Comes on", "28");
     type("Spending limit", "30000");
-    type("Food & dining", "5000.50");
-    const s = loadSettings();
-    expect([valueOf(s, "income"), valueOf(s, "goal"), valueOf(s, "limit:total"), valueOf(s, "limit:food")]).toEqual([60000, 15000, 30000, 5000.5]);
-    expect((screen.getByLabelText("Monthly income") as HTMLInputElement).value).toBe("60000");
-
+    type("Savings goal", "15000");
+    expect(["income", "salaryDay", "limit:total", "goal"].map(savedValue)).toEqual([65000, 28, 30000, 15000]);
+    expect(card("Category limits").getByText(/None yet/)).toBeTruthy();
+    pick("Add a limit", "food");
+    type("Food", "6,000");
+    expect(savedValue("limit:food")).toBe(6000);
+    type("Spending limit", "lots");
+    expect(screen.getByText(/Type an amount, like/)).toBeTruthy();
     type("Spending limit", "");
-    expect(valueOf(loadSettings(), "limit:total")).toBeUndefined();
-    fireEvent.blur(screen.getByLabelText("Savings goal")); // unchanged
-    expect(loadSettings().values).toHaveLength(3);
+    pick("Comes on", "");
+    expect([savedValue("limit:total"), savedValue("salaryDay")]).toEqual([undefined, undefined]);
   });
 
-  it("sets the tax slab and inflation for Savings", () => {
-    routeFetch();
-    render(<MoneySettingsPage />);
-    const slab = screen.getByLabelText("Tax slab") as HTMLSelectElement;
-    expect(Array.from(slab.options).map((o) => o.value)).toEqual(["0", "5", "10", "15", "20", "25", "30"]);
-    expect(slab.value).toBe("30");
-    expect(screen.getByText("Not confirmed yet, so 30% is used.")).toBeTruthy();
-    expect(screen.getAllByText(/4% cess/).length).toBeGreaterThan(0);
-    fireEvent.change(slab, { target: { value: "0" } });
-    expect(taxSlab()).toBe(0);
-    expect(taxSlabSet()).toBe(true);
-    expect(screen.queryByText(/Not confirmed yet/)).toBeNull();
-    expect((screen.getByLabelText("Tax slab") as HTMLSelectElement).value).toBe("0");
-
-    expect((screen.getByLabelText("Inflation (% a year)") as HTMLInputElement).value).toBe("5");
-    type("Inflation (% a year)", "6.5");
-    expect(inflation()).toBe(6.5);
-    type("Inflation (% a year)", "0");
-    expect(inflation()).toBe(0);
-    fireEvent.blur(screen.getByLabelText("Inflation (% a year)")); // unchanged: no save
-    type("Inflation (% a year)", "");
-    expect((screen.getByLabelText("Inflation (% a year)") as HTMLInputElement).value).toBe("0");
-    type("Inflation (% a year)", "55");
-    expect((screen.getByLabelText("Inflation (% a year)") as HTMLInputElement).value).toBe("0");
-    expect(inflation()).toBe(0);
-  });
-
-  it("offers Log out on a phone, where the site-wide button is hidden", async () => {
-    const fetch = routeFetch();
-    const loc = { href: "" };
-    Object.defineProperty(window, "location", { value: loc, configurable: true, writable: true });
-    render(<MoneySettingsPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
-    await waitFor(() => expect(loc.href).toBe("/login"));
-    expect(fetch.mock.calls.map((c) => String(c[0]))).toContain("/api/auth/logout");
-  });
-
-  it("takes in settings from the server", async () => {
-    routeFetch({
-      "/api/sync": (_url: URL, init?: RequestInit) =>
-        init?.method === "POST"
-          ? { etag: '"e"' }
-          : {
-              docs: {
-                "money-settings": {
-                  etag: '"s"',
-                  data: { people: [{ id: "x", name: "Priya", aliases: ["Priya"], updatedAt: 5 }], values: [{ key: "income", value: 40000, updatedAt: 5 }], rules: [], months: [] },
-                },
-              },
-            },
-    });
-    render(<MoneySettingsPage />);
-    await waitFor(() => expect((screen.getByLabelText("Monthly income") as HTMLInputElement).value).toBe("40000"));
-    expect(screen.getByText("Priya")).toBeTruthy();
-  });
-
-  it("deletes all money data after a second click", async () => {
-    routeFetch();
-    addTxn({ date: "2026-10-05", amount: 80, payee: "Auto", category: "transport", kind: "spend", personId: ME });
-    setValue("income", 50000);
-    render(<MoneySettingsPage />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete all money data" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(loadAllTxns()).toHaveLength(1);
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete all money data" }));
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete everything" }));
-    expect((await screen.findByRole("status")).textContent).toBe("All money data was deleted.");
-    expect(loadAllTxns()).toEqual([]);
-    expect(valueOf(loadSettings(), "income")).toBeUndefined();
-    await waitFor(() => expect((screen.getByLabelText("Monthly income") as HTMLInputElement).value).toBe(""));
-  });
-
-  it("says so when it can't delete while offline", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    addTxn({ date: "2026-10-05", amount: 80, payee: "Auto", category: "transport", kind: "spend", personId: ME });
-    render(<MoneySettingsPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete all money data" }));
-    fireEvent.click(screen.getByRole("button", { name: "Yes, delete everything" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/nothing was deleted/);
-    expect(loadAllTxns()).toHaveLength(1);
-  });
-
-  it("downloads a backup and a CSV, and restores a backup", async () => {
-    routeFetch();
-    addTxn({ date: "2026-10-05", amount: 120, payee: "Rajwadi Chai", category: "food", kind: "spend", personId: ME });
-    const blobs: Blob[] = [];
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => (blobs.push(b), "blob:x")), revokeObjectURL: vi.fn() }));
-    const names: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      names.push(this.download);
-    });
-    render(<MoneySettingsPage />);
-
-    fireEvent.click(screen.getByText("Download backup (JSON)"));
-    fireEvent.click(screen.getByText("Download transactions (CSV)"));
-    expect(names[0]).toMatch(/^money-backup-\d{4}-\d{2}-\d{2}\.json$/);
-    expect(names[1]).toMatch(/^money-transactions-\d{4}-\d{2}-\d{2}\.csv$/);
-    const backup = JSON.parse(await readBlob(blobs[0]));
-    expect(backup.txns.map((t: { payee: string }) => t.payee)).toEqual(["Rajwadi Chai"]);
-    const csv = await readBlob(blobs[1]);
-    expect(csv.startsWith("Date,Time,Type")).toBe(true);
-    const bytes = await new Promise<Uint8Array>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-      reader.readAsArrayBuffer(blobs[1]);
-    });
-    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // the byte-order mark Excel needs
-    expect(csv).toContain(",Spent,120,120,Food & dining,Rajwadi Chai,Me,,manual");
-
-    // Restoring brings back what the backup had.
-    localStorage.clear();
-    const pick = (text: string) => fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [new File([text], "money.json")] } });
-    pick(JSON.stringify(backup));
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Restored 1 transaction and the settings from the backup."));
-    expect(loadAllTxns().map((t) => t.payee)).toEqual(["Rajwadi Chai"]);
-    pick(JSON.stringify({ ...backup, txns: [...backup.txns, { ...backup.txns[0], id: "two" }] }));
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Restored 2 transactions and the settings from the backup."));
-    pick(JSON.stringify({ ...backup, savings: { holdings: [{ id: "h1", name: "Sample Bank", categoryId: "bank", updatedAt: 1 }, { id: "", name: "bad" }] } }));
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Restored 1 transaction, 1 savings record and the settings from the backup (1 skipped)."));
-    pick("not json");
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("That file isn't valid JSON."));
-    fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [] } }); // nothing picked
-  });
-
-  it("shows a fallback message when the file can't be read", async () => {
-    routeFetch();
-    render(<MoneySettingsPage />);
-    vi.spyOn(FileReader.prototype, "readAsText").mockImplementation(function (this: FileReader) {
-      setTimeout(() => this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
-    });
-    fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [new File(["{}"], "money.json")] } });
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Couldn't read that file."));
+  it("asks you to confirm the tax slab, and takes inflation", () => {
+    seedMoney();
+    openPage(<MoneySettingsPage />);
+    fireEvent.click(button(/30% is a guess/));
+    expect(savedValue("taxSlab")).toBe(30);
+    expect(screen.queryByRole("button", { name: /is a guess/ })).toBeNull();
+    pick("Tax slab", "0");
+    expect(savedValue("taxSlab")).toBe(0);
+    type("Inflation (%)", "55");
+    expect(screen.getByText("A number from 0 to 20.")).toBeTruthy();
+    const box = screen.getByLabelText("Inflation (%)");
+    fireEvent.change(box, { target: { value: "6.5" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(savedValue("inflation")).toBe(6.5);
   });
 });
 
+it("keeps your names and family", () => {
+  seedMoney();
+  openPage(<MoneySettingsPage />);
+  type("Your names in statements", "Arjun Demo, ARJUN D");
+  expect(savedSettings().people[0]).toMatchObject({ id: ME, aliases: ["Arjun Demo", "ARJUN D"] });
+  fireEvent.click(button("Add a person"));
+  fireEvent.submit(screen.getByLabelText(/Full name/).closest("form")!);
+  fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: "Meera Demo" } });
+  fireEvent.click(button("Add"));
+  type("Meera Demo", "Meera Demo, MEERA D");
+  expect(savedSettings().people[1].aliases).toEqual(["Meera Demo", "MEERA D"]);
+  fireEvent.click(button("Remove Meera"));
+  fireEvent.click(button("Remove"));
+  expect(screen.queryByLabelText("Meera Demo")).toBeNull();
+});
+
+it("lists what it has learned and forgets one", () => {
+  seedMoney({ rules: [{ payee: "cafe", category: "food", updatedAt: 1 }, { payee: "zed funds", category: "other", kind: "transfer", saved: true, updatedAt: 1 }] });
+  openPage(<MoneySettingsPage />);
+  expect(screen.getByText("2 payees have a category, and 1 is never counted as spending.")).toBeTruthy();
+  fireEvent.click(button("See and change"));
+  const s = within(screen.getByRole("dialog"));
+  expect(s.getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.change(s.getByLabelText("Find a payee"), { target: { value: "caf" } });
+  expect(s.getAllByRole("listitem")).toHaveLength(1);
+  fireEvent.click(s.getByRole("button", { name: "Forget cafe" }));
+  expect(savedSettings().rules.map((r) => r.payee)).toEqual(["zed funds"]);
+});
+
+it("hides amounts until tapped", () => {
+  seedMoney();
+  openPage(<MoneySettingsPage />);
+  const sw = () => screen.getByRole("switch", { name: "Hide amounts until tapped" });
+  fireEvent.click(sw());
+  expect(localStorage.getItem("reel-radar-money-hide")).toBe("1");
+  expect(sw().getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(sw());
+  expect(localStorage.getItem("reel-radar-money-hide")).toBeNull();
+});
+
+describe("reminders", () => {
+  const sw = (name = "Bills due tomorrow") => screen.getByRole("switch", { name });
+  const allow = (permission: string, asked = permission) => vi.stubGlobal("Notification", Object.assign(vi.fn(), { permission, requestPermission: vi.fn(async () => asked) }));
+
+  it("turns one on and off", async () => {
+    allow("default", "granted");
+    push.enable.mockResolvedValue(true);
+    seedMoney();
+    openPage(<MoneySettingsPage />);
+    fireEvent.click(sw());
+    await waitFor(() => expect(push.enable).toHaveBeenCalled());
+    expect(loadMoneyAsks()).toEqual({ statements: false, balance: false, bills: true });
+    fireEvent.click(sw());
+    await waitFor(() => expect(push.stop).toHaveBeenCalled());
+    expect(loadMoneyAsks().bills).toBe(false);
+  });
+  it("says why it can't", async () => {
+    vi.stubGlobal("Notification", undefined);
+    seedMoney();
+    openPage(<MoneySettingsPage />);
+    fireEvent.click(sw());
+    expect((await screen.findByRole("alert")).textContent).toContain("can’t show notifications");
+    allow("denied");
+    fireEvent.click(sw());
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("blocked"));
+    allow("granted");
+    push.enable.mockResolvedValue(false);
+    fireEvent.click(sw("Import statements"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn’t turn it on"));
+    expect(loadMoneyAsks().statements).toBe(false);
+  });
+  it("refreshes the server's copy when one is on", async () => {
+    allow("granted");
+    push.enable.mockResolvedValue(true);
+    localStorage.setItem("reel-radar-money-reminders", JSON.stringify({ statements: true, balance: false, bills: false }));
+    seedMoney();
+    openPage(<MoneySettingsPage />);
+    await waitFor(() => expect(push.enable).toHaveBeenCalledTimes(1));
+    expect(sw("Import statements").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("your data", () => {
+  const file = (text: string, size?: number) => {
+    const f = new File([text], "money.json");
+    if (size) Object.defineProperty(f, "size", { value: size });
+    fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [f] } });
+  };
+
+  it("downloads a backup and a CSV, and restores the backup", async () => {
+    seedMoney({ people: [meera], txns: [pay("2026-12-05", "Tea Stall", 120)] });
+    const blobs: Blob[] = [];
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => (blobs.push(b), "blob:x")), revokeObjectURL: vi.fn() }));
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+    openPage(<MoneySettingsPage />);
+    fireEvent.click(button("Download a backup"));
+    fireEvent.click(button("Download payments for Excel"));
+    expect(names).toEqual(["money-backup-2026-12-24.json", "money-transactions-2026-12-24.csv"]);
+    const text = await new Response(await blobs[0].arrayBuffer()).text();
+    const backup = JSON.parse(text);
+    localStorage.clear();
+    file(text);
+    await waitFor(() => expect(said()).toBe("Restored 1 payment, 1 savings record and the settings."));
+    expect(savedTxns()).toHaveLength(1);
+    file(JSON.stringify({ ...backup, savings: { holdings: [{ id: "", name: "bad" }] } }));
+    await waitFor(() => expect(said()).toBe("Restored 1 payment and the settings (1 skipped)."));
+    file("not json");
+    await waitFor(() => expect(said()).toMatch(/valid JSON/));
+    file("{}", 40_000_000);
+    expect(said()).toMatch(/too big/);
+    fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [] } });
+    vi.spyOn(FileReader.prototype, "readAsText").mockImplementation(function (this: FileReader) {
+      setTimeout(() => this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
+    });
+    file("{}");
+    await waitFor(() => expect(said()).toBe("Couldn’t read that file."));
+  });
+
+  it("deletes everything only after a question, and nothing while offline", async () => {
+    seedMoney({ txns: [pay("2026-12-05", "Tea Stall", 120)] });
+    const { unmount } = openPage(<MoneySettingsPage />);
+    fireEvent.click(button("Delete all money data"));
+    fireEvent.click(button("Keep it"));
+    expect(loadAllTxns()).toHaveLength(1);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const wipe = () => { fireEvent.click(button("Delete all money data")); fireEvent.click(button("Delete everything")); };
+    wipe();
+    await waitFor(() => expect(said()).toMatch(/nothing was deleted/));
+    expect(loadAllTxns()).toHaveLength(1);
+    unmount();
+    openPage(<MoneySettingsPage />);
+    wipe();
+    await waitFor(() => expect(said()).toBe("All money data was deleted."));
+    expect(loadAllTxns()).toEqual([]);
+    expect(savedValue("income")).toBeUndefined();
+  });
+
+  it("logs out from here", async () => {
+    seedMoney();
+    const { fetch } = openPage(<MoneySettingsPage />);
+    const loc = window.location;
+    const to = { href: "" };
+    Object.defineProperty(window, "location", { value: to, configurable: true, writable: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "Log out" })[0]);
+    await waitFor(() => expect(to.href).toBe("/login"));
+    expect(fetch.mock.calls.map((c) => String(c[0]))).toContain("/api/auth/logout");
+    Object.defineProperty(window, "location", { value: loc, configurable: true, writable: true });
+  });
+});

@@ -31,9 +31,20 @@ describe("voice test isolation", () => {
 describe("planner redirects", () => {
   it("send the old planner pages to /todos, for now only (not cached as permanent)", async () => {
     const all: { source: string; destination: string; permanent: boolean }[] = await nextConfig.redirects();
-    const rules = all.filter((r) => !r.destination.startsWith("/reel-radar"));
+    const rules = all.filter((r) => r.destination.startsWith("/todos"));
     expect(rules.map((r) => r.source).sort()).toEqual(["/planner-next", "/todos/goals", "/todos/lists", "/todos/review", "/todos/search", "/todos/stats"]);
     expect(rules.every((r) => r.destination === "/todos" && !r.permanent)).toBe(true);
+  });
+});
+
+describe("money redirects", () => {
+  it("send a month's old address and the growth table to their new pages, for now only", async () => {
+    const all: { source: string; has?: unknown; destination: string; permanent: boolean }[] = await nextConfig.redirects();
+    expect(all.filter((r) => r.source.startsWith("/money"))).toEqual([
+      // Without a month, /money is Now; the query is kept by Next.
+      { source: "/money", has: [{ type: "query", key: "month", value: "(?<m>\\d{4}-\\d{2})" }], destination: "/money/month", permanent: false },
+      { source: "/money/savings/table", destination: "/money/savings/details", permanent: false },
+    ]);
   });
 });
 

@@ -1,251 +1,139 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { loadMonth, loadSettings, monthKey, monthOf, summarize, valueOf, type MoneySettings, type Txn } from "@/lib/money";
-import { inflation, loadSavings, setTaxSlab, syncSavings, taxSlab, taxSlabSet, useSavingsSync, type SavingsDoc } from "@/lib/savings";
-import { fdEvents, latestChange, monthTotals, overviewTiles, rateBars, renewalPrompts, monthlyPlan, saveEachMonthTotal, shiftMonth, taxRate, upcomingExpenses } from "@/lib/savingsMath";
-import { getTodayDate } from "@/lib/todos";
-import { CARD, MoneyShell, formatMonth, inr } from "../shared";
-import { BigExpensesCard } from "./ExpenseParts";
-import { Analytics } from "./Analytics";
-import { HoldingSheet } from "./HoldingSheet";
-import { RenewalCheck } from "./RenewalCheck";
-import { EveryMonthCard, PlanCard } from "./Recurring";
-import { ChangeLine, Label, RatesCard, SLOT } from "./parts";
+import { keepEach, keptRows, keptTotal, savingAccounts, slabTax, yearAhead } from "@/lib/moneyNow";
+import { categoryOf, categoryTotals, dueIn12, fdMatured, freeSavings, fyInterest, monthOf, monthTotals, monthsBetween, renewalPrompts, shiftMonth, taxDue, termEnd } from "@/lib/savingsMath";
+import { AccountForm } from "../AccountForm";
+import { MoneyIcon } from "../MoneyIcon";
+import { MoneyShell, Sheet } from "../shared";
+import { Big, Btn, Card, Chips, Kicker, LOOK, Muted, Row, Rows, TextLink } from "../ui";
+import { useMoney } from "../useMoney";
+import { monthName, monthShort, rs, short } from "../format";
+import { BigRow, EndingChoice, Pairs, RenewalAsk } from "./parts";
 
-const DASH = <span className="text-bf-ink/45">—</span>;
+const EXTRA = ["0", "5000", "10000"] as const;
+const COUNT = ["", "your big expense", "both big expenses", "all three big expenses", "all four big expenses", "all five big expenses"];
+const DECIDE_DAYS = 100; // how long before an FD ends to ask about it
 
-export default function SavingsPage() {
-  const [doc, setDoc] = useState<SavingsDoc | null>(null);
-  const [today, setToday] = useState("");
-  const [settings, setSettings] = useState<MoneySettings | null>(null);
-  const [txns, setTxns] = useState<Txn[]>([]);
+// Am I getting ahead? What you have, where it's heading, and what is coming.
+export default function FuturePage() {
+  const { data, reload } = useMoney();
+  const [extra, setExtra] = useState<(typeof EXTRA)[number]>("0");
   const [adding, setAdding] = useState(false);
-  const [pulled, setPulled] = useState(false); // the settings pull has finished (or failed), so the slab is trustworthy
-  const todayRef = useRef(""); // the day the page opened on: the label and the transactions read use the same one
-  const reload = useCallback(() => {
-    setDoc(loadSavings());
-    setSettings(loadSettings());
-    setTxns(loadMonth(monthOf(todayRef.current)));
-  }, []);
-
-  useEffect(() => {
-    todayRef.current = getTodayDate();
-    setToday(todayRef.current);
-    reload();
-    // One request: the savings doc, money-settings (income) and this month's transactions doc (the checklist's matches).
-    syncSavings(false, monthOf(todayRef.current)).then((changed) => {
-      if (changed !== null) setPulled(true); // offline: leave the question for later
-      if (changed) reload();
-    });
-  }, [reload]);
-  useSavingsSync(reload, today ? [monthKey(monthOf(today))] : []);
-
-  const totals = useMemo(() => (doc && today ? monthTotals(doc.holdings, doc.snapshots, today) : []), [doc, today]);
-
-  if (!doc || !today || !settings) return <MoneyShell active="savings" />;
+  if (!data) return <MoneyShell active="future" />;
+  const { savings, today } = data;
   const month = monthOf(today);
-  const income = valueOf(settings, "income");
-  const count = doc.holdings.filter((h) => !h.archivedMonth).length;
-  const sheet = adding && <HoldingSheet categories={doc.categories} today={today} onClose={() => setAdding(false)} onChanged={reload} />;
-
-  // Nothing tracked, or holdings but no month recorded yet.
-  if (totals.length === 0) {
-    return (
-      <MoneyShell active="savings" wide={false}>
-        <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Savings</h1>
-        {count === 0 ? (
-          <section className={`${CARD} text-center`}>
-            <h2 className="font-extrabold">Nothing tracked yet</h2>
-            <p className="mx-auto mb-4 mt-1 max-w-sm text-sm text-bf-ink/60">
-              Add the places your money sits (an FD, a bank account, shares), then record what each is worth every month.
-            </p>
-            <button onClick={() => setAdding(true)} className="min-h-11 rounded-xl bg-gold px-5 py-2 text-sm font-semibold text-bf-ontag">
-              Add your first holding
-            </button>
-          </section>
-        ) : (
-          <section className={CARD}>
-            <h2 className="font-extrabold">
-              {count} holding{count === 1 ? "" : "s"}
-            </h2>
-            <p className="mb-4 mt-1 text-sm text-bf-ink/60">Record what each one is worth to see how your savings grow.</p>
-            <Actions month={month} onAdd={() => setAdding(true)} />
-          </section>
-        )}
-        {sheet}
-      </MoneyShell>
-    );
-  }
-
-  const latest = totals.at(-1)!;
-  const diff = latestChange(totals);
-  const tiles = overviewTiles({
-    holdings: doc.holdings,
-    snapshots: doc.snapshots,
-    expenses: doc.expenses,
-    recurring: doc.recurring,
-    today,
-    total: latest.total,
-    slab: taxSlab(),
-    slabSet: taxSlabSet(),
-    inflation: inflation(),
-    income,
+  const accounts = savingAccounts(data);
+  const totals = monthTotals(accounts, savings.snapshots, today);
+  const total = totals.at(-1)?.total ?? 0;
+  const then = totals.length > 12 ? totals[totals.length - 13] : totals[0];
+  const back = totals.length ? monthsBetween(then.month, month) : 0;
+  const ahead = yearAhead(data, total, Number(extra));
+  const big = savings.expenses.filter((e) => !e.paidOn && e.due <= shiftMonth(month, 12)).length;
+  const byKind = categoryTotals(accounts, savings.snapshots, month, savings.categories);
+  const due = dueIn12(savings.expenses, month);
+  const tax = taxDue(fyInterest(accounts, savings.snapshots, today), slabTax(data.settings));
+  const rows = keptRows(data);
+  const soon = new Date(Date.parse(today) + DECIDE_DAYS * 86400000).toISOString().slice(0, 10);
+  const ending = accounts.filter((h) => {
+    if (!h.fd || h.fd.autoRenew || h.archivedMonth || h.renewedTo) return false;
+    const end = termEnd(h.fd, today, 0);
+    return !!end && (fdMatured(h.fd, today) || (!h.useAtEnd && end.date <= soon));
   });
-  const plan = monthlyPlan({ income, recurring: doc.recurring, expenses: doc.expenses, month });
-  const prev = shiftMonth(latest.month, -1);
-  const fdTile = tiles.fd && (
-    <>
-      {tiles.fd.before.toFixed(1)}% <span className="text-bf-ink/60">→</span> <span className="text-gold">{tiles.fd.after.toFixed(1)}%</span>
-    </>
-  );
-  const fdNote = tiles.fd && (
-    <span className={tiles.fd.gap < 0 ? "text-rose-300" : "text-emerald-300"}>
-      {Math.abs(tiles.fd.gap).toFixed(1)}% {tiles.fd.gap < 0 ? "below" : "above"} inflation ({inflation()}%)
-    </span>
-  );
 
-  return (
-    <MoneyShell active="savings">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Savings</h1>
-        <Actions month={month} onAdd={() => setAdding(true)} />
-      </div>
-
-      {pulled && !taxSlabSet() && (
-        <div role="group" aria-label="Tax slab" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-gold/30 bg-gold/[.08] px-4 py-3 text-sm">
-          <span className="min-w-0 flex-1 basis-60">After-tax numbers use a 30% slab (+4% cess) until you confirm yours.</span>
-          <button
-            onClick={() => {
-              setTaxSlab(30);
-              reload();
-            }}
-            className="min-h-11 rounded-xl bg-gold px-4 font-semibold text-bf-ontag"
-          >
-            Yes, 30%
-          </button>
-          <Link href="/money/settings" className="inline-flex min-h-11 items-center rounded-xl border border-bf-ink/20 px-4">
-            Pick another
-          </Link>
-        </div>
-      )}
-      {renewalPrompts(doc.holdings, month).map((p) => (
-        <RenewalCheck key={`${p.holdingId}:${p.date}`} prompt={p} onDone={reload} />
-      ))}
-
-      {/* Phone: one hero card with three small tiles. */}
-      <section aria-label="Totals" data-testid="hero" className={`rounded-2xl bg-bf-s1 p-5 min-[900px]:hidden`}>
-        <Label>Total savings · {formatMonth(latest.month)}</Label>
-        <p className="mt-1.5 text-4xl font-bold tabular-nums" data-testid="hero-total">
-          {inr(latest.total)}
-        </p>
-        <p className="mt-1 text-[13px] tabular-nums" data-testid="hero-change">
-          <ChangeLine change={diff} prev={prev} />
-        </p>
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <MiniTile label="Due in 12 mo" testId="tile-due">
-            {tiles.due === null ? DASH : inr(tiles.due)}
-          </MiniTile>
-          <MiniTile label="Free savings" testId="tile-free" tone="text-emerald-300" note={tiles.free && <span className="text-bf-ink/60">after {inr(Math.round(tiles.free.tax))} tax</span>}>
-            {tiles.free ? inr(Math.round(tiles.free.value)) : DASH}
-          </MiniTile>
-          <MiniTile label="FDs after tax" testId="tile-fd" note={fdNote}>
-            {fdTile ?? DASH}
-          </MiniTile>
-        </div>
-      </section>
-
-      {/* Laptop: four tiles in a row. */}
-      <section aria-label="Totals" data-testid="tiles" className="hidden grid-cols-4 gap-5 min-[900px]:grid">
-        <BigTile label="Total savings" testId="tile-total" note={<ChangeLine change={diff} prev={prev} />}>
-          {inr(latest.total)}
-        </BigTile>
-        <BigTile
-          label="Free savings"
-          testId="tile-free"
-          tone="text-emerald-300"
-          note={tiles.free && <span className="text-bf-ink/60">after {inr(Math.round(tiles.free.due))} due and {inr(Math.round(tiles.free.tax))} tax</span>}
-        >
-          {tiles.free ? inr(Math.round(tiles.free.value)) : DASH}
-        </BigTile>
-        <BigTile
-          label="Can save each month"
-          testId="tile-save"
-          note={tiles.canSave && <span className="text-bf-ink/60">{tiles.canSave.leftOver >= 0 ? `${inr(tiles.canSave.leftOver)} left after SIPs and big expenses` : `${inr(-tiles.canSave.leftOver)} short after SIPs and big expenses`}</span>}
-        >
-          {tiles.canSave ? inr(tiles.canSave.value) : DASH}
-        </BigTile>
-        <BigTile label="FDs after tax" testId="tile-fd" note={fdNote}>
-          {fdTile ?? DASH}
-        </BigTile>
-      </section>
-
-      <Analytics holdings={doc.holdings} snapshots={doc.snapshots} categories={doc.categories} today={today} rateOfTax={taxRate(taxSlab())} inflation={inflation()} />
-
-      {/* This month's plan: 3 columns from 900 px, two below it (each card on its own row). Cards in a row stretch to the same height. */}
-      <div className="grid grid-cols-2 items-stretch gap-5 min-[900px]:grid-cols-3">
-        <PlanCard plan={plan} saved={summarize(txns, month, settings).saved} month={month} className="col-span-2 min-[900px]:col-span-1" />
-        <EveryMonthCard
-          items={doc.recurring}
-          month={month}
-          ticks={doc.ticks}
-          txns={txns}
-          holdings={doc.holdings}
-          plan={{ income, expenses: doc.expenses }}
-          onChanged={reload}
-          className="col-span-2 min-[900px]:col-span-1"
-        />
-        <RatesCard
-          bars={rateBars(doc.holdings, today, taxRate(taxSlab()))}
-          inflation={inflation()}
-          slab={taxSlab()}
-          className="col-span-2 hidden min-[900px]:col-span-1 min-[900px]:flex"
-        />
-        <BigExpensesCard
-          rows={upcomingExpenses(doc.expenses, month)}
-          events={fdEvents(doc.holdings, month, today)}
-          saveEach={saveEachMonthTotal(doc.expenses, month)}
-          className="col-span-2 min-[900px]:col-span-3"
-        />
-      </div>
-      {sheet}
+  const buttons = <><Btn href="/money/savings/history">Past months</Btn><Btn look="main" href="/money/savings/update">Record {monthName(month)}</Btn></>;
+  const head = (body?: React.ReactNode) => (
+    <MoneyShell active="future" title="Future" kicker="Am I getting ahead?" right={<><span className="hidden gap-2 lg:flex">{accounts.length > 0 && buttons}</span><Link href="/money/accounts" aria-label="Accounts" className={`${LOOK.plain} w-11 !px-0 lg:hidden`}><MoneyIcon name="wallet" /></Link></>}>
+      {body}
+      {adding && <Sheet title="Add an account" onClose={() => setAdding(false)}><AccountForm categories={savings.categories} today={today} onSaved={() => { setAdding(false); reload(); }} /></Sheet>}
     </MoneyShell>
   );
-}
+  const bigCard = (
+    <Card title="Big expenses ahead" right={<TextLink href="/money/savings/expenses">Open</TextLink>}>
+      {rows.length ? (
+        <>
+          <Muted>{rs(keptTotal(data))} kept so far. Keep {rs(keepEach(data))} a month and each is ready on time.</Muted>
+          <ul className="space-y-4">{rows.slice(0, 5).map((e) => <BigRow key={e.id} e={e} today={today} />)}</ul>
+        </>
+      ) : (
+        <Muted>Insurance, a trip, a new phone: add them, and a little is kept for each from every salary.</Muted>
+      )}
+    </Card>
+  );
+  if (!accounts.length)
+    return head(
+      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+        <Card title="Add what you have saved"><Muted>FDs, funds, PPF, gold: add each once. FDs are worked out for you; the rest you type once a month. Then this shows how they grow and where they’re heading.</Muted><Btn look="main" wide onClick={() => setAdding(true)}><MoneyIcon name="plus" size={18} /> Add an account</Btn></Card>
+        {bigCard}
+      </div>
+    );
 
-function Actions({ month, onAdd }: { month: string; onAdd: () => void }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Link href={`/money/savings/update?month=${month}`} className="inline-flex min-h-11 items-center rounded-xl bg-gold px-5 text-sm font-semibold text-bf-ontag">
-        Update {formatMonth(month)}
-      </Link>
-      <button onClick={onAdd} className="min-h-11 rounded-xl border border-bf-line px-5 text-sm">
-        + Add holding
-      </button>
-      <Link href="/money/savings/history" className="inline-flex min-h-11 items-center rounded-xl border border-bf-line px-5 text-sm">
-        Fill past months
-      </Link>
-    </div>
+  return head(
+    <>
+      {renewalPrompts(accounts, month).map((p) => <RenewalAsk key={`${p.holdingId}:${p.date}`} prompt={p} onDone={reload} />)}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-5">
+        <div className="space-y-4 lg:space-y-5">
+          <Card label="All your savings">
+            <Kicker>All your savings</Kicker>
+            <Big>{rs(total)}</Big>
+            {back > 0 && <p className="text-[15px]"><b className={total >= then.total ? "text-emerald-300" : "text-bf-late"}>{total >= then.total ? "Up" : "Down"} {rs(Math.abs(total - then.total))}</b> in {back} month{back === 1 ? "" : "s"}</p>}
+            <Chart past={totals.slice(-13)} ahead={ahead.series} month={month} />
+            <div className="grid grid-cols-2 gap-2 lg:hidden"><Btn look="main" href="/money/savings/update">Record {monthShort(month)}</Btn><Btn href="/money/savings/history">Past months</Btn></div>
+          </Card>
+          <Card label="In 12 months">
+            <div>
+              <Muted>In 12 months, about</Muted>
+              <Big tone="gold">{rs(Math.round(ahead.end / 100) * 100)}</Big>
+              <p className="mt-1 text-sm text-bf-muted">{big > 0 && `After ${COUNT[big] ?? `all ${big} big expenses`}. `}{short(ahead.real)} in today’s money.</p>
+            </div>
+            <Muted>What if you saved more each month?</Muted>
+            <Chips label="Saving more each month" value={extra} onChange={setExtra} options={EXTRA.map((id) => ({ id, label: id === "0" ? "As planned" : `+₹${Number(id).toLocaleString("en-IN")}` }))} />
+            <Muted>An estimate: it assumes your plan and today’s returns hold.</Muted>
+          </Card>
+          {ending.length > 0 && <Card title={ending.length === 1 ? "A decision coming up" : "Decisions coming up"}>{ending.map((h) => <EndingChoice key={h.id} h={h} data={data} onDone={reload} />)}</Card>}
+        </div>
+        <div className="space-y-4 lg:space-y-5">
+          <Card title="Free savings">
+            <Big tone={freeSavings(total, due, tax) < 0 ? "late" : "good"}>{rs(freeSavings(total, due, tax))}</Big>
+            <Pairs rows={[["All savings", rs(total)], ["Big expenses in 12 months", `− ${rs(due)}`], ["Tax due on interest so far", `− ${rs(tax)}`]]} />
+          </Card>
+          {bigCard}
+          <Card title="What it’s made of" right={<TextLink href="/money/accounts">Accounts</TextLink>}>
+            <Rows>{savings.categories.filter((c) => accounts.some((h) => !h.archivedMonth && categoryOf(h, savings.categories) === c.id)).map((c) => ({ c, v: byKind[c.id] ?? 0 })).sort((a, b) => b.v - a.v).map(({ c, v }) => <Row key={c.id} icon={KIND_ICON[c.id] ?? "bank"} title={c.name} value={rs(v)} />)}</Rows>
+            <Btn wide href="/money/savings/details">Banks, tax and growth in detail</Btn>
+          </Card>
+        </div>
+      </div>
+    </>
   );
 }
 
-function MiniTile({ label, children, note, testId, tone = "" }: { label: string; children: ReactNode; note?: ReactNode; testId: string; tone?: string }) {
-  return (
-    <div data-testid={testId} className="min-w-0 rounded-[14px] border border-bf-line/60 bg-black/25 px-2 py-2.5">
-      <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/55">{label}</p>
-      <p className={`mt-1 text-[13px] font-bold tabular-nums ${tone}`}>{children}</p>
-      {note && <p className="mt-0.5 text-[11px]">{note}</p>}
-    </div>
-  );
-}
+const KIND_ICON: Record<string, "grow" | "bank" | "wallet"> = { "mutual-funds": "grow", shares: "grow", gold: "grow", bank: "wallet" };
 
-function BigTile({ label, children, note, testId, tone = "" }: { label: string; children: ReactNode; note?: ReactNode; testId: string; tone?: string }) {
+// The last 12 months as a line, and the next 12 dashed.
+function Chart({ past, ahead, month }: { past: { month: string; total: number }[]; ahead: number[]; month: string }) {
+  const all = [...past.map((p) => p.total), ...ahead];
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  const pad = (hi - lo || hi || 1) * 0.08;
+  const y = (v: number) => 300 - ((v - lo + pad) / (hi - lo + 2 * pad)) * 300;
+  const steps = past.length - 1 + 12;
+  const x = (i: number) => (i * 1000) / steps;
+  const line = (list: number[], from: number) => list.map((v, i) => `${i ? "L" : "M"}${x(i + from).toFixed(0)} ${y(v).toFixed(0)}`).join(" ");
+  const now = past.length - 1;
+  const ends: [string, number][] = [...(now > 0 ? [[past[0].month, past[0].total] as [string, number]] : []), ["Now", past[now].total], [shiftMonth(month, 12), ahead[12]]];
   return (
-    <div data-testid={testId} className={`${SLOT} !gap-1`}>
-      <Label>{label}</Label>
-      <p className={`mt-1 text-3xl font-bold tabular-nums ${tone}`}>{children}</p>
-      {note && <p className="text-xs tabular-nums">{note}</p>}
+    <div>
+      <svg role="img" aria-label={`Savings: ${ends.map(([m, v]) => `${m === "Now" ? "now" : `${monthShort(m)} ${m.slice(0, 4)}`} ${short(v)}`).join(", ")}`} viewBox="0 0 1000 300" preserveAspectRatio="none" className="h-[150px] w-full text-gold lg:h-[260px]">
+        {now > 0 && <path d={`${line(past.map((p) => p.total), 0)} L${x(now)} 300 L0 300 Z`} fill="currentColor" opacity=".16" />}
+        <path d={`M${x(now)} 0V300`} className="stroke-bf-muted" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        {now > 0 && <path d={line(past.map((p) => p.total), 0)} fill="none" stroke="currentColor" strokeWidth="3" vectorEffect="non-scaling-stroke" />}
+        <path d={line(ahead, now)} fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="7 6" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className="mt-2 flex justify-between text-[13px] text-bf-muted">
+        {ends.map(([m, v], i) => <span key={m} className={i === 0 ? "" : i === ends.length - 1 ? "text-right" : "text-center"}>{m === "Now" ? m : `${monthShort(m)} ${m.slice(0, 4)}`}<br /><b className={i === ends.length - 1 ? "text-gold" : "text-bf-ink"}>{short(v)}</b></span>)}
+      </div>
     </div>
   );
 }

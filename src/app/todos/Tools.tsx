@@ -5,7 +5,7 @@ import { dayWindow, planDay, readyToPlan, type DayPlan, type DayWindow, type Pla
 import { addGoalTask, goalAsks, goalSteps, type GoalOffer } from "@/lib/goalSteps";
 import type { Nudge } from "@/lib/goalWork";
 import { WHYS, type WhyId } from "@/lib/postpone";
-import { disablePush, enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead, withButtons } from "@/lib/push";
+import { enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead, stopPush, withButtons } from "@/lib/push";
 import { dueChecks, dueHabits, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, taskButtons, type Checks } from "@/lib/reminders";
 import { addTodo, answerWhy, applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadAllTodos, loadTodos, moveTodoToDate, saveDayAsTemplate, scheduleTodo, shiftDate, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
 import { deleteTemplate, loadTemplates, remindableItems, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
@@ -64,7 +64,7 @@ export function useReminders(todayTodos: Todo[], now: number, flash: (text: stri
     if (value === "") {
       setLead(null);
       saveReminderLead(null);
-      void disablePush();
+      void stopPush();
       return;
     }
     if (typeof Notification === "undefined") return flash("This browser can't show notifications");

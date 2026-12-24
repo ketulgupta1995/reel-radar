@@ -36,11 +36,17 @@ export const movieRedirects = [
   { source: '/person/:id', destination: `${RR}/person/:id`, permanent: false },
 ];
 
+// Money became Now, Month and Future (Dec 2026). A link to a month opens it under Month.
+export const moneyRedirects = [
+  { source: '/money', has: [{ type: 'query', key: 'month', value: '(?<m>\\d{4}-\\d{2})' }], destination: '/money/month', permanent: false },
+  { source: '/money/savings/table', destination: '/money/savings/details', permanent: false },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: { remotePatterns: [{ protocol: 'https', hostname: 'image.tmdb.org' }] },
   async redirects() {
-    return [...plannerRedirects, ...movieRedirects];
+    return [...plannerRedirects, ...movieRedirects, ...moneyRedirects];
   },
   async headers() {
     return [

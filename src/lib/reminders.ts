@@ -214,3 +214,25 @@ export function dueChecks(date: string, todos: Todo[], now: number, checks: Chec
   }
   return out.filter((c) => !had.includes(c.key));
 }
+
+// ---------------- Money's reminders ----------------
+// Picked per device in Money's Settings and sent with its subscription. They say no amount, no name and no bill.
+
+export type MoneyAsks = { statements: boolean; balance: boolean; bills: boolean };
+export const NO_MONEY_ASKS: MoneyAsks = { statements: false, balance: false, bills: false };
+export const MONEY_AT = 9 * 60; // when they come, on the device's clock
+const MONEY_FOR = 60; // minutes they still go out after that, for a late or missed run
+
+export const validMoneyAsks = (v: unknown): v is MoneyAsks =>
+  !!v && typeof v === "object" && (["statements", "balance", "bills"] as const).every((k) => typeof (v as MoneyAsks)[k] === "boolean");
+
+export const moneyTime = (minutes: number) => minutes >= MONEY_AT && minutes < MONEY_AT + MONEY_FOR;
+
+// The ones that only need the calendar: statements on the 1st, the bank balance on Sundays.
+export function dueMoneyAsks(date: string, minutes: number, asks: MoneyAsks): { key: string; title: string; body: string }[] {
+  if (!moneyTime(minutes)) return [];
+  return [
+    ...(asks.statements && date.endsWith("-01") ? [{ key: `${date}:money-statements`, title: "Import last month’s statements", body: "Google Pay and Paytm, so the month is complete." }] : []),
+    ...(asks.balance && new Date(`${date}T00:00:00Z`).getUTCDay() === 0 ? [{ key: `${date}:money-balance`, title: "Type your bank balance", body: "It keeps “free to spend” right." }] : []),
+  ];
+}

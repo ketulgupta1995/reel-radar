@@ -1,4 +1,4 @@
-import { DEFAULT_CHECKS, validChecks, type CheckAct, type Checks, type ReminderButton, type WithButtons } from "@/lib/reminders";
+import { DEFAULT_CHECKS, NO_MONEY_ASKS, validChecks, validMoneyAsks, type CheckAct, type MoneyAsks, type Checks, type ReminderButton, type WithButtons } from "@/lib/reminders";
 
 // The browser side of reminders: installing the service worker (public/sw.js), subscribing this
 // device to pushes, and showing notifications. Browsers without these features report false, and
@@ -12,13 +12,13 @@ const toBytes = (base64url: string) =>
 const ENABLE_TIMEOUT = 10_000; // ms; a browser that can't reach its push service may never answer
 
 // Subscribe this device, or bring the server's copy up to date (a changed lead, time zone, or a
-// subscription the browser replaced). Resolves to whether pushes will reach this device.
-export function enablePush(lead: number): Promise<boolean> {
+// subscription the browser replaced). Resolves to whether pushes will reach this device. `lead` null: only Money's reminders.
+export function enablePush(lead: number | null): Promise<boolean> {
   if (!pushSupported()) return Promise.resolve(false);
   return Promise.race([subscribe(lead), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ENABLE_TIMEOUT))]);
 }
 
-async function subscribe(lead: number): Promise<boolean> {
+async function subscribe(lead: number | null): Promise<boolean> {
   try {
     const reg = await navigator.serviceWorker.register("/sw.js");
     await navigator.serviceWorker.ready;
@@ -32,7 +32,7 @@ async function subscribe(lead: number): Promise<boolean> {
     const saved = await fetch("/api/push", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subscription: sub.toJSON(), lead, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, checks: loadChecks() ?? undefined }),
+      body: JSON.stringify({ subscription: sub.toJSON(), lead, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, checks: loadChecks() ?? undefined, money: anyMoney() ? loadMoneyAsks() : undefined }),
     });
     return saved.ok;
   } catch (err) {
@@ -59,6 +59,9 @@ export async function disablePush(): Promise<void> {
     console.error("[Push] Could not unsubscribe this device", err);
   }
 }
+
+// One app's reminders were turned off on this device: the subscription stays while the other app still needs it.
+export const stopPush = (): Promise<unknown> => (loadReminderLead() !== null || anyMoney() ? enablePush(loadReminderLead()) : disablePush());
 
 // `actions` (buttons) is missing from TypeScript's own type.
 export type NotifyOptions = NotificationOptions & { actions?: ReminderButton[] };
@@ -122,6 +125,27 @@ export function loadChecks(): Checks | null {
 export function saveChecks(checks: Checks | null): void {
   try {
     localStorage.setItem(CHECKS_KEY, checks ? JSON.stringify(checks) : "off");
+  } catch {
+    // Storage unavailable: the setting just won't persist.
+  }
+}
+
+// Money's reminders on this device: which of the three are on.
+const MONEY_KEY = "reel-radar-money-reminders";
+
+export function loadMoneyAsks(): MoneyAsks {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MONEY_KEY) ?? "null");
+    return validMoneyAsks(saved) ? saved : NO_MONEY_ASKS;
+  } catch {
+    return NO_MONEY_ASKS;
+  }
+}
+const anyMoney = () => Object.values(loadMoneyAsks()).some(Boolean);
+
+export function saveMoneyAsks(asks: MoneyAsks): void {
+  try {
+    localStorage.setItem(MONEY_KEY, JSON.stringify(asks));
   } catch {
     // Storage unavailable: the setting just won't persist.
   }

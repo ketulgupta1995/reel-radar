@@ -104,6 +104,21 @@ describe("service worker", () => {
     expect(none.self.clients.openWindow).toHaveBeenCalledWith("/todos?do=night");
   });
 
+  it("opens Money for one of its reminders, or goes back to a Money tab", async () => {
+    const notification = { close: vi.fn(), data: { app: "money" } };
+    const focus = vi.fn();
+    const open = load([{ url: "https://x.test/todos", focus: vi.fn() }, { url: "https://x.test/money/bills", focus }]);
+    const e1 = event({ notification });
+    open.handlers.notificationclick(e1);
+    await Promise.all(e1.waits);
+    expect(focus).toHaveBeenCalled();
+    const none = load([{ url: "https://x.test/moneybox", focus: vi.fn() }]);
+    const e2 = event({ notification });
+    none.handlers.notificationclick(e2);
+    await Promise.all(e2.waits);
+    expect(none.self.clients.openWindow).toHaveBeenCalledWith("/money");
+  });
+
   describe("buttons", () => {
     const on = { date: "2026-03-02", id: "a", start: 600 };
     const actions = [{ action: "done", title: "Done" }];

@@ -59,7 +59,7 @@ describe("LogoutButton", () => {
 });
 
 describe("LogoutButton placement", () => {
-  it("sits above the phone tab bar in Reel Radar and Piano, and leaves the phone in the Planner and Money", () => {
+  it("sits above the phone tab bar in Reel Radar and Piano, and leaves the phone in the Planner", () => {
     const cls = (path: string) => {
       pathname.value = path;
       const { unmount } = render(<LogoutButton />);
@@ -69,13 +69,12 @@ describe("LogoutButton placement", () => {
     };
     expect(cls("/piano/songs")).toContain("max-lg:bottom-[84px]");
     expect(cls("/reel-radar")).toContain("max-lg:bottom-[84px]");
-    expect(cls("/money")).toContain("max-lg:hidden");
     expect(cls("/todos")).toContain("max-lg:hidden");
     expect(cls("/books")).not.toMatch(/max-lg/);
   });
 
-  it("stays off Piano's practice screens and a book's player, but not off Piano's tab pages", () => {
-    for (const path of ["/piano/notes", "/piano/songs/twinkle", "/piano/play", "/books/abc"]) {
+  it("stays off Money (its Settings have it), Piano's practice screens and a book's player, but not off Piano's tab pages", () => {
+    for (const path of ["/piano/notes", "/piano/songs/twinkle", "/piano/play", "/books/abc", "/money", "/money/settings"]) {
       pathname.value = path;
       const { container, unmount } = render(<LogoutButton />);
       expect(container.innerHTML).toBe("");

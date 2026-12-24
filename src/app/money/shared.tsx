@@ -3,122 +3,48 @@
 // Pieces shared by the Money app's pages.
 
 import { useEffect, type ReactNode } from "react";
-import { AppFrame, FrameTab } from "@/components/AppFrame";
-import { CATEGORIES, KINDS, ME, categoryOf, type CategoryId, type Kind, type Person } from "@/lib/money";
+import { AppFrame, BackLink, FrameTab } from "@/components/AppFrame";
 import { MoneyIcon } from "./MoneyIcon";
-
-export const inr = (n: number) => `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-
-export const formatMonth = (month: string) =>
-  new Date(month + "-01T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
-
-export const formatDay = (date: string) =>
-  new Date(date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
-// "Thu, Oct 5"
-export const formatWeekday = (date: string) =>
-  new Date(date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-
-// "14:05" → "2:05 PM"
-export function formatTime(time: string): string {
-  const [h, m] = time.split(":").map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-}
-
-export const personName = (people: Person[], id: string) => people.find((p) => p.id === id)?.name ?? "Removed person";
 
 export const FIELD =
   "rounded-xl border border-bf-line/60 bg-bf-ink/[.06] px-3 py-2 text-sm text-bf-ink outline-none transition placeholder:text-bf-ink/35 focus:border-gold/50 focus:bg-bf-ink/[.09]";
-export const SMALL_SELECT = "rounded-lg border border-bf-line/60 bg-bf-s1 px-2 py-1.5 text-xs text-bf-ink/85 outline-none focus:border-gold/50";
 export const CARD = "rounded-2xl bg-bf-s1 p-4 sm:p-5";
-export const CHIP = "min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-bold transition";
-// Picked = solid ink, like Reel Radar's chips.
-export const chipState = (on: boolean) => (on ? "border-bf-ink bg-bf-ink text-bf-bg" : "border-bf-line text-bf-ink/85 hover:border-bf-ink/40");
 
 const TABS = [
-  { id: "spending", label: "Spending", href: "/money", icon: "wallet" },
-  { id: "savings", label: "Savings", href: "/money/savings", icon: "savings" },
-  { id: "import", label: "Import", href: "/money/import", icon: "upload" },
+  { id: "now", label: "Now", href: "/money", icon: "clock" },
+  { id: "month", label: "Month", href: "/money/month", icon: "calendar" },
+  { id: "future", label: "Future", href: "/money/savings", icon: "savings" },
+] as const;
+const MORE = [
+  { id: "payments", label: "Payments", href: "/money/payments", icon: "file" },
+  { id: "accounts", label: "Accounts", href: "/money/accounts", icon: "wallet" },
   { id: "settings", label: "Settings", href: "/money/settings", icon: "settings" },
 ] as const;
+export type Section = (typeof TABS)[number]["id"] | (typeof MORE)[number]["id"];
 
-// The page frame: the shared rail (laptop) or bottom tab bar (phone), with the page's column.
-export function MoneyShell({ active, children, wide = true }: { active: (typeof TABS)[number]["id"]; children?: ReactNode; wide?: boolean }) {
-  const tabs: FrameTab[] = TABS.map((t) => ({ href: t.href, label: t.label, icon: t.icon, match: () => t.id === active }));
+// The page frame: the shared rail (laptop) or bottom tab bar (phone), with the page's title row and column. Pages that
+// are only in the rail count as part of Now on a phone. `back`: the page this one hangs under.
+export function MoneyShell({ active, title, kicker, back, right, children, wide = true }: { active: Section; title?: ReactNode; kicker?: string; back?: { href: string; label: string }; right?: ReactNode; children?: ReactNode; wide?: boolean }) {
+  const inBar = TABS.some((t) => t.id === active) ? active : "now";
+  const tab = (t: (typeof TABS)[number] | (typeof MORE)[number], on: string): FrameTab => ({ href: t.href, label: t.label, icon: t.icon, match: () => t.id === on });
   return (
-    <AppFrame app="money" label="Money" tabs={tabs}>
-      {children && <main className={`mx-auto ${wide ? "max-w-5xl" : "max-w-3xl"} space-y-5 px-4 pb-10 pt-3 lg:px-8 lg:pt-7`}>{children}</main>}
+    <AppFrame app="money" label="Money" tabs={TABS.map((t) => tab(t, inBar))} more={MORE.map((t) => tab(t, active))}>
+      <main className={`mx-auto ${wide ? "max-w-[1240px]" : "max-w-3xl"} space-y-4 px-4 pb-24 pt-3 lg:space-y-5 lg:px-8 lg:pb-10 lg:pt-7`}>
+        {title && (
+          <header className="space-y-2">
+            {back && <BackLink href={back.href}>{back.label}</BackLink>}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
+                {kicker && <p className="mb-1.5 font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-muted">{kicker}</p>}
+                <h1 className="break-words text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">{title}</h1>
+              </div>
+              {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
+            </div>
+          </header>
+        )}
+        {children}
+      </main>
     </AppFrame>
-  );
-}
-
-// Each person keeps one color, picked by their place in the list (you are always the first).
-const AVATAR_COLORS = ["bg-gold/20 text-gold", "bg-sky-400/20 text-sky-300", "bg-violet-400/20 text-violet-300", "bg-emerald-400/20 text-emerald-300", "bg-rose-400/20 text-rose-300", "bg-orange-400/20 text-orange-300"];
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
-
-export function Avatar({ person, people, size = "md" }: { person: Person; people: Person[]; size?: "sm" | "md" | "lg" }) {
-  const color = AVATAR_COLORS[Math.max(0, people.findIndex((p) => p.id === person.id)) % AVATAR_COLORS.length];
-  const dims = size === "lg" ? "h-11 w-11 text-sm" : size === "sm" ? "h-6 w-6 text-[10px]" : "h-9 w-9 text-xs";
-  return (
-    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${dims} ${color}`}>
-      {person.id === ME ? "You" : initials(person.name)}
-    </span>
-  );
-}
-
-export function CategoryIcon({ id, muted = false }: { id: CategoryId; muted?: boolean }) {
-  return (
-    <span aria-hidden className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bf-s2 ${muted ? "text-bf-muted/60" : "text-gold"}`}>
-      <MoneyIcon name={categoryOf(id).id} size={18} />
-    </span>
-  );
-}
-
-export function CategorySelect({ value, onChange, label }: { value: CategoryId; onChange: (c: CategoryId) => void; label: string }) {
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as CategoryId)} className={SMALL_SELECT}>
-      {CATEGORIES.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-export function KindSelect({ value, onChange, label }: { value: Kind; onChange: (k: Kind) => void; label: string }) {
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as Kind)} className={SMALL_SELECT}>
-      {KINDS.map((k) => (
-        <option key={k.id} value={k.id}>
-          {k.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-// Which family member a "Paid back" was sent to.
-export function PaidToSelect({ value, people, onChange, label }: { value: string; people: Person[]; onChange: (id: string) => void; label: string }) {
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={SMALL_SELECT}>
-      {!people.some((p) => p.id === value) && (
-        <option value={value} disabled>
-          To whom?
-        </option>
-      )}
-      {people.map((p) => (
-        <option key={p.id} value={p.id}>
-          To {p.name}
-        </option>
-      ))}
-    </select>
   );
 }
 
@@ -153,10 +79,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/60" />
-      <div role="dialog" aria-label={title} className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-bf-line bg-bf-s1 p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl">
+      <div role="dialog" aria-label={title} aria-modal="true" className="relative max-h-[94dvh] w-full overflow-y-auto rounded-t-3xl border border-bf-line/60 bg-bf-s1 p-5 shadow-2xl sm:max-w-[440px] sm:rounded-2xl">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold">{title}</h2>
-          <button onClick={onClose} aria-label={`Close ${title}`} className="flex h-9 w-9 items-center justify-center rounded-lg text-bf-muted hover:bg-bf-s2 hover:text-bf-ink">
+          <h2 className="text-xl font-black tracking-tight [font-stretch:112%]">{title}</h2>
+          <button onClick={onClose} aria-label={`Close ${title}`} className="flex h-11 w-11 items-center justify-center rounded-xl bg-bf-s2 text-bf-ink hover:text-gold">
             <MoneyIcon name="close" size={18} />
           </button>
         </div>

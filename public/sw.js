@@ -2,6 +2,7 @@
 // handler: pages hold private data and are never cached here.
 
 const PLANNER = "/todos";
+const APPS = { money: "/money" }; // where a tap goes when the reminder isn't the planner's
 const ICON = "/icon-192.png";
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -18,15 +19,15 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(message.title || "Daily Planner", {
       body: message.body,
       tag: message.tag,
-      data: { act: message.act, on: message.on },
+      data: { act: message.act, on: message.on, app: message.app },
       icon: ICON,
       ...(message.actions ? { actions: message.actions } : {}),
     })
   );
 });
 
-const planners = () =>
-  self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => windows.filter((w) => new URL(w.url).pathname === PLANNER));
+const openAt = (test) => self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => windows.filter((w) => test(new URL(w.url).pathname)));
+const planners = () => openAt((path) => path === PLANNER);
 
 // A button (Done, 10 min later, Tomorrow): the server makes the change, without opening anything. If that fails it says
 // so, with the buttons there to try again, unless the task has changed since.
@@ -60,6 +61,8 @@ self.addEventListener("notificationclick", (event) => {
   notification.close();
   const data = notification.data || {};
   if (event.action && data.on) return event.waitUntil(press(event.action, notification));
+  const page = APPS[data.app];
+  if (page) return event.waitUntil(openAt((path) => path === page || path.startsWith(`${page}/`)).then(([open]) => (open ? open.focus() : self.clients.openWindow(page))));
   const { act } = data;
   event.waitUntil(
     planners().then(([open]) => {

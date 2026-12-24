@@ -1,7 +1,10 @@
 import { ConflictError, readDoc, writeDoc, type ReadResult } from "@/lib/docStore";
-import { REMINDER_LEADS, dailyCopy, dueChecks, dueHabits, dueReminders, habitsAt, missingDailyTasks, reminderBody, reminderKey, taskButtons, validChecks, weekOf, type Checks } from "@/lib/reminders";
+import { REMINDER_LEADS, dailyCopy, dueChecks, dueHabits, dueMoneyAsks, dueReminders, habitsAt, missingDailyTasks, moneyTime, reminderBody, reminderKey, taskButtons, validChecks, validMoneyAsks, weekOf, type Checks, type MoneyAsks } from "@/lib/reminders";
+import { monthOf, recurringChecklist } from "@/lib/savingsMath";
 import { same } from "@/lib/syncDocs";
 import { sendPush, vapidConfig, type PushTarget } from "@/lib/webPush";
+import type { Txn } from "@/lib/money";
+import type { SavingsDoc } from "@/lib/savings";
 import type { LogItemDef } from "@/lib/plannerSettings";
 import type { DailyTask, DayLog, Todo } from "@/lib/todos";
 
@@ -10,9 +13,10 @@ import type { DailyTask, DayLog, Todo } from "@/lib/todos";
 // scheduler calls /api/push/send, which works out from the synced planner docs what is due.
 
 export type PushSub = PushTarget & {
-  lead: number; // minutes before a block
+  lead: number | null; // minutes before a block; null = no planner reminders, only Money's
   timeZone: string; // the planner's days and times are this device's local ones
   checks?: Checks; // when to ask about the day; unset = only reminders
+  money?: MoneyAsks; // Money's reminders; unset = none
   sent: string[]; // reminderKey()s and check keys already delivered, kept for the current day
 };
 
@@ -49,14 +53,15 @@ const isKey = (v: unknown, length: number): v is string =>
 
 // A device's request to get reminders, checked, or null if anything about it is off.
 export function parseSubscription(body: unknown): Omit<PushSub, "sent"> | null {
-  const { subscription, lead, timeZone, checks } = (body ?? {}) as { subscription?: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }; lead?: unknown; timeZone?: unknown; checks?: unknown };
+  const { subscription, lead, timeZone, checks, money } = (body ?? {}) as { subscription?: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }; lead?: unknown; timeZone?: unknown; checks?: unknown; money?: unknown };
   const endpoint = subscription?.endpoint;
   const p256dh = subscription?.keys?.p256dh;
   const auth = subscription?.keys?.auth;
   if (!validEndpoint(endpoint) || !isKey(p256dh, 65) || !isKey(auth, 16)) return null;
-  if (typeof lead !== "number" || !REMINDER_LEADS.includes(lead) || !validTimeZone(timeZone)) return null;
+  if ((lead === null ? money === undefined : typeof lead !== "number" || !REMINDER_LEADS.includes(lead)) || !validTimeZone(timeZone)) return null;
+  if (money !== undefined && !validMoneyAsks(money)) return null;
   if (checks !== undefined && !validChecks(checks)) return null;
-  return { endpoint, p256dh, auth, lead, timeZone, ...(checks ? { checks: { morning: checks.morning, night: checks.night } } : {}) };
+  return { endpoint, p256dh, auth, lead: lead as number | null, timeZone, ...(checks ? { checks: { morning: checks.morning, night: checks.night } } : {}), ...(money ? { money: { statements: money.statements, balance: money.balance, bills: money.bills } } : {}) };
 }
 
 async function readSubs(): Promise<{ subs: PushSub[]; etag?: string }> {
@@ -116,6 +121,25 @@ function dayTodos(month: { date: string; pos: number; todo: Todo }[], daily: Dai
   return [...todos, ...copies];
 }
 
+const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+const billsKey = (date: string) => `${date}:money-bills`;
+
+// How many bills and SIPs are due on `date` and not paid. Two reads of the encrypted Money docs, which stay in here:
+// only the count leaves. Null when they couldn't be read, so the next run tries again and the other reminders still go.
+async function billsDue(date: string): Promise<number | null> {
+  const month = monthOf(date);
+  const docs = await Promise.all([readDoc("money-savings"), readDoc(`money-${month}`)]).catch(() => null);
+  if (!docs) {
+    console.error("[Push] Money's bills could not be read");
+    return null;
+  }
+  const [savings, txns] = docs;
+  if (!savings || !("data" in savings)) return 0;
+  const { recurring = [], ticks = [] } = savings.data as Partial<SavingsDoc>;
+  const { expense, saving } = recurringChecklist(recurring, month, ticks, itemsOf<Txn>(txns));
+  return [...expense.rows, ...saving.rows].filter((r) => !r.state.paid && r.day === Number(date.slice(8))).length;
+}
+
 export type SendResult = { sent: number; failed: number; removed: number };
 
 // Send every reminder that's due and hasn't gone out. Reads the subscriptions, then only if there
@@ -129,13 +153,20 @@ export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
   if (!subs.length) return result;
 
   const clocks = new Map(subs.map((s) => [s.endpoint, localClock(s.timeZone, now)]));
-  const months = Array.from(new Set(Array.from(clocks.values(), (c) => c.date.slice(0, 7))));
-  const [daily, settings, ...monthDocs] = await Promise.all([readDoc("planner-daily"), readDoc("planner-settings"), ...months.map((m) => readDoc(`planner-${m}`))]);
+  // Bills are looked up once a day, for the devices that asked: the key is kept as sent even when nothing is due.
+  const askBills = (s: PushSub) => !!s.money?.bills && moneyTime(clocks.get(s.endpoint)!.minutes) && !s.sent.includes(billsKey(clocks.get(s.endpoint)!.date));
+  const billDays = Array.from(new Set(subs.filter(askBills).map((s) => nextDay(clocks.get(s.endpoint)!.date))));
+  const bills = new Map(await Promise.all(billDays.map(async (d) => [d, await billsDue(d)] as const)));
+
+  const planners = subs.filter((s) => s.lead !== null);
+  const plannerClocks = planners.map((s) => clocks.get(s.endpoint)!);
+  const months = Array.from(new Set(plannerClocks.map((c) => c.date.slice(0, 7))));
+  const [daily, settings, ...monthDocs] = !planners.length ? [null, null] : await Promise.all([readDoc("planner-daily"), readDoc("planner-settings"), ...months.map((m) => readDoc(`planner-${m}`))]);
   const dailyTasks = itemsOf<{ task: DailyTask }>(daily).map((i) => i.task);
   const monthItems = new Map(months.map((m, i) => [m, itemsOf<{ date: string; pos: number; todo: Todo }>(monthDocs[i])]));
 
   const habits = settings && "data" in settings ? ((settings.data as { logItems?: { value: LogItemDef }[] }).logItems ?? []).map((e) => e.value) : [];
-  const wantLog = Array.from(clocks.values()).some((c) => habitsAt(habits, c.minutes, LATE).length);
+  const wantLog = plannerClocks.some((c) => habitsAt(habits, c.minutes, LATE).length);
   const logs = Object.fromEntries(wantLog ? itemsOf<{ date: string; log: DayLog }>(await readDoc("planner-log")).map((i) => [i.date, i.log]) : []);
 
   const delivered = new Map<string, string[]>();
@@ -143,13 +174,20 @@ export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
   await Promise.all(
     subs.map(async (sub) => {
       const { date, minutes } = clocks.get(sub.endpoint)!;
-      const todos = dayTodos(monthItems.get(date.slice(0, 7))!, dailyTasks, date);
-      const due = [
+      const tell = (tag: string) => delivered.set(sub.endpoint, [...(delivered.get(sub.endpoint) ?? []), tag]);
+      const todos = sub.lead === null ? [] : dayTodos(monthItems.get(date.slice(0, 7))!, dailyTasks, date);
+      const n = askBills(sub) ? bills.get(nextDay(date)) : undefined;
+      if (n === 0) tell(billsKey(date));
+      const money = [
+        ...(sub.money ? dueMoneyAsks(date, minutes, sub.money) : []),
+        ...(n ? [{ key: billsKey(date), title: `${n} bill${n === 1 ? " is" : "s are"} due tomorrow`, body: "Tap to see what’s still to pay." }] : []),
+      ].map(({ key, ...m }) => ({ ...m, tag: key, app: "money" }));
+      const planner = sub.lead === null ? [] : [
         ...dueReminders(todos, minutes, sub.lead, LATE).map((t) => ({ title: t.text, body: reminderBody(t, minutes), tag: reminderKey(date, t), ...taskButtons(date, t) })),
         ...dueHabits(date, habits, logs, minutes, LATE).map(({ key, ...h }) => ({ ...h, tag: key })),
         ...(sub.checks ? dueChecks(date, todos, minutes, sub.checks, sub.sent, LATE).map(({ key, ...c }) => ({ ...c, tag: key })) : []),
       ];
-      for (const d of due) {
+      for (const d of [...planner, ...money]) {
         const { tag } = d;
         if (sub.sent.includes(tag)) continue;
         const message = { ...d, title: clip(d.title, 120), body: clip(d.body, 300) };
@@ -160,7 +198,7 @@ export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
           return;
         }
         if (status >= 200 && status < 300) {
-          delivered.set(sub.endpoint, [...(delivered.get(sub.endpoint) ?? []), tag]);
+          tell(tag);
           result.sent++;
         } else {
           // The status only: the endpoint and the task's text stay out of the logs.

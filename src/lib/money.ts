@@ -5,6 +5,7 @@ import { merge3 } from "@/lib/syncDocs";
 import { SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
 import { getTodayDate, toDateString } from "@/lib/todos";
 import { MAX_BACKUP_CHARS } from "@/lib/savingsLimits";
+import { normalizeName } from "@/lib/payeeName";
 import { deleteAllSavings, restoreSavings, savingsBackup, type SavingsDoc } from "@/lib/savings";
 import type { StatementRow } from "@/lib/gpayStatement";
 
@@ -51,8 +52,11 @@ export const KINDS: { id: Kind; label: string }[] = [
   { id: "refund", label: "Refund" },
   { id: "income", label: "Income" },
   { id: "settlement", label: "Paid back" },
-  { id: "transfer", label: "Transfer (ignore)" },
+  { id: "transfer", label: "Don’t count" },
 ];
+
+// What a payment was, in words; a transfer into savings has its own.
+export const kindLabel = (t: { kind: Kind; saved?: true }) => (t.kind === "transfer" && t.saved ? "Moved to savings" : (KINDS.find((k) => k.id === t.kind)?.label ?? t.kind));
 
 export const ME = "me";
 
@@ -70,12 +74,26 @@ export type Txn = {
   personId: string; // whose spending it is; for a settlement, who was paid back
   note?: string;
   source: "manual" | "cash" | "gpay" | "paytm"; // "cash": logged by hand as paid in cash
+  // All additive (Dec 2026); an older tab keeps them, since it merges payments whole.
+  saved?: true; // a transfer that went into your own savings (a SIP)
+  cashOut?: true; // a transfer that is cash taken out of the bank
+  dir?: "in" | "out"; // which way a transfer went, so it can move the bank balance
+  oneOff?: true; // counts in its month, left out of "usual"
+  unknown?: true; // stands for money that left the bank with no record
+  owedAfter?: number; // on a payment to family: what is still owed after it (none = it settled everything)
+  batch?: string; // the import that brought it in: `<app>:<person>:<ms>`
+  typed?: { id: string; payee: string; source: Txn["source"]; category: CategoryId; date?: string; note?: string; time?: string }; // the hand-typed payment this imported one replaced
   updatedAt: number;
 };
 
 // Settings values: "limit:total", "limit:<category>", "income" (monthly) and "goal" (monthly savings).
-type Value = { key: string; value: number; updatedAt: number };
-type Rule = { payee: string; category: CategoryId; updatedAt: number }; // payee is normalized
+// Also (Dec 2026), as entries here because an older tab drops lists it doesn't know but keeps entries whole:
+//   "salaryDay" the day it comes; "salary:<YYYY-MM>" it came that month (value = how much, `at` = from
+//   when it counts in the bank balance); "cover:<app>:<person>:<YYYY-MM>" the last day of that month a
+//   statement covers; "notbill:<payee>" not a monthly bill; "setup:money" the first-time questions were answered.
+export type Value = { key: string; value: number; updatedAt: number; at?: number; batch?: string; prev?: number };
+// payee is normalized. `kind`/`saved` (additive): what its payments are, when it isn't plain spending.
+export type Rule = { payee: string; category: CategoryId; kind?: Kind; saved?: true; updatedAt: number };
 export type MoneySettings = { people: Person[]; values: Value[]; rules: Rule[]; months: string[] };
 
 // ---------------- Storage ----------------
@@ -191,6 +209,9 @@ export function updateTxn(txn: Txn, changes: Partial<Omit<Txn, "id" | "source" |
   return next;
 }
 
+// Several payments at once, as one write per month: `next` replace or join what's there, `gone` are removed.
+export const replaceTxns = (next: Txn[], gone: Txn[] = []): void => writeTxns(next, gone);
+
 export const deleteTxn = (txn: Txn): void => writeTxns([], [txn]);
 
 // ---------------- People, limits, rules ----------------
@@ -241,15 +262,37 @@ export function setValue(key: string, value: number | undefined, keepZero = fals
   return saveSettings({ ...settings, values });
 }
 
-export const normalizeName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// Write settings entries that carry more than a number (see Value), all in one save. A null removes the entry.
+export function putValues(entries: (Omit<Value, "updatedAt"> | { key: string; value: null })[]): MoneySettings {
+  const settings = loadSettings();
+  const keys = new Set(entries.map((e) => e.key));
+  const updatedAt = Date.now();
+  const added = entries.filter((e): e is Omit<Value, "updatedAt"> => e.value !== null).map((e) => ({ ...e, updatedAt }));
+  return saveSettings({ ...settings, values: [...settings.values.filter((v) => !keys.has(v.key)), ...added] });
+}
 
-// Remember that `payee` belongs in `category`, for later imports.
-export function setRule(payee: string, category: CategoryId): void {
+export const entryOf = (settings: MoneySettings, key: string): Value | undefined => settings.values.find((v) => v.key === key);
+
+export { normalizeName };
+
+type RuleKind = { kind?: Kind; saved?: true };
+// Remember that `payee` belongs in `category`, for later imports, and with `what`, what its payments are (a SIP, never
+// counted). Without `what` the remembered kind stays.
+export function setRule(payee: string, category: CategoryId, what?: RuleKind): void {
   const key = normalizeName(payee);
   if (!key) return;
   const settings = loadSettings();
-  if (settings.rules.some((r) => r.payee === key && r.category === category)) return;
-  saveSettings({ ...settings, rules: [...settings.rules.filter((r) => r.payee !== key), { payee: key, category, updatedAt: Date.now() }] });
+  const old = settings.rules.find((r) => r.payee === key);
+  const { kind, saved } = what ?? old ?? {};
+  if (old && old.category === category && old.kind === kind && old.saved === saved) return;
+  const rule: Rule = { payee: key, category, ...(kind && kind !== "spend" && { kind }), ...(saved && { saved }), updatedAt: Date.now() };
+  saveSettings({ ...settings, rules: [...settings.rules.filter((r) => r.payee !== key), rule] });
+}
+
+// Forget what was learned about a payee.
+export function removeRule(payee: string): void {
+  const settings = loadSettings();
+  saveSettings({ ...settings, rules: settings.rules.filter((r) => r.payee !== payee) });
 }
 
 // Every category whose keywords the payee's name matches, in order; the first is the guess.
@@ -267,6 +310,10 @@ export function categorize(payee: string, rules: Rule[]): CategoryId {
 
 export type ReviewItem = { payee: string; txns: Txn[]; total: number; choices: CategoryId[] };
 
+// Came from a statement, not typed in by hand (which can also be marked as paid by Google Pay or Paytm).
+export const isImported = (t: Txn) => t.id.startsWith("gpay:") || ((t.source === "gpay" || t.source === "paytm") && !UUID.test(t.id));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
+
 // Imported spending whose category nobody has confirmed: no learned rule for the payee, and either
 // still "Other" or matching more than one category's keywords (a "Shri Devi Hospitality" is
 // guessed Food but also matches Health's "hospital"). One item per payee, biggest total first.
@@ -275,7 +322,7 @@ export function reviewQueue(txns: Txn[], rules: Rule[]): ReviewItem[] {
   const items = new Map<string, ReviewItem>();
   for (const t of txns) {
     const key = normalizeName(t.payee);
-    if ((t.source !== "gpay" && t.source !== "paytm") || !spentOf(t) || !key || ruled.has(key)) continue;
+    if (!isImported(t) || !spentOf(t) || !key || ruled.has(key)) continue;
     const choices = categoryMatches(t.payee);
     if (t.category !== "other" && choices.length < 2) continue;
     const item = items.get(key) ?? { payee: t.payee, txns: [], total: 0, choices };
@@ -375,6 +422,9 @@ export function planImport(rows: StatementRow[], ownerId: string, settings: Mone
     } else if (other) {
       kind = other.id === ME && ownerId !== ME ? "settlement" : "transfer";
     } else kind = paidTo.has(normalizeName(r.name)) ? "refund" : "income";
+    // What you said about this payee before ("Moved to savings", "Don't count") goes for money you send them.
+    const rule = r.direction === "out" && kind === "spend" ? settings.rules.find((x) => x.payee === normalizeName(r.name)) : undefined;
+    if (rule?.kind) kind = rule.kind;
     const category = kind === "spend" || kind === "refund" ? categorize(r.name, settings.rules) : kind === "income" ? "other" : "family";
     const txn: Txn = {
       id: `gpay:${r.upi}`,
@@ -386,6 +436,8 @@ export function planImport(rows: StatementRow[], ownerId: string, settings: Mone
       kind,
       personId,
       source,
+      ...(kind === "transfer" && { dir: r.direction }),
+      ...(kind === "transfer" && rule?.saved && { saved: true as const }),
       updatedAt: Date.now(),
     };
     return { txn, duplicate: existing.has(txn.id) };
@@ -432,6 +484,7 @@ export function summarize(txns: Txn[], month: string, settings: MoneySettings): 
   return { spent: round(spent), cash: round(cash), income: round(income), saved: round(income - spent), byCategory, byPerson, paidTo };
 }
 
+// `spentSince`: what they've spent after it, plus what that payment left owed.
 export type LastPayment = { date: string; time?: string; amount: number; spentSince: number };
 
 // The day you last paid each family member back, what you paid them that day, and what they've
@@ -446,7 +499,7 @@ export function lastPayments(txns: Txn[]): Record<string, LastPayment> {
   const out: Record<string, LastPayment> = {};
   for (const [personId, payment] of Object.entries(last)) {
     let amount = 0;
-    let spentSince = 0;
+    let spentSince = payment.owedAfter ?? 0;
     for (const t of txns) {
       if (t.personId !== personId) continue;
       if (t.kind === "settlement" && t.date === payment.date) amount += t.amount;
@@ -521,7 +574,7 @@ export function moneyCsv(txns: Txn[], people: Person[]): string {
     .map((t) => [
       t.date,
       t.time ?? "",
-      KINDS.find((k) => k.id === t.kind)?.label ?? t.kind,
+      kindLabel(t),
       t.amount,
       spentOf(t),
       categoryOf(t.category).label,
@@ -537,6 +590,23 @@ export function moneyCsv(txns: Txn[], people: Person[]): string {
 export const exportMoneyCsv = (): void =>
   download(`money-transactions-${getTodayDate()}.csv`, "\uFEFF" + moneyCsv(loadAllTxns(), peopleOf(loadSettings())), "text/csv");
 
+// A payment from a backup file is untrusted: only these extra fields are kept, and only in the right shape.
+function cleanExtras(t: Txn): Txn {
+  const { saved, cashOut, dir, oneOff, unknown, owedAfter, batch, typed, ...rest } = t;
+  const was = typed && typeof typed === "object" && [typed.id, typed.payee].every((x) => typeof x === "string") && ["manual", "cash", "gpay", "paytm"].includes(typed.source);
+  return {
+    ...rest,
+    ...(saved === true && { saved }),
+    ...(cashOut === true && { cashOut }),
+    ...((dir === "in" || dir === "out") && { dir }),
+    ...(oneOff === true && { oneOff }),
+    ...(unknown === true && { unknown }),
+    ...(typeof owedAfter === "number" && owedAfter > 0 && Number.isFinite(owedAfter) && { owedAfter }),
+    ...(typeof batch === "string" && batch.length <= 120 && { batch }),
+    ...(was && { typed }),
+  };
+}
+
 const isTxn = (t: unknown): t is Txn =>
   !!t &&
   typeof (t as Txn).id === "string" &&
@@ -546,6 +616,17 @@ const isTxn = (t: unknown): t is Txn =>
 
 // Add a backup from exportMoney() to what's here: a transaction with the same id takes the
 // backup's copy, settings merge by newest, and nothing is deleted. Pulls the latest first.
+// The settings of a backup file, without entries of the wrong shape.
+function soundSettings(s: MoneySettings): MoneySettings {
+  const str = (...v: unknown[]) => v.every((x) => typeof x === "string");
+  return {
+    people: s.people.filter((p) => p && str(p.id, p.name) && Array.isArray(p.aliases) && str(...p.aliases)),
+    values: s.values.filter((v) => v && str(v.key) && Number.isFinite(v.value) && (v.at === undefined || Number.isFinite(v.at))),
+    rules: s.rules.filter((r) => r && str(r.payee, r.category) && (r.kind === undefined || KINDS.some((k) => k.id === r.kind))),
+    months: s.months.filter((m) => /^\d{4}-\d{2}$/.test(m)),
+  };
+}
+
 export async function restoreMoney(text: string): Promise<{ txns: number; savings: number; skipped: number }> {
   if (text.length > MAX_BACKUP_CHARS) throw new Error("That file is too big to be a Money backup.");
   let parsed: Partial<MoneyBackup>;
@@ -555,12 +636,12 @@ export async function restoreMoney(text: string): Promise<{ txns: number; saving
     throw new Error("That file isn't valid JSON.");
   }
   if (parsed?.app !== "money" || !Array.isArray(parsed.txns)) throw new Error("Not a Money backup file.");
-  const txns = parsed.txns.filter(isTxn);
+  const txns = parsed.txns.filter(isTxn).map(cleanExtras);
   await syncMoney();
   const s = parsed.settings;
   if (s && typeof s === "object") {
     const backup = { ...emptySettings(), ...s };
-    if ([backup.people, backup.values, backup.rules, backup.months].every(Array.isArray)) saveSettings(mergeSettings(loadSettings(), backup));
+    if ([backup.people, backup.values, backup.rules, backup.months].every(Array.isArray)) saveSettings(mergeSettings(loadSettings(), soundSettings(backup)));
   }
   writeTxns(txns);
   const { count, skipped } = await restoreSavings(parsed.savings);

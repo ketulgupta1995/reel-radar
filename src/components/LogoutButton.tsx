@@ -14,11 +14,11 @@ export function LogoutButton() {
   if (path === "/login") return null;
   // Piano's practice screens fill the window with a keyboard along the bottom, and a book's player bar sits there too:
   // no Log out over them (Piano's tab pages and the Books library still have it).
+  // Money has it in its Settings: here it would cover amounts and buttons at the right edge.
   const pianoTab = ["/piano", "/piano/songs", "/piano/scales", "/piano/log"].includes(path ?? "");
-  if ((path?.startsWith("/piano") && !pianoTab) || path?.startsWith("/books/")) return null;
+  if ((path?.startsWith("/piano") && !pianoTab) || path?.startsWith("/books/") || path?.startsWith("/money")) return null;
   // On a phone the planner's tab bar sits where this button would, so the planner shows Log out at the bottom of its Settings menu.
-  // Money's add buttons sit above its tab bar, so Money also moves it into its Settings page on a phone.
-  const planner = path?.startsWith("/todos") || path?.startsWith("/money");
+  const planner = path?.startsWith("/todos");
   // Reel Radar and Piano have a phone tab bar along the bottom too: sit above it.
   const tabbed = ["/reel-radar", "/piano"].some((p) => path?.startsWith(p));
 

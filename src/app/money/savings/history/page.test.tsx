@@ -1,104 +1,95 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { routeFetch, stubLocation } from "@/test/pages";
-import { currentMonth } from "@/lib/money";
-import { archiveHolding, loadSavings, saveHolding, saveSnapshots } from "@/lib/savings";
-import { shiftMonth } from "@/lib/savingsMath";
-import { formatMonth } from "../../shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { asLaptop, button, card, endPage, goTo, openPage, savedSavings, seedMoney } from "@/test/moneyPage";
+import type { Holding, Snapshot } from "@/lib/savings";
+import PastMonthsPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/savings/history" }));
+afterEach(endPage);
 
-import HistoryPage from "./page";
+const snap = (holdingId: string, month: string, value: number): Snapshot => ({ id: `${holdingId}:${month}`, holdingId, month, value, updatedAt: 1 });
+const fund = (id: string, name: string): Holding => ({ id, name, categoryId: "mutual-funds", updatedAt: 1 });
+const fd: Holding = { id: "fd", name: "City FD", categoryId: "fd", updatedAt: 1, fd: { deposit: 50000, start: "2026-10-01", termMonths: 24, compounding: "yearly", payout: "monthly", autoRenew: false, rates: [{ from: "2026-10-01", rate: 7, confirmed: true }] } };
+const gold: Holding = { id: "gold", name: "Coins", categoryId: "gold", archivedMonth: "2026-10", updatedAt: 1 };
+const seed = () => seedMoney({ savings: { holdings: [fund("a", "Fund A"), fund("b", "Fund B"), fd, gold], snapshots: [snap("a", "2026-10", 30000), snap("b", "2026-10", 10000), snap("gold", "2026-10", 5000)] } });
+const box = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const set = (label: string, value: string) => fireEvent.change(box(label), { target: { value } });
+const saved = (id: string) => savedSavings().snapshots.find((s) => s.id === id)?.value;
 
-const now = currentMonth();
-const ago = (n: number) => shiftMonth(now, -n);
-const cell = (name: string, month: string) => screen.getByLabelText(`${name}, ${formatMonth(month)}`) as HTMLInputElement;
-const type = (name: string, month: string, value: string) => fireEvent.change(cell(name, month), { target: { value } });
-
-function seed() {
-  const bank = saveHolding({ name: "HDFC savings", categoryId: "bank" });
-  const shares = saveHolding({ name: "Zerodha", categoryId: "shares" });
-  saveSnapshots(ago(1), { [bank.id]: 178700, [shares.id]: 212500 });
-  return { bank, shares };
-}
-
-describe("SavingsHistoryPage", () => {
-  it("shows own values, and the carried value greyed in a blank cell", () => {
-    routeFetch();
-    stubLocation();
+describe("on a laptop", () => {
+  it("shares a typed total between a kind's accounts, and saves every change at once", () => {
+    asLaptop();
     seed();
-    render(<HistoryPage />);
-    expect(cell("HDFC savings", ago(1)).value).toBe("1,78,700");
-    expect(cell("HDFC savings", now).value).toBe("");
-    expect(cell("HDFC savings", now).placeholder).toBe("1,78,700");
-    expect(cell("HDFC savings", ago(2)).placeholder).toBe("");
-    expect(screen.getByTestId(`total-${now}`).textContent).toBe("₹3,91,200");
-    expect(screen.getByTestId(`total-${ago(2)}`).textContent).toBe("₹0");
-    expect(screen.getByText(/^Save/).hasAttribute("disabled")).toBe(true);
-    const label = new Date(`${now}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-    expect(document.querySelector(`tr[data-month="${now}"] th`)!.textContent).toBe(label);
+    openPage(<PastMonthsPage />);
+    expect(screen.getByTestId("total-2026-10").textContent).toBe("₹95,000");
+    expect(box("Mutual funds, November 2026").value).toBe("");
+    expect(box("Mutual funds, November 2026").placeholder).toBe("40,000");
+    expect(screen.getAllByText("archived").length).toBeGreaterThan(0);
+    set("Mutual funds, November 2026", "60,000");
+    expect(screen.getByTestId("total-2026-11").textContent).toBe("₹1,10,000");
+    expect(screen.getByTestId("total-2026-12").textContent).toBe("₹1,10,000"); // the month after follows
+    set("Mutual funds, October 2026", "oops");
+    fireEvent.click(button("Save 2 changes"));
+    expect(screen.getByRole("alert").textContent).toContain("Mutual funds, October 2026: type an amount");
+    expect(saved("a:2026-11")).toBeUndefined();
+    set("Mutual funds, October 2026", "");
+    fireEvent.click(button("Save 2 changes"));
+    expect(screen.getByRole("status").textContent).toBe("Saved 2 changes.");
+    // Shared as they stood when the page was opened, before October was emptied.
+    expect([saved("a:2026-11"), saved("b:2026-11")]).toEqual([45000, 15000]);
+    expect(saved("a:2026-10")).toBeUndefined();
   });
 
-  it("fills old months, clears one, and saves them in one write", () => {
-    routeFetch();
-    stubLocation();
-    const { bank, shares } = seed();
-    render(<HistoryPage />);
-    type("HDFC savings", ago(5), "1,20,000");
-    type("Zerodha", ago(5), "₹1,50,000");
-    expect(screen.getByTestId(`total-${ago(5)}`).textContent).toBe("₹2,70,000");
-    expect(cell("HDFC savings", ago(4)).placeholder).toBe("1,20,000");
-    expect(screen.getByTestId(`total-${ago(3)}`).textContent).toBe("₹2,70,000");
-    type("Zerodha", ago(1), "");
-    type("HDFC savings", ago(1), "1,78,701");
-    type("HDFC savings", ago(1), "178700"); // back to what was saved: not a change
-
-    const writes = vi.spyOn(Storage.prototype, "setItem");
-    fireEvent.click(screen.getByText("Save 3 changes"));
-    expect(writes.mock.calls.filter(([k]) => k === "reel-radar-money-savings")).toHaveLength(1);
-    expect(screen.getByRole("status").textContent).toBe("Saved 3 values.");
-    const snaps = loadSavings().snapshots.map((s) => [s.id, s.value]).sort();
-    expect(snaps).toEqual(
-      [
-        [`${bank.id}:${ago(1)}`, 178700],
-        [`${bank.id}:${ago(5)}`, 120000],
-        [`${shares.id}:${ago(5)}`, 150000],
-      ].sort()
-    );
-    expect(cell("Zerodha", ago(1)).placeholder).toBe("1,50,000");
-  });
-
-  it("refuses text that isn't an amount", () => {
-    routeFetch();
-    stubLocation();
+  it("shows each account, cancels, and goes further back", () => {
+    asLaptop();
     seed();
-    render(<HistoryPage />);
-    type("Zerodha", ago(3), "lots");
-    expect(cell("Zerodha", ago(3)).getAttribute("aria-invalid")).toBe("true");
-    fireEvent.click(screen.getByText("Save 1 change"));
-    expect(screen.getByRole("alert").textContent).toContain("Zerodha");
-    expect(loadSavings().snapshots.some((s) => s.month === ago(3))).toBe(false);
+    openPage(<PastMonthsPage />);
+    fireEvent.click(button("Show each fund and account"));
+    set("Fund B, October 2026", "12,000");
+    expect((button("Show one total for each kind") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button("Cancel"));
+    expect(box("Fund B, October 2026").value).toBe("10,000");
+    set("Fund B, October 2026", "10000"); // the same amount written another way
+    expect(button("Save")).toBeTruthy();
+    expect(screen.queryByTestId("total-2025-12")).toBeNull();
+    fireEvent.click(button("Add months before 2026"));
+    expect(screen.getByTestId("total-2025-01")).toBeTruthy();
   });
+});
 
-  it("shows earlier months on request and marks months after an archive", () => {
-    routeFetch();
-    stubLocation();
-    const { bank } = seed();
-    archiveHolding(bank.id, ago(2));
-    render(<HistoryPage />);
-    expect(screen.queryByLabelText(`Zerodha, ${formatMonth(ago(12))}`)).toBeNull();
-    fireEvent.click(screen.getByText("Show 12 earlier months"));
-    type("Zerodha", ago(20), "10");
-    expect(screen.queryByLabelText(`HDFC savings, ${formatMonth(now)}`)).toBeNull();
-    expect(screen.getAllByText("archived")).toHaveLength(2);
-    expect(cell("HDFC savings", ago(2))).toBeTruthy();
+describe("on a phone", () => {
+  it("does one month at a time", () => {
+    goTo("/money/savings/history?month=2026-10");
+    seed();
+    openPage(<PastMonthsPage />);
+    const c = () => card("October 2026");
+    expect(c().getByText("Fixed deposits")).toBeTruthy();
+    expect(box("Mutual funds").value).toBe("40,000");
+    set("Mutual funds", "44,000");
+    fireEvent.click(button("Save October"));
+    expect([saved("a:2026-10"), saved("b:2026-10")]).toEqual([33000, 11000]);
+    fireEvent.click(button("November 2026"));
+    expect(box("Mutual funds").placeholder).toBe("44,000");
+    set("Mutual funds", "1");
+    fireEvent.click(button("October 2026"));
+    set("Gold", "1");
+    expect(button("Save 2 changes")).toBeTruthy();
+    fireEvent.click(button("Jan to Jun"));
+    expect(card("June 2026")).toBeTruthy();
+    fireEvent.click(button("Go to 2025"));
+    expect(card("December 2025")).toBeTruthy();
+    fireEvent.click(button("Go to 2026"));
+    expect(card("January 2026")).toBeTruthy();
   });
-
-  it("asks for a holding first when there are none", () => {
-    routeFetch();
-    stubLocation();
-    render(<HistoryPage />);
-    expect(screen.getByText(/Add a holding first/)).toBeTruthy();
+  it("can open on each account, and says when there are none", () => {
+    goTo("/money/savings/history?each=1");
+    seed();
+    const { unmount } = openPage(<PastMonthsPage />);
+    expect(box("Fund A").placeholder).toBe("30,000");
+    unmount();
+    seedMoney({ savings: { holdings: [] } });
+    openPage(<PastMonthsPage />);
+    expect(card("Nothing to fill in")).toBeTruthy();
   });
 });

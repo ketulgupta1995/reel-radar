@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { disablePush, enablePush, loadChecks, saveChecks, notify } from "./push";
+import { disablePush, enablePush, loadChecks, loadMoneyAsks, notify, saveChecks, saveMoneyAsks, saveReminderLead, stopPush } from "./push";
 import { requests, routeFetch } from "@/test/pages";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -130,6 +130,44 @@ describe("disablePush", () => {
     stubWorker(existing);
     routeFetch();
     await expect(disablePush()).resolves.toBeUndefined();
+  });
+});
+
+describe("two apps, one subscription", () => {
+  const bills = { statements: false, balance: false, bills: true };
+  const calls = (f: ReturnType<typeof routeFetch>) => requests(f, "/api/push").map((r) => [r.init?.method ?? "GET", r.init?.body ? JSON.parse(r.init.body as string) : {}] as const);
+
+  it("sends Money's choices with it, and no planner lead when those are off", async () => {
+    stubWorker(sub());
+    const f = routeFetch();
+    saveMoneyAsks(bills);
+    await enablePush(null);
+    expect(calls(f).at(-1)).toEqual(["POST", expect.objectContaining({ lead: null, money: bills })]);
+  });
+  it("stays while the other app needs it, and goes when neither does", async () => {
+    const s = sub();
+    stubWorker(s);
+    const f = routeFetch();
+    saveMoneyAsks(bills);
+    saveReminderLead(null);
+    await stopPush();
+    expect(calls(f).at(-1)![0]).toBe("POST");
+    saveMoneyAsks({ ...bills, bills: false });
+    saveReminderLead(5);
+    await stopPush();
+    expect(calls(f).at(-1)![1]).toMatchObject({ lead: 5 });
+    expect(calls(f).at(-1)![1].money).toBeUndefined();
+    saveReminderLead(null);
+    await stopPush();
+    expect(calls(f).at(-1)![0]).toBe("DELETE");
+    expect(s.unsubscribe).toHaveBeenCalled();
+  });
+  it("reads a broken saved choice as none", () => {
+    const none = { statements: false, balance: false, bills: false };
+    for (const bad of ["{", '{"bills":1}']) {
+      localStorage.setItem("reel-radar-money-reminders", bad);
+      expect(loadMoneyAsks()).toEqual(none);
+    }
   });
 });
 

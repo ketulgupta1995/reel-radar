@@ -259,6 +259,63 @@ describe("/api/push/send", () => {
     expect((await runCron()).sent).toBe(0);
   });
 
+  describe("Money", () => {
+    const NINE = Date.UTC(2026, 1, 1, 3, 30); // 9:00 on Sunday 2026-02-01 in Kolkata
+    const all = { statements: true, balance: true, bills: true };
+    const seal = async (file: string, doc: unknown) => {
+      const { writeDoc } = await import("@/lib/docStore");
+      await writeDoc(file, doc, null);
+    };
+    const due = (id: string, day: number) => ({ id, name: `Secret ${id}`, amount: 4321, day, kind: "expense", startMonth: "2026-01", updatedAt: 1 });
+    const join = async (device: Device, money: unknown = all, lead: number | null = null) => push.POST(json({ subscription: device.subscription, lead, timeZone: "Asia/Kolkata", money }));
+    beforeEach(() => {
+      vi.stubEnv("MONEY_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+      vi.setSystemTime(NINE);
+    });
+
+    it("reminds once at nine, with no amount or name, and nothing from the planner", async () => {
+      const device = newDevice();
+      expect((await join(device)).status).toBe(200);
+      await writeData("planner-2026-02.json", { items: [{ date: "2026-02-01", pos: 0, updatedAt: 1, todo: { id: "a", text: "Call", start: 540, completed: false, createdAt: "" } }] });
+      await seal("money-savings", { recurring: [due("rent", 2), due("net", 2), due("later", 9), due("done", 2)], ticks: [{ id: "done:2026-02", state: "paid", updatedAt: 1 }] });
+      expect(await runCron()).toEqual({ sent: 3, failed: 0, removed: 0 });
+      const got = pushedTo(device);
+      expect(got.map((m) => m.title).sort()).toEqual(["2 bills are due tomorrow", "Import last month’s statements", "Type your bank balance"]);
+      expect(got.every((m) => m.app === "money")).toBe(true);
+      expect(JSON.stringify(got)).not.toMatch(/Secret|4321/);
+      expect(await runCron()).toMatchObject({ sent: 0 });
+    });
+
+    it("looks the bills up once a day even when none is due", async () => {
+      const device = newDevice();
+      await join(device, { ...all, statements: false, balance: false });
+      await seal("money-savings", { recurring: [due("rent", 9)] });
+      expect(await runCron()).toMatchObject({ sent: 0 });
+      expect((await readData(SUBS_FILE)).subs[0].sent).toEqual(["2026-02-01:money-bills"]);
+      await writeData("money-savings.json", "broken"); // not read again
+      expect(await runCron()).toEqual({ sent: 0, failed: 0, removed: 0 });
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it("still sends the rest when the bills can't be read, and says one bill in the singular", async () => {
+      const device = newDevice();
+      await join(device);
+      await seal("money-savings", { recurring: [due("rent", 2)] });
+      const key = process.env.MONEY_ENCRYPTION_KEY!;
+      vi.stubEnv("MONEY_ENCRYPTION_KEY", "");
+      expect(await runCron()).toMatchObject({ sent: 2 });
+      expect(JSON.stringify((console.error as ReturnType<typeof vi.fn>).mock.calls)).not.toMatch(/Secret|4321/);
+      vi.stubEnv("MONEY_ENCRYPTION_KEY", key);
+      expect(await runCron()).toMatchObject({ sent: 1 });
+      expect(pushedTo(device).at(-1).title).toBe("1 bill is due tomorrow");
+    });
+
+    it("refuses choices that make no sense, and a device that asks for nothing", async () => {
+      expect((await join(newDevice(), { bills: "yes" })).status).toBe(400);
+      expect((await push.POST(json({ subscription: newDevice().subscription, lead: null, timeZone: "Asia/Kolkata" }))).status).toBe(400);
+    });
+  });
+
   it("uses each device's lead and time zone", async () => {
     const india = newDevice();
     const paris = newDevice();

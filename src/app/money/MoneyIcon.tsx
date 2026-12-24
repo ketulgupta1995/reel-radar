@@ -17,9 +17,21 @@ const PATHS = {
   file: ["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4", "M10 9H8", "M16 13H8", "M16 17H8"],
   close: ["M18 6 6 18", "m6 6 12 12"],
   back: ["m15 18-6-6 6-6"],
+  next: ["m9 18 6-6-6-6"],
+  plus: ["M12 5v14", "M5 12h14"],
+  check: ["M20 6 9 17l-5-5"],
+  alert: ["M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z", "M12 9v4", "M12 17h.01"],
+  wallet: ["M3 6h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm0 0a2 2 0 0 1 2-2h12v2", "M16 13h.01"],
+  grow: ["M22 7 13.5 15.5 8.5 10.5 2 17", "M16 7h6v6"],
+  bank: ["M3 21h18", "M5 21V10", "M10 21V10", "M14 21V10", "M19 21V10", "M12 3 3 8v2h18V8Z"],
+  gear: ["M4 7h10", "M18 7h2", "M4 17h2", "M10 17h10", "M16 5a2 2 0 1 0 0 4 2 2 0 1 0 0-4", "M8 15a2 2 0 1 0 0 4 2 2 0 1 0 0-4"],
+  clock: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 6v6l4 2"],
+  eye: ["M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z", "M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6"],
+  lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
+  target: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8"],
 } as const;
 
-type MoneyIconName = keyof typeof PATHS;
+export type MoneyIconName = keyof typeof PATHS;
 
 // A category id the icon set doesn't know (a renamed or later one) shows the "other" box.
 export function MoneyIcon({ name, size = 20, className = "" }: { name: MoneyIconName | CategoryId; size?: number; className?: string }) {

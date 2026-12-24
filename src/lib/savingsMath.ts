@@ -1,5 +1,6 @@
 import type { BigExpense, FdTerms, Holding, Recurring, SavingsCategory, Snapshot, Tick } from "@/lib/savings";
-import { normalizeName, type Txn } from "@/lib/money";
+import type { Txn } from "@/lib/money";
+import { normalizeName } from "@/lib/payeeName";
 
 // Every number the Savings screens show (spec §6.1, §7, §8), pure: no React, no storage, and
 // `today` is always passed in. Dates are `YYYY-MM` / `YYYY-MM-DD` strings. Nothing is rounded
@@ -160,6 +161,37 @@ export function fdValue(fd: FdTerms, date: string): number {
 }
 
 /** Matured: auto-renew off and the (only) term has ended. */
+/**
+ * The snapshots with every FD's value worked out for the months nobody typed one: from its first month (or the first
+ * month anything was recorded, if later) to now, or to the month it was archived. A value that was typed stays.
+ */
+export function withFdValues(holdings: Holding[], snapshots: Snapshot[], today: string): Snapshot[] {
+  const now = monthOf(today);
+  const first = liveSnapshots(holdings, snapshots).map((s) => s.month).sort()[0] ?? now;
+  const own = new Set(snapshots.map((s) => s.id));
+  const added: Snapshot[] = [];
+  for (const h of holdings) {
+    if (!h.fd) continue;
+    const from = [monthOf(h.fd.start), first].sort()[1];
+    const last = h.archivedMonth && h.archivedMonth < now ? h.archivedMonth : now;
+    for (let m = from; m <= last; m = shiftMonth(m, 1)) {
+      const id = `${h.id}:${m}`;
+      if (!own.has(id)) added.push({ id, holdingId: h.id, month: m, value: Math.round(fdValue(h.fd, m === now ? today : `${m}-${daysInMonth(m)}`)), updatedAt: 0 });
+    }
+  }
+  return added.length ? [...snapshots, ...added] : snapshots;
+}
+
+/** Share a typed total between accounts in proportion to what each held, in whole rupees that add up to it; evenly when they held nothing. */
+export function shareTotal(total: number, held: number[]): number[] {
+  const all = held.reduce((n, v) => n + v, 0);
+  const out = held.map((v) => Math.round(all > 0 ? (total * v) / all : total / held.length));
+  const off = total - out.reduce((n, v) => n + v, 0);
+  const most = held.indexOf(Math.max(...held));
+  if (off) out[most] = Math.round((out[most] + off) * 100) / 100;
+  return out;
+}
+
 export const fdMatured = (fd: FdTerms, date: string): boolean => {
   if (fd.autoRenew || !fd.termMonths || fd.termMonths <= 0) return false;
   return date >= addMonths(fd.start, fd.termMonths);
@@ -219,22 +251,6 @@ export const realGap = (value: number, afterTaxRate: number, inflationPct: numbe
 };
 
 const activeIn = (h: Holding, month: string) => !h.archivedMonth || month <= h.archivedMonth;
-
-/** Value-weighted average rate of the active, unmatured FDs, before and after tax; null when none. */
-export function combinedFdRate(holdings: Holding[], today: string, rateOfTax: number): { before: number; after: number } | null {
-  let weight = 0;
-  let before = 0;
-  let after = 0;
-  for (const h of holdings) {
-    if (!h.fd || !activeIn(h, monthOf(today)) || fdMatured(h.fd, today)) continue;
-    const value = fdValue(h.fd, today);
-    const rate = fdRate(h.fd, today);
-    weight += value;
-    before += value * rate;
-    after += value * afterTax(rate, rateOfTax, h.taxFree);
-  }
-  return weight > 0 ? { before: before / weight, after: after / weight } : null;
-}
 
 // FD interest earned in [from, to], added up across terms.
 function fdInterestBetween(h: Holding, from: string, to: string): number {
@@ -426,8 +442,21 @@ export function holdingHistory(h: Holding, snapshots: Snapshot[], today: string)
 
 const unpaid = (expenses: BigExpense[]) => expenses.filter((e) => !e.paidOn);
 
-/** Amount / months to the due month (at least 1). */
-export const saveEachMonth = (e: BigExpense, month: string) => e.amount / Math.max(1, monthsBetween(month, e.due));
+/**
+ * What is put aside for an expense by `month`: what was kept in `keptMonth`, plus an equal share for each salary since, so
+ * the whole amount is there by the due month. `salaryIn(m)` says whether that month's salary has come (default: yes).
+ * An expense nobody has said this about has nothing kept.
+ */
+export function keptBy(e: BigExpense, month: string, salaryIn: (month: string) => boolean = () => true): number {
+  if (e.paidOn || e.kept === undefined || !e.keptMonth) return 0;
+  const share = Math.max(0, e.amount - e.kept) / Math.max(1, monthsBetween(e.keptMonth, e.due));
+  let kept = e.kept;
+  for (let m = shiftMonth(e.keptMonth, 1); m <= month && kept < e.amount; m = shiftMonth(m, 1)) if (salaryIn(m)) kept += share;
+  return Math.min(e.amount, kept);
+}
+
+/** What is left to put aside / months to the due month (at least 1). */
+export const saveEachMonth = (e: BigExpense, month: string) => Math.max(0, e.amount - keptBy(e, month)) / Math.max(1, monthsBetween(month, e.due));
 
 /** Save each month across every unpaid expense, however far away. */
 export const saveEachMonthTotal = (expenses: BigExpense[], month: string) => unpaid(expenses).reduce((s, e) => s + saveEachMonth(e, month), 0);
@@ -496,13 +525,30 @@ const candidates = (item: Recurring, month: string, txns: Txn[]): Txn[] => {
   );
 };
 
+/** Items ticked paid by hand in `month` that no payment here shows (a rent sent from the bank's own app). Skipped ones are left out. */
+export function tickedWithoutPayment(items: Recurring[], month: string, ticks: Tick[], txns: Txn[]): { item: Recurring; at: number }[] {
+  const claimed = new Map<string, Txn>();
+  allocate(items, month, ticks, txns, claimed);
+  return items.flatMap((item) => {
+    const tick = ticks.find((t) => t.id === `${item.id}:${month}`);
+    return tick?.state === "paid" && !tick.skip && recurringActiveIn(item, month) && !claimed.has(item.id) ? [{ item, at: tick.updatedAt }] : [];
+  });
+}
+
+/** The payment behind an item in `month`, whether it was matched or ticked by hand; undefined when none is here. */
+export function paymentsFor(items: Recurring[], month: string, ticks: Tick[], txns: Txn[]): Map<string, Txn> {
+  const claimed = new Map<string, Txn>();
+  const out = allocate(items, month, ticks, txns, claimed);
+  return new Map([...claimed, ...out]);
+}
+
 /**
  * Which payment pays which item in `month`: every transaction counts once. Items ticked paid claim their
  * closest match first (so a hand tick isn't paid twice); the rest are paired closest amount first, ties by id.
  */
 const EXACT_LIMIT = 12; // most payments (or items) the exact search takes on
 
-function allocate(items: Recurring[], month: string, ticks: Tick[], txns: Txn[]): Map<string, Txn> {
+function allocate(items: Recurring[], month: string, ticks: Tick[], txns: Txn[], claimed?: Map<string, Txn>): Map<string, Txn> {
   const out = new Map<string, Txn>();
   const used = new Set<string>();
   const tick = (i: Recurring) => ticks.find((t) => t.id === `${i.id}:${month}`);
@@ -514,7 +560,9 @@ function allocate(items: Recurring[], month: string, ticks: Tick[], txns: Txn[])
   const active = items.filter((i) => recurringActiveIn(i, month));
   for (const i of active.filter((x) => tick(x)?.state === "paid").sort((a, b) => a.id.localeCompare(b.id))) {
     const best = candidates(i, month, txns).filter((t) => !used.has(t.id)).sort((a, b) => gap(i, a) - gap(i, b) || a.id.localeCompare(b.id))[0];
-    if (best) used.add(best.id);
+    if (!best) continue;
+    used.add(best.id);
+    claimed?.set(i.id, best);
   }
   // The rest: pay as many items as possible, then the smallest total gap. Items are few, so search
   // them in id order (each paid by one of its unused candidates, or left unpaid), memoised on what is used.
@@ -565,12 +613,6 @@ export function paidState(item: Recurring, month: string, ticks: Tick[], txns: T
   return best ? { paid: true, by: "match", actual: best.amount, txn: best } : { paid: false, by: null };
 }
 
-/** "N of M paid": over the items active in `month`. Ticks for items that no longer exist are ignored. */
-export function paidCount(items: Recurring[], month: string, ticks: Tick[], txns: Txn[]): { paid: number; total: number } {
-  const active = items.filter((i) => recurringActiveIn(i, month));
-  return { paid: active.filter((i) => paidState(i, month, ticks, txns, items).paid).length, total: active.length };
-}
-
 // ---------------- Monthly plan (§8.4) ----------------
 
 export type Plan = {
@@ -612,21 +654,9 @@ export function recurringChecklist(items: Recurring[], month: string, ticks: Tic
   return { expense: group("expense"), saving: group("saving"), paid: rows.filter((r) => r.state.paid).length, total: rows.length };
 }
 
-/** Where a matched payment came from: "GPay", "Paytm", or "your entries" for ones typed in. */
-export const sourceLabel = (source: Txn["source"]) => (source === "gpay" ? "GPay" : source === "paytm" ? "Paytm" : "your entries");
-
 /** Left over for `month` if `draft` were added (or replaced the item with its id): the add form's preview. */
 export const leftOverWith = (input: { income?: number; recurring: Recurring[]; expenses: BigExpense[]; month: string }, draft: Recurring): number =>
   monthlyPlan({ ...input, recurring: [...input.recurring.filter((r) => r.id !== draft.id), draft] }).leftOver;
-
-// ---------------- Overview and growth screens (§9) ----------------
-
-/** "Jul" or "Jul 2026". */
-export const monthLabel = (month: string, withYear = false) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", ...(withYear && { year: "numeric" }), timeZone: "UTC" });
-
-/** The latest month against the one before it; null with a single month. */
-export const latestChange = (totals: { total: number }[]) => (totals.length < 2 ? null : change(totals.at(-2)!.total, totals.at(-1)!.total));
 
 export type GrowthCell = { month: string; value: number; change: { amount: number; pct: number | null } | null };
 export type GrowthRow = { id: string; name: string; color: string; cells: GrowthCell[] };
@@ -679,34 +709,3 @@ export type Tiles = {
   canSave: { value: number; leftOver: number } | null;
   fd: { before: number; after: number; gap: number } | null;
 };
-
-/**
- * The overview tiles. A tile that depends on data only later screens can enter (big expenses, the tax
- * slab, income and recurring items) is null until that data exists, and the screen shows "—".
- */
-export function overviewTiles(input: {
-  holdings: Holding[];
-  snapshots: Snapshot[];
-  expenses: BigExpense[];
-  recurring: Recurring[];
-  today: string;
-  total: number;
-  slab: number;
-  slabSet: boolean;
-  inflation: number;
-  income?: number;
-}): Tiles {
-  const month = monthOf(input.today);
-  const rateOfTax = taxRate(input.slab);
-  const hasExpenses = input.expenses.length > 0;
-  const due = hasExpenses ? dueIn12(input.expenses, month) : null;
-  const tax = taxDue(fyInterest(input.holdings, input.snapshots, input.today), rateOfTax);
-  const plan = monthlyPlan({ income: input.income, recurring: input.recurring, expenses: input.expenses, month });
-  const fd = combinedFdRate(input.holdings, input.today, rateOfTax);
-  return {
-    due,
-    free: hasExpenses || input.slabSet ? { value: freeSavings(input.total, due ?? 0, tax), due: due ?? 0, tax } : null,
-    canSave: plan.hasIncome && (input.recurring.some((r) => recurringActiveIn(r, month)) || hasExpenses) ? { value: plan.canSave, leftOver: plan.leftOver } : null,
-    fd: fd && { ...fd, gap: realRate(fd.after, input.inflation) },
-  };
-}

@@ -8,7 +8,7 @@ import type { Measured } from "./goalProgress";
 import { SAVINGS_SOURCE, type GoalPlan } from "./goals";
 import { CATEGORIES, loadMonth, monthKey, spentOf } from "./money";
 import { loadSavings, SAVINGS_DOC, type Holding } from "./savings";
-import { daysInMonth, holdingValue, monthOf, monthsBetween, shiftMonth } from "./savingsMath";
+import { daysInMonth, holdingValue, monthOf, monthsBetween, shiftMonth, withFdValues } from "./savingsMath";
 import { syncKeys } from "./sync";
 
 type LinkedGoal = GoalPlan & { start: string }; // start: YYYY-MM-DD, the day the goal counts from
@@ -42,15 +42,21 @@ function withRenewals(ids: string[], holdings: Holding[]): Holding[] {
   return [...out.values()];
 }
 
+// The savings with each FD's value worked out, as Money itself shows them.
+const savingsNow = (today: string) => {
+  const d = loadSavings();
+  return { holdings: d.holdings, snapshots: withFdValues(d.holdings, d.snapshots, today) };
+};
+
 export type AccountChoice = { id: string; name: string; value: number };
 
 // The savings accounts a goal can count, the largest first. Null when Money's savings can't be read here.
 export function accountChoices(today: string): AccountChoice[] | null {
   if (!here(SAVINGS_DOC)) return null;
-  const { holdings, snapshots } = loadSavings();
+  const { holdings, snapshots } = savingsNow(today);
   const month = monthOf(today);
   return holdings
-    .filter((h) => !h.archivedMonth || h.archivedMonth >= month)
+    .filter((h) => (!h.archivedMonth || h.archivedMonth >= month) && h.spend !== "cash")
     .map((h) => ({ id: h.id, name: h.name, value: holdingValue(h, month, snapshots) }))
     .sort((a, b) => b.value - a.value);
 }
@@ -65,7 +71,7 @@ export function measureMoney(g: LinkedGoal, today: string): Measured | null {
     return { amounts: months.flatMap((m) => loadMonth(m).filter((t) => t.category === g.category && spentOf(t)).map((t): [string, number] => [t.date, spentOf(t)])) };
   }
   if (!here(SAVINGS_DOC)) return null;
-  const { holdings, snapshots } = loadSavings();
+  const { holdings, snapshots } = savingsNow(today);
   const ids = g.accounts ?? [];
   const missing = ids.filter((id) => !holdings.some((h) => h.id === id));
   const accounts = withRenewals(ids, holdings);

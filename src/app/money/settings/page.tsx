@@ -1,367 +1,260 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { CATEGORIES, ME, categoryOf, deleteAllMoney, exportMoney, exportMoneyCsv, kindLabel, peopleOf, removePerson, removeRule, restoreMoney, savePerson, setValue, valueOf, type CategoryId, type Person } from "@/lib/money";
+import type { MoneyData } from "@/lib/moneyNow";
+import { enablePush, loadMoneyAsks, loadReminderLead, saveMoneyAsks, stopPush } from "@/lib/push";
+import { NO_MONEY_ASKS, type MoneyAsks } from "@/lib/reminders";
 import { MAX_BACKUP_CHARS } from "@/lib/savingsLimits";
-import { useCallback, useEffect, useState } from "react";
-import {
-  CATEGORIES,
-  ME,
-  deleteAllMoney,
-  exportMoney,
-  exportMoneyCsv,
-  loadSettings,
-  peopleOf,
-  removePerson,
-  restoreMoney,
-  savePerson,
-  setValue,
-  syncMoney,
-  useMoneySync,
-  valueOf,
-  type MoneySettings,
-  type Person,
-} from "@/lib/money";
-import { DEFAULT_TAX_SLAB, inflation, setInflation, setTaxSlab, taxSlab, taxSlabSet } from "@/lib/savings";
+import { DEFAULT_TAX_SLAB, setInflation, setTaxSlab } from "@/lib/savings";
 import { logout } from "@/components/LogoutButton";
-import { Avatar, CARD, FIELD, MoneyShell } from "../shared";
+import { MoneyShell, Sheet } from "../shared";
+import { AmountField, Btn, Card, Confirm, Field, LOOK, Muted, Row, Rows, SelectField, Switch } from "../ui";
+import { chooseHide, hideChosen, useMoney } from "../useMoney";
+import { ordinal } from "../format";
+import { categoryName } from "../words";
 
-const splitNames = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+type Part = { data: MoneyData; reload: () => void };
+const SLABS = [0, 5, 10, 15, 20, 25, 30];
+const names = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
 export default function MoneySettingsPage() {
-  const [settings, setSettings] = useState<MoneySettings | null>(null);
-  const reload = useCallback(() => setSettings(loadSettings()), []);
-
-  useEffect(() => {
-    reload();
-    syncMoney().then((changed) => {
-      if (changed) reload();
-    });
-  }, [reload]);
-  useMoneySync(reload);
-
-  if (!settings) {
-    return <MoneyShell active="settings" />;
-  }
-  const people = peopleOf(settings);
-  const [me, ...family] = people;
-
+  const { data, reload } = useMoney();
+  if (!data) return <MoneyShell active="settings" />;
+  const p = { data, reload };
   return (
-    <MoneyShell active="settings" wide={false}>
-      <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Settings</h1>
-      <section className={CARD}>
-        <h2 className="flex items-center gap-2 font-extrabold">
-          <Avatar person={me} people={people} /> You
-        </h2>
-        <p className="mb-3 mt-1 text-sm text-bf-ink/60">
-          Your name as it shows in Google Pay, so a payment a family member receives from you counts as paying them back. Separate several with commas.
-        </p>
-        <NamesField
-          label="Your names in Google Pay"
-          value={me.aliases.join(", ")}
-          placeholder="Your full name"
-          onSave={(v) => {
-            savePerson({ id: ME, name: "Me", aliases: splitNames(v) });
-            reload();
-          }}
-        />
-      </section>
-
-      <section className={CARD}>
-        <h2 className="font-extrabold">Family</h2>
-        <p className="mb-3 mt-1 text-sm text-bf-ink/60">
-          People whose spending you pay back. Add every name they show up under in a statement, so the money you send them is matched.
-        </p>
-        <ul className="space-y-3">
-          {family.map((p) => (
-            <FamilyRow key={p.id} person={p} people={people} onChange={reload} />
-          ))}
-        </ul>
-        <AddPerson onAdd={reload} />
-      </section>
-
-      <section className={CARD}>
-        <h2 className="font-extrabold">Monthly money</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <AmountField label="Monthly income" value={valueOf(settings, "income")} onSave={(v) => setSettings(setValue("income", v))} />
-          <AmountField label="Savings goal" value={valueOf(settings, "goal")} onSave={(v) => setSettings(setValue("goal", v))} />
-          <AmountField label="Spending limit" value={valueOf(settings, "limit:total")} onSave={(v) => setSettings(setValue("limit:total", v))} />
-        </div>
-      </section>
-
-      <section className={CARD}>
-        <h2 className="font-extrabold">Savings tax</h2>
-        <p className="mb-3 mt-1 text-sm text-bf-ink/60">
-          Used for the after-tax FD numbers and the tax set aside from Free savings. Pick the slab you pay; 4% cess is added on top, so 30% is taxed at 31.2%.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm">
-            <span className="mb-1 block text-bf-ink/70">Tax slab</span>
-            <select
-              aria-label="Tax slab"
-              value={taxSlab()}
-              onChange={(e) => {
-                setTaxSlab(Number(e.target.value));
-                reload();
-              }}
-              className={`${FIELD} w-full bg-bf-s1`}
-            >
-              {SLABS.map((s) => (
-                <option key={s} value={s}>
-                  {s}% (+4% cess)
-                </option>
-              ))}
-            </select>
-            {!taxSlabSet() && <span className="mt-1 block text-xs text-bf-ink/60">Not confirmed yet, so {DEFAULT_TAX_SLAB}% is used.</span>}
-          </label>
-          <PercentField label="Inflation (% a year)" value={inflation()} max={20} onSave={(v) => { setInflation(v); reload(); }} />
-        </div>
-      </section>
-
-      <section className={CARD}>
-        <h2 className="font-extrabold">Limits by category</h2>
-        <p className="mb-3 mt-1 text-sm text-bf-ink/60">Leave blank for no limit. These count everyone&apos;s spending, sisters included.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {CATEGORIES.map((c) => (
-            <AmountField
-              key={c.id}
-              label={c.label}
-              value={valueOf(settings, `limit:${c.id}`)}
-              onSave={(v) => setSettings(setValue(`limit:${c.id}`, v))}
-            />
-          ))}
-        </div>
-      </section>
-
-      <Backup onRestored={reload} />
-      <DeleteAll onDeleted={reload} />
-      {/* The site-wide Log out button is hidden on a phone, where Money's add buttons and tab bar sit. */}
-      <button onClick={logout} className="w-full rounded-2xl bg-bf-s1 px-4 py-3 text-left font-extrabold text-bf-late lg:hidden">
-        Log out
-      </button>
+    <MoneyShell active="settings" title="Settings" kicker="Money" back={{ href: "/money/accounts", label: "Accounts" }} right={<span className="hidden lg:block"><Btn look="danger" onClick={logout}>Log out</Btn></span>}>
+      <div className="gap-5 lg:columns-3 [&>*]:mb-4 [&>*]:break-inside-avoid lg:[&>*]:mb-5">
+        <Goals {...p} />
+        <Limits {...p} />
+        <Taxes {...p} />
+        <Family {...p} />
+        <Learned {...p} />
+        <Privacy reload={reload} />
+        <Reminders />
+        <YourData reload={reload} />
+      </div>
+      <span className="lg:hidden"><Btn look="danger" wide onClick={logout}>Log out</Btn></span>
     </MoneyShell>
   );
 }
 
-const SLABS = [0, 5, 10, 15, 20, 25, 30];
-
-// A percent typed here and saved on blur; text that isn't a number from 0 to `max` goes back to the saved value.
-function PercentField({ label, value, max, onSave }: { label: string; value: number; max: number; onSave: (v: number) => void }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
+function Goals({ data, reload }: Part) {
+  const amount = (label: string, key: string) => <AmountField label={label} value={valueOf(data.settings, key)} onSave={(n) => { setValue(key, n); reload(); }} />;
   return (
-    <label className="block text-sm">
-      <span className="mb-1 block text-bf-ink/70">{label}</span>
-      <input
-        aria-label={label}
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))}
-        onBlur={() => {
-          const n = Number(text);
-          if (text.trim() === "" || !Number.isFinite(n) || n > max) return setText(String(value));
-          if (n !== value) onSave(n);
-        }}
-        className={`${FIELD} w-full`}
-      />
-    </label>
+    <Card title="Salary and goals">
+      <div className="grid grid-cols-2 gap-2">
+        {amount("Salary", "income")}
+        <SelectField label="Comes on" value={String(valueOf(data.settings, "salaryDay") ?? "")} onChange={(v) => { setValue("salaryDay", v ? Number(v) : undefined); reload(); }}>
+          <option value="">Not set</option>
+          {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{ordinal(i + 1)}</option>)}
+        </SelectField>
+        {amount("Spending limit", "limit:total")}
+        {amount("Savings goal", "goal")}
+      </div>
+      <Muted>The limit and the goal are for a month.</Muted>
+    </Card>
   );
 }
 
-const OUTLINE = "rounded-lg border border-bf-line px-4 py-2 text-sm text-bf-ink/80 hover:border-gold/40 hover:text-gold";
+function Limits({ data, reload }: Part) {
+  const [added, setAdded] = useState<CategoryId[]>([]);
+  const set = CATEGORIES.filter((c) => valueOf(data.settings, `limit:${c.id}`) || added.includes(c.id));
+  const rest = CATEGORIES.filter((c) => !set.includes(c));
+  return (
+    <Card title="Category limits">
+      {set.length ? (
+        <div className="grid grid-cols-2 gap-2">{set.map((c) => <AmountField key={c.id} label={categoryName(c.id)} value={valueOf(data.settings, `limit:${c.id}`)} onSave={(n) => { setValue(`limit:${c.id}`, n); reload(); }} />)}</div>
+      ) : (
+        <Muted>None yet. A limit here counts everyone’s spending in that category.</Muted>
+      )}
+      {rest.length > 0 && (
+        <SelectField label="Add a limit" value="" onChange={(v) => setAdded([...added, v as CategoryId])}>
+          <option value="">Pick a category</option>
+          {rest.map((c) => <option key={c.id} value={c.id}>{categoryName(c.id)}</option>)}
+        </SelectField>
+      )}
+    </Card>
+  );
+}
 
-function readText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
+function Taxes({ data, reload }: Part) {
+  const slab = valueOf(data.settings, "taxSlab");
+  const inflation = valueOf(data.settings, "inflation") ?? 5;
+  return (
+    <Card title="Tax and inflation">
+      <div className="grid grid-cols-2 gap-2">
+        <SelectField label="Tax slab" value={String(slab ?? DEFAULT_TAX_SLAB)} onChange={(v) => { setTaxSlab(Number(v)); reload(); }}>
+          {SLABS.map((s) => <option key={s} value={s}>{s}%</option>)}
+        </SelectField>
+        <Saved label="Inflation (%)" value={String(inflation)} inputMode="decimal" bad={(v) => (v.trim() !== "" && Number(v) >= 0 && Number(v) <= 20 ? "" : "A number from 0 to 20.")} onSave={(v) => { setInflation(Number(v)); reload(); }} />
+      </div>
+      <Muted>Plus 4% cess on the tax.</Muted>
+      {slab === undefined && <Btn wide onClick={() => { setTaxSlab(DEFAULT_TAX_SLAB); reload(); }}>{DEFAULT_TAX_SLAB}% is a guess. Yes, it’s right</Btn>}
+    </Card>
+  );
+}
+
+// Text saved when you leave the box or press Enter.
+function Saved({ label, value, onSave, bad, note, inputMode }: { label: string; value: string; onSave: (v: string) => void; bad?: (v: string) => string; note?: string; inputMode?: "decimal" }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const save = () => {
+    if (draft === null) return;
+    const wrong = bad?.(draft);
+    if (wrong) return setError(wrong);
+    setError("");
+    setDraft(null);
+    if (draft !== value) onSave(draft);
+  };
+  return <Field label={label} note={note} error={error || undefined} inputMode={inputMode} value={draft ?? value} onChange={setDraft} onBlur={save} onKeyDown={(e) => e.key === "Enter" && save()} />;
+}
+
+function Family({ data, reload }: Part) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const [me, ...family] = peopleOf(data.settings);
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adding?.trim()) return;
+    savePerson({ name: adding.trim(), aliases: [adding.trim()] });
+    setAdding(null);
+    reload();
+  };
+  return (
+    <Card title="You and family">
+      <Saved label="Your names in statements" value={me.aliases.join(", ")} note="Separate several with commas" onSave={(v) => { savePerson({ id: ME, name: "Me", aliases: names(v) }); reload(); }} />
+      {family.map((p) => <PersonBox key={p.id} person={p} reload={reload} />)}
+      {adding === null ? (
+        <Btn wide onClick={() => setAdding("")}>Add a person</Btn>
+      ) : (
+        <form onSubmit={add} className="flex items-end gap-2">
+          <div className="flex-1"><Field label="Full name, as statements show it" autoFocus value={adding} maxLength={80} onChange={setAdding} /></div>
+          <Btn type="submit" disabled={!adding.trim()}>Add</Btn>
+        </form>
+      )}
+      <Muted>People whose spending you pay back. Add every name they show up under, so money you send them is matched.</Muted>
+    </Card>
+  );
+}
+
+const PersonBox = ({ person, reload }: { person: Person; reload: () => void }) => (
+  <div className="space-y-2">
+    <Saved label={person.name} value={person.aliases.join(", ")} onSave={(v) => { savePerson({ ...person, aliases: names(v) }); reload(); }} />
+    <Confirm question={`Remove ${person.name}? Their payments stay, but you won’t see what you owe them.`} yes="Remove" onYes={() => { removePerson(person.id); reload(); }}>Remove {person.name.split(" ")[0]}</Confirm>
+  </div>
+);
+
+function Learned({ data, reload }: Part) {
+  const [open, setOpen] = useState(false);
+  const [find, setFind] = useState("");
+  const rules = data.settings.rules;
+  const never = rules.filter((r) => r.kind && r.kind !== "spend").length;
+  const shown = rules.filter((r) => r.payee.toLowerCase().includes(find.trim().toLowerCase())).sort((a, b) => a.payee.localeCompare(b.payee));
+  return (
+    <Card title="What it has learned">
+      <Muted>{rules.length ? `${rules.length} payee${rules.length === 1 ? " has" : "s have"} a category${never ? `, and ${never} ${never === 1 ? "is" : "are"} never counted as spending` : ""}.` : "Nothing yet. When you file a payment, its payee is remembered."}</Muted>
+      {rules.length > 0 && <Btn wide onClick={() => setOpen(true)}>See and change</Btn>}
+      {open && (
+        <Sheet title="What it has learned" onClose={() => setOpen(false)}>
+          <div className="space-y-3">
+            <Field label="Find a payee" value={find} onChange={setFind} />
+            <Muted>Forget one, and the next payment to it is asked about again. Payments already here stay as they are.</Muted>
+            <Rows>{shown.map((r) => <Row key={r.payee} icon={r.category} title={r.payee} sub={r.kind && r.kind !== "spend" ? kindLabel({ kind: r.kind, saved: r.saved }) : categoryOf(r.category).label} action={<Btn label={`Forget ${r.payee}`} onClick={() => { removeRule(r.payee); reload(); }}>Forget</Btn>} />)}</Rows>
+          </div>
+        </Sheet>
+      )}
+    </Card>
+  );
+}
+
+function Privacy({ reload }: { reload: () => void }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => setOn(hideChosen()), []);
+  return <Card title="Privacy"><Switch label="Hide amounts until tapped" note="For when others can see your screen" on={on} onChange={(v) => { chooseHide(v); setOn(v); reload(); }} /></Card>;
+}
+
+const ASKS: { id: keyof MoneyAsks; label: string; note?: string }[] = [
+  { id: "statements", label: "Import statements", note: "On the 1st" },
+  { id: "balance", label: "Type your bank balance", note: "Every Sunday" },
+  { id: "bills", label: "Bills due tomorrow" },
+];
+
+function Reminders() {
+  const [asks, setAsks] = useState<MoneyAsks>(NO_MONEY_ASKS);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    const saved = loadMoneyAsks();
+    setAsks(saved);
+    // Keeps the server's copy current (time zone, a subscription the browser replaced).
+    if (Object.values(saved).some(Boolean) && typeof Notification !== "undefined" && Notification.permission === "granted") void enablePush(loadReminderLead());
+  }, []);
+  const change = async (id: keyof MoneyAsks, on: boolean) => {
+    setSaid("");
+    if (on) {
+      if (typeof Notification === "undefined") return setSaid("This browser can’t show notifications.");
+      const allowed = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+      if (allowed !== "granted") return setSaid("Notifications are blocked for this site. Allow them in the browser’s settings first.");
+    }
+    const next = { ...asks, [id]: on };
+    saveMoneyAsks(next);
+    setAsks(next);
+    if (!on) return void stopPush();
+    if (!(await enablePush(loadReminderLead()))) {
+      saveMoneyAsks(asks);
+      setAsks(asks);
+      setSaid("Couldn’t turn it on: reminders with the app closed aren’t set up, or you’re offline.");
+    }
+  };
+  return (
+    <Card title="Reminders">
+      {ASKS.map((a) => <Switch key={a.id} label={a.label} note={a.note} on={asks[a.id]} onChange={(on) => void change(a.id, on)} />)}
+      {said && <p role="alert" className="text-sm text-bf-late">{said}</p>}
+      <Muted>At 9 in the morning, on this device. Reminders never show amounts.</Muted>
+    </Card>
+  );
+}
+
+const readText = (file: File) =>
+  new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(reader.error);
     reader.readAsText(file);
   });
-}
+const many = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function Backup({ onRestored }: { onRestored: () => void }) {
-  const [message, setMessage] = useState("");
+function YourData({ reload }: { reload: () => void }) {
+  const [said, setSaid] = useState("");
+  const [busy, setBusy] = useState(false);
   const restore = async (file: File | undefined) => {
     if (!file) return;
-    if (file.size > MAX_BACKUP_CHARS) return setMessage("That file is too big to be a Money backup.");
+    if (file.size > MAX_BACKUP_CHARS) return setSaid("That file is too big to be a Money backup.");
     try {
       const { txns, savings, skipped } = await restoreMoney(await readText(file));
-      const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-      setMessage(`Restored ${plural(txns, "transaction")}${savings ? `, ${plural(savings, "savings record")}` : ""} and the settings from the backup${skipped ? ` (${skipped} skipped)` : ""}.`);
-      onRestored();
+      setSaid(`Restored ${many(txns, "payment")}${savings ? `, ${many(savings, "savings record")}` : ""} and the settings${skipped ? ` (${skipped} skipped)` : ""}.`);
+      reload();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Couldn't read that file.");
+      setSaid(err instanceof Error ? err.message : "Couldn’t read that file.");
     }
   };
-  return (
-    <section className={CARD}>
-      <h2 className="font-extrabold">Backup &amp; export</h2>
-      <p className="mb-3 mt-1 text-sm text-bf-ink/60">
-        A backup holds every transaction, family member, limit and learned category, and your savings holdings, monthly values, big expenses and monthly items. The CSV lists every transaction, for Excel or Google Sheets.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <button onClick={exportMoney} className={OUTLINE}>
-          Download backup (JSON)
-        </button>
-        <button onClick={exportMoneyCsv} className={OUTLINE}>
-          Download transactions (CSV)
-        </button>
-        <label className={`${OUTLINE} cursor-pointer`}>
-          Restore from backup
-          <input
-            aria-label="Backup file"
-            type="file"
-            accept="application/json,.json"
-            onChange={(e) => {
-              void restore(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-            className="sr-only"
-          />
-        </label>
-      </div>
-      <p className="mt-2 text-xs text-bf-ink/40">Restoring adds to what&apos;s here; nothing is deleted.</p>
-      {message && (
-        <p role="status" className="mt-3 text-sm text-bf-ink/70">
-          {message}
-        </p>
-      )}
-    </section>
-  );
-}
-
-// Deleting everything takes a second click, since it can't be undone.
-function DeleteAll({ onDeleted }: { onDeleted: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const run = async () => {
+  const wipe = async () => {
     setBusy(true);
     const ok = await deleteAllMoney();
     setBusy(false);
-    setConfirming(false);
-    setMessage(ok ? "All money data was deleted." : "Couldn't reach the server, so nothing was deleted. Try again when you're online.");
-    onDeleted();
+    setSaid(ok ? "All money data was deleted." : "Couldn’t reach the server, so nothing was deleted. Try again when you’re online.");
+    reload();
   };
   return (
-    <section className={CARD}>
-      <h2 className="font-extrabold text-red-300">Delete all data</h2>
-      <p className="mb-3 mt-1 text-sm text-bf-ink/60">
-        Removes every transaction, family member, limit, learned category and all your savings data (holdings, monthly values, big expenses, monthly items) from the Money app, on all your devices. This can&apos;t be undone.
-      </p>
-      {confirming ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-red-300">Delete everything?</span>
-          <button onClick={run} disabled={busy} className="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-bf-ink disabled:opacity-40">
-            {busy ? "Deleting…" : "Yes, delete everything"}
-          </button>
-          <button onClick={() => setConfirming(false)} disabled={busy} className="rounded-lg px-4 py-2 text-sm text-bf-ink/70 hover:text-bf-ink disabled:opacity-40">
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <button
-          onClick={() => {
-            setMessage("");
-            setConfirming(true);
-          }}
-          className="rounded-lg border border-red-500/40 px-4 py-2 text-sm text-red-300 hover:bg-red-500/10"
-        >
-          Delete all money data
-        </button>
-      )}
-      {message && (
-        <p role="status" className="mt-3 text-sm text-bf-ink/70">
-          {message}
-        </p>
-      )}
-    </section>
-  );
-}
-
-// A rupee amount, saved when the field loses focus.
-function AmountField({ label, value, onSave }: { label: string; value: number | undefined; onSave: (v: number | undefined) => void }) {
-  const [text, setText] = useState(value ? String(value) : "");
-  useEffect(() => setText(value ? String(value) : ""), [value]);
-  return (
-    <label className="block text-sm">
-      <span className="mb-1 block text-bf-ink/70">{label}</span>
-      <input
-        aria-label={label}
-        inputMode="decimal"
-        placeholder="₹"
-        value={text}
-        onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))}
-        onBlur={() => {
-          const n = Number(text);
-          if ((n || undefined) !== value) onSave(n > 0 ? n : undefined);
-        }}
-        className={`${FIELD} w-full`}
-      />
-    </label>
-  );
-}
-
-function NamesField({ label, value, placeholder, onSave }: { label: string; value: string; placeholder: string; onSave: (v: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  return (
-    <input
-      aria-label={label}
-      placeholder={placeholder}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => text !== value && onSave(text)}
-      className={`${FIELD} w-full`}
-    />
-  );
-}
-
-function FamilyRow({ person, people, onChange }: { person: Person; people: Person[]; onChange: () => void }) {
-  return (
-    <li className="space-y-2 rounded-xl bg-bf-s2 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2.5 font-medium">
-          <Avatar person={person} people={people} />
-          {person.name}
-        </span>
-        <button
-          onClick={() => {
-            removePerson(person.id);
-            onChange();
-          }}
-          aria-label={`Remove ${person.name}`}
-          className="text-xs text-bf-ink/45 hover:text-red-400"
-        >
-          Remove
-        </button>
-      </div>
-      <NamesField
-        label={`${person.name}'s names in Google Pay`}
-        value={person.aliases.join(", ")}
-        placeholder="Names in Google Pay, comma separated"
-        onSave={(v) => {
-          savePerson({ ...person, aliases: splitNames(v) });
-          onChange();
-        }}
-      />
-    </li>
-  );
-}
-
-function AddPerson({ onAdd }: { onAdd: () => void }) {
-  const [name, setName] = useState("");
-  const add = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    savePerson({ name, aliases: [name] });
-    setName("");
-    onAdd();
-  };
-  return (
-    <form onSubmit={add} className="mt-3 flex gap-2">
-      <input aria-label="Name" placeholder="Name, e.g. Priya Sharma" value={name} onChange={(e) => setName(e.target.value)} className={`${FIELD} min-w-0 flex-1`} />
-      <button type="submit" disabled={!name.trim()} className="rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-bf-ontag disabled:opacity-40">
-        Add
-      </button>
-    </form>
+    <Card title="Your data">
+      <Btn wide onClick={exportMoney}>Download a backup</Btn>
+      <Btn wide onClick={exportMoneyCsv}>Download payments for Excel</Btn>
+      <label className={`${LOOK.plain} w-full cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-gold`}>
+        Restore a backup
+        <input aria-label="Backup file" type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
+      </label>
+      <Muted>Restoring adds to what’s here; nothing is deleted. The files aren’t encrypted, so keep them somewhere safe.</Muted>
+      {busy ? <Muted>Deleting…</Muted> : <Confirm question="Delete every payment, account, bill, limit and family member, on all your devices? This can’t be undone. Download a backup first." yes="Delete everything" onYes={() => void wipe()}>Delete all money data</Confirm>}
+      {said && <p role="status" className="text-sm">{said}</p>}
+    </Card>
   );
 }

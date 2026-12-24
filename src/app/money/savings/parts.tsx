@@ -1,96 +1,123 @@
 "use client";
 
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { monthLabel, type GrowthCell, type RateBar } from "@/lib/savingsMath";
-import { inr } from "../shared";
+// Pieces the Future screens share.
 
-// Small display pieces shared by the Savings overview and the growth table. Every number comes
-// from lib/savingsMath; nothing is worked out here.
+import { useState, type ReactNode } from "react";
+import { inflationOf, slabTax, type KeptRow, type MoneyData } from "@/lib/moneyNow";
+import { archiveHolding, confirmFdRate, renewHolding, setFdEnding, type Holding } from "@/lib/savings";
+import { afterTax, fdMatured, fdRate, termEnd, type RenewalPrompt } from "@/lib/savingsMath";
+import { MoneyIcon } from "../MoneyIcon";
+import { Bar, Btn, COLORS, Card, Field } from "../ui";
+import { day, dayYear, rs } from "../format";
+import { parseRate } from "./amount";
+import { dueName } from "./ExpenseForm";
 
-const fmtPct = (n: number) => `${Math.abs(n).toFixed(1)}%`;
+export const pct = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
+export const plus = (n: number) => `${n < 0 ? "−" : "+"}${rs(Math.abs(n))}`;
+export const nearDate = (date: string, today: string) => (date.slice(0, 4) === today.slice(0, 4) || date.slice(0, 7) <= `${Number(today.slice(0, 4)) + 1}${today.slice(4, 7)}` ? day(date) : dayYear(date));
 
-/** ▲ / ▼ with a %, or "—" when there is nothing to compare with. The arrow carries the meaning, not just the colour. */
-export function Pct({ change }: { change: GrowthCell["change"] }) {
-  if (!change) return <span className="text-bf-ink/45">—</span>;
-  if (change.pct === null) return change.amount > 0 ? <span className="text-emerald-300">▲ new</span> : <span className="text-bf-ink/45">—</span>;
-  if (change.amount === 0) return <span className="text-bf-ink/55">0.0%</span>;
-  return change.amount > 0 ? <span className="text-emerald-300">▲ {fmtPct(change.pct)}</span> : <span className="text-rose-300">▼ {fmtPct(change.pct)}</span>;
-}
+export const Pairs = ({ rows }: { rows: [ReactNode, ReactNode, string?][] }) => (
+  <dl className="space-y-3 text-[15px]">
+    {rows.map(([a, b, tone], i) => (
+      <div key={i} className="flex justify-between gap-3">
+        <dt className="min-w-0 break-words text-bf-muted">{a}</dt>
+        <dd className={`shrink-0 font-bold tabular-nums ${tone ?? ""}`}>{b}</dd>
+      </div>
+    ))}
+  </dl>
+);
 
-/** "▲ ₹47,660 (3.1%) vs Nov" */
-export function ChangeLine({ change, prev }: { change: GrowthCell["change"]; prev: string }) {
-  if (!change) return <span className="text-bf-ink/55">First month recorded</span>;
-  const pct = change.pct === null ? "" : ` (${fmtPct(change.pct)})`;
-  const vs = ` vs ${monthLabel(prev)}`;
-  if (change.amount === 0) return <span className="text-bf-ink/55">No change{vs}</span>;
-  return change.amount > 0 ? (
-    <span className="text-emerald-300">
-      ▲ {inr(change.amount)}
-      {pct}
-      {vs}
-    </span>
-  ) : (
-    <span className="text-rose-300">
-      ▼ {inr(-change.amount)}
-      {pct}
-      {vs}
-    </span>
+// "Your FD renewed on 14 Dec. Is it still 7.0%?"
+export function RenewalAsk({ prompt, onDone }: { prompt: RenewalPrompt; onDone: () => void }) {
+  const [rate, setRate] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const save = (n: number) => {
+    confirmFdRate(prompt.holdingId, prompt.date, n);
+    onDone();
+  };
+  return (
+    <Card label={`${prompt.name} renewed`} tone="gold">
+      <p className="flex gap-3 text-sm">
+        <span className="text-gold"><MoneyIcon name="bank" /></span>
+        <span><b>{prompt.name} renewed on {day(prompt.date)}.</b> Is it still {prompt.rate}%?</span>
+      </p>
+      {rate === null ? (
+        <div className="flex flex-wrap gap-2">
+          <Btn onClick={() => save(prompt.rate)}>Yes, {prompt.rate}%</Btn>
+          <Btn onClick={() => setRate("")}>New rate</Btn>
+        </div>
+      ) : (
+        <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); const n = parseRate(rate); if (n === null) setBad(true); else save(n); }}>
+          <div className="flex-1"><Field label="New rate (%)" autoFocus inputMode="decimal" value={rate} onChange={(v) => { setRate(v); setBad(false); }} error={bad ? "A number from 0 to 100, like 7.1." : undefined} /></div>
+          <Btn type="submit">Save</Btn>
+        </form>
+      )}
+    </Card>
   );
 }
 
-/** The dark gradient behind a hero card (the overview total, an FD's value). */
-
-export const SLOT = "flex min-w-0 flex-col gap-3 rounded-2xl bg-bf-s1 p-4 sm:p-5";
-
-export function Label({ children }: { children: ReactNode }) {
-  return <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/55">{children}</p>;
+// An FD that won't renew by itself, near its end or past it: renew it, or use the money.
+export function EndingChoice({ h, data, onDone, onRenewed, open = true }: { h: Holding; data: MoneyData; onDone: () => void; onRenewed?: (id: string) => void; open?: boolean }) {
+  const [rate, setRate] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const { today } = data;
+  const tax = h.taxFree ? 0 : slabTax(data.settings);
+  const end = termEnd(h.fd!, today, tax);
+  if (!end) return null;
+  const over = fdMatured(h.fd!, today);
+  const now = fdRate(h.fd!, today);
+  const after = afterTax(now, tax);
+  const inflation = inflationOf(data.settings);
+  const gap = after - inflation;
+  const act = (fn: () => void) => () => { fn(); onDone(); };
+  const renew = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = parseRate(rate!);
+    if (n === null) return setError("A number from 0 to 100, like 7.1.");
+    const next = renewHolding(h.id, today, n);
+    if (!next) return setError("This FD was already renewed.");
+    onDone();
+    onRenewed?.(next.id);
+  };
+  return (
+    <div className="space-y-3">
+      <div>
+        <b>{over ? `${h.name} ended on ${nearDate(end.date, today)}` : `${h.name} ends on ${nearDate(end.date, today)}`}</b>
+        <p className="text-sm text-bf-muted">
+          {over ? `It came to ${rs(end.before)}. Renew it, or say the money has moved.` : `You’ll get about ${rs(end.before)}. It pays ${now}%${tax ? `, or ${pct(after)} after tax` : ""}, ${Math.abs(gap) < 0.05 ? "level with" : gap < -0.5 ? "under" : gap < 0 ? "just under" : gap < 0.5 ? "just over" : "ahead of"} ${inflation}% inflation.`}
+        </p>
+      </div>
+      {rate !== null ? (
+        <form className="flex items-end gap-2" onSubmit={renew}>
+          <div className="flex-1"><Field label="New rate (%)" autoFocus inputMode="decimal" value={rate} onChange={(v) => { setRate(v); setError(""); }} error={error || undefined} /></div>
+          <Btn type="submit">Renew</Btn>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Btn onClick={over ? () => setRate(String(now)) : act(() => setFdEnding(h.id, "renew"))}>Renew it</Btn>
+          <Btn onClick={act(() => (over ? archiveHolding(h.id) : setFdEnding(h.id, "use")))}>{over ? "The money has moved" : "Use the money"}</Btn>
+          {open && <Btn href={`/money/savings/holding/${h.id}`}>Open it</Btn>}
+        </div>
+      )}
+    </div>
+  );
 }
 
-export const longDate = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-
-// ---------------- After-tax rates vs inflation (spec §7.3) ----------------
-
-/** A bar for every holding's after-tax rate, each with a dashed line at inflation; the one in `highlight` is outlined. */
-export function RatesCard({ bars, inflation, slab, highlight, className = "" }: { bars: RateBar[]; inflation: number; slab: number; highlight?: string; className?: string }) {
-  const scale = Math.max(inflation, ...bars.map((b) => b.after), 1) * 1.15;
+// One big expense: how much is kept, when it's needed, and what to keep each month.
+export function BigRow({ e, today, action, onOpen }: { e: KeptRow; today: string; action?: ReactNode; onOpen?: () => void }) {
+  const late = e.due < today.slice(0, 7);
   return (
-    <section aria-label="After-tax rate vs inflation" className={`${SLOT} ${className}`}>
-      <Label>After-tax rate vs inflation</Label>
-      {bars.length === 0 ? (
-        <p className="text-sm text-bf-ink/60">Add a rate to a holding to compare it with inflation.</p>
-      ) : (
-        <ul className="space-y-3.5 text-[13px]">
-          {bars.map((b) => (
-            <li key={b.id} className={b.id === highlight ? "font-semibold" : ""}>
-              <div className="mb-1 flex justify-between gap-2 tabular-nums">
-                <Link href={`/money/savings/holding/${b.id}`} className="min-w-0 truncate hover:text-gold">
-                  {b.name}
-                </Link>
-                <span>
-                  {b.after.toFixed(2)}% {b.taxFree && <span className="font-normal text-bf-ink/60">tax-free</span>}
-                </span>
-              </div>
-              <div className="relative h-2.5 rounded-full bg-bf-ink/[.06]">
-                <div
-                  aria-hidden
-                  className={`h-full rounded-full ${b.taxFree ? "bg-emerald-400" : "bg-gold"} ${b.id === highlight ? "outline outline-2 outline-offset-2 outline-gold/40" : ""}`}
-                  style={{ width: `${(b.after / scale) * 100}%` }}
-                />
-                <div aria-hidden className="absolute -bottom-1 -top-1 border-l-[1.5px] border-dashed border-rose-300" style={{ left: `${(inflation / scale) * 100}%` }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="text-xs text-bf-ink/60">
-        <span aria-hidden className="text-rose-300">┆</span> Inflation {inflation}% · {slab}% slab + 4% cess. Change both in{" "}
-        <Link href="/money/settings" className="text-gold">
-          Money settings
-        </Link>
-        .
-      </p>
-    </section>
+    <li className="space-y-2">
+      <div className="flex items-center gap-3 text-[15px]">
+        <div className="min-w-0 flex-1">
+          {onOpen ? <button type="button" onClick={onOpen} aria-label={`Change ${e.name}`} className="-my-2 min-h-[44px] break-words text-left font-bold hover:text-gold">{e.name}</button> : <b className="break-words">{e.name}</b>}
+          <div className={`text-[13px] ${late ? "text-bf-late" : "text-bf-muted"}`}>{late ? `Was due in ${dueName(e.due, today)}` : dueName(e.due, today)}{e.yearly && ", every year"}.{e.keptNow < e.amount ? ` ${rs(e.each)} a month` : " Ready"}</div>
+          {e.note && <div className="break-words text-[13px] text-bf-muted">{e.note}</div>}
+        </div>
+        <div className="shrink-0 text-right tabular-nums"><b>{rs(e.keptNow)}</b><div className="text-[13px] text-bf-muted">of {rs(e.amount)}</div></div>
+        {action}
+      </div>
+      <Bar value={e.keptNow} max={e.amount} color={COLORS.kept} label={`${e.name}: ${rs(e.keptNow)} of ${rs(e.amount)} kept`} />
+    </li>
   );
 }

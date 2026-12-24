@@ -28,6 +28,9 @@ const PATHS = {
   find: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"],
   library: ["m16 6 4 14", "M12 6v14", "M8 8v12", "M4 4v16"],
   checklist: ["m3 17 2 2 4-4", "m3 7 2 2 4-4", "M13 6h8", "M13 12h8", "M13 18h8"],
+  clock: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 6v6l4 2"],
+  calendar: ["M3 5h18v16H3z", "M3 10h18", "M8 2v5", "M16 2v5"],
+  file: ["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4", "M16 13H8", "M16 17H8"],
   highlight: ["m9 11-6 6v3h9l3-3", "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"],
 } as const;
 
@@ -55,6 +58,7 @@ export function AppFrame({
   app,
   label,
   tabs,
+  more = [],
   status,
   hidden = false,
   barOnTabs = false,
@@ -66,6 +70,7 @@ export function AppFrame({
   app: AppId;
   label: string;
   tabs: FrameTab[];
+  more?: FrameTab[]; // further pages, under a line in the laptop rail only (Money's Payments, Accounts, Settings)
   status?: ReactNode; // a small line at the end of the top row (on a laptop the row holds only it), rendered once
   hidden?: boolean; // the rail and tab bar step aside (a full-screen piano stage)
   barOnTabs?: boolean; // a phone's tab bar shows only on the tabs' own pages (Books: none on a book)
@@ -76,9 +81,20 @@ export function AppFrame({
 }) {
   const path = usePathname() ?? tabs[0]?.href ?? "/";
   const active = activeOf(tabs, path);
+  const railActive = more.find((t) => t.match?.(path)) ?? active;
   const onTab = tabs.some((t) => t.href === path);
   const bar = tabs.length > 1 && !hidden && (!barOnTabs || onTab);
   const rail = !railOnTabs || onTab;
+  const railLink = (t: FrameTab) => (
+    <Link
+      key={t.href}
+      href={t.href}
+      aria-current={t === railActive ? "page" : undefined}
+      className={`flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-[15px] font-bold ${t === railActive ? "bg-gold/15 text-gold" : "text-bf-ink/85 hover:bg-bf-s2"}`}
+    >
+      <FrameIconSvg name={t.icon} /> {t.label}
+    </Link>
+  );
   return (
     <div className={`lg:min-h-screen ${!rail ? "" : aside ? "lg:grid lg:grid-cols-[220px_minmax(0,1fr)_420px]" : "lg:grid lg:grid-cols-[220px_minmax(0,1fr)]"}`}>
       {rail && (
@@ -86,16 +102,9 @@ export function AppFrame({
           <div className="mb-4 px-2">
             <AppSwitcher current={app} />
           </div>
-          {tabs.map((t) => (
-            <Link
-              key={t.href}
-              href={t.href}
-              aria-current={t === active ? "page" : undefined}
-              className={`flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-[15px] font-bold ${t === active ? "bg-gold/15 text-gold" : "text-bf-ink/85 hover:bg-bf-s2"}`}
-            >
-              <FrameIconSvg name={t.icon} /> {t.label}
-            </Link>
-          ))}
+          {tabs.map(railLink)}
+          {more.length > 0 && <div className="mx-3 my-3 h-px shrink-0 bg-bf-line/60" />}
+          {more.map(railLink)}
           {railFooter && <div className="mt-auto">{railFooter}</div>}
         </nav>
       )}

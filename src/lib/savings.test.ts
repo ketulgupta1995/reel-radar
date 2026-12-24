@@ -38,7 +38,6 @@ import {
   setTick,
   syncSavings,
   taxSlab,
-  taxSlabSet,
   useSavingsSync,
   type Holding,
   type SavingsDoc,
@@ -85,7 +84,7 @@ describe("mergeSavings", () => {
 describe("categories", () => {
   it("reads the built-ins when the doc has none", () => {
     expect(loadSavings().categories).toEqual(BUILT_IN_CATEGORIES);
-    expect(BUILT_IN_CATEGORIES.map((c) => c.name)).toEqual(["FD", "Bank", "Shares", "Mutual funds", "PF / PPF", "Gold", "Other"]);
+    expect(BUILT_IN_CATEGORIES.map((c) => c.name)).toEqual(["Fixed deposits", "Bank", "Shares", "Mutual funds", "PF and PPF", "Gold", "Other"]);
     expect(localStorage.getItem("reel-radar-money-savings")).toBeNull();
   });
 
@@ -289,10 +288,10 @@ describe("write helpers", () => {
 
 describe("settings values", () => {
   it("reads 30 and 5 until set, and stores a 0", () => {
-    expect([taxSlab(), inflation(), taxSlabSet()]).toEqual([30, 5, false]);
+    expect([taxSlab(), inflation()]).toEqual([30, 5]);
     setTaxSlab(0);
     setInflation(0);
-    expect([taxSlab(), inflation(), taxSlabSet()]).toEqual([0, 0, true]);
+    expect([taxSlab(), inflation()]).toEqual([0, 0]);
     setTaxSlab(45);
     setInflation(99);
     expect([taxSlab(), inflation()]).toEqual([30, 20]);

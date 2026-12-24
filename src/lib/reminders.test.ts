@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueChecks, dueHabits, dueReminders, fmtTime, missingDailyTasks, reminderBody, reminderKey, repeatsOn, taskButtons } from "./reminders";
+import { dueChecks, dueHabits, dueMoneyAsks, dueReminders, fmtTime, missingDailyTasks, reminderBody, reminderKey, repeatsOn, taskButtons, validMoneyAsks } from "./reminders";
 import type { LogItemDef } from "./plannerSettings";
 import type { DailyTask, Todo } from "./todos";
 
@@ -36,6 +36,23 @@ describe("buttons", () => {
     const checks = { morning: 510, night: 1290 };
     expect(dueChecks(MON, [todo({ start: 600, duration: 30 })], 632, checks, [], 0)[0]).toMatchObject({ act: "ended", on: { date: MON, id: "t", start: 600 } });
     expect(dueChecks(MON, [todo()], 510, checks, [], 0)[0]).not.toHaveProperty("actions");
+  });
+});
+
+describe("Money's reminders", () => {
+  const all = { statements: true, balance: true, bills: true };
+  const titles = (date: string, minutes: number, asks = all) => dueMoneyAsks(date, minutes, asks).map((a) => a.title);
+  it("come at nine: statements on the 1st, the balance on Sundays", () => {
+    expect(titles("2026-11-01", 540)).toEqual(["Import last month’s statements", "Type your bank balance"]); // a Sunday
+    expect(titles("2026-12-01", 599)).toEqual(["Import last month’s statements"]);
+    expect(titles("2026-12-24", 540)).toEqual([]);
+    expect(titles("2026-11-01", 539)).toEqual([]);
+    expect(titles("2026-11-01", 600)).toEqual([]);
+    expect(titles("2026-11-01", 540, { ...all, statements: false, balance: false })).toEqual([]);
+  });
+  it("takes only three yes-or-no answers", () => {
+    expect(validMoneyAsks(all)).toBe(true);
+    for (const bad of [null, "x", {}, { ...all, bills: 1 }]) expect(validMoneyAsks(bad)).toBe(false);
   });
 });
 

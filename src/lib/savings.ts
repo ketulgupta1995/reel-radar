@@ -34,8 +34,14 @@ export type Holding = {
   fd?: FdTerms;
   archivedMonth?: string; // YYYY-MM: last month it counts
   renewedTo?: string; // id of the FD that renewed this one (set when it was renewed)
+  useAtEnd?: true; // decided: when this FD ends, the money is used and not renewed
+  // Additive (Dec 2026). The account you spend from is still one of your savings; cash is not (it gets no monthly values).
+  spend?: "bank" | "cash";
+  balances?: BalanceCheck[]; // balances you typed, oldest first
   updatedAt: number;
 };
+
+export type BalanceCheck = { at: number; value: number }; // what it really held at that moment (ms)
 
 export type Snapshot = { id: string; holdingId: string; month: string; value: number; updatedAt: number }; // id = `${holdingId}:${month}`
 
@@ -47,6 +53,8 @@ export type BigExpense = {
   yearly: boolean;
   note?: string;
   paidOn?: string; // YYYY-MM-DD
+  kept?: number; // put aside already in `keptMonth`; each salary after it adds its share (savingsMath.keptBy)
+  keptMonth?: string; // YYYY-MM
   updatedAt: number;
 };
 
@@ -64,7 +72,7 @@ export type Recurring = {
   updatedAt: number;
 };
 
-export type Tick = { id: string; state: "paid" | "unpaid"; updatedAt: number }; // id = `${recurringId}:${month}`
+export type Tick = { id: string; state: "paid" | "unpaid"; skip?: true; updatedAt: number }; // skip: left out this month, nothing was paid; id = `${recurringId}:${month}`
 
 export type SavingsDoc = {
   categories: SavingsCategory[];
@@ -82,11 +90,11 @@ const SETTINGS_KEY = "money-settings";
 
 // Read in when the doc has no entry for them; an entry is stored once one is renamed or reordered.
 export const BUILT_IN_CATEGORIES: SavingsCategory[] = [
-  { id: "fd", name: "FD", color: "#f6c453" },
+  { id: "fd", name: "Fixed deposits", color: "#f6c453" },
   { id: "bank", name: "Bank", color: "#7dd3fc" },
   { id: "shares", name: "Shares", color: "#a78bfa" },
   { id: "mutual-funds", name: "Mutual funds", color: "#f472b6" },
-  { id: "pf-ppf", name: "PF / PPF", color: "#34d399" },
+  { id: "pf-ppf", name: "PF and PPF", color: "#34d399" },
   { id: "gold", name: "Gold", color: "#fbbf24" },
   { id: "other", name: "Other", color: "#94a3b8" },
 ].map((c, order) => ({ ...c, order, updatedAt: 0 }));
@@ -183,6 +191,17 @@ export function confirmFdRate(id: string, date: string, rate: number): void {
   }));
 }
 
+// What happens when an FD that is still running ends: it renews by itself, or the money is used.
+export function setFdEnding(id: string, what: "renew" | "use"): void {
+  update((d) => ({
+    holdings: d.holdings.map((h) => {
+      if (h.id !== id || !h.fd || h.renewedTo) return h;
+      const { useAtEnd: _was, ...rest } = h; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return { ...rest, ...(what === "use" && { useAtEnd: true as const }), fd: { ...h.fd, autoRenew: what === "renew" }, updatedAt: Date.now() };
+    }),
+  }));
+}
+
 // Count the holding again from its archived month on.
 export function unarchiveHolding(id: string): void {
   update((d) => ({
@@ -263,7 +282,7 @@ export function payExpense(id: string, today: string): boolean {
   // (its due was moved back 12 months), the follow-on gets a different one.
   const taken = (d: SavingsDoc) => d.expenses.some((x) => x.id === nextId && x.id !== e.id);
   update((d) => ({
-    expenses: [...put(d.expenses, { ...e, paidOn: today, updatedAt }), ...(next && !taken(d) ? [{ ...next, id: nextId === e.id ? `${nextId}b` : nextId, updatedAt }] : [])],
+    expenses: [...put(d.expenses, { ...e, paidOn: today, updatedAt }), ...(next && !taken(d) ? [{ ...next, kept: 0, keptMonth: today.slice(0, 7), id: nextId === e.id ? `${nextId}b` : nextId, updatedAt }] : [])],
   }));
   return true;
 }
@@ -296,8 +315,52 @@ export const clearTick = (recurringId: string, month: string): void =>
 export const deleteRecurring = (id: string): void =>
   update((d) => ({ recurring: without(d.recurring, id), ticks: d.ticks.filter((t) => !t.id.startsWith(`${id}:`)) }));
 
-export function setTick(recurringId: string, month: string, state: Tick["state"]): void {
-  update((d) => ({ ticks: put(d.ticks, { id: `${recurringId}:${month}`, state, updatedAt: Date.now() }) }));
+export function setTick(recurringId: string, month: string, state: Tick["state"], skip = false): void {
+  update((d) => ({ ticks: put(d.ticks, { id: `${recurringId}:${month}`, state, ...(skip && { skip: true as const }), updatedAt: Date.now() }) }));
+}
+
+// ---------------- The accounts you spend from ----------------
+
+export const CASH_ID = "cash-in-hand"; // fixed, so two devices make the same one
+const MAX_BALANCES = 120;
+
+// Make a holding the bank account you spend from (only one at a time).
+export function setSpendAccount(id: string): void {
+  const updatedAt = Date.now();
+  update((d) => ({
+    holdings: d.holdings.map((h) => {
+      if (h.id === id) return h.spend === "bank" ? h : { ...h, spend: "bank" as const, updatedAt };
+      if (h.spend !== "bank") return h;
+      const { spend: _gone, ...rest } = h; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return { ...rest, updatedAt };
+    }),
+  }));
+}
+
+// Type what an account holds now; a second one the same day replaces the first. A bank account's is also this month's value in your savings.
+export function saveBalance(id: string, value: number, at = Date.now()): void {
+  const updatedAt = Date.now();
+  const day = new Date(at);
+  const month = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}`;
+  update((d) => {
+    const holdings = id === CASH_ID && !d.holdings.some((h) => h.id === CASH_ID) ? [...d.holdings, { id: CASH_ID, name: "Cash", categoryId: "other", spend: "cash" as const, updatedAt }] : d.holdings;
+    const account = holdings.find((h) => h.id === id);
+    if (!account) return {};
+    return {
+      holdings: holdings.map((h) => (h.id === id ? { ...h, balances: [...(h.balances ?? []).filter((b) => new Date(b.at).toDateString() !== day.toDateString()), { at, value }].sort((a, b) => a.at - b.at).slice(-MAX_BALANCES), updatedAt } : h)),
+      ...(account.spend !== "cash" && { snapshots: put(d.snapshots, { id: `${id}:${month}`, holdingId: id, month, value, updatedAt }) }),
+    };
+  });
+}
+
+// Take back a balance typed by mistake.
+export const removeBalance = (id: string, at: number): void =>
+  update((d) => ({ holdings: d.holdings.map((h) => (h.id === id && h.balances?.some((b) => b.at === at) ? { ...h, balances: h.balances.filter((b) => b.at !== at), updatedAt: Date.now() } : h)) }));
+
+// Set what is kept for several big expenses at once (id -> amount), counted from `month`.
+export function setKept(amounts: Record<string, number>, month: string): void {
+  const updatedAt = Date.now();
+  update((d) => ({ expenses: d.expenses.map((e) => (e.id in amounts ? { ...e, kept: amounts[e.id], keptMonth: month, updatedAt } : e)) }));
 }
 
 // ---------------- Backup ----------------
@@ -372,6 +435,9 @@ export function cleanSavings(raw: unknown): { doc: SavingsDoc; count: number; sk
     if (!isObj(h) || !isId(h.id) || !isText(h.name, 1) || !isId(h.categoryId) || !stampOk(h.updatedAt)) continue;
     if (!opt(h.bank, isText) || !opt(h.rate, (v) => isNum(v, 0, 100)) || !opt(h.taxFree, (v) => typeof v === "boolean")) continue;
     if (!opt(h.archivedMonth, isMonth) || !opt(h.renewedTo, isId)) continue;
+    const balances = Array.isArray(h.balances)
+      ? h.balances.slice(-MAX_BALANCES).flatMap((b) => (isObj(b) && stampOk(b.at) && isNum(b.value, 0, MAX_AMOUNT) ? [{ at: stampOf(b.at), value: b.value }] : []))
+      : [];
     const fd = h.fd === undefined ? undefined : cleanFd(h.fd);
     if (fd === null || !fresh(h.id, "h")) continue;
     doc.holdings.push({
@@ -384,6 +450,9 @@ export function cleanSavings(raw: unknown): { doc: SavingsDoc; count: number; sk
       ...(fd ? { fd } : {}),
       ...(h.archivedMonth !== undefined ? { archivedMonth: h.archivedMonth as string } : {}),
       ...(h.renewedTo !== undefined ? { renewedTo: h.renewedTo as string } : {}),
+      ...(h.useAtEnd === true ? { useAtEnd: true as const } : {}),
+      ...(h.spend === "bank" || h.spend === "cash" ? { spend: h.spend } : {}),
+      ...(balances.length ? { balances } : {}),
       updatedAt: stampOf(h.updatedAt),
     });
   }
@@ -405,6 +474,7 @@ export function cleanSavings(raw: unknown): { doc: SavingsDoc; count: number; sk
       yearly: e.yearly,
       ...(e.note !== undefined ? { note: clip(e.note as string, MAX_NOTE) } : {}),
       ...(e.paidOn !== undefined ? { paidOn: e.paidOn as string } : {}),
+      ...(isNum(e.kept, 0, MAX_AMOUNT) && isMonth(e.keptMonth) ? { kept: e.kept, keptMonth: e.keptMonth } : {}),
       updatedAt: stampOf(e.updatedAt),
     });
   }
@@ -430,7 +500,7 @@ export function cleanSavings(raw: unknown): { doc: SavingsDoc; count: number; sk
 
   for (const t of list("ticks", MAX_LONG_LIST)) {
     if (isObj(t) && isId(t.id) && t.id.charAt(t.id.length - 8) === ":" && MONTH.test(t.id.slice(-7)) && (t.state === "paid" || t.state === "unpaid") && stampOk(t.updatedAt) && fresh(t.id, "t"))
-      doc.ticks.push({ id: t.id, state: t.state, updatedAt: stampOf(t.updatedAt) });
+      doc.ticks.push({ id: t.id, state: t.state, ...(t.skip === true ? { skip: true as const } : {}), updatedAt: stampOf(t.updatedAt) });
   }
 
   const count = Object.values(doc).reduce((n, l) => n + l.length, 0);
@@ -469,8 +539,6 @@ export const DEFAULT_INFLATION = 5;
 
 export const taxSlab = (): number => valueOf(loadSettings(), "taxSlab") ?? DEFAULT_TAX_SLAB;
 export const inflation = (): number => valueOf(loadSettings(), "inflation") ?? DEFAULT_INFLATION;
-// Whether the owner has confirmed the slab (until then it reads as the default).
-export const taxSlabSet = (): boolean => valueOf(loadSettings(), "taxSlab") !== undefined;
 
 const clamp = (n: number, max: number) => Math.min(max, Math.max(0, n));
 export const setTaxSlab = (percent: number): void => void setValue("taxSlab", clamp(percent, 30), true);

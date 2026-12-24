@@ -36,6 +36,8 @@ import {
   reviewQueue,
   savePerson,
   setRule,
+  removeRule,
+  kindLabel,
   setValue,
   shiftMonth,
   summarize,
@@ -287,6 +289,26 @@ describe("planImport", () => {
   });
 });
 
+describe("what a payee's payments are", () => {
+  it("is remembered, used by the next import, and forgotten", () => {
+    setRule("Demo Fund", "other", { kind: "transfer", saved: true });
+    setRule("Demo Fund", "other"); // the kind stays when only the category is said
+    setRule("Old Friend", "other", { kind: "transfer" });
+    expect(loadSettings().rules).toMatchObject([{ payee: "demo fund", kind: "transfer", saved: true }, { payee: "old friend", kind: "transfer" }]);
+    const [out, back, friend] = planImport([row("Demo Fund", 5000), row("Demo Fund", 20, { direction: "in", upi: "in" }), row("Old Friend", 5)], ME, loadSettings(), new Set()).map((r) => r.txn);
+    expect(out).toMatchObject({ kind: "transfer", saved: true, dir: "out" });
+    expect(back.saved).toBeUndefined();
+    expect(friend).toMatchObject({ kind: "transfer", dir: "out" });
+    setRule("Demo Fund", "food", {});
+    expect(loadSettings().rules.find((r) => r.payee === "demo fund")).toEqual({ payee: "demo fund", category: "food", updatedAt: expect.any(Number) });
+    removeRule("demo fund");
+    expect(loadSettings().rules.map((r) => r.payee)).toEqual(["old friend"]);
+  });
+  it("has a word for each", () => {
+    expect([kindLabel({ kind: "transfer", saved: true }), kindLabel({ kind: "transfer" }), kindLabel({ kind: "odd" as never })]).toEqual(["Moved to savings", "Don’t count", "odd"]);
+  });
+});
+
 describe("summaries", () => {
   const txns = [
     txn("a", { amount: 500, category: "food" }),
@@ -384,6 +406,17 @@ describe("backup", () => {
       "2026-10-05,09:05,Spent,120.5,120.5,Other,a,Removed person,,cash",
       '2026-10-06,,Refund,40,-40,Food & dining,"Joe\'s ""Cafe"", Pune",Priya Sharma,"line\nbreak",manual',
     ]);
+  });
+
+  it("keeps only sound extra fields of a restored payment", async () => {
+    routeFetch();
+    const good = { saved: true, cashOut: true, dir: "out", oneOff: true, unknown: true, owedAfter: 5, batch: "gpay:me:1", typed: { id: "x", payee: "Y", source: "manual", category: "food" } };
+    const bad = { saved: 1, cashOut: "y", dir: "up", oneOff: 0, unknown: null, owedAfter: -5, batch: "b".repeat(200), typed: { id: 1 } };
+    await restoreMoney(JSON.stringify({ app: "money", version: 2, settings: settingsWith({ people: [{ id: 1 }, null] as never, values: [{ key: "income", value: 5, updatedAt: 1 }, { key: "goal", value: "x" }] as never, rules: [{ payee: "a", category: "food", kind: "odd", updatedAt: 1 }] as never }), txns: [{ ...txn("good"), ...good }, { ...txn("bad"), ...bad }] }));
+    const by = Object.fromEntries(loadAllTxns().map((t) => [t.id, t]));
+    expect(by.good).toMatchObject(good);
+    expect(loadSettings()).toMatchObject({ people: [], values: [{ key: "income", value: 5 }], rules: [] });
+    for (const k of Object.keys(bad)) expect(by.bad).not.toHaveProperty(k);
   });
 
   it("restores a backup into what's here, without deleting anything", async () => {

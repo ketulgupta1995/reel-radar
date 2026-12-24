@@ -47,8 +47,8 @@ export function CategorySheet({
   const [message, setMessage] = useState("");
 
   const add = () => {
-    if (!name.trim()) return setMessage("Give the category a name.");
-    if (taken(name.trim())) return setMessage("There is already a category with that name.");
+    if (!name.trim()) return setMessage("Give it a name.");
+    if (taken(name.trim())) return setMessage("There is already one with that name.");
     saveCategory({ name: name.trim(), color: PALETTE[categories.length % PALETTE.length], order: categories.length });
     setName("");
     setMessage("");
@@ -63,7 +63,7 @@ export function CategorySheet({
     if (!next) return false;
     if (next === c.name) return true;
     if (taken(next, c.id)) {
-      setMessage("There is already a category with that name.");
+      setMessage("There is already one with that name.");
       return false;
     }
     saveCategory({ ...c, name: next });
@@ -83,14 +83,14 @@ export function CategorySheet({
 
   const remove = (c: SavingsCategory) => {
     const count = holdings.filter((h) => h.categoryId === c.id).length;
-    if (count > 0) return setMessage(`${c.name} still has ${count} holding${count === 1 ? "" : "s"}. Move or delete them first.`);
-    if (!removeCategory(c.id)) return setMessage(`${c.name} is a built-in category. You can rename it, not remove it.`);
+    if (count > 0) return setMessage(`${c.name} still has ${count} account${count === 1 ? "" : "s"}. Move or delete them first.`);
+    if (!removeCategory(c.id)) return setMessage(`${c.name} came with the app. You can rename it, not remove it.`);
     setMessage("");
     onChanged();
   };
 
   return (
-    <Sheet title="Categories" onClose={onClose}>
+    <Sheet title="Kinds of savings" onClose={onClose}>
       <ul className="space-y-2">
         {categories.map((c, i) => (
           <li key={c.id} className="flex items-center gap-2">
@@ -109,7 +109,7 @@ export function CategorySheet({
         ))}
       </ul>
       <div className="mt-4 flex gap-2">
-        <input aria-label="New category name" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} placeholder="New category" className={`${FIELD} min-w-0 flex-1`} />
+        <input aria-label="New kind" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} placeholder="New kind" className={`${FIELD} min-w-0 flex-1`} />
         <button onClick={add} className="min-h-11 rounded-xl bg-gold px-4 text-sm font-semibold text-bf-ontag">
           Add
         </button>

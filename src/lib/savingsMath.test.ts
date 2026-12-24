@@ -9,10 +9,6 @@ import {
   change,
   changeByAmount,
   growthTable,
-  latestChange,
-  monthLabel,
-  overviewTiles,
-  combinedFdRate,
   dueDay,
   dueIn12,
   fdEvents,
@@ -31,10 +27,8 @@ import {
   nextYearly,
   pastExpenses,
   upcomingExpenses,
-  paidCount,
   leftOverWith,
   recurringChecklist,
-  sourceLabel,
   paidState,
   rateAt,
   realGap,
@@ -374,18 +368,6 @@ describe("tax on this year's interest", () => {
       expect(taxDue(fy, 0)).toBe(0);
     });
   });
-
-  it("averages FD rates by value, before and after tax", () => {
-    const a = h("a", { fd: fd({ deposit: 300000, rates: [{ from: "2026-06-01", rate: 7, confirmed: true }] }) });
-    const b = h("b", { fd: fd({ deposit: 100000, payout: "monthly", rates: [{ from: "2026-06-01", rate: 8, confirmed: true }] }), taxFree: true });
-    const gone = h("c", { fd: fd(), archivedMonth: "2026-01" });
-    const matured = h("d", { fd: fd({ autoRenew: false, start: "2025-01-01" }) });
-    const r = combinedFdRate([a, b, gone, matured, h("plain")], "2026-12-09", 0.3)!;
-    const va = fdValue(a.fd!, "2026-12-09");
-    expect(r.before).toBeCloseTo((va * 7 + 100000 * 8) / (va + 100000), 8);
-    expect(r.after).toBeCloseTo((va * 4.9 + 100000 * 8) / (va + 100000), 8);
-    expect(combinedFdRate([h("plain")], "2026-12-09", 0.3)).toBeNull();
-  });
 });
 
 describe("big expenses", () => {
@@ -523,13 +505,6 @@ describe("recurring items", () => {
       expect(paidState(rec(), "2026-12", [tick("r1:2026-12", "paid")], [])).toEqual({ paid: true, by: "tick" });
       expect(paidState(rec(), "2026-12", [tick("r1:2026-11", "paid")], [])).toEqual({ paid: false, by: null });
     });
-
-    it("counts N of M for active items and ignores ticks whose item is gone", () => {
-      const items = [rec(), rec({ id: "r2", name: "Gym", startMonth: "2027-01" }), rec({ id: "r3", name: "Net" })];
-      const ticks = [tick("r3:2026-12", "paid"), tick("gone:2026-12", "paid"), tick("gone2:2026-12", "paid")];
-      expect(paidCount(items, "2026-12", ticks, [txn()])).toEqual({ paid: 2, total: 2 });
-      expect(paidCount([], "2026-12", ticks, [])).toEqual({ paid: 0, total: 0 });
-    });
   });
 });
 
@@ -588,7 +563,6 @@ describe("recurring checklist and plan preview", () => {
     const sips = [rec({ id: "s1", name: "Groww SIP", match: "groww", amount: 5000, kind: "saving" }), rec({ id: "s2", name: "Groww SIP", match: "groww", amount: 5000, kind: "saving" })];
     const pay = (id: string, amount: number) => txn({ id, payee: "Groww", amount, date: "2026-12-03" });
     expect(recurringChecklist(sips, "2026-12", [], [pay("t1", 5000)]).paid).toBe(1);
-    expect(paidCount(sips, "2026-12", [], [pay("t1", 5000)])).toEqual({ paid: 1, total: 2 });
     expect(recurringChecklist(sips, "2026-12", [], [pay("t1", 5000), pay("t2", 5000)]).paid).toBe(2);
     // the closest amount goes to the closest item, whatever the order
     const mixed = [rec({ id: "a", name: "Groww", amount: 2000 }), rec({ id: "b", name: "Groww", amount: 5000 })];
@@ -631,10 +605,6 @@ describe("recurring checklist and plan preview", () => {
     expect(paidState(rec({ id: "x", name: "Groww", amount: 5000 }), "2026-12", [], one, []).paid).toBe(true);
   });
 
-  it("labels where a match came from", () => {
-    expect([sourceLabel("gpay"), sourceLabel("paytm"), sourceLabel("manual"), sourceLabel("cash")]).toEqual(["GPay", "Paytm", "your entries", "your entries"]);
-  });
-
   it("previews left over with a new item, or with an edited one replacing its old self", () => {
     const input = { income: 50000, recurring: items, expenses: [exp("a", 12000, "2027-02")], month: "2026-12" };
     expect(monthlyPlan(input).leftOver).toBe(50000 - 23000 - 10000 - 6000);
@@ -660,16 +630,9 @@ describe("overview and growth", () => {
   ];
   const today = "2026-12-09";
 
-  it("formats month labels", () => {
-    expect(monthLabel("2026-07")).toBe("Jul");
-    expect(monthLabel("2026-07", true)).toBe("Jul 2026");
-  });
-
-  it("totals each month and compares the latest with the one before", () => {
+  it("totals each month", () => {
     const totals = monthTotals(holdings, snapshots, today);
     expect(totals.map((t) => t.total)).toEqual([350000, 350000, 380000, 330000]);
-    expect(latestChange(totals)?.amount).toBe(-50000);
-    expect(latestChange(totals.slice(0, 1))).toBeNull();
   });
 
   it("builds the growth table with changes, leaving out categories that are empty", () => {
@@ -711,28 +674,6 @@ describe("overview and growth", () => {
     ]);
     expect(by.total).toBe(by.rows.reduce((n, r) => n + r.amount, 0));
     expect(changeByAmount(growthTable(holdings, snapshots, BUILT_IN_CATEGORIES, today, 1))).toBeNull();
-  });
-
-  const base = { holdings: [], snapshots: [], expenses: [], recurring: [], today, total: 1000000, slab: 30, slabSet: false, inflation: 5 };
-
-  it("leaves a tile empty until the data it needs exists", () => {
-    expect(overviewTiles(base)).toEqual({ due: null, free: null, canSave: null, fd: null });
-    expect(overviewTiles({ ...base, income: 100000 }).canSave).toBeNull();
-  });
-
-  it("fills the tiles from big expenses, tax, income and FDs", () => {
-    const expenses: BigExpense[] = [{ id: "e", name: "Trip", amount: 60000, due: "2027-04", yearly: false, updatedAt: 1 }];
-    const t = overviewTiles({ ...base, expenses, income: 100000, recurring: [{ id: "r", name: "Rent", amount: 25000, day: 1, kind: "expense", startMonth: "2026-01", updatedAt: 1 }] });
-    expect(t.due).toBe(60000);
-    expect(t.free).toEqual({ value: 940000, due: 60000, tax: 0 });
-    expect(t.canSave?.value).toBe(75000);
-    expect(t.canSave?.leftOver).toBeCloseTo(75000 - 60000 / 4, 5);
-    const fd: FdTerms = { deposit: 321560, start: "2026-01-14", compounding: "quarterly", payout: "cumulative", autoRenew: true, termMonths: 12, rates: [{ from: "2026-01-14", rate: 7, confirmed: true }] };
-    const withFd = overviewTiles({ ...base, slabSet: true, holdings: [h("fd", "fd", { fd })] });
-    expect(withFd.fd?.before).toBeCloseTo(7, 5);
-    expect(withFd.fd?.after).toBeCloseTo(4.82, 2);
-    expect(withFd.fd?.gap).toBeCloseTo(-0.18, 2);
-    expect(withFd.free).not.toBeNull();
   });
 });
 

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { CATEGORIES, ME, categoryOf, fileUnder, type CategoryId, type Person, type ReviewItem } from "@/lib/money";
-import { CARD, formatDay, inr, personName } from "./shared";
+import { CARD } from "./shared";
+import { day, inr } from "./format";
+import { nameOf } from "./words";
 import { MoneyIcon } from "./MoneyIcon";
 
 // Imported spending that needs a category, one payee at a time: a tap files every payment to them
@@ -54,9 +56,9 @@ export function ReviewQueue({ items, people, onSorted }: { items: ReviewItem[]; 
         <div className="rounded-xl bg-bf-s2 p-4">
           <p className="truncate text-lg font-semibold">{item.payee}</p>
           <p className="text-xs text-bf-ink/50">
-            {item.txns.length} payment{item.txns.length === 1 ? "" : "s"} · {inr(item.total)} · {formatDay(dates[0])}
-            {dates.length > 1 && ` – ${formatDay(dates[dates.length - 1])}`}
-            {whose.length > 0 && ` · ${whose.map((id) => personName(people, id).split(" ")[0]).join(", ")}`}
+            {item.txns.length} payment{item.txns.length === 1 ? "" : "s"} · {inr(item.total)} · {day(dates[0])}
+            {dates.length > 1 && ` – ${day(dates[dates.length - 1])}`}
+            {whose.length > 0 && ` · ${whose.map((id) => nameOf(people, id)).join(", ")}`}
           </p>
           <p className="mt-2 text-xs text-bf-ink/60">
             {item.choices.length > 1 ? `Looks like ${item.choices.map((id) => categoryOf(id).label).join(" or ")}. Which is it?` : "What was this?"}

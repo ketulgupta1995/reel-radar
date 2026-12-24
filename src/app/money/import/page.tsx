@@ -1,31 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useState, type ReactNode } from "react";
 import { parseStatementPdf, type Statement } from "@/lib/gpayStatement";
-import {
-  ME,
-  addAlias,
-  guessOwner,
-  importTxns,
-  loadAllTxns,
-  loadSettings,
-  matchPerson,
-  monthOf,
-  peopleOf,
-  planImport,
-  reviewQueue,
-  savePerson,
-  setRule,
-  syncMoney,
-  type ImportRow,
-  type Kind,
-  type MoneySettings,
-  type Txn,
-} from "@/lib/money";
-import { ReviewQueue } from "../ReviewQueue";
-import { Avatar, CARD, CHIP, CategoryIcon, CategorySelect, FIELD, KindSelect, MoneyShell, PaidToSelect, chipState, formatDay, formatMonth, inr, personName } from "../shared";
+import { ME, guessOwner, loadAllTxns, loadSettings, matchPerson, monthOf, peopleOf, reviewQueue, savePerson, syncMoney } from "@/lib/money";
+import { loadMoneyData, pastImports, undoImport } from "@/lib/moneyActions";
+import { sources, type MoneyData } from "@/lib/moneyNow";
+import { daysInMonth } from "@/lib/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
+import { ReviewQueue } from "../ReviewQueue";
+import { MoneyShell } from "../shared";
+import { Bar, Btn, COLORS, Card, Chips, Field, Muted, Rows, TextLink } from "../ui";
+import { useMoney } from "../useMoney";
+import { day, moment, monthName, rs } from "../format";
+import { APP, firstName, nameOf } from "../words";
+import { Check, type Saved } from "./Check";
 
 function readBytes(file: File): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
@@ -36,326 +24,223 @@ function readBytes(file: File): Promise<Uint8Array> {
   });
 }
 
-// `movedFrom`: already imported, but as someone else's; importing it again moves it to this owner.
-type Draft = ImportRow & { include: boolean; movedFrom?: string };
+const NEW = "someone-new";
+type Trouble = "offline" | "unreadable" | "owner" | "short";
+// The file being looked at. `data`: what was here when it was read (after a sync), which it is compared with.
+type Step = { trouble?: Trouble; message?: string; statement?: Statement; owner: string; guess?: string; data?: MoneyData };
 
-export default function MoneyImportPage() {
-  const [settings, setSettings] = useState<MoneySettings | null>(null);
+export default function ImportPage() {
+  const { data, reload } = useMoney();
   const [owner, setOwner] = useState(ME);
+  const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
-  const [statement, setStatement] = useState<Statement | null>(null);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [error, setError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [step, setStep] = useState<Step | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ count: number; month: string; ids: Set<string> } | null>(null);
-  const [imported, setImported] = useState<Txn[]>([]); // the last import's transactions, as saved
+  const [saved, setSaved] = useState<(Saved & { ids: Set<string> })[]>([]);
+  const [undone, setUndone] = useState("");
   const [dragging, setDragging] = useState(false);
-  const [onlyOther, setOnlyOther] = useState(false);
-  const [guessed, setGuessed] = useState("");
 
-  useEffect(() => {
-    setSettings(loadSettings());
-    syncMoney().then((changed) => {
-      if (changed) setSettings(loadSettings());
-    });
-  }, []);
+  if (!data) return <MoneyShell active="now" />;
+  const people = peopleOf(data.settings);
+  const whose = (id: string) => (id === ME ? "your" : `${nameOf(people, id)}’s`);
 
-  const people = useMemo(() => (settings ? peopleOf(settings) : []), [settings]);
-
-  // (Re)build the review list whenever the statement or its owner changes.
-  useEffect(() => {
-    if (!statement || !settings) return;
-    const existing = new Map(loadAllTxns().map((t) => [t.id, t]));
-    setDrafts(
-      planImport(statement.rows, owner, settings, new Set(existing.keys()), statement.app).map((r) => {
-        const was = existing.get(r.txn.id);
-        if (!was || was.personId === r.txn.personId) return { ...r, include: !r.duplicate };
-        return { ...r, duplicate: false, include: true, movedFrom: was.personId };
-      })
-    );
-    // Only a new statement or owner re-plans; edits to settings mid-review keep the user's choices.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statement, owner]);
-
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    setError("");
-    setDone(null);
-    setStatement(null);
-    setDrafts([]);
+  // Read the first of `list`. Payments already imported on another device must be known first, so it syncs; `anyway` skips that.
+  const read = async (list: File[], person = owner, anyway = false) => {
+    setFiles(list);
+    setStep(null);
+    setUndone("");
+    if (!list.length) return;
     setBusy(true);
     try {
-      await syncMoney(); // so duplicates are checked against every device's imports
-      const latest = loadSettings();
-      setSettings(latest);
-      const parsed = await parseStatementPdf(await readBytes(file));
-      // Pick whose it is from the email (or Paytm's name) at its top, so a sister's isn't imported as yours.
-      const owns = guessOwner(parsed.email, peopleOf(latest), parsed.holder);
-      setGuessed(owns ? `This is ${owns.id === ME ? "your" : `${owns.name}'s`} statement (${parsed.email ?? parsed.holder}).` : "");
-      if (owns) setOwner(owns.id);
-      setStatement(parsed);
+      if (!anyway && (await syncMoney()) === null) return setStep({ trouble: "offline", owner: person });
+      const statement = await parseStatementPdf(await readBytes(list[0]));
+      const now = loadMoneyData();
+      const everyone = peopleOf(now.settings);
+      const mine = everyone.find((p) => p.id === person)!;
+      // Someone else's email or name at the top, or a payment to the very person it is meant to belong to.
+      const looks = guessOwner(statement.email, everyone, statement.holder);
+      const own = statement.rows.find((r) => matchPerson(r.name, [mine]));
+      const next: Step = { statement, owner: person, data: now };
+      if (looks && looks.id !== person) setStep({ ...next, trouble: "owner", guess: looks.id, message: `The name at the top is ${statement.holder ?? looks.name}, but you picked “${person === ME ? "Mine" : firstName(mine)}”.` });
+      else if (!looks && own) setStep({ ...next, trouble: "owner", message: `It has a payment with ${own.name}, so it’s probably someone else’s.` });
+      else setStep(checkTotal(next));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't read that file.");
+      setStep({ trouble: "unreadable", owner: person, message: err instanceof Error ? err.message : undefined });
     } finally {
       setBusy(false);
     }
   };
-
+  const next = () => read(files.slice(1), owner);
+  const pick = (list: FileList | null) => list?.length && void read([...list]);
   const addPerson = () => {
     if (!newName.trim()) return;
-    const p = savePerson({ name: newName, aliases: [newName] });
-    setSettings(loadSettings());
-    setOwner(p.id);
+    setOwner(savePerson({ name: newName, aliases: [newName] }).id);
     setNewName("");
+    setAdding(false);
+    reload();
+  };
+  const onSaved = (s: Saved) => {
+    setSaved([...saved, { ...s, ids: new Set(loadAllTxns().filter((t) => t.batch === s.batch).map((t) => t.id)) }]);
+    reload();
+    void next();
   };
 
-  const setAll = (include: boolean) => setDrafts((ds) => ds.map((d) => ({ ...d, include: include && !d.duplicate })));
+  if (step?.statement && !step.trouble && step.data) {
+    return (
+      <MoneyShell active="now">
+        <TextLink onClick={() => void read([])}>‹ Import</TextLink>
+        <Check key={files.length} statement={step.statement} owner={step.owner} data={step.data} more={files.length - 1} onSaved={onSaved} onCancel={() => void next()} />
+      </MoneyShell>
+    );
+  }
 
-  const edit = (i: number, changes: Partial<Txn> | { include: boolean }) =>
-    setDrafts((ds) => ds.map((d, j) => (j !== i ? d : "include" in changes ? { ...d, ...changes } : { ...d, txn: { ...d.txn, ...changes } })));
-
-  // In your statement, "Paid back" needs a family member to be sent to; the first one, until picked.
-  const family = people.filter((p) => p.id !== ME);
-  const setKind = (i: number, kind: Kind) => {
-    const { txn } = drafts[i];
-    if (owner !== ME) return edit(i, { kind });
-    if (kind !== "settlement") return edit(i, { kind, personId: ME });
-    edit(i, { kind, personId: txn.personId !== ME ? txn.personId : (family[0]?.id ?? ME) });
-  };
-
-  const chosen = drafts.filter((d) => d.include);
-  const sentFound = statement ? statement.rows.filter((r) => r.direction === "out").reduce((n, r) => n + r.amount, 0) : 0;
-  const totalsMatch = statement?.sent === undefined || Math.abs(statement.sent - sentFound) < 0.01;
-  const total = (kinds: Kind[]) => chosen.filter((d) => kinds.includes(d.txn.kind)).reduce((n, d) => n + (d.txn.kind === "refund" ? -d.txn.amount : d.txn.amount), 0);
-  const others = drafts.filter((d) => d.txn.kind === "spend" && d.txn.category === "other").length;
-  const step = statement ? 3 : 2;
-  // A statement can't have a payment with its own owner.
-  const ownerPerson = people.find((p) => p.id === owner);
-  const mismatch = statement && ownerPerson ? statement.rows.find((r) => matchPerson(r.name, [ownerPerson]))?.name : undefined;
-
-  const runImport = () => {
-    const txns = chosen.map((d) => d.txn);
-    const planned = new Map(planImport(statement!.rows, owner, settings!, new Set(), statement!.app).map((r) => [r.txn.id, r.txn]));
-    // A category the user changed here is remembered for later imports, and so is who a payment
-    // was sent to, as that person's name in the statement.
-    for (const t of txns) {
-      const plan = planned.get(t.id);
-      if (plan?.category !== t.category) setRule(t.payee, t.category);
-      if (owner === ME && t.kind === "settlement" && t.personId !== ME && plan?.personId !== t.personId) addAlias(t.personId, t.payee);
-    }
-    importTxns(txns);
-    const months = txns.map((t) => monthOf(t.date)).sort();
-    const ids = new Set(txns.map((t) => t.id));
-    setDone({ count: txns.length, month: months[months.length - 1] ?? "", ids });
-    setImported(loadAllTxns().filter((t) => ids.has(t.id)));
-    setSettings(loadSettings());
-    setStatement(null);
-    setDrafts([]);
-    setOnlyOther(false);
-  };
-
+  const month = monthOf(data.today);
+  const today = Number(data.today.slice(8));
+  const past = pastImports(data.txns).slice(0, 8);
+  const imported = new Set(saved.flatMap((s) => [...s.ids]));
+  const count = saved.reduce((n, s) => n + s.count, 0);
+  const cancel = <Btn onClick={() => void next()}>{files.length > 1 ? "Skip this file" : "Cancel"}</Btn>;
   return (
-    <MoneyShell active="import">
-      <section>
-        <h1 className="relative text-[28px] font-black leading-tight tracking-tight [font-stretch:112%] lg:text-4xl">Import a Google Pay or Paytm statement</h1>
-        <p className="relative mt-3 max-w-2xl text-sm leading-relaxed text-bf-muted">
-          In Google Pay, open your profile → Statement; in Paytm, Balance &amp; History → Download Statement. Download the month as a
-          PDF. For family: they send you theirs, you pick it here. Their payments count as their spending, which you owe them; what you send them shows as paid back.
-        </p>
-        <ol className="relative mt-4 flex gap-2 text-xs">
-          {["Whose", "Pick the PDF", "Review"].map((label, i) => (
-            <li key={label} className={`flex items-center gap-1.5 rounded-full border px-3 py-1 ${i + 1 <= step ? "border-gold/40 bg-gold/10 text-gold" : "border-bf-line/60 text-bf-ink/40"}`}>
-              <span className="font-semibold">{i + 1}</span> {label}
-            </li>
-          ))}
-        </ol>
-      </section>
+    <MoneyShell active="now" title="Import" kicker="Google Pay and Paytm" back={{ href: "/money", label: "Now" }}>
+      {saved.length > 0 && !step && (
+        <Card label="Imported">
+          <p role="status" className="flex gap-3 text-[15px]"><span className="text-emerald-300"><MoneyIcon name="check" /></span> Saved {count} payment{count === 1 ? "" : "s"}.</p>
+          <div className="flex flex-wrap gap-2">
+            <Btn href="/money">Back to Now</Btn>
+            <Btn href={`/money/month?month=${saved.at(-1)!.month}`}>See {monthName(saved.at(-1)!.month)}</Btn>
+          </div>
+        </Card>
+      )}
+      {saved.length > 0 && !step && <ReviewQueue items={reviewQueue(data.txns.filter((t) => imported.has(t.id)), data.settings.rules)} people={people} onSorted={reload} />}
+      {undone && <p role="status" className="text-sm text-emerald-300">{undone}</p>}
 
-      <section className={`${CARD} space-y-4`}>
-        <div>
-          <p className="mb-2 text-sm text-bf-ink/70">Whose statement is it?</p>
-          <div role="radiogroup" aria-label="Whose statement" className="flex flex-wrap gap-2">
-            {people.map((p) => (
-              <button
-                key={p.id}
-                role="radio"
-                aria-checked={owner === p.id}
-                onClick={() => setOwner(p.id)}
-                className={`${CHIP} flex items-center gap-2 py-1.5 pl-1.5 pr-3.5 text-sm ${chipState(owner === p.id)}`}
-              >
-                <Avatar person={p} people={people} size="sm" />
-                {p.id === ME ? "Mine" : p.name}
-              </button>
-            ))}
-          </div>
-          <div className="mt-3 flex gap-2">
-            <input
-              aria-label="New person's name"
-              placeholder="Someone else? Name as in their statement"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addPerson()}
-              className={`${FIELD} min-w-0 flex-1`}
-            />
-            <button onClick={addPerson} disabled={!newName.trim()} className="rounded-xl border border-bf-line px-3 py-2 text-sm text-bf-ink/80 hover:text-gold disabled:opacity-40">
-              Add person
-            </button>
-          </div>
-          {owner === ME && !people[0]?.aliases.length && people.length > 1 && (
-            <p className="mt-2 text-xs text-amber-300/80">
-              Add your own name in <Link href="/money/settings" className="underline">Settings</Link> so money your family receives from you is matched.
-            </p>
+      {step?.trouble === "offline" && (
+        <Problem title="You’re offline" text="We can’t check for payments already imported on your other devices. Your file is kept until you’re back.">
+          <Btn look="main" onClick={() => void read(files)}>Try again</Btn>
+          <Btn onClick={() => void read(files, owner, true)}>Go on anyway</Btn>
+          {cancel}
+        </Problem>
+      )}
+      {step?.trouble === "unreadable" && (
+        <Problem title="This isn’t a statement we can read" text={`${step.message ? `${step.message} ` : ""}Only Google Pay and Paytm PDFs work.`}>
+          <PickFile onPick={pick}>Pick another file</PickFile>
+          {cancel}
+        </Problem>
+      )}
+      {step?.trouble === "owner" && (
+        <Problem title={step.guess ? `This looks like ${whose(step.guess)} statement` : `This may not be ${whose(step.owner)} statement`} text={step.message!}>
+          {step.guess && <Btn look="main" onClick={() => { setOwner(step.guess!); setStep(checkTotal({ ...step, owner: step.guess! })); }}>Use {step.guess === ME ? "mine" : nameOf(people, step.guess)}</Btn>}
+          <Btn onClick={() => setStep(checkTotal(step))}>Keep {step.owner === ME ? "mine" : nameOf(people, step.owner)}</Btn>
+          {cancel}
+        </Problem>
+      )}
+      {step?.trouble === "short" && (
+        <Problem title={step.message!.split("|")[0]} text={step.message!.split("|")[1]}>
+          <Btn onClick={() => setStep({ ...step, trouble: undefined })}>Import anyway</Btn>
+          {cancel}
+        </Problem>
+      )}
+
+      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+        <div className="space-y-4 lg:space-y-5">
+          <Card title="Whose statement?">
+            <Chips label="Whose statement?" value={adding ? NEW : owner} onChange={(id) => { setAdding(id === NEW); if (id !== NEW) setOwner(id); }} options={[...people.map((p) => ({ id: p.id, label: p.id === ME ? "Mine" : firstName(p) })), { id: NEW, label: "Someone new" }]} />
+            {adding && (
+              <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); addPerson(); }}>
+                <div className="flex-1"><Field label="Their name, as in their statement" autoFocus value={newName} onChange={setNewName} /></div>
+                <Btn type="submit" disabled={!newName.trim()}>Add</Btn>
+              </form>
+            )}
+            <Muted>It also reads the name inside the file and tells you if it doesn’t match.</Muted>
+            {owner === ME && people.length > 1 && !people[0].aliases.length && <Muted>Add your own name in Settings, so money your family gets from you is recognised.</Muted>}
+          </Card>
+          <label
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); pick(e.dataTransfer.files); }}
+            className={`flex min-h-[170px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-4 text-center focus-within:border-gold ${dragging ? "border-gold bg-gold/10" : "border-bf-line hover:border-gold"}`}
+          >
+            <MoneyIcon name="file" size={30} />
+            <span className="font-extrabold">{busy ? "Reading…" : "Pick Google Pay or Paytm PDFs"}</span>
+            <span className="text-sm text-bf-muted">Read on this device, never uploaded</span>
+            <FileInput label="Statement PDFs" onPick={pick} disabled={busy} />
+          </label>
+        </div>
+        <div className="space-y-4 lg:space-y-5">
+          <Coverage data={data} month={month} today={today} />
+          <Card title="How to get the PDF">
+            <Muted><b className="text-bf-ink">Google Pay:</b> your profile, then Statement.</Muted>
+            <Muted><b className="text-bf-ink">Paytm:</b> Balance &amp; History, then Download Statement.</Muted>
+            <Muted>Older months work too, so you can fill in past spending. For family, they send you theirs and you pick it here.</Muted>
+          </Card>
+          {past.length > 0 && (
+            <Card title="Imported the wrong one?">
+              <Muted>Every import can be taken back in one go.</Muted>
+              <Rows>
+                {past.map((b) => (
+                  <li key={b.batch} className="flex items-center justify-between gap-3 py-1 text-[15px]">
+                    <span><b>{APP[b.app]}</b>{b.person === ME ? "" : `, ${nameOf(people, b.person)}`}<span className="block text-[13px] text-bf-muted">{moment(b.at, data.today)}, {b.count} payment{b.count === 1 ? "" : "s"}</span></span>
+                    <button type="button" aria-label={`Undo ${APP[b.app]} ${moment(b.at, data.today)}`} onClick={() => { const n = undoImport(b.batch); setSaved(saved.filter((s) => s.batch !== b.batch)); setUndone(`Took back ${n} payment${n === 1 ? "" : "s"}.`); reload(); }} className="min-h-[44px] px-2 font-bold text-gold hover:underline">Undo</button>
+                  </li>
+                ))}
+              </Rows>
+            </Card>
           )}
         </div>
-
-        <label
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            void onFile(e.dataTransfer.files[0]);
-          }}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition ${dragging ? "border-gold bg-gold/10" : "border-bf-line bg-bf-bg hover:border-gold/40"}`}
-        >
-          <MoneyIcon name="file" size={30} className="text-bf-muted" />
-          <span className="text-sm font-medium">{busy ? "Reading…" : `Drop ${owner === ME ? "your" : `${personName(people, owner).split(" ")[0]}'s`} statement PDF, or tap to pick`}</span>
-          <span className="text-xs text-bf-ink/40">Read on this device; the file isn&apos;t uploaded</span>
-          <input
-            aria-label="Statement PDF"
-            type="file"
-            accept="application/pdf,.pdf"
-            disabled={busy}
-            onChange={(e) => {
-              void onFile(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-            className="sr-only"
-          />
-        </label>
-        {statement && guessed && <p className="text-sm text-sky-300">{guessed}</p>}
-        {statement && mismatch && (
-          <p className="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-            ⚠ This statement has a payment with {personName(people, owner)} ({mismatch}), so it&apos;s probably someone else&apos;s. Pick whose it is above.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-red-400">
-            {error}
-          </p>
-        )}
-        {done && (
-          <p role="status" className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-            ✓ Imported {done.count} transaction{done.count === 1 ? "" : "s"}.{" "}
-            {done.month && (
-              <Link href={`/money?month=${done.month}`} className="font-medium text-gold underline">
-                See {formatMonth(done.month)} →
-              </Link>
-            )}
-          </p>
-        )}
-      </section>
-
-      {done && settings && (
-        <ReviewQueue
-          items={reviewQueue(imported, settings.rules)}
-          people={people}
-          onSorted={() => {
-            setSettings(loadSettings());
-            setImported(loadAllTxns().filter((t) => done.ids.has(t.id)));
-          }}
-        />
-      )}
-
-      {statement && (
-        <section className={CARD} aria-label="Review">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-extrabold">
-              {statement.rows.length} transactions for {personName(people, owner)}
-              {statement.period && (
-                <span className="ml-2 text-sm font-normal text-bf-ink/50">
-                  {formatDay(statement.period.from)} – {formatDay(statement.period.to)}
-                </span>
-              )}
-            </h2>
-            <p className={`text-xs ${totalsMatch ? "text-emerald-400" : "text-amber-300"}`}>
-              {totalsMatch ? "✓ Matches the statement's total" : `Statement says ${inr(statement.sent!)} sent; found ${inr(sentFound)}`}
-            </p>
-          </div>
-
-          <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { label: "Spending", value: total(["spend", "refund"]) },
-              { label: "Paid to family", value: total(["settlement"]) },
-              { label: "Income", value: total(["income"]) },
-              { label: "Ignored", value: total(["transfer"]) },
-            ].map((s) => (
-              <div key={s.label} className="rounded-xl bg-bf-s2 px-3 py-2">
-                <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">{s.label}</p>
-                <p className="font-semibold tabular-nums">{inr(s.value)}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <button onClick={() => setAll(true)} className={`${CHIP} ${chipState(false)}`}>
-              Select all
-            </button>
-            <button onClick={() => setAll(false)} className={`${CHIP} ${chipState(false)}`}>
-              Select none
-            </button>
-            {others > 0 && (
-              <button onClick={() => setOnlyOther(!onlyOther)} aria-pressed={onlyOther} className={`${CHIP} ${chipState(onlyOther)}`}>
-                Needs a category ({others})
-              </button>
-            )}
-          </div>
-
-          <ul className="divide-y divide-bf-line/60 overflow-hidden rounded-xl bg-bf-s2">
-            {drafts.map((d, i) =>
-              onlyOther && !(d.txn.kind === "spend" && d.txn.category === "other") ? null : (
-                <li key={d.txn.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 ${d.include ? "" : "opacity-45"}`}>
-                  <input
-                    type="checkbox"
-                    aria-label={`Include ${d.txn.payee} ${inr(d.txn.amount)}`}
-                    checked={d.include}
-                    onChange={(e) => edit(i, { include: e.target.checked })}
-                    className="h-4 w-4 accent-gold"
-                  />
-                  <CategoryIcon id={d.txn.category} muted={d.txn.kind === "transfer" || d.txn.kind === "settlement"} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{d.txn.payee}</span>
-                    <span className="block text-xs text-bf-ink/45">
-                      {formatDay(d.txn.date)}
-                      {d.duplicate && <span className="ml-2 text-amber-300/80">Already imported</span>}
-                      {d.movedFrom && <span className="ml-2 text-sky-300/80">Imported as {personName(people, d.movedFrom)}&apos;s; moves to {personName(people, owner)}</span>}
-                    </span>
-                  </span>
-                  <span className={`text-sm font-semibold tabular-nums ${d.txn.kind === "refund" || d.txn.kind === "income" ? "text-emerald-400" : ""}`}>
-                    {d.txn.kind === "refund" || d.txn.kind === "income" ? "+" : ""}
-                    {inr(d.txn.amount)}
-                  </span>
-                  <span className="flex w-full flex-wrap gap-2 pl-[4.75rem]">
-                    <CategorySelect value={d.txn.category} label={`Category for ${d.txn.payee}`} onChange={(category) => edit(i, { category })} />
-                    <KindSelect value={d.txn.kind} label={`Type for ${d.txn.payee}`} onChange={(kind) => setKind(i, kind)} />
-                    {owner === ME && d.txn.kind === "settlement" && family.length > 0 && (
-                      <PaidToSelect value={d.txn.personId} people={family} label={`Paid to for ${d.txn.payee}`} onChange={(personId) => edit(i, { personId })} />
-                    )}
-                  </span>
-                </li>
-              )
-            )}
-          </ul>
-          <div className="sticky bottom-4 mt-4 flex justify-end">
-            <button onClick={runImport} disabled={!chosen.length} className="w-full rounded-2xl bg-gold px-6 py-3 font-semibold text-bf-ontag transition hover:brightness-110 disabled:opacity-40 sm:w-auto">
-              Import {chosen.length} transaction{chosen.length === 1 ? "" : "s"}
-            </button>
-          </div>
-        </section>
-      )}
+      </div>
     </MoneyShell>
+  );
+}
+
+// The statement prints what was sent in all; less than that read means a payment may be missing.
+function checkTotal(step: Step): Step {
+  const { sent, rows } = step.statement!;
+  const found = rows.filter((r) => r.direction === "out").reduce((n, r) => n + r.amount, 0);
+  if (sent === undefined || Math.abs(sent - found) < 0.01) return { ...step, trouble: undefined };
+  const off = Math.abs(sent - found);
+  return { ...step, trouble: "short", message: `The total is ${rs(off)} ${found < sent ? "short" : "over"}|The statement says ${rs(sent)} sent, but ${rs(found)} was read. ${found < sent ? "One payment may be missing." : "One payment may be read twice."}` };
+}
+
+const FileInput = ({ label, onPick, disabled }: { label: string; onPick: (f: FileList | null) => void; disabled?: boolean }) => (
+  <input aria-label={label} type="file" multiple accept="application/pdf,.pdf" disabled={disabled} className="sr-only" onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
+);
+const PickFile = ({ onPick, children }: { onPick: (f: FileList | null) => void; children: string }) => (
+  <label className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-gold px-4 text-sm font-black text-bf-ontag">
+    {children}
+    <FileInput label={children} onPick={onPick} />
+  </label>
+);
+
+const Problem = ({ title, text, children }: { title: string; text: string; children: ReactNode }) => (
+  <Card label={title} tone="late">
+    <div role="alert" className="flex gap-3">
+      <span className="text-bf-late"><MoneyIcon name="alert" size={22} /></span>
+      <div><b>{title}</b><Muted>{text}</Muted></div>
+    </div>
+    <div className="flex flex-wrap gap-2">{children}</div>
+  </Card>
+);
+
+function Coverage({ data, month, today }: { data: MoneyData; month: string; today: number }) {
+  const people = peopleOf(loadSettings());
+  const list = sources(data);
+  if (!list.length) return null;
+  return (
+    <Card title={`${monthName(month)} so far`}>
+      {list.map((s) => {
+        const upTo = monthOf(s.upTo) === month ? Number(s.upTo.slice(8)) : 0;
+        const behind = today - upTo >= 7;
+        return (
+          <div key={s.key} className="space-y-1.5">
+            <div className="flex justify-between gap-3 text-sm">
+              <b>{APP[s.app]}, {s.person === ME ? "you" : nameOf(people, s.person)}</b>
+              <span className={behind ? "text-bf-late" : "text-bf-muted"}>up to {day(s.upTo)}</span>
+            </div>
+            <Bar value={upTo} max={daysInMonth(month)} color={behind ? COLORS.late : COLORS.free} label={`${APP[s.app]} imported up to day ${upTo} of ${daysInMonth(month)}`} />
+          </div>
+        );
+      })}
+    </Card>
   );
 }

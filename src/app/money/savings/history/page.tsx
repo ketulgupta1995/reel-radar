@@ -1,180 +1,211 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { currentMonth } from "@/lib/money";
-import { editSnapshots, loadSavings, syncSavings, useSavingsSync, type Holding, type SavingsDoc, type Snapshot } from "@/lib/savings";
-import { categoryOf, holdingValue, monthLabel, shiftMonth } from "@/lib/savingsMath";
-import { CARD, MoneyShell, formatMonth, inr } from "../../shared";
+import { useEffect, useState } from "react";
+import { savingAccounts, type MoneyData } from "@/lib/moneyNow";
+import { editSnapshots, type Holding, type Snapshot } from "@/lib/savings";
+import { categoryOf, holdingValue, monthOf, shareTotal, shiftMonth, withFdValues } from "@/lib/savingsMath";
+import { MoneyShell } from "../../shared";
+import { Btn, Card, Muted } from "../../ui";
+import { useLaptop, useMoney } from "../../useMoney";
+import { monthName, monthShort, monthYear, rs } from "../../format";
 import { formatAmount, parseAmount } from "../amount";
-import { MoneyIcon } from "../../MoneyIcon";
+import { Amount, BOX, Fixed, Total } from "../boxes";
+import { plus } from "../parts";
 
-const STEP = 12; // months added by "Show earlier months"
-const key = (holdingId: string, month: string) => `${holdingId}:${month}`;
+type Column = { id: string; name: string; holdings: Holding[] };
+type Cell = { own: boolean; value: number; fixed: boolean };
+const counts = (h: Holding, m: string) => !h.archivedMonth || m <= h.archivedMonth;
 
-// Past months as a grid (months down, holdings across) for typing in old values. A blank cell has
-// no value of its own and carries the month before, which is shown greyed as its placeholder.
-export default function SavingsHistoryPage() {
-  const [now, setNow] = useState("");
-  const [doc, setDoc] = useState<SavingsDoc | null>(null);
-  const [count, setCount] = useState(STEP);
-  const [typed, setTyped] = useState<Record<string, string>>({}); // `${holdingId}:${month}` -> text the user changed
+// Fill in or correct any month. A column is a kind of saving (a typed total is shared between its accounts as they stood)
+// or, with "Show each", one account. An empty box uses the month before; an FD's is worked out.
+export default function PastMonthsPage() {
+  const { data, reload } = useMoney();
+  const laptop = useLaptop();
+  const [each, setEach] = useState(false);
+  const [typed, setTyped] = useState<Record<string, string>>({}); // `${column}|${month}` -> what the box says now
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(0);
-  const reload = useCallback(() => setDoc(loadSavings()), []);
-
+  const [saved, setSaved] = useState("");
+  const [picked, setPicked] = useState("");
+  const [rows, setRows] = useState(0);
   useEffect(() => {
-    setNow(currentMonth());
-    reload();
-    syncSavings().then((changed) => {
-      if (changed) reload();
-    });
-  }, [reload]);
-  useSavingsSync(reload);
+    const m = new URLSearchParams(window.location.search).get("month");
+    if (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) setPicked(m);
+    if (new URLSearchParams(window.location.search).get("each")) setEach(true);
+  }, []);
+  if (!data) return <MoneyShell active="future" />;
 
-  const holdings = useMemo(
-    () => (doc ? doc.categories.flatMap((c) => doc.holdings.filter((h) => categoryOf(h, doc.categories) === c.id)) : []),
-    [doc]
-  );
-  if (!doc || !now) return <MoneyShell active="savings" />;
-
-  const months = Array.from({ length: count }, (_, i) => shiftMonth(now, -i)); // newest first
-  const own = new Map(doc.snapshots.map((s) => [s.id, s]));
-  const textOf = (h: Holding, m: string) => typed[key(h.id, m)] ?? (own.has(key(h.id, m)) ? formatAmount(own.get(key(h.id, m))!.value) : "");
-  const counts = (h: Holding, m: string) => !h.archivedMonth || m <= h.archivedMonth;
-
-  // The snapshots as they would be after Save, so carried values and totals follow what is typed.
-  const pending: Snapshot[] = [
-    ...doc.snapshots.filter((s) => typed[s.id] === undefined),
-    ...Object.entries(typed).flatMap(([id, text]) => {
-      const value = parseAmount(text);
-      const [holdingId, month] = id.split(":");
-      return value === null ? [] : [{ id, holdingId, month, value, updatedAt: 0 }];
-    }),
-  ];
-  const carried = (h: Holding, m: string) => holdingValue(h, shiftMonth(m, -1), pending);
-  const totalOf = (m: string) => holdings.reduce((n, h) => n + holdingValue(h, m, pending), 0);
-  const bad = (text: string) => text.trim() !== "" && parseAmount(text) === null;
-  const differs = (id: string, text: string) => bad(text) || (text.trim() === "" ? null : parseAmount(text)) !== (own.get(id)?.value ?? null);
-  const changes = Object.entries(typed).filter(([id, text]) => differs(id, text)).length;
-
-  const save = () => {
-    const cells: { holdingId: string; month: string; value: number | null }[] = [];
-    for (const [id, text] of Object.entries(typed)) {
-      const [holdingId, month] = id.split(":");
-      const h = doc.holdings.find((x) => x.id === holdingId);
-      if (!h) continue;
-      if (bad(text)) return setError(`${h.name}, ${formatMonth(month)}: enter an amount like 3,21,560, or leave it blank.`);
-      if (differs(id, text)) cells.push({ holdingId, month, value: text.trim() === "" ? null : parseAmount(text) });
-    }
-    editSnapshots(cells);
+  const now = monthOf(data.today);
+  const month = picked && picked <= now ? picked : now;
+  const grid = gridOf(data, each, typed);
+  const changes = grid.changed.length;
+  const change = (key: string, text: string) => {
+    setTyped({ ...typed, [key]: text });
     setError("");
-    setSaved(cells.length);
+    setSaved("");
+  };
+  const save = () => {
+    const wrong = grid.changed.find((k) => grid.cellsOf(k) === null);
+    if (wrong) {
+      const [id, m] = wrong.split("|");
+      return setError(`${grid.columns.find((c) => c.id === id)!.name}, ${monthYear(m)}: type an amount like 3,21,560, or leave it empty.`);
+    }
+    editSnapshots(grid.changed.flatMap((k) => grid.cellsOf(k)!));
     setTyped({});
+    setSaved(`Saved ${changes} change${changes === 1 ? "" : "s"}.`);
     reload();
   };
+  const cancel = () => {
+    setTyped({});
+    setError("");
+  };
+  const toggle = <Btn wide={!laptop} disabled={changes > 0} onClick={() => setEach(!each)}>{each ? "Show one total for each kind" : "Show each fund and account"}</Btn>;
+  const status = (
+    <>
+      {error && <p role="alert" className="text-sm text-bf-late">{error}</p>}
+      {saved && <p role="status" className="text-sm text-emerald-300">{saved}</p>}
+    </>
+  );
+  const box = (c: Column, m: string) => {
+    const key = `${c.id}|${m}`;
+    const cell = grid.cell(c, m);
+    const changed = grid.changed.includes(key);
+    return { key, cell, changed, bad: changed && grid.cellsOf(key) === null, text: typed[key] ?? (cell.own ? formatAmount(cell.value) : ""), hint: cell.value ? formatAmount(cell.value) : "" };
+  };
+  const back = { href: "/money/savings", label: "Future" };
+  if (!grid.columns.length) return <MoneyShell active="future" title="Past months" back={back}><Card label="Nothing to fill in"><Muted>Add an account first, then fill in what it was worth in earlier months.</Muted><Btn href="/money/accounts">Open Accounts</Btn></Card></MoneyShell>;
 
-  return (
-    <MoneyShell active="savings">
-      <div className="flex items-center gap-2">
-        <Link href="/money/savings" aria-label="Back to savings" className="flex h-11 w-9 items-center text-gold">
-          <MoneyIcon name="back" size={24} />
-        </Link>
-        <h1 className="flex-1 text-[28px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Fill past months</h1>
-      </div>
-      <p className="text-sm text-bf-ink/60">
-        Type what each holding was worth at the end of a month. A blank cell keeps the month before&apos;s value (shown in grey). Clear a cell to remove its value. Scroll sideways for more holdings.
-      </p>
-
-      {holdings.length === 0 ? (
-        <section className={`${CARD} text-center text-sm text-bf-ink/60`}>
-          Add a holding first.{" "}
-          <Link href={`/money/savings/update?month=${now}`} className="inline-flex min-h-11 items-center text-gold">
-            Update {formatMonth(now)}
-          </Link>
-        </section>
-      ) : (
-        <>
-          <section aria-label="Past months" className="overflow-hidden rounded-[18px] border border-bf-line/60 bg-bf-s1">
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Past months, scrolls sideways">
-              <table className="w-full border-collapse text-sm tabular-nums">
-                <thead>
-                  <tr>
-                    <th scope="col" className="sticky left-0 z-10 bg-bf-s1 px-2.5 py-2 text-left text-[11px] font-medium text-bf-ink/60">
-                      Month
-                    </th>
-                    {holdings.map((h) => (
-                      <th key={h.id} scope="col" className="min-w-[7.5rem] px-1.5 py-2 text-right text-[11px] font-medium text-bf-ink/60">
-                        {h.name}
-                      </th>
-                    ))}
-                    <th scope="col" className="px-2.5 py-2 text-right text-[11px] font-medium text-bf-ink/60">
-                      Total
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {months.map((m) => (
+  if (laptop) {
+    const shown = rows || Math.max(8, Number(now.slice(5)));
+    const months = Array.from({ length: shown }, (_, i) => shiftMonth(now, -i));
+    const oldest = months.at(-1)!;
+    const more = Number(oldest.slice(5)) - 1 || 12; // the rest of that year, else the whole year before
+    const cell = "border-t border-bf-line/60 px-2 py-1.5";
+    return (
+      <MoneyShell active="future" title="Past months" kicker="Fill in or correct any month" back={back} right={<><Btn onClick={cancel} disabled={!changes}>Cancel</Btn><Btn look="main" onClick={save} disabled={!changes}>{changes ? `Save ${changes} change${changes === 1 ? "" : "s"}` : "Save"}</Btn></>}>
+        {status}
+        <Card label="Past months">
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-bf-muted">
+            <span className="flex items-center gap-2"><i aria-hidden className="h-4 w-6 rounded border border-gold bg-bf-s2" />Changed, not saved yet</span>
+            <span className="flex items-center gap-2"><i aria-hidden className="h-4 w-6 rounded border border-dashed border-bf-muted" />Not typed in, so it uses the month before</span>
+            <span>Fixed deposits are worked out for you.</span>
+          </div>
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Past months, scrolls sideways">
+            <table className="w-full text-[15px] tabular-nums">
+              <thead className="text-[13px] text-bf-muted">
+                <tr><th scope="col" className="sticky left-0 bg-bf-s1 px-2 pb-2 text-left font-semibold">Month</th>{grid.columns.map((c) => <th key={c.id} scope="col" className="min-w-[8rem] px-2 pb-2 text-right font-semibold">{c.name}</th>)}<th scope="col" className="px-2 pb-2 text-right font-semibold">Total</th><th scope="col" className="px-2 pb-2 text-right font-semibold">Change</th></tr>
+              </thead>
+              <tbody>
+                {months.map((m) => {
+                  const d = grid.total(m) - grid.total(shiftMonth(m, -1));
+                  return (
                     <tr key={m} data-month={m}>
-                      <th scope="row" className="sticky left-0 z-10 whitespace-nowrap border-t border-bf-line/40 bg-bf-s1 px-2.5 py-1.5 text-left font-normal">
-                        {monthLabel(m, true)}
-                      </th>
-                      {holdings.map((h) => {
-                        const text = textOf(h, m);
-                        const edited = typed[key(h.id, m)] !== undefined && differs(key(h.id, m), text);
-                        const before = carried(h, m);
+                      <th scope="row" className={`${cell} sticky left-0 whitespace-nowrap bg-bf-s1 text-left font-bold`}>{monthShort(m)} {m.slice(0, 4)}</th>
+                      {grid.columns.map((c) => {
+                        const b = box(c, m);
+                        if (!c.holdings.some((h) => counts(h, m))) return <td key={c.id} className={`${cell} text-right text-[13px] text-bf-muted`}>archived</td>;
+                        if (b.cell.fixed) return <td key={c.id} className={`${cell} text-right font-semibold text-bf-muted`}>{b.cell.value ? rs(b.cell.value) : "–"}</td>;
                         return (
-                          <td key={h.id} className="border-t border-bf-line/40 px-1.5 py-1.5">
-                            {counts(h, m) ? (
-                              <input
-                                inputMode="decimal"
-                                aria-label={`${h.name}, ${formatMonth(m)}`}
-                                aria-invalid={bad(text)}
-                                value={text}
-                                placeholder={before ? formatAmount(before) : ""}
-                                onChange={(e) => {
-                                  setTyped({ ...typed, [key(h.id, m)]: e.target.value });
-                                  setSaved(0);
-                                }}
-                                className={`min-h-11 w-full rounded-lg border bg-bf-bg px-2 text-right tabular-nums placeholder:text-bf-ink/30 ${bad(text) ? "border-red-400" : edited ? "border-gold" : "border-bf-line/60"}`}
-                              />
-                            ) : (
-                              <span className="block text-right text-xs text-bf-ink/40">archived</span>
-                            )}
+                          <td key={c.id} className={cell}>
+                            <input aria-label={`${c.name}, ${monthYear(m)}`} aria-invalid={b.bad} inputMode="decimal" value={b.text} placeholder={b.hint} onChange={(e) => change(b.key, e.target.value)} className={`${BOX} ${b.bad ? "border-bf-late" : b.changed ? "border-gold" : b.cell.own ? "border-bf-line/60" : "border-dashed border-bf-muted !bg-transparent"}`} />
                           </td>
                         );
                       })}
-                      <td data-testid={`total-${m}`} className="whitespace-nowrap border-t border-bf-line/40 px-2.5 py-1.5 text-right font-bold">
-                        {inr(totalOf(m))}
-                      </td>
+                      <td data-testid={`total-${m}`} className={`${cell} whitespace-nowrap text-right font-black`}>{rs(grid.total(m))}</td>
+                      <td className={`${cell} whitespace-nowrap text-right font-bold ${d < 0 ? "text-bf-late" : d > 0 ? "text-emerald-300" : "text-bf-muted"}`}>{Math.abs(d) >= 1 ? plus(d) : "–"}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <button onClick={() => setCount(count + STEP)} className="min-h-11 w-full rounded-xl border border-dashed border-bf-ink/25 px-3 text-sm">
-            Show {STEP} earlier months
-          </button>
-
-          <div className="sticky bottom-3 flex flex-wrap items-center gap-3 rounded-xl border border-bf-line/60 bg-bf-bg/90 p-3">
-            <button onClick={save} disabled={changes === 0} className="min-h-11 rounded-xl bg-gold px-5 text-sm font-semibold text-bf-ontag disabled:opacity-40">
-              Save {changes > 0 ? `${changes} change${changes === 1 ? "" : "s"}` : ""}
-            </button>
-            {error && (
-              <p role="alert" className="text-sm text-red-400">
-                {error}
-              </p>
-            )}
-            {saved > 0 && !error && (
-              <p role="status" className="text-sm text-emerald-300">
-                Saved {saved} value{saved === 1 ? "" : "s"}.
-              </p>
-            )}
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        </>
-      )}
+          <div className="flex flex-wrap gap-2">
+            {toggle}
+            <Btn onClick={() => setRows(shown + more)}>{more === 12 ? `Add months before ${oldest.slice(0, 4)}` : `Show January to ${monthName(shiftMonth(oldest, -1))}`}</Btn>
+          </div>
+          {!each && <Muted>A total you type is shared between that kind’s accounts in proportion to what each held.</Muted>}
+        </Card>
+        <Muted>Looking for old payments? Import that month’s Google Pay or Paytm statement and it fills in the spending side.</Muted>
+      </MoneyShell>
+    );
+  }
+
+  const year = month.slice(0, 4);
+  const late = Number(month.slice(5)) > 6;
+  const go = (m: string) => setPicked(m > now ? now : m);
+  const prev = shiftMonth(month, -1);
+  const half = Array.from({ length: 6 }, (_, i) => `${year}-${String(i + (late ? 7 : 1)).padStart(2, "0")}`);
+  const other = `${year}-${late ? "06" : "07"}`;
+  return (
+    <MoneyShell active="future" title="Past months" back={back} wide={false}>
+      <div className="flex items-center justify-between gap-2">
+        <Btn label={`Go to ${Number(year) - 1}`} onClick={() => go(`${Number(year) - 1}-12`)}>‹ {Number(year) - 1}</Btn>
+        <b>{year}</b>
+        <span className="flex gap-2">
+          <Btn disabled={other > now} onClick={() => go(other)}>{late ? "Jan to Jun" : "Jul to Dec"}</Btn>
+          {year < now.slice(0, 4) && <Btn label={`Go to ${Number(year) + 1}`} onClick={() => go(`${Number(year) + 1}-01`)}>{Number(year) + 1} ›</Btn>}
+        </span>
+      </div>
+      <div role="group" aria-label="Month" className="grid grid-cols-6 gap-1.5">
+        {half.map((m) => <button key={m} type="button" aria-pressed={m === month} aria-label={monthYear(m)} disabled={m > now} onClick={() => go(m)} className={`min-h-[44px] rounded-xl text-sm font-extrabold disabled:opacity-35 ${m === month ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-ink"}`}>{monthShort(m)}</button>)}
+      </div>
+      <Card title={monthYear(month)} right={changes > 0 && <span className="text-[13px] text-gold">{changes} change{changes === 1 ? "" : "s"}</span>}>
+        {grid.columns.filter((c) => c.holdings.some((h) => counts(h, month))).map((c) => {
+          const b = box(c, month);
+          return b.cell.fixed ? <Fixed key={c.id} name={c.name} sub="Worked out for you" value={rs(b.cell.value)} /> : <Amount key={c.id} name={c.name} sub={`${monthName(prev)} ${rs(grid.cell(c, prev).value)}`} value={b.text} placeholder={b.hint} changed={b.changed} bad={b.bad} onChange={(v) => change(b.key, v)} />;
+        })}
+        <Total value={grid.total(month)} change={grid.total(month) - grid.total(prev)} on={monthName(prev)} />
+        {toggle}
+      </Card>
+      <Muted>{each ? "" : "A total you type is shared between that kind’s accounts in proportion to what each held. "}Leave a box empty and it uses the month before. For old payments, import that month’s statement instead.</Muted>
+      {status}
+      <Btn look="main" wide disabled={!changes} onClick={save}>{grid.changed.some((k) => !k.endsWith(month)) ? `Save ${changes} changes` : `Save ${monthName(month)}`}</Btn>
     </MoneyShell>
   );
+}
+
+// The columns, what each box holds with the unsaved typing applied, and which boxes changed.
+function gridOf(data: MoneyData, each: boolean, typed: Record<string, string>) {
+  const { categories, snapshots } = data.savings;
+  const accounts = savingAccounts(data);
+  const worth = (c: { holdings: Holding[] }) => c.holdings.reduce((n, h) => n + holdingValue(h, monthOf(data.today), snapshots), 0);
+  const kinds = categories.map((c) => ({ id: c.id, name: c.name, holdings: accounts.filter((h) => categoryOf(h, categories) === c.id) })).filter((c) => c.holdings.length).sort((a, b) => worth(b) - worth(a)); // the largest first
+  const columns: Column[] = each ? kinds.flatMap((c) => c.holdings.map((h) => ({ id: h.id, name: h.name, holdings: [h] }))) : kinds;
+  const own = new Map(snapshots.filter((s) => s.updatedAt > 0).map((s) => [s.id, s]));
+  // An FD is worked out, so it has a box only when you look at each account and typed its value once.
+  const boxed = (c: Column, m: string) => c.holdings.filter((h) => counts(h, m) && (!h.fd || (each && own.has(`${h.id}:${m}`))));
+  const at = (list: Holding[], m: string, from: Snapshot[]) => list.reduce((n, h) => n + holdingValue(h, m, from), 0);
+
+  const cellsOf = (key: string): { holdingId: string; month: string; value: number | null }[] | null => {
+    const [id, m] = key.split("|");
+    const c = columns.find((x) => x.id === id);
+    if (!c) return [];
+    const list = boxed(c, m);
+    const text = typed[key];
+    if (!text.trim()) return list.filter((h) => own.has(`${h.id}:${m}`)).map((h) => ({ holdingId: h.id, month: m, value: null }));
+    const total = parseAmount(text);
+    const rest = total === null ? -1 : total - at(c.holdings.filter((h) => counts(h, m) && !list.includes(h)), m, snapshots);
+    if (rest < 0) return null;
+    const parts = shareTotal(rest, list.map((h) => holdingValue(h, m, snapshots)));
+    return list.map((h, i) => ({ holdingId: h.id, month: m, value: parts[i] }));
+  };
+  const isOwn = (c: Column, m: string) => boxed(c, m).some((h) => own.has(`${h.id}:${m}`));
+  const changed = Object.keys(typed).filter((key) => {
+    const [id, m] = key.split("|");
+    const c = columns.find((x) => x.id === id);
+    if (!c) return false;
+    const was = isOwn(c, m) ? formatAmount(at(c.holdings, m, snapshots)) : "";
+    const n = parseAmount(typed[key]);
+    return n === null || !was ? typed[key].trim() !== was : formatAmount(n) !== was;
+  });
+  const edits = changed.flatMap((k) => cellsOf(k) ?? []);
+  const touched = new Set(edits.map((e) => `${e.holdingId}:${e.month}`));
+  const kept = [...snapshots.filter((s) => !touched.has(s.id)), ...edits.flatMap((e) => (e.value === null ? [] : [{ id: `${e.holdingId}:${e.month}`, holdingId: e.holdingId, month: e.month, value: e.value, updatedAt: 1 }]))];
+  const pending = withFdValues(accounts, kept, data.today);
+  return {
+    columns,
+    changed,
+    cellsOf,
+    cell: (c: Column, m: string): Cell => ({ own: isOwn(c, m), value: at(c.holdings, m, pending), fixed: !boxed(c, m).length }),
+    total: (m: string) => at(accounts, m, pending),
+  };
 }

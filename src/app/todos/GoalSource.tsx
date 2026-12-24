@@ -129,7 +129,7 @@ function Accounts({ start, value, onChange, plan, by }: { start: string; value: 
   }, [choices, key, value.count, start]);
   if (choices === undefined) return <p className="text-xs text-bf-muted">Looking in Money…</p>;
   if (choices === null) return <p className="text-xs text-bf-muted">Money&apos;s savings can&apos;t be read on this device right now. Try again when you&apos;re online.</p>;
-  if (!choices.length) return <p className="text-xs text-bf-muted">There are no accounts in Money › Savings yet. Add one there first.</p>;
+  if (!choices.length) return <p className="text-xs text-bf-muted">There are no accounts in Money › Accounts yet. Add one there first.</p>;
   const toggle = (id: string) => onChange({ ...value, accounts: picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id] });
   const verdict = picked.length && plan.target ? judgeGoal({ ...goal, kind: "number", unit: "₹", by, id: "draft", name: "", createdAt: 0 }, { logs: {}, items: [], today, measured }) : null;
   return (
