@@ -20,6 +20,12 @@ export const MAX_WHYS = 30;
 
 export const whyOf = (id: string) => WHYS.find((w) => w.id === id);
 
+// Tasks carried over before the count existed have only `carriedFrom`, so they count once.
+export const postponeCount = (t: Todo): number => t.postponed ?? (t.carriedFrom ? 1 : 0);
+
+// A todo pushed to a later day: it remembers where it started and how often this has happened.
+export const pushedFrom = (t: Todo, from: string): Todo => ({ ...t, carriedFrom: t.carriedFrom ?? from, postponed: postponeCount(t) + 1, askWhy: true });
+
 // How often each reason was given from `from` to `to`, most often first.
 export function countWhys(days: Record<string, Todo[]>, from: string, to: string): { id: WhyId; label: string; tip: string; n: number }[] {
   const all = Object.values(days).flat().flatMap((t) => t.whys ?? []).filter((w) => w.at >= from && w.at <= to);

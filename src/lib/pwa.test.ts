@@ -103,4 +103,48 @@ describe("service worker", () => {
     await Promise.all(e2.waits);
     expect(none.self.clients.openWindow).toHaveBeenCalledWith("/todos?do=night");
   });
+
+  describe("buttons", () => {
+    const on = { date: "2026-03-02", id: "a", start: 600 };
+    const actions = [{ action: "done", title: "Done" }];
+    const press = async (sw: ReturnType<typeof load>, answer: () => Promise<unknown>, data: object = { on }) => {
+      const fetch = vi.fn(answer);
+      vi.stubGlobal("fetch", fetch);
+      const e = event({ action: "done", notification: { close: vi.fn(), title: "Gym", tag: "k", data, actions } });
+      sw.handlers.notificationclick(e);
+      await Promise.all(e.waits);
+      vi.unstubAllGlobals();
+      return fetch;
+    };
+
+    it("are shown on a pushed reminder", () => {
+      const { handlers, self } = load();
+      handlers.push(event({ data: { json: () => ({ title: "Gym", tag: "k", actions, on }) } }));
+      expect(self.registration.showNotification).toHaveBeenCalledWith("Gym", expect.objectContaining({ actions, data: { act: undefined, on } }));
+    });
+
+    it("make the change without opening the app, and tell a planner that's open", async () => {
+      const [focus, postMessage] = [vi.fn(), vi.fn()];
+      const sw = load([{ url: "https://x.test/todos", focus, postMessage }]);
+      const fetch = await press(sw, async () => ({ status: 200 }));
+      const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe("/api/push/act");
+      expect(JSON.parse(init.body as string)).toEqual({ ...on, act: "done", timeZone: expect.any(String) });
+      expect(postMessage).toHaveBeenCalledWith({ plannerChanged: true });
+      expect(focus).not.toHaveBeenCalled();
+      expect(sw.self.clients.openWindow).not.toHaveBeenCalled();
+      expect(sw.self.registration.showNotification).not.toHaveBeenCalled();
+    });
+
+    it("say when it wasn't saved, to try again unless the task has changed", async () => {
+      const offline = load();
+      await press(offline, async () => Promise.reject(new Error("offline")));
+      expect(offline.self.registration.showNotification).toHaveBeenCalledWith("Gym", expect.objectContaining({ body: expect.stringMatching(/^Not saved\. Try again/), actions, data: { on } }));
+      const gone = load();
+      await press(gone, async () => ({ status: 404 }));
+      const [, shown] = gone.self.registration.showNotification.mock.calls[0] as unknown as [string, object];
+      expect(shown).toMatchObject({ body: expect.stringMatching(/changed since/) });
+      expect(shown).not.toHaveProperty("actions");
+    });
+  });
 });

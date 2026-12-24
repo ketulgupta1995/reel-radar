@@ -294,6 +294,8 @@ Vercel Hobby cron jobs only run daily, so an outside scheduler triggers the send
 
 If nothing comes, look at the job's last answer on cron-job.org: 200 with counts is right, 401 is a wrong header, 503 means `PUSH_CRON_SECRET` isn't in Vercel or the app wasn't redeployed. "Reminders on while this page is open" means the VAPID keys are missing or notifications couldn't be set up on this device.
 
+A reminder has buttons that work without opening the app: **Done**, **10 min later** (moves the block, and reminds again then) and **Tomorrow**. Chrome shows the first two, so Tomorrow appears on "Did you finish?" instead; iPhones show none. After an update, open the planner once so the device picks up the new version. A tap costs one call, 1 to 3 reads and 1 or 2 writes, plus one to save the counts.
+
 What a run costs, once per minute with at least one device subscribed: one function call and 4 database reads (subscriptions, daily tasks, settings, this month), so about 43,000 calls and 175,000 reads a month, plus up to one `usage` write a minute. A habit's reminder time adds one read a run for about 6 minutes a day. Each reminder sent adds one read and one write, and so does each time the planner asks (at most about 7 a day per device). With no devices it's one read a run. A slower schedule costs less, but reminders can be late by up to its interval, and an interval over 5 minutes can miss "At start" reminders.
 
 Task text is encrypted so that only the device can read it; the push service sees ciphertext. Changes need about 3 seconds to reach the server, so a task added on a device that's offline only gets a reminder once that device syncs. If you replace the VAPID keys, turn Reminders off and on again on each device.

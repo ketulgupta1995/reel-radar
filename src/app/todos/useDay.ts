@@ -106,7 +106,8 @@ export function useDay() {
     let cancelled = false;
     refresh(date);
     // Sync before reading again, so repeating tasks are copied into the latest version of the day.
-    syncPlanner(dates).then(() => {
+    // The first one always asks: a notification's button may have changed the day while the planner was closed.
+    syncPlanner(dates, !pastSynced.current).then(() => {
       if (cancelled) return;
       refresh(date);
       setSyncedDate(date);

@@ -172,6 +172,17 @@ describe("notify", () => {
     await vi.waitFor(() => expect(sent).toContain("Worker failed"));
   });
 
+  it("leaves the buttons off a direct notification, which would refuse them", () => {
+    const options: object[] = [];
+    vi.stubGlobal("Notification", class {
+      constructor(_title: string, o: object) {
+        options.push(o);
+      }
+    });
+    notify("Gym", { tag: "t", actions: [{ action: "done", title: "Done" }] });
+    expect(options).toEqual([{ tag: "t" }]);
+  });
+
   it("survives browsers that refuse direct notifications", () => {
     vi.stubGlobal("Notification", class {
       constructor() {

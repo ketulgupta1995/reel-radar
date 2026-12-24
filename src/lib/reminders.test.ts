@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueHabits, dueReminders, fmtTime, missingDailyTasks, reminderBody, reminderKey, repeatsOn } from "./reminders";
+import { dueChecks, dueHabits, dueReminders, fmtTime, missingDailyTasks, reminderBody, reminderKey, repeatsOn, taskButtons } from "./reminders";
 import type { LogItemDef } from "./plannerSettings";
 import type { DailyTask, Todo } from "./todos";
 
@@ -22,12 +22,31 @@ describe("dueReminders", () => {
   });
 });
 
+describe("buttons", () => {
+  const acts = (t: Todo, ended?: boolean) => taskButtons(MON, t, ended).actions?.map((a) => a.action);
+
+  it("offers what fits the task and the moment, most useful first", () => {
+    expect(acts(todo({ start: 600 }))).toEqual(["done", "later", "tomorrow"]);
+    expect(acts(todo({ start: 600 }), true)).toEqual(["done", "tomorrow"]);
+    expect(acts(todo({ start: 600, dailyId: "d" }))).toEqual(["done", "later"]);
+    expect(taskButtons(MON, todo({ start: 600, calendarId: "c" }))).toEqual({});
+  });
+
+  it("are on \"Did you finish?\", not on checks about several tasks", () => {
+    const checks = { morning: 510, night: 1290 };
+    expect(dueChecks(MON, [todo({ start: 600, duration: 30 })], 632, checks, [], 0)[0]).toMatchObject({ act: "ended", on: { date: MON, id: "t", start: 600 } });
+    expect(dueChecks(MON, [todo()], 510, checks, [], 0)[0]).not.toHaveProperty("actions");
+  });
+});
+
 describe("dueHabits", () => {
   const habit = (extra: Partial<LogItemDef> = {}): LogItemDef => ({ id: "h", label: "Yoga", kind: "tick", order: 0, remindAt: 600, ...extra });
   const due = (item: LogItemDef, logs = {}, now = 600, late = 0) => dueHabits(MON, [item], logs, now, late).map((h) => h.body);
 
   it("reminds at its time only while it isn't done", () => {
-    expect(dueHabits(MON, [habit()], {}, 600)).toEqual([{ key: `${MON}:habit:h:600`, title: "Yoga", body: "Not done yet today" }]);
+    expect(dueHabits(MON, [habit()], {}, 600)).toEqual([{ key: `${MON}:habit:h:600`, title: "Yoga", body: "Not done yet today", actions: [{ action: "done", title: "Done" }], on: { date: MON, id: "h", habit: true } }]);
+    // A number needs typing in, so it has no Done.
+    expect(dueHabits(MON, [habit({ kind: "number" })], {}, 600)[0]).not.toHaveProperty("actions");
     expect(due(habit(), {}, 599)).toEqual([]);
     expect(due(habit(), {}, 601)).toEqual([]);
     expect(due(habit(), {}, 605, 5)).toHaveLength(1);

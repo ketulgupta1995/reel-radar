@@ -1,5 +1,5 @@
 import { ConflictError, readDoc, writeDoc, type ReadResult } from "@/lib/docStore";
-import { DEFAULT_DURATION, REMINDER_LEADS, dueChecks, dueHabits, dueReminders, habitsAt, missingDailyTasks, reminderBody, reminderKey, validChecks, weekOf, type Checks } from "@/lib/reminders";
+import { REMINDER_LEADS, dailyCopy, dueChecks, dueHabits, dueReminders, habitsAt, missingDailyTasks, reminderBody, reminderKey, taskButtons, validChecks, weekOf, type Checks } from "@/lib/reminders";
 import { same } from "@/lib/syncDocs";
 import { sendPush, vapidConfig, type PushTarget } from "@/lib/webPush";
 import type { LogItemDef } from "@/lib/plannerSettings";
@@ -24,7 +24,7 @@ const TTL = 15 * 60; // seconds a push service keeps trying a device that's offl
 // Only the browsers' own push services: this server POSTs to whatever endpoint is stored.
 const PUSH_HOST = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
 
-function validTimeZone(zone: unknown): zone is string {
+export function validTimeZone(zone: unknown): zone is string {
   if (typeof zone !== "string" || !zone) return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
@@ -112,16 +112,7 @@ function dayTodos(month: { date: string; pos: number; todo: Todo }[], daily: Dai
   // reminds once more than it needs to.
   const doneInWeek = (d: DailyTask) =>
     weekOf(date).filter((day) => day !== date && (d.doneDates?.includes(day) || month.some((i) => i.date === day && i.todo.dailyId === d.id && i.todo.completed))).length;
-  const copies = missingDailyTasks(daily, todos, date, doneInWeek)
-    .map((d): Todo => ({
-      id: `${d.id}:${date}`, // the id the planner gives this day's copy (loadTodosWithDaily)
-      text: d.text,
-      completed: false,
-      createdAt: date,
-      dailyId: d.id,
-      ...(d.start !== undefined ? { start: d.start, duration: d.duration ?? DEFAULT_DURATION } : {}),
-      ...(d.note ? { note: d.note } : {}),
-    }));
+  const copies = missingDailyTasks(daily, todos, date, doneInWeek).map((d) => dailyCopy(d, date));
   return [...todos, ...copies];
 }
 
@@ -154,9 +145,9 @@ export async function sendDueReminders(now = Date.now()): Promise<SendResult> {
       const { date, minutes } = clocks.get(sub.endpoint)!;
       const todos = dayTodos(monthItems.get(date.slice(0, 7))!, dailyTasks, date);
       const due = [
-        ...dueReminders(todos, minutes, sub.lead, LATE).map((t) => ({ title: t.text, body: reminderBody(t, minutes), tag: reminderKey(date, t) })),
-        ...dueHabits(date, habits, logs, minutes, LATE).map((h) => ({ title: h.title, body: h.body, tag: h.key })),
-        ...(sub.checks ? dueChecks(date, todos, minutes, sub.checks, sub.sent, LATE).map((c) => ({ title: c.title, body: c.body, tag: c.key, act: c.act })) : []),
+        ...dueReminders(todos, minutes, sub.lead, LATE).map((t) => ({ title: t.text, body: reminderBody(t, minutes), tag: reminderKey(date, t), ...taskButtons(date, t) })),
+        ...dueHabits(date, habits, logs, minutes, LATE).map(({ key, ...h }) => ({ ...h, tag: key })),
+        ...(sub.checks ? dueChecks(date, todos, minutes, sub.checks, sub.sent, LATE).map(({ key, ...c }) => ({ ...c, tag: key })) : []),
       ];
       for (const d of due) {
         const { tag } = d;

@@ -2,6 +2,7 @@
 // handler: pages hold private data and are never cached here.
 
 const PLANNER = "/todos";
+const ICON = "/icon-192.png";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -17,20 +18,51 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(message.title || "Daily Planner", {
       body: message.body,
       tag: message.tag,
-      data: { act: message.act },
-      icon: "/icon-192.png",
+      data: { act: message.act, on: message.on },
+      icon: ICON,
+      ...(message.actions ? { actions: message.actions } : {}),
     })
   );
 });
 
-// Opens the planner. A check ("Plan today") also says what to open: in the address, or as a message to a planner that's
-// already open. It only opens something; nothing is changed without a tap there.
+const planners = () =>
+  self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => windows.filter((w) => new URL(w.url).pathname === PLANNER));
+
+// A button (Done, 10 min later, Tomorrow): the server makes the change, without opening anything. If that fails it says
+// so, with the buttons there to try again, unless the task has changed since.
+async function press(action, { title, tag, data, actions }) {
+  let status = 0;
+  try {
+    const res = await fetch("/api/push/act", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...data.on, act: action, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    });
+    status = res.status;
+  } catch {
+    // No connection.
+  }
+  if (status === 200) return (await planners()).forEach((w) => w.postMessage({ plannerChanged: true }));
+  const changed = status === 404;
+  return self.registration.showNotification(title, {
+    body: changed ? "Not saved: this has changed since. Tap to open the planner." : "Not saved. Try again, or tap to open the planner.",
+    tag,
+    data,
+    icon: ICON,
+    ...(changed || !actions ? {} : { actions }),
+  });
+}
+
+// Elsewhere on it, opens the planner. A check ("Plan today") also says what to open: in the address, or as a message to a
+// planner that's already open. That only opens something; nothing is changed without a tap there.
 self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  const act = event.notification.data && event.notification.data.act;
+  const { notification } = event;
+  notification.close();
+  const data = notification.data || {};
+  if (event.action && data.on) return event.waitUntil(press(event.action, notification));
+  const { act } = data;
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      const open = windows.find((w) => new URL(w.url).pathname === PLANNER);
+    planners().then(([open]) => {
       if (!open) return self.clients.openWindow(act ? `${PLANNER}?do=${encodeURIComponent(act)}` : PLANNER);
       if (act) open.postMessage({ plannerDo: act });
       return open.focus();

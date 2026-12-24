@@ -3,12 +3,13 @@
 import { useEffect } from "react";
 import { merge3 } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
-import { DEFAULT_DURATION, missingDailyTasks, repeatsOn, weekOf, type RepeatRule } from "@/lib/reminders";
+import { DEFAULT_DURATION, dailyCopy, missingDailyTasks, repeatsOn, weekOf, type RepeatRule } from "@/lib/reminders";
 import { SETTINGS_DOC, loadTemplates, saveTemplate, type TemplateItem } from "@/lib/plannerSettings";
 import { copyMedia, deleteMedia, type MediaRef } from "@/lib/media";
 import type { CalEvent } from "@/lib/calendarIcs";
-import { MAX_WHYS, type Why, type WhyId } from "@/lib/postpone";
+import { MAX_WHYS, postponeCount, pushedFrom, type Why, type WhyId } from "@/lib/postpone";
 
+export { postponeCount } from "@/lib/postpone";
 export { DEFAULT_DURATION, dueReminders, repeatsOn, weekday, type RepeatRule } from "@/lib/reminders";
 
 export type Priority = "high" | "medium" | "low";
@@ -31,6 +32,7 @@ export type Todo = {
   whys?: Why[]; // the reasons given, oldest first
   start?: number; // planner start, minutes since midnight
   duration?: number; // planner length in minutes
+  later?: number; // "10 min later" on a notification moved it: no reminder before this minute, and a repeat's other days keep their time
   dailyId?: string; // set when this is one day's copy of a daily task
   subtasks?: Subtask[];
   tag?: TagId;
@@ -180,8 +182,9 @@ export function loadTodos(date?: string): Todo[] {
 }
 
 // Replace a day's list. Only todos that actually changed get a new `updatedAt`, and the month's
-// doc is pushed to the server a few seconds after the last change.
-export function saveTodos(todos: Todo[], date?: string): void {
+// doc is pushed to the server a few seconds after the last change. New todos in `untouched` are copies nobody has edited, so
+// any edit of them made elsewhere wins, however early it was.
+export function saveTodos(todos: Todo[], date?: string, untouched?: Set<string>): void {
   if (typeof window === "undefined") return;
   const targetDate = date || getTodayDate();
   const month = monthOf(targetDate);
@@ -193,7 +196,7 @@ export function saveTodos(todos: Todo[], date?: string): void {
     const old = before.get(todo.id);
     return old && old.date === targetDate && old.pos === pos && sameJson(old.todo, todo)
       ? old
-      : { date: targetDate, pos, todo, updatedAt: now };
+      : { date: targetDate, pos, todo, updatedAt: !old && untouched?.has(todo.id) ? 0 : now };
   });
   // Other days of the month stay; a todo moved here from one of them is taken off it.
   const next: MonthDoc = { items: [...doc.items.filter((i) => i.date !== targetDate && !ids.has(i.todo.id)), ...items] };
@@ -340,7 +343,7 @@ export function scheduleTodo(id: string, schedule: Schedule | undefined, date?: 
   const todos = loadTodos(date);
   const updated = todos.map((t) => {
     if (t.id !== id) return t;
-    const { start: _s, duration: _d, ...rest } = t;
+    const { start: _s, duration: _d, later: _l, ...rest } = t;
     return schedule
       ? { ...rest, start: schedule.start, duration: schedule.duration ?? t.duration ?? DEFAULT_DURATION }
       : rest;
@@ -367,12 +370,6 @@ export function restoreTodo(todo: Todo, date?: string): Todo[] {
 // ---------------- Postponing ----------------
 
 export const SLIPPING_AFTER = 3; // postponed this many times, the planner asks "drop it or break it down?"
-
-// Tasks carried over before the count existed have only `carriedFrom`, so they count once.
-export const postponeCount = (t: Todo): number => t.postponed ?? (t.carriedFrom ? 1 : 0);
-
-// A todo pushed to a later day: it remembers where it started and how often this has happened.
-const pushedFrom = (t: Todo, from: string): Todo => ({ ...t, carriedFrom: t.carriedFrom ?? from, postponed: postponeCount(t) + 1, askWhy: true });
 
 // Tells the page that tasks were put off, so it can ask why (WhyMoved). `todo` is the task as it was, to put it back.
 export type Moved = { todo: Todo; from: string; to: string };
@@ -426,7 +423,7 @@ export function carryOverdueTo(date: string, items: OverdueTodo[]): Todo[] {
     const source = loadTodos(from);
     for (const t of source) {
       if (!ids.has(t.id)) continue;
-      const { start: _s, duration: _d, order: _o, ...rest } = t;
+      const { start: _s, duration: _d, later: _l, order: _o, ...rest } = t;
       moved.push(pushedFrom(rest, from));
       before.push({ todo: t, from, to: date });
     }
@@ -654,6 +651,8 @@ function syncDailyFrom(todo: Todo | undefined): void {
   if (!todo?.dailyId) return;
   updateDailyTask(todo.dailyId, (d) => {
     const { note: _n, subtasks: _st, priority: _p, tag: _t, start: _s, duration: _d, goalId: _g, ...rest } = d;
+    // A time moved from a notification was for that day only.
+    const time = todo.later === undefined ? todo : d;
     return {
       ...rest,
       text: todo.text,
@@ -662,7 +661,7 @@ function syncDailyFrom(todo: Todo | undefined): void {
       ...(todo.priority ? { priority: todo.priority } : {}),
       ...(todo.tag ? { tag: todo.tag } : {}),
       ...(todo.goalId ? { goalId: todo.goalId } : {}),
-      ...(todo.start !== undefined ? { start: todo.start, duration: todo.duration ?? DEFAULT_DURATION } : {}),
+      ...(time.start !== undefined ? { start: time.start, duration: time.duration ?? DEFAULT_DURATION } : {}),
     };
   });
 }
@@ -672,7 +671,8 @@ export function loadTodosWithDaily(date: string): Todo[] {
   const todos = loadTodos(date);
   const updated = withDailyCopies(todos, date);
   if (updated === todos) return todos;
-  saveTodos(updated, date);
+  // Opening the day makes these before it has synced; one ticked from a notification by then must stay ticked.
+  saveTodos(updated, date, new Set(updated.slice(todos.length).map((t) => t.id)));
   return updated;
 }
 
@@ -687,22 +687,7 @@ function withDailyCopies(todos: Todo[], date: string): Todo[] {
   if (missing.length === 0) return todos;
   return [
     ...todos,
-    ...missing.map((d) => ({
-      // Fixed per task and day, so two devices adding the same day's copy agree on one todo.
-      id: `${d.id}:${date}`,
-      text: d.text,
-      completed: false,
-      createdAt: new Date(date + "T00:00:00").toISOString(),
-      dailyId: d.id,
-      ...(d.note ? { note: d.note } : {}),
-      ...(d.subtasks?.length
-        ? { subtasks: d.subtasks.map((text) => ({ id: crypto.randomUUID(), text, done: false })) }
-        : {}),
-      ...(d.priority ? { priority: d.priority } : {}),
-      ...(d.tag ? { tag: d.tag } : {}),
-      ...(d.goalId ? { goalId: d.goalId } : {}),
-      ...(d.start !== undefined ? { start: d.start, duration: d.duration ?? DEFAULT_DURATION } : {}),
-    })),
+    ...missing.map((d) => dailyCopy(d, date)),
   ];
 }
 
@@ -847,7 +832,7 @@ export function moveTodoToDate(id: string, from: string, to: string, schedule?: 
   if (!todo) return loadTodos(to);
   if (from === to) return scheduleTodo(id, schedule, to);
   if (todo.dailyId) return null;
-  const { start: _s, duration: _d, order: _o, ...rest } = todo;
+  const { start: _s, duration: _d, later: _l, order: _o, ...rest } = todo;
   // Pushing an unfinished task off today or a past day is postponing it. Rearranging future plans isn't.
   const postponing = !todo.completed && to > from && from <= getTodayDate();
   const base = postponing ? pushedFrom(rest, from) : rest;
@@ -867,7 +852,7 @@ export function moveTodoToDate(id: string, from: string, to: string, schedule?: 
 export function copyTodoToDate(id: string, from: string, to: string, schedule?: Schedule): Todo[] {
   const todo = loadTodos(from).find((t) => t.id === id);
   if (!todo) return loadTodos(to);
-  const { start: _s, duration: _d, dailyId: _id, carriedFrom: _c, askWhy: _aw, whys: _w, spent: _sp, order: _o, doneAt: _da, due: _due, subtasks, media, ...rest } = todo;
+  const { start: _s, duration: _d, later: _l, dailyId: _id, carriedFrom: _c, askWhy: _aw, whys: _w, spent: _sp, order: _o, doneAt: _da, due: _due, subtasks, media, ...rest } = todo;
   const copy: Todo = {
     ...rest,
     id: crypto.randomUUID(),

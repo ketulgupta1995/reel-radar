@@ -1,4 +1,4 @@
-import { DEFAULT_CHECKS, validChecks, type Checks } from "@/lib/reminders";
+import { DEFAULT_CHECKS, validChecks, type CheckAct, type Checks, type ReminderButton, type WithButtons } from "@/lib/reminders";
 
 // The browser side of reminders: installing the service worker (public/sw.js), subscribing this
 // device to pushes, and showing notifications. Browsers without these features report false, and
@@ -60,9 +60,15 @@ export async function disablePush(): Promise<void> {
   }
 }
 
-function showDirectly(title: string, options: NotificationOptions): void {
+// `actions` (buttons) is missing from TypeScript's own type.
+export type NotifyOptions = NotificationOptions & { actions?: ReminderButton[] };
+
+// A reminder's buttons and what they act on, the way public/sw.js reads them from a pushed one.
+export const withButtons = ({ actions, on }: WithButtons, act?: CheckAct): NotifyOptions => ({ ...(actions ? { actions } : {}), data: { act, on } });
+
+function showDirectly(title: string, { actions: _a, ...options }: NotifyOptions): void {
   try {
-    new Notification(title, options);
+    new Notification(title, options); // refuses buttons: only a service worker's can have them
   } catch {
     // Some mobile browsers only allow notifications from a service worker.
   }
@@ -70,7 +76,7 @@ function showDirectly(title: string, options: NotificationOptions): void {
 
 // Show a notification from the page, through the service worker where there is one, because some
 // mobile browsers refuse the direct way.
-export function notify(title: string, options: NotificationOptions): void {
+export function notify(title: string, options: NotifyOptions): void {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return showDirectly(title, options);
   navigator.serviceWorker
     .getRegistration()

@@ -239,7 +239,10 @@ describe("/api/push/send", () => {
     );
     const res = await runCron();
     expect(res).toEqual({ sent: 1, failed: 0, removed: 0 });
-    expect(pushedTo(device)).toEqual([{ title: "Call Sam", body: "In 3 min · 5:33 PM–6:03 PM\nroom 4", tag: `${DAY}:soon:${17 * 60 + 33}` }]);
+    expect(pushedTo(device)).toEqual([{ title: "Call Sam", body: "In 3 min · 5:33 PM–6:03 PM\nroom 4", tag: `${DAY}:soon:${17 * 60 + 33}`,
+      actions: [{ action: "done", title: "Done" }, { action: "later", title: "10 min later" }, { action: "tomorrow", title: "Tomorrow" }],
+      on: { date: DAY, id: "soon", start: 17 * 60 + 33 },
+    }]);
     await runCron();
     expect(pushedTo(device)).toHaveLength(1);
   });
@@ -252,7 +255,7 @@ describe("/api/push/send", () => {
     await writeData("planner-settings.json", { tags: [], templates: [], goals: [], logItems: [item("yoga"), item("bath"), item("later", { remindAt: 1200 })] });
     await writeData("planner-log.json", { items: [{ date: DAY, updatedAt: 1, log: { ticks: { bath: {} } } }] });
     expect(await runCron()).toEqual({ sent: 1, failed: 0, removed: 0 });
-    expect(pushedTo(device)).toEqual([{ title: "yoga", body: "Not done yet today", tag: `${DAY}:habit:yoga:${remindAt}` }]);
+    expect(pushedTo(device)).toEqual([{ title: "yoga", body: "Not done yet today", tag: `${DAY}:habit:yoga:${remindAt}`, actions: [{ action: "done", title: "Done" }], on: { date: DAY, id: "yoga", habit: true } }]);
     expect((await runCron()).sent).toBe(0);
   });
 
@@ -376,6 +379,105 @@ describe("/api/push/send", () => {
     const res = await send.POST(cronReq(`Bearer ${SECRET}`));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Failed to send" });
+  });
+});
+
+describe("/api/push/act", () => {
+  const START = 17 * 60 + 33; // three minutes from now
+  const tap = async (body: object) => {
+    const act = await import("./push/act/route");
+    return (await act.POST(json({ date: DAY, id: "a", start: START, timeZone: "Asia/Kolkata", ...body }))).status;
+  };
+  const month = async (file = MONTH_FILE) => (await readData(file)).items as { date: string; pos: number; updatedAt: number; todo: Record<string, unknown> }[];
+
+  it("ticks a task, once", async () => {
+    await writeData(MONTH_FILE, monthWith({ id: "b", text: "Other" }, { id: "a", text: "Call", start: START }));
+    expect(await tap({ act: "done" })).toBe(200);
+    const done = (await month()).find((i) => i.todo.id === "a")!;
+    expect(done).toMatchObject({ date: DAY, pos: 1, updatedAt: NOON_UTC, todo: { completed: true, doneAt: NOON_UTC, start: START } });
+    vi.setSystemTime(NOON_UTC + 60_000);
+    expect(await tap({ act: "done" })).toBe(200);
+    expect((await month()).find((i) => i.todo.id === "a")).toEqual(done);
+    expect(await month()).toHaveLength(2);
+  });
+
+  it("moves a block 10 minutes, and reminds again 10 minutes from the tap whatever the lead", async () => {
+    const device = newDevice();
+    await addDevice(device, 15);
+    await writeData(MONTH_FILE, monthWith({ id: "a", text: "Call", start: START, duration: 30 }));
+    await runCron();
+    expect(await tap({ act: "later" })).toBe(200);
+    expect((await month())[0].todo).toMatchObject({ start: START + 10, duration: 30, completed: false });
+    vi.setSystemTime(NOON_UTC + 9 * 60_000);
+    expect((await runCron()).sent).toBe(0);
+    vi.setSystemTime(NOON_UTC + 10 * 60_000);
+    expect((await runCron()).sent).toBe(1);
+    expect(pushedTo(device)[1]).toMatchObject({ title: "Call", on: { start: START + 10 } });
+    // The first notification is about a time the block no longer has.
+    expect(await tap({ act: "later" })).toBe(404);
+  });
+
+  it("counts from now for a block already under way, and stays inside the day", async () => {
+    await writeData(MONTH_FILE, monthWith({ id: "a", text: "Call", start: START - 60 }, { id: "b", text: "Late", start: 23 * 60 + 50, duration: 10 }));
+    expect(await tap({ act: "later", start: START - 60 })).toBe(200);
+    expect((await month()).find((i) => i.todo.id === "a")!.todo).toMatchObject({ start: 17 * 60 + 40, duration: 60 });
+    expect(await tap({ act: "later", id: "b", start: 23 * 60 + 50 })).toBe(200);
+    expect((await month()).find((i) => i.todo.id === "b")!.todo).toMatchObject({ start: 23 * 60 + 55, duration: 5 });
+  });
+
+  it("moves a task to tomorrow as a postponed one, without its time", async () => {
+    await writeData(MONTH_FILE, monthWith({ id: "a", text: "Call", start: START, duration: 30, order: 2 }));
+    expect(await tap({ act: "tomorrow" })).toBe(200);
+    const [item] = await month();
+    expect(item).toMatchObject({ date: "2026-03-03", pos: 0, todo: { duration: 30, postponed: 1, askWhy: true, carriedFrom: DAY } });
+    expect(item.todo).not.toHaveProperty("start");
+    expect(item.todo).not.toHaveProperty("order");
+    expect(await tap({ act: "tomorrow" })).toBe(404); // already gone
+  });
+
+  it("moves one into the next month's doc", async () => {
+    vi.setSystemTime(Date.UTC(2026, 2, 31, 12, 0));
+    await writeData(MONTH_FILE, { items: [{ date: "2026-03-31", pos: 0, updatedAt: 1, todo: { id: "a", text: "Call", completed: false, createdAt: "" } }] });
+    expect(await tap({ act: "tomorrow", date: "2026-03-31" })).toBe(200);
+    expect(await month()).toEqual([]);
+    expect(await month("planner-2026-04.json")).toMatchObject([{ date: "2026-04-01", todo: { id: "a", postponed: 1 } }]);
+    expect(await tap({ act: "tomorrow", date: "2026-03-31" })).toBe(404);
+  });
+
+  it("makes the day's copy of a repeating task, which can't go to tomorrow", async () => {
+    const id = `walk:${DAY}`;
+    await writeData("planner-daily.json", { items: [{ updatedAt: 1, task: { id: "walk", text: "Walk", tag: "health", startDate: "2026-01-01", start: START } }] });
+    expect(await tap({ act: "tomorrow", id })).toBe(404);
+    expect(await tap({ act: "later", id })).toBe(200);
+    expect(await month()).toMatchObject([{ date: DAY, todo: { id, dailyId: "walk", tag: "health", start: START + 10 } }]);
+    expect(await tap({ act: "done", id })).toBe(200);
+    expect(await month()).toMatchObject([{ todo: { id, completed: true } }]);
+    expect((await readData("planner-daily.json")).items[0].task.start).toBe(START); // other days keep their time
+  });
+
+  it("ticks a habit, keeping the rest of the day's log", async () => {
+    const item = (id: string, kind: string) => ({ updatedAt: 1, value: { id, label: id, kind, order: 0 } });
+    await writeData("planner-settings.json", { logItems: [item("yoga", "tick"), item("steps", "number")] });
+    await writeData("planner-log.json", { items: [{ date: DAY, updatedAt: 1, log: { water: 500 } }] });
+    const habit = { act: "done", habit: true, start: undefined };
+    expect(await tap({ ...habit, id: "yoga" })).toBe(200);
+    expect(await tap({ ...habit, id: "yoga" })).toBe(200);
+    expect((await readData("planner-log.json")).items).toEqual([{ date: DAY, updatedAt: NOON_UTC, log: { water: 500, ticks: { yoga: { at: 17 * 60 + 30 } } } }]);
+    expect(await tap({ ...habit, id: "steps" })).toBe(404);
+  });
+
+  it("refuses what makes no sense, and later on another day", async () => {
+    await writeData(MONTH_FILE, monthWith({ id: "a", text: "Call", start: START }));
+    for (const bad of [{ act: "delete" }, { act: "done", date: "../x" }, { act: "done", date: "2026-19-99" }, { act: "done", id: "" }, { act: "done", timeZone: "Mars/Olympus" }, { act: "later", start: 9999 }, { act: "later", habit: true }]) expect(await tap(bad)).toBe(400);
+    expect(await tap({ act: "done", id: "nope" })).toBe(404);
+    vi.setSystemTime(NOON_UTC + 12 * 3600_000);
+    expect(await tap({ act: "later" })).toBe(404);
+  });
+
+  it("answers 500 when the store fails, keeping task text out of the logs", async () => {
+    await writeData(MONTH_FILE, {});
+    await fs.writeFile(path.join(tmp, "data", MONTH_FILE), "not json");
+    expect(await tap({ act: "done" })).toBe(500);
   });
 });
 

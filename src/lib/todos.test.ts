@@ -1324,3 +1324,29 @@ describe("calendar events as tasks", () => {
     expect(loadDayLog(D2).calImported).toEqual(["a|1"]);
   });
 });
+
+describe("changes made from a notification", () => {
+  it("keep a repeating task ticked when the day is only opened, and copied, afterwards", async () => {
+    const today = getTodayDate();
+    addTodo("Walk", shiftDate(today, -1), undefined, { start: 600 }, true);
+    await flush();
+    const [copy] = loadTodosWithDaily(today); // opening the planner copies it before the first sync
+    const key = `planner-${today.slice(0, 7)}`;
+    const ticked = { date: today, pos: 0, updatedAt: Date.now() - 60_000, todo: { ...copy, completed: true, doneAt: 1 } };
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ docs: { [key]: { etag: '"n"', data: { items: [ticked] } } } })));
+    await syncPlanner([today], true);
+    expect(loadTodos(today).find((t) => t.id === copy.id)?.completed).toBe(true);
+  });
+
+  it("move a repeat's time for that day only, until it's given a time in the planner", () => {
+    const today = getTodayDate();
+    addTodo("Walk", today, undefined, { start: 600 }, true);
+    saveTodos(loadTodos(today).map((t) => ({ ...t, start: 610, later: 605 })), today);
+    const { id } = loadTodos(today)[0];
+    setTodoPriority(id, "high", today);
+    expect(loadDailyTasks()[0]).toMatchObject({ priority: "high", start: 600 });
+    scheduleTodo(id, { start: 700 }, today);
+    expect(loadTodos(today)[0]).not.toHaveProperty("later");
+    expect(loadDailyTasks()[0].start).toBe(700);
+  });
+});

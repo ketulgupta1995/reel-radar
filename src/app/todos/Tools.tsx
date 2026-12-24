@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { dayWindow, planDay, readyToPlan, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/autoSchedule";
 import { goalSteps, type GoalOffer } from "@/lib/goalSteps";
 import { WHYS, type WhyId } from "@/lib/postpone";
-import { disablePush, enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead } from "@/lib/push";
-import { dueChecks, dueHabits, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, type Checks } from "@/lib/reminders";
+import { disablePush, enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead, withButtons } from "@/lib/push";
+import { dueChecks, dueHabits, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, taskButtons, type Checks } from "@/lib/reminders";
 import { addTodo, answerWhy, applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadAllTodos, loadTodos, moveTodoToDate, saveDayAsTemplate, scheduleTodo, shiftDate, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
 import { deleteTemplate, loadTemplates, remindableItems, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
 import { SYNC_EVENT } from "@/lib/sync";
@@ -38,17 +38,17 @@ export function useReminders(todayTodos: Todo[], now: number, flash: (text: stri
       const key = reminderKey(today, t);
       if (fired.current.has(key)) continue;
       fired.current.add(key);
-      notify(t.text, { body: reminderBody(t, now), tag: key });
+      notify(t.text, { body: reminderBody(t, now), tag: key, ...withButtons(taskButtons(today, t)) });
     }
     for (const h of dueHabits(today, remindableItems(), loadAllDayLogs(), now)) {
       if (fired.current.has(h.key)) continue;
       fired.current.add(h.key);
-      notify(h.title, { body: h.body, tag: h.key });
+      notify(h.title, { body: h.body, tag: h.key, ...withButtons(h) });
     }
     if (!checks) return;
     for (const c of dueChecks(today, loadTodos(today), now, checks, fired.current, 0)) {
       fired.current.add(c.key);
-      notify(c.title, { body: c.body, tag: c.key, data: { act: c.act } });
+      notify(c.title, { body: c.body, tag: c.key, ...withButtons(c, c.act) });
     }
   }, [now, lead, checks, todayTodos]);
 

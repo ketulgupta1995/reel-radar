@@ -192,6 +192,19 @@ describe("a tapped notification", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("shows a change made by a notification's button in a planner that's open", async () => {
+    const worker = new EventTarget();
+    vi.stubGlobal("navigator", Object.assign(Object.create(window.navigator), { serviceWorker: worker }));
+    saveTodos([todo("Bill")], T);
+    open();
+    await screen.findAllByText("Bill");
+    const item = { date: T, pos: 0, updatedAt: Date.now() + 1000, todo: { ...todo("Bill"), id: "x", text: "Paid from the phone" } };
+    routeFetch({ "/api/sync": { docs: { [`planner-${T.slice(0, 7)}`]: { etag: '"n"', data: { items: [item] } } } } });
+    act(() => void worker.dispatchEvent(new MessageEvent("message", { data: { plannerChanged: true } })));
+    expect((await screen.findAllByText("Paid from the phone")).length).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
+
   it("tells a planner that's already open", async () => {
     const worker = new EventTarget();
     vi.stubGlobal("navigator", Object.assign(Object.create(window.navigator), { serviceWorker: worker }));

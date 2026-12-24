@@ -55,6 +55,22 @@ export function missingDailyTasks(tasks: DailyTask[], todos: Todo[], date: strin
   );
 }
 
+// A repeating task's copy for one day. The id is fixed per task and day, so two devices (or the server) making the same
+// day's copy agree on one todo.
+export const dailyCopy = (d: DailyTask, date: string): Todo => ({
+  id: `${d.id}:${date}`,
+  text: d.text,
+  completed: false,
+  createdAt: new Date(date + "T00:00:00").toISOString(),
+  dailyId: d.id,
+  ...(d.note ? { note: d.note } : {}),
+  ...(d.subtasks?.length ? { subtasks: d.subtasks.map((text) => ({ id: crypto.randomUUID(), text, done: false })) } : {}),
+  ...(d.priority ? { priority: d.priority } : {}),
+  ...(d.tag ? { tag: d.tag } : {}),
+  ...(d.goalId ? { goalId: d.goalId } : {}),
+  ...(d.start !== undefined ? { start: d.start, duration: d.duration ?? DEFAULT_DURATION } : {}),
+});
+
 export const fmtTime = (mins: number): string => {
   const h = Math.floor(mins / 60) % 24;
   const m = mins % 60;
@@ -62,9 +78,9 @@ export const fmtTime = (mins: number): string => {
 };
 
 // Unfinished scheduled todos starting within the next `lead` minutes of `now` (minutes since midnight),
-// or that started up to `late` minutes ago.
+// or that started up to `late` minutes ago. One put off with "10 min later" stays quiet until then.
 export function dueReminders(todos: Todo[], now: number, lead: number, late = 0): Todo[] {
-  return todos.filter((t) => !t.completed && t.start !== undefined && now >= t.start - lead && now <= t.start + late);
+  return todos.filter((t) => !t.completed && t.start !== undefined && now >= Math.max(t.start - lead, t.later ?? 0) && now <= t.start + late);
 }
 
 // Identifies one reminder. The page and the server use it as the notification's tag, so when both
@@ -76,6 +92,26 @@ export function reminderBody(t: Todo, now: number): string {
   const lead = mins > 0 ? `In ${mins} min` : mins < 0 ? `Started ${-mins} min ago` : "Starting now";
   const when = `${lead} · ${fmtTime(t.start!)}–${fmtTime(t.start! + (t.duration ?? DEFAULT_DURATION))}`;
   return t.note ? `${when}\n${t.note}` : when;
+}
+
+// ---------------- Buttons on a notification ----------------
+
+export type ReminderAct = "done" | "later" | "tomorrow";
+export type ReminderButton = { action: ReminderAct; title: string };
+// What the buttons act on: a task on a day (`start`: its time when the reminder went out), or a habit to tick.
+export type ReminderOn = { date: string; id: string; start?: number; habit?: true };
+export type WithButtons = { actions?: ReminderButton[]; on?: ReminderOn };
+
+export const LATER = 10; // minutes "10 min later" moves a block
+const DONE: ReminderButton = { action: "done", title: "Done" };
+const TOMORROW: ReminderButton = { action: "tomorrow", title: "Tomorrow" };
+
+// Most useful first: Chrome shows only the first two. A calendar event isn't something to tick or move, and a repeating
+// task has its own copy tomorrow.
+export function taskButtons(date: string, t: Todo, ended = false): WithButtons {
+  if (t.calendarId) return {};
+  const actions = [DONE, ...(ended ? [] : [{ action: "later" as const, title: `${LATER} min later` }]), ...(t.dailyId ? [] : [TOMORROW])];
+  return { actions, on: { date, id: t.id, start: t.start } };
 }
 
 // ---------------- Habits ----------------
@@ -108,7 +144,7 @@ export function dayStatus(log: DayLog | undefined, item: LogItemDef, date: strin
 // The habits whose own time (`remindAt`) is now, or up to `late` minutes ago, and that still need doing: not on a day
 // off, not once the target (or the week's) is met. An at-most habit has nothing to do, so it never reminds. An item
 // marked removed is skipped, apart from water, which is always stored that way.
-export type HabitReminder = { key: string; title: string; body: string };
+export type HabitReminder = { key: string; title: string; body: string } & WithButtons;
 export function dueHabits(date: string, items: LogItemDef[], logs: Record<string, DayLog>, now: number, late = 0): HabitReminder[] {
   return habitsAt(items, now, late).flatMap((item) => {
     const t = item.target;
@@ -118,7 +154,7 @@ export function dueHabits(date: string, items: LogItemDef[], logs: Record<string
     if (t?.kind === "week" && weekOf(date).filter((d) => valueOf(logs[d], item)).length >= t.n) return [];
     const value = valueOf(log, item);
     const body = value && t?.n ? `${value.toLocaleString("en-IN")} of ${t.n.toLocaleString("en-IN")}${item.unit ? ` ${item.unit}` : ""} so far` : "Not done yet today";
-    return [{ key: `${date}:habit:${item.id}:${item.remindAt}`, title: item.label, body }];
+    return [{ key: `${date}:habit:${item.id}:${item.remindAt}`, title: item.label, body, ...(item.kind === "tick" ? { actions: [DONE], on: { date, id: item.id, habit: true as const } } : {}) }];
   });
 }
 
@@ -139,7 +175,7 @@ export const validChecks = (c: unknown): c is Checks => {
 
 export type CheckAct = "plan" | "ended" | "replan" | "night"; // what tapping it opens
 export const CHECK_ACTS: readonly CheckAct[] = ["plan", "ended", "replan", "night"];
-export type Check = { key: string; title: string; body: string; act: CheckAct };
+export type Check = { key: string; title: string; body: string; act: CheckAct } & WithButtons;
 
 const endOf = (t: Todo) => t.start! + (t.duration ?? DEFAULT_DURATION);
 const MAX_ENDED = 3; // a day, so that with the morning, the night and two re-plans it stays near 6
@@ -173,7 +209,7 @@ export function dueChecks(date: string, todos: Todo[], now: number, checks: Chec
     if (just && missed.length > 1) {
       if (count("behind") < MAX_BEHIND) out.push({ key: `${date}:behind:${just.id}:${endOf(just)}`, title: `${missed.length} blocks not done`, body: "What got in the way? Re-plan the rest of the day.", act: "replan" });
     } else if (just && count("end") < MAX_ENDED) {
-      out.push({ key: `${date}:end:${just.id}:${endOf(just)}`, title: `Did you finish “${just.text}”?`, body: "Tick it, give it more time, or move it.", act: "ended" });
+      out.push({ key: `${date}:end:${just.id}:${endOf(just)}`, title: `Did you finish “${just.text}”?`, body: "Tick it, give it more time, or move it.", act: "ended", ...taskButtons(date, just, true) });
     }
   }
   return out.filter((c) => !had.includes(c.key));

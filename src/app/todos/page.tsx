@@ -6,7 +6,7 @@ import { fromShare } from "@/lib/quickAdd";
 import { sharedTextIn } from "@/lib/articleUrl";
 import type { Shared } from "./AddBox";
 import { CHECK_ACTS } from "@/lib/reminders";
-import { getTodayDate, shiftDate, weekday } from "@/lib/todos";
+import { getTodayDate, shiftDate, syncPlanner, weekday } from "@/lib/todos";
 import { DAY_NAMES, shiftMonth, useLaptop } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
 import { Icon, type IconName } from "./Icon";
@@ -177,7 +177,11 @@ export default function PlannerPage() {
   useEffect(() => {
     const worker = navigator.serviceWorker; // missing without https
     if (!worker?.addEventListener) return;
-    const onTold = (e: MessageEvent) => latestAct.current(e.data?.plannerDo);
+    const onTold = (e: MessageEvent) => {
+      // A notification's button changed something on the server; the sync's own event redraws the day.
+      if (e.data?.plannerChanged) void syncPlanner([getTodayDate(), shiftDate(getTodayDate(), 1)], true);
+      else latestAct.current(e.data?.plannerDo);
+    };
     worker.addEventListener("message", onTold);
     return () => worker.removeEventListener("message", onTold);
   }, []);
