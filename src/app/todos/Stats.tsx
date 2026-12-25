@@ -10,6 +10,7 @@ import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
 import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tiles, Tip } from "./StatsParts";
 import { BodyTrends, PatternsCard, TimeFitCard } from "./StatsInsights";
 import { HabitsSection } from "./StatsHabits";
+import { YearSection } from "./StatsYear";
 import { AttachmentsCard } from "./StatsAttachments";
 
 type Range = "7" | "30" | "90" | "all";
@@ -20,20 +21,21 @@ const RANGES: { id: Range; label: string }[] = [
   { id: "all", label: "All time" },
 ];
 
-type Section = "habits" | "body" | "tasks" | "app";
+type Section = "habits" | "body" | "tasks" | "year" | "app";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "habits", label: "Habits" },
   { id: "body", label: "Body" },
   { id: "tasks", label: "Tasks" },
+  { id: "year", label: "Year" },
   { id: "app", label: "App" },
 ];
 
 const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
 const hours = (mins: number) => (mins ? fmtDuration(mins) : "0h");
 const num = (n: number) => n.toLocaleString("en-US");
-// Stats in four sections: Habits (day log items), Body (sleep, water, weight), Tasks and App (database use).
-// The period switch applies to every section; the habit heatmaps always cover the last 12 months.
-export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void; onOpenToday: () => void }) {
+// Stats in five sections: Habits (day log items), Body (sleep, water, weight), Tasks, Year (a look back) and App (database use).
+// The period switch applies to every section but Year; the habit heatmaps always cover the last 12 months.
+export function Stats({ onOpenReview, onOpenToday, onOpenGoals }: { onOpenReview: () => void; onOpenToday: () => void; onOpenGoals: () => void }) {
   const [days, setDays] = useState<Record<string, Todo[]> | null>(null);
   const [logs, setLogs] = useState<Record<string, DayLog>>({});
   const [range, setRange] = useState<Range>("30");
@@ -77,14 +79,15 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
 
   return (
     <div className="flex flex-col gap-3">
-      <div role="group" aria-label="Section" className="grid grid-cols-4 rounded-[14px] bg-bf-s1 p-1 text-sm font-extrabold">
+      <div role="group" aria-label="Section" className="grid grid-cols-5 rounded-[14px] bg-bf-s1 p-1 text-sm font-extrabold">
         {SECTIONS.map((s) => (
           <button key={s.id} onClick={() => setSection(s.id)} aria-pressed={section === s.id} className={`rounded-[10px] py-2 ${section === s.id ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
             {s.label}
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {section === "year" && <YearSection days={days} logs={logs} today={today} onOpenGoals={onOpenGoals} />}
+      {section !== "year" && <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="font-bfm text-[11px] text-bf-muted">
           {formatShortDate(from)} – {formatShortDate(today)} · {offline ? "this browser's copy (couldn't reach the server)" : "across all your devices"}
         </p>
@@ -95,7 +98,7 @@ export function Stats({ onOpenReview, onOpenToday }: { onOpenReview: () => void;
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {section === "habits" && <HabitsSection logs={logs} from={from} today={today} periodLabel={range === "all" ? "all time" : `${range} days`} compare={range !== "all"} />}
       {section === "body" && <BodyTrends logs={logs} from={from} today={today} compare={range !== "all"} />}

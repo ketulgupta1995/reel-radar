@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_DURATION, getDailyStreak, postponeCount, SLIPPING_AFTER, sortTodos, type Todo } from "@/lib/todos/todos";
+import { DEFAULT_DURATION, getDailyStreak, leaveAt, postponeCount, SLIPPING_AFTER, sortTodos, type Todo } from "@/lib/todos/todos";
 import { loadGoals, tagColor, tagLabel } from "@/lib/todos/plannerSettings";
 import { daysUntil } from "./Deadlines";
 import { SWIPE, justMoved, useSwipe, type Hold } from "./gestures";
-import { fmtDuration, formatShortDate } from "./planner";
+import { fmtDuration, fmtTime, formatShortDate } from "./planner";
 import { Icon } from "./Icon";
 import { motionOK, transitionName, withTransition } from "./motion";
 import { useListReorder, type ListReorder } from "./useListReorder";
@@ -17,6 +17,8 @@ export function Markers({ todo, date, today, streak, lead }: { todo: Todo; date:
   const lateDue = todo.due && !todo.completed && (daysUntil(todo.due, today) < 0 || date > todo.due);
   const parts: ReactNode[] = [];
   if (lead) parts.push(<span key="lead">{[todo.tag && tagLabel(todo.tag), fmtDuration(todo.duration ?? DEFAULT_DURATION)].filter(Boolean).join(" · ")}</span>);
+  if (todo.travel && todo.start !== undefined && !todo.completed) parts.push(<strong key="leave" className="text-bf-ink">leave by {fmtTime(leaveAt(todo))}</strong>);
+  if (todo.hideUntil === date && !todo.completed) parts.push(<span key="back">back {date === today ? "today" : "on this day"}</span>);
   if (todo.priority)
     parts.push(
       <span key="priority" className={todo.priority === "high" ? "text-bf-late" : ""}>

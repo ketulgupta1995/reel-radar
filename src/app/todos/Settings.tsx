@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { logout } from "@/components/LogoutButton";
 import { exportPlanner, importPlanner } from "@/lib/todos/plannerBackup";
+import { SOUNDS, saveFocusSound, useFocusSound } from "@/lib/todos/focusSound";
 import { DEFAULT_CHECKS, REMINDER_LEADS, validChecks } from "@/lib/todos/reminders";
 import { BIN_DAYS, loadBin, restoreFromBin, syncBin, type BinItem } from "@/lib/todos/todos";
 import {
@@ -36,7 +37,7 @@ import type { Day } from "./useDay";
 import { CalendarLink } from "./CalendarLink";
 import { GoogleConnect } from "./GoogleConnect";
 
-export type SettingsView = "appearance" | "log" | "tags" | "templates" | "reminders" | "calendar" | "sync" | "backup" | "bin";
+export type SettingsView = "appearance" | "log" | "tags" | "templates" | "reminders" | "focus" | "calendar" | "sync" | "backup" | "bin";
 
 type Screen = { id: SettingsView; title: string; sub: string };
 const GROUPS: { title: string | null; screens: Screen[] }[] = [
@@ -48,6 +49,7 @@ const GROUPS: { title: string | null; screens: Screen[] }[] = [
       { id: "tags", title: "Tags", sub: "Names, up to 8" },
       { id: "templates", title: "Day templates", sub: "Save a day's layout, add it to another" },
       { id: "reminders", title: "Reminders", sub: "Before each block, for habits, and when the planner asks" },
+      { id: "focus", title: "Focus sounds", sub: "Rain or white noise while you focus" },
       { id: "calendar", title: "Google Calendar", sub: "Your events on the timeline, read only" },
     ],
   },
@@ -123,6 +125,7 @@ export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day
             </>
           )}
           {screen.id === "reminders" && <ReminderScreen reminders={reminders} />}
+          {screen.id === "focus" && <FocusSounds />}
           {screen.id === "calendar" && (
             <div className="flex flex-col gap-3">
               <GoogleConnect />
@@ -208,6 +211,32 @@ function ReminderScreen({ reminders }: { reminders: Reminders }) {
         )}
         <p className={NOTE}>Between those times it also asks when a block ends unticked, and offers to re-plan when two or more weren&apos;t done: at most about 7 notifications a day, none during a calendar event. They need reminders on; the line on Today shows either way.</p>
       </div>
+    </section>
+  );
+}
+
+function FocusSounds() {
+  const sound = useFocusSound();
+  const chip = (on: boolean) => `rounded-[10px] px-3 py-2 text-xs font-extrabold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`;
+  return (
+    <section className={PANEL}>
+      <div role="group" aria-label="Focus sounds" className="flex gap-1.5">
+        {[true, false].map((want) => (
+          <button key={String(want)} onClick={() => saveFocusSound({ kind: want && sound.kind === "quiet" ? "rain" : sound.kind, on: want })} aria-pressed={sound.on === want} className={chip(sound.on === want)}>
+            {want ? "On" : "Off"}
+          </button>
+        ))}
+      </div>
+      {sound.on && (
+        <div role="group" aria-label="Sound" className="mt-3 flex flex-wrap gap-1.5">
+          {SOUNDS.filter((s) => s.id !== "quiet").map((s) => (
+            <button key={s.id} onClick={() => saveFocusSound({ on: true, kind: s.id })} aria-pressed={sound.kind === s.id} className={chip(sound.kind === s.id)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className={NOTE}>Plays from Start focus until you stop or finish. The focus screen then has buttons to change it or make it quiet. It&apos;s set per device.</p>
     </section>
   );
 }

@@ -12,7 +12,8 @@ import { Stats } from "./Stats";
 
 const onOpenReview = vi.fn();
 const onOpenToday = vi.fn();
-const PlannerStatsPage = () => <Stats onOpenReview={onOpenReview} onOpenToday={onOpenToday} />;
+const onOpenGoals = vi.fn();
+const PlannerStatsPage = () => <Stats onOpenReview={onOpenReview} onOpenToday={onOpenToday} onOpenGoals={onOpenGoals} />;
 
 const show = (section: "Habits" | "Body" | "Tasks" | "App") => fireEvent.click(within(screen.getByRole("group", { name: "Section" })).getByText(section));
 

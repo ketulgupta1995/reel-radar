@@ -13,6 +13,7 @@ import { clampStart, clock12, fmtDuration, fmtTime, fromInputTime, getRelativeDa
 import { AddBox, type Destination, type Shared } from "./AddBox";
 import type { NewTaskStart } from "./NewTask";
 import { AnyTime } from "./AnyTime";
+import { Bills, useBills } from "./Bills";
 import { GoalRow } from "./GoalRow";
 import { currentAsk, MomentStrip, type Moment } from "./Moments";
 import { AllDone, CurrentCard, DayProgress } from "./CurrentCard";
@@ -166,6 +167,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
     if (importCalendarEvents(date, external, today)) refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, today, synced, external]);
+
+  const { list: bills, reload: readBills } = useBills(date, today, synced);
 
   const isToday = !!date && date === today;
   const left = date ? checkInLeft(logs, date) : 0;
@@ -411,6 +414,15 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
       }}
       onMessage={flash}
       onRemoved={removed}
+      onHidden={(t, from, until) =>
+        // Undo puts the task back as it was, so it doesn't count as a move.
+        flash(`Hidden until ${getRelativeDateLabel(until)}`, () => {
+          deleteTodo(t.id, until);
+          restoreTodo(t, from);
+          day.setMessage(null);
+          refresh();
+        })
+      }
     />
   );
   // Every task ticked: the card stands at now, or on another day above its wrap-up.
@@ -498,7 +510,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
       <aside className="lg:sticky lg:top-[4.5rem] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:min-h-[calc(100vh-5.5rem)] xl:col-start-3 xl:row-span-1">
         <div className="lg:flex lg:max-h-[calc(100vh-5.5rem)] lg:flex-col lg:gap-4 lg:overflow-y-auto">
           <AnyTime
-            count={anytime.length}
+            count={anytime.length + (filtered ? 0 : bills.length)}
             left={leftCount}
             open={tray && !overLine}
             onOpen={setTray}
@@ -543,7 +555,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
                     Filtered: show all {todos.length} tasks
                   </button>
                 )}
-                {!todos.length && <p className="py-2 text-sm text-bf-muted">Nothing planned yet. Add the first task below.</p>}
+                {!filtered && <Bills list={bills} today={today} onChanged={readBills} onMessage={flash} />}
+                {!todos.length && !bills.length && <p className="py-2 text-sm text-bf-muted">Nothing planned yet. Add the first task below.</p>}
                 {todos.length > 0 && !shown.length ? <NoMatches query={filter.query} onSearch={onSearch} /> : <Tasks todos={anytime} date={date} today={today} actions={rows} hold={hold} laptop={laptop} onReorder={reorder} />}
               </>
             }

@@ -111,6 +111,13 @@ function parseRepeat(words: string[], i: number): { repeat: RepeatRule; used: nu
     const on = onDay(i + 2);
     return { repeat: { monthDay: on?.day ?? 0 }, used: 2 + (on?.used ?? 0) };
   }
+  // "every! 30 days" (as in Todoist), "30 days after done"
+  const counted = w === "every!" ? 1 : 0;
+  const [num, unit] = words.slice(i + counted, i + counted + 2);
+  if (/^\d+$/.test(num ?? "") && /^(day|week)s?$/.test(unit ?? "") && (counted || (words[i + 2] === "after" && words[i + 3] === "done"))) {
+    const n = Number(num) * (unit.startsWith("week") ? 7 : 1);
+    return n >= 1 && n <= 365 ? { repeat: { after: n }, used: counted ? 3 : 4 } : null;
+  }
   if (w === "weekly") return { repeat: { days: [] }, used: 1 };
   if (w === "every" && a === "other" && b === "day") return { repeat: { every: 2 }, used: 3 };
   if (w === "every" && a && /^\d+$/.test(a) && (b === "days" || b === "day" || b === "weeks" || b === "week")) {

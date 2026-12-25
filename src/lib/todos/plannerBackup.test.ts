@@ -255,6 +255,28 @@ describe("import", () => {
     });
   });
 
+  it("keeps hidden days, travel time and after-done repeats, and drops bad ones", async () => {
+    await importPlanner(backupFile({
+      app: "planner",
+      days: { [D1]: [
+        todo("good", { hideUntil: D2, travel: 30 }),
+        { ...todo("bad"), hideUntil: "soon", travel: -5 },
+      ] },
+      daily: [
+        { id: "cut", text: "Haircut", startDate: D1, after: 30, lastDone: D1 },
+        { id: "odd", text: "Odd", startDate: D1, after: "x", lastDone: D1 },
+      ],
+    }));
+    const [good, bad] = ["good", "bad"].map((id) => loadTodos(D1).find((t) => t.id === id)!);
+    expect(good).toMatchObject({ hideUntil: D2, travel: 30 });
+    expect(bad).not.toHaveProperty("hideUntil");
+    expect(bad).not.toHaveProperty("travel");
+    const [cut, odd] = ["cut", "odd"].map((id) => loadDailyTasks().find((t) => t.id === id)!);
+    expect(cut).toMatchObject({ after: 30, lastDone: D1 });
+    expect(odd).not.toHaveProperty("after");
+    expect(odd).not.toHaveProperty("lastDone");
+  });
+
   it("ignores a log or lists of the wrong shape", async () => {
     const r = await importPlanner(backupFile({ app: "planner", days: {}, log: "nope", lists: "nope" }));
     expect(r).toEqual({ todos: 0, days: 0, daily: 0, logs: 0, lists: 0, items: 0, tags: 0, templates: 0, goals: 0 });

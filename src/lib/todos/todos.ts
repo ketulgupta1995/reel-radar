@@ -3,14 +3,14 @@
 import { useEffect } from "react";
 import { merge3 } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
-import { DEFAULT_DURATION, dailyCopy, missingDailyTasks, repeatsOn, weekOf, type RepeatRule } from "@/lib/todos/reminders";
+import { DEFAULT_DURATION, backOn, dailyCopy, missingDailyTasks, repeatsOn, weekOf, withDone, type RepeatRule } from "@/lib/todos/reminders";
 import { SETTINGS_DOC, loadTemplates, saveTemplate, type TemplateItem } from "@/lib/todos/plannerSettings";
 import { copyMedia, deleteMedia, type MediaRef } from "@/lib/todos/media";
 import type { CalEvent } from "@/lib/todos/calendarIcs";
 import { MAX_WHYS, postponeCount, pushedFrom, type Why, type WhyId } from "@/lib/todos/postpone";
 
 export { postponeCount } from "@/lib/todos/postpone";
-export { DEFAULT_DURATION, dueReminders, repeatsOn, weekday, type RepeatRule } from "@/lib/todos/reminders";
+export { DEFAULT_DURATION, backOn, dueReminders, leaveAt, repeatsOn, weekday, type RepeatRule } from "@/lib/todos/reminders";
 
 export type Priority = "high" | "medium" | "low";
 
@@ -32,6 +32,7 @@ export type Todo = {
   whys?: Why[]; // the reasons given, oldest first
   start?: number; // planner start, minutes since midnight
   duration?: number; // planner length in minutes
+  travel?: number; // minutes to get there: the reminder and the free time before it count from when to leave
   later?: number; // "10 min later" on a notification moved it: no reminder before this minute, and a repeat's other days keep their time
   dailyId?: string; // set when this is one day's copy of a daily task
   subtasks?: Subtask[];
@@ -39,6 +40,7 @@ export type Todo = {
   spent?: number; // minutes recorded with the focus timer
   order?: number; // place in the list after the user dragged tasks into their own order
   due?: string; // YYYY-MM-DD the task must be done by; one-off tasks only, and moving the task keeps it
+  hideUntil?: string; // YYYY-MM-DD: put out of sight until this day, which is the day it's on; its deadline stays quiet until then
   goalId?: string; // the goal this task works towards; see lib/todos/plannerSettings.ts
   goalStep?: string; // the goal's step (GoalWork) or stage this task was made from
   media?: MediaRef[]; // photos, voice notes and files on this day's copy only; never on a repeating task's template
@@ -59,6 +61,10 @@ export type DailyTask = {
   every?: number; // or every N days from startDate
   monthDay?: number; // or on this day of each month
   timesPerWeek?: number; // or any day, until done this many times that week
+  after?: number; // or this many days after `lastDone`
+  lastDone?: string; // with `after`: the day it was last done, and the time before that
+  prevDone?: string;
+  travel?: number;
   subtasks?: string[]; // checklist items each day's copy starts with, unticked
   skipDates?: string[]; // days the user removed it from
   doneDates?: string[]; // days whose finished copy was cleared, so streaks still count them
@@ -251,7 +257,7 @@ export function addTodo(
   daily?: boolean | number[] | RepeatRule, // true = every day, the weekdays to repeat on, or any other rule
   note?: string,
   tag?: TagId,
-  extra: { due?: string; goalId?: string; goalStep?: string } = {}
+  extra: { due?: string; goalId?: string; goalStep?: string; travel?: number } = {}
 ): Todo[] {
   const todos = loadTodos(date);
   const newTodo: Todo = {
@@ -263,6 +269,7 @@ export function addTodo(
     ...(priority ? { priority } : {}),
     ...(tag ? { tag } : {}),
     ...(schedule ? { start: schedule.start, duration: schedule.duration ?? DEFAULT_DURATION } : {}),
+    ...(schedule && extra.travel ? { travel: extra.travel } : {}),
     ...(extra.goalId ? { goalId: extra.goalId, ...(extra.goalStep ? { goalStep: extra.goalStep } : {}) } : {}),
     // A repeating task comes round again, so it has no one date to be done by.
     ...(extra.due && !daily ? { due: extra.due } : {}),
@@ -288,7 +295,19 @@ export function toggleTodo(id: string, date?: string): Todo[] {
     return t.completed ? { ...rest, completed: false } : { ...rest, completed: true, doneAt: Date.now() };
   });
   saveTodos(updated, date);
+  noteDone(updated.find((t) => t.id === id), date || getTodayDate());
   return updated;
+}
+
+// A task that comes back some days after it was done starts counting again. Its later copies, there while it waited, go.
+function noteDone(todo: Todo | undefined, date: string): void {
+  if (!todo?.dailyId) return;
+  const task = loadDailyTasks().find((d) => d.id === todo.dailyId);
+  if (!task?.after) return;
+  const next = withDone(task, date, todo.completed);
+  if (next === task) return;
+  updateDailyTask(task.id, () => next);
+  removeFutureCopies(task.id, date, (day) => repeatsOn(next, day));
 }
 
 export function setTodoTag(id: string, tag: TagId | undefined, date?: string): Todo[] {
@@ -333,6 +352,18 @@ export function setTodoGoal(id: string, goalId: string | undefined, date?: strin
     if (t.id !== id) return t;
     const { goalId: _old, goalStep: _step, ...rest } = t;
     return goalId ? { ...rest, goalId } : rest;
+  });
+  saveTodos(updated, date);
+  syncDailyFrom(updated.find((t) => t.id === id));
+  return updated;
+}
+
+// How long it takes to get to a task with a time; nothing, or zero, clears it.
+export function setTodoTravel(id: string, minutes: number | undefined, date?: string): Todo[] {
+  const updated = loadTodos(date).map((t) => {
+    if (t.id !== id) return t;
+    const { travel: _old, ...rest } = t;
+    return minutes ? { ...rest, travel: minutes } : rest;
   });
   saveTodos(updated, date);
   syncDailyFrom(updated.find((t) => t.id === id));
@@ -407,11 +438,11 @@ export function getOverdueTodos(before: string): OverdueTodo[] {
 export const DUE_SOON_DAYS = 7;
 
 // Unfinished one-off todos with a deadline already gone or within DUE_SOON_DAYS of `today`, soonest
-// first, whichever day they're planned on.
+// first, whichever day they're planned on. One hidden until later waits for that day, unless its deadline comes first.
 export function getDueTodos(today: string): OverdueTodo[] {
   const until = shiftDate(today, DUE_SOON_DAYS);
   return getAllStoredDates()
-    .flatMap((date) => loadTodos(date).filter((t) => !t.completed && !t.dailyId && t.due && t.due <= until).map((todo) => ({ date, todo })))
+    .flatMap((date) => loadTodos(date).filter((t) => !t.completed && !t.dailyId && t.due && t.due <= until && (!t.hideUntil || t.hideUntil <= today || t.due <= today)).map((todo) => ({ date, todo })))
     .sort((a, b) => a.todo.due!.localeCompare(b.todo.due!) || a.date.localeCompare(b.date));
 }
 
@@ -424,7 +455,7 @@ export function carryOverdueTo(date: string, items: OverdueTodo[]): Todo[] {
     const source = loadTodos(from);
     for (const t of source) {
       if (!ids.has(t.id)) continue;
-      const { start: _s, duration: _d, later: _l, order: _o, ...rest } = t;
+      const { start: _s, duration: _d, later: _l, order: _o, hideUntil: _h, ...rest } = t;
       moved.push(pushedFrom(rest, from));
       before.push({ todo: t, from, to: date });
     }
@@ -622,6 +653,8 @@ function updateDailyTask(id: string, change: (task: DailyTask) => DailyTask): vo
 // At most one kind of repeat, with sane numbers; every day is the empty rule.
 export function normalizeRepeat(rule: RepeatRule = {}): RepeatRule {
   const whole = (n: number | undefined, max: number) => (Number.isInteger(n) && n! >= 1 && n! <= max ? n : undefined);
+  const after = whole(rule.after, 365);
+  if (after) return { after };
   const monthDay = whole(rule.monthDay, 31);
   if (monthDay) return { monthDay };
   const every = whole(rule.every, 365);
@@ -644,6 +677,7 @@ function templateFrom(todo: Todo, startDate: string, rule?: RepeatRule): DailyTa
     ...(todo.tag ? { tag: todo.tag } : {}),
     ...(todo.goalId ? { goalId: todo.goalId } : {}),
     ...(todo.start !== undefined ? { start: todo.start, duration: todo.duration ?? DEFAULT_DURATION } : {}),
+    ...(todo.travel ? { travel: todo.travel } : {}),
   };
 }
 
@@ -651,7 +685,7 @@ function templateFrom(todo: Todo, startDate: string, rule?: RepeatRule): DailyTa
 function syncDailyFrom(todo: Todo | undefined): void {
   if (!todo?.dailyId) return;
   updateDailyTask(todo.dailyId, (d) => {
-    const { note: _n, subtasks: _st, priority: _p, tag: _t, start: _s, duration: _d, goalId: _g, ...rest } = d;
+    const { note: _n, subtasks: _st, priority: _p, tag: _t, start: _s, duration: _d, goalId: _g, travel: _tr, ...rest } = d;
     // A time moved from a notification was for that day only.
     const time = todo.later === undefined ? todo : d;
     return {
@@ -663,6 +697,7 @@ function syncDailyFrom(todo: Todo | undefined): void {
       ...(todo.tag ? { tag: todo.tag } : {}),
       ...(todo.goalId ? { goalId: todo.goalId } : {}),
       ...(time.start !== undefined ? { start: time.start, duration: time.duration ?? DEFAULT_DURATION } : {}),
+      ...(todo.travel ? { travel: todo.travel } : {}),
     };
   });
 }
@@ -684,7 +719,9 @@ export function previewTodosWithDaily(date: string): Todo[] {
 }
 
 function withDailyCopies(todos: Todo[], date: string): Todo[] {
-  const missing = missingDailyTasks(loadDailyTasks(), todos, date, (d) => timesDone(d, date, date));
+  // One that waits to be done is on every day until then, but on the days ahead only the day it's due.
+  const ahead = date > getTodayDate();
+  const missing = missingDailyTasks(loadDailyTasks(), todos, date, (d) => timesDone(d, date, date)).filter((d) => !d.after || !ahead || date === backOn(d));
   if (missing.length === 0) return todos;
   return [
     ...todos,
@@ -739,6 +776,10 @@ export function setTodoRepeatDays(id: string, days: number[] | undefined, date: 
   return setTodoRepeat(id, { days }, date);
 }
 
+// The last day up to `date` a repeating task was done, among the days this device has.
+const lastDoneBy = (task: DailyTask, date: string): string | undefined =>
+  [...getAllStoredDates(), ...(task.doneDates ?? [])].filter((d) => d <= date).sort().reverse().find((d) => doneOn(task, d));
+
 // Change how a daily task repeats. "Every N days" starts counting from `date`. Unfinished copies
 // already created after `date` on days it no longer falls on are removed.
 export function setTodoRepeat(id: string, rule: RepeatRule, date: string): Todo[] {
@@ -748,8 +789,9 @@ export function setTodoRepeat(id: string, rule: RepeatRule, date: string): Todo[
   const next = normalizeRepeat(rule);
   let updated: DailyTask | undefined;
   updateDailyTask(dailyId, (d) => {
-    const { days: _d, every: _e, monthDay: _m, timesPerWeek: _t, ...rest } = d;
-    updated = { ...rest, ...next, ...(next.every ? { startDate: date } : {}) };
+    const { days: _d, every: _e, monthDay: _m, timesPerWeek: _t, after: _a, lastDone, prevDone, ...rest } = d;
+    const done = next.after ? (lastDone ?? lastDoneBy(d, date)) : undefined;
+    updated = { ...rest, ...next, ...(next.every ? { startDate: date } : {}), ...(done ? { lastDone: done } : {}), ...(done && prevDone ? { prevDone } : {}) };
     return updated;
   });
   if (updated) removeFutureCopies(dailyId, date, (day) => repeatsOn(updated!, day));
@@ -769,7 +811,7 @@ function removeFutureCopies(dailyId: string, date: string, keepOn: (day: string)
 // since that day isn't over yet.
 export function getDailyStreak(dailyId: string, date: string): number {
   const task = loadDailyTasks().find((d) => d.id === dailyId);
-  if (!task) return 0;
+  if (!task || task.after) return 0; // done when it's due, not day after day
   let streak = 0;
   if (task.timesPerWeek) {
     // Weeks in a row that met the target. This week can still get there, so it doesn't break it.
@@ -833,7 +875,7 @@ export function moveTodoToDate(id: string, from: string, to: string, schedule?: 
   if (!todo) return loadTodos(to);
   if (from === to) return scheduleTodo(id, schedule, to);
   if (todo.dailyId) return null;
-  const { start: _s, duration: _d, later: _l, order: _o, ...rest } = todo;
+  const { start: _s, duration: _d, later: _l, order: _o, hideUntil: _h, ...rest } = todo;
   // Pushing an unfinished task off today or a past day is postponing it. Rearranging future plans isn't.
   const postponing = !todo.completed && to > from && from <= getTodayDate();
   const base = postponing ? pushedFrom(rest, from) : rest;
@@ -847,13 +889,29 @@ export function moveTodoToDate(id: string, from: string, to: string, schedule?: 
   return updated;
 }
 
+// Put a one-off todo out of sight until `until`, a later day, where it comes back without a time. Choosing when it matters
+// isn't postponing it, unless it has slid before: then hiding it counts, and is asked about, like any other move.
+// Returns the day it left, or null when it can't be hidden (a repeating task's copy, a finished one, a day not ahead).
+export function hideTodoUntil(id: string, from: string, until: string): Todo[] | null {
+  const source = loadTodos(from);
+  const todo = source.find((t) => t.id === id);
+  if (!todo || todo.dailyId || todo.completed || until <= from || until <= getTodayDate()) return null;
+  const { start: _s, later: _l, order: _o, hideUntil: _h, ...rest } = todo;
+  const slid = postponeCount(todo) > 0 && from <= getTodayDate();
+  const left = source.filter((t) => t.id !== id);
+  saveTodos(left, from);
+  saveTodos([...loadTodos(until), { ...(slid ? pushedFrom(rest, from) : rest), hideUntil: until }], until);
+  if (slid) announce([{ todo, from, to: until }]);
+  return left;
+}
+
 // Copy a todo to another day (or the same one), optionally into a time slot there.
 // The copy starts fresh: not done, checklist unticked, no focus time or deadline, and it is always
 // a one-off, even when copied from a daily task's copy. Returns the target day's todos.
 export function copyTodoToDate(id: string, from: string, to: string, schedule?: Schedule): Todo[] {
   const todo = loadTodos(from).find((t) => t.id === id);
   if (!todo) return loadTodos(to);
-  const { start: _s, duration: _d, later: _l, dailyId: _id, carriedFrom: _c, askWhy: _aw, whys: _w, spent: _sp, order: _o, doneAt: _da, due: _due, subtasks, media, ...rest } = todo;
+  const { start: _s, duration: _d, later: _l, dailyId: _id, carriedFrom: _c, askWhy: _aw, whys: _w, spent: _sp, order: _o, doneAt: _da, due: _due, hideUntil: _h, subtasks, media, ...rest } = todo;
   const copy: Todo = {
     ...rest,
     id: crypto.randomUUID(),

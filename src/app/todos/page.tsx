@@ -5,6 +5,7 @@ import { AppSwitcher } from "@/components/AppSwitcher";
 import { fromShare } from "@/lib/todos/quickAdd";
 import { sharedTextIn } from "@/lib/books/articleUrl";
 import type { Shared } from "./AddBox";
+import { useSoundWhile } from "@/lib/todos/focusSound";
 import { CHECK_ACTS } from "@/lib/todos/reminders";
 import { getTodayDate, shiftDate, syncPlanner, weekday } from "@/lib/todos/todos";
 import { DAY_NAMES, shiftMonth, useLaptop } from "./planner";
@@ -102,6 +103,7 @@ export default function PlannerPage() {
   // Reminders and the focus alert run whichever tab is open.
   const reminders = useReminders(day.date === day.today ? day.todos : [], day.now, day.flash);
   useFocusAlert(day.focus);
+  useSoundWhile(!!day.focus);
   const { date, setDate, today, reviewDue, message, setMessage, sync, syncStatus } = day;
 
   const show = (s: Screen) => {
@@ -456,7 +458,7 @@ export default function PlannerPage() {
       ) : (
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:max-w-[1600px] lg:px-6 lg:pb-12">
           <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Stats</h2>
-          <Stats onOpenReview={() => go("#plans/review")} onOpenToday={() => openDay(day.today ?? getTodayDate(), "stats")} />
+          <Stats onOpenReview={() => go("#plans/review")} onOpenToday={() => openDay(day.today ?? getTodayDate(), "stats")} onOpenGoals={() => go("#plans/goals")} />
         </div>
       )}
 

@@ -512,6 +512,12 @@ describe("/api/push/act", () => {
     expect((await readData("planner-daily.json")).items[0].task.start).toBe(START); // other days keep their time
   });
 
+  it("starts the count again for a task that comes back some days after it's done", async () => {
+    await writeData("planner-daily.json", { items: [{ updatedAt: 1, task: { id: "cut", text: "Haircut", startDate: "2026-01-01", start: START, after: 30 } }] });
+    expect(await tap({ act: "done", id: `cut:${DAY}` })).toBe(200);
+    expect((await readData("planner-daily.json")).items).toEqual([{ updatedAt: NOON_UTC, task: { id: "cut", text: "Haircut", startDate: "2026-01-01", start: START, after: 30, lastDone: DAY } }]);
+  });
+
   it("ticks a habit, keeping the rest of the day's log", async () => {
     const item = (id: string, kind: string) => ({ updatedAt: 1, value: { id, label: id, kind, order: 0 } });
     await writeData("planner-settings.json", { logItems: [item("yoga", "tick"), item("steps", "number")] });

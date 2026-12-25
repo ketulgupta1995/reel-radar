@@ -10,7 +10,7 @@ import { quickAddChips } from "./AddBox";
 import { ClockTimePicker } from "./ClockTimePicker";
 import { Icon } from "./Icon";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
-import { Attachments, BTN, FIELD, FOOT, PRIMARY, PRIORITIES, Section, WIDE } from "./TaskDetails";
+import { Attachments, BTN, FIELD, FOOT, PRIMARY, PRIORITIES, Section, TravelSelect, WIDE } from "./TaskDetails";
 import { Window } from "./Window";
 import { LengthSelect, fmtTime, getRelativeDateLabel, fromInputTime, toInputTime } from "./planner";
 
@@ -29,6 +29,7 @@ export function NewTask({ date, start: from, onClose, onAdded, onMessage }: { da
   const [day, setDay] = useState(first.date ?? from.date ?? date);
   const [time, setTime] = useState(first.start !== undefined ? toInputTime(first.start) : "");
   const [duration, setDuration] = useState(first.duration ?? DEFAULT_DURATION);
+  const [travel, setTravel] = useState<number>();
   const [priority, setPriority] = useState<Priority | undefined>(first.priority);
   const [tag, setTag] = useState<string | undefined>(first.tag);
   const [repeat, setRepeat] = useState<RepeatRule | null>(first.repeat ?? (first.daily ? {} : null));
@@ -73,7 +74,7 @@ export function NewTask({ date, start: from, onClose, onAdded, onMessage }: { da
     if (to !== date) await syncPlanner([to]);
     const before = new Set(loadTodos(to).map((t) => t.id));
     const schedule = start !== null ? { start, duration: quick.duration ?? duration } : undefined;
-    const added = addTodo(name, to, quick.priority ?? priority, schedule, rule ?? false, note, quick.tag ?? tag, { due: quick.due ?? (due || undefined), goalId: goalId || undefined }).find((t) => !before.has(t.id));
+    const added = addTodo(name, to, quick.priority ?? priority, schedule, rule ?? false, note, quick.tag ?? tag, { due: quick.due ?? (due || undefined), goalId: goalId || undefined, travel }).find((t) => !before.has(t.id));
     if (added) {
       for (const s of [...steps, step]) addSubtask(added.id, s, to);
       if (media.length) setTodoMedia(added.id, media, to);
@@ -169,6 +170,7 @@ export function NewTask({ date, start: from, onClose, onAdded, onMessage }: { da
                   <LengthSelect value={duration} disabled={!time && quick.start === undefined} onChange={setDuration} label="Length" className="bg-transparent text-sm font-semibold focus:outline-none disabled:text-bf-muted" />
                 </label>
               </div>
+              <TravelSelect value={travel} start={quick.start ?? fromInputTime(time) ?? undefined} disabled={!time && quick.start === undefined} onChange={setTravel} />
             </Section>
             <Section label="Priority">
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Priority">

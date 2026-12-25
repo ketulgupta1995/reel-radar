@@ -17,6 +17,7 @@
   Bills read `money-savings` and the month's doc once a day per device (`<date>:money-bills`).
   The server reads `planner-settings` each run and `planner-log` only when a habit's time has come.
   `dayStatus`/`valueOf` live in `lib/todos/reminders.ts` for that, and `plannerHabits.ts` re-exports them.
+  **Travel** (`Todo.travel`, minutes): reminders count from `leaveAt()`, not `start`, and the travel time isn't free time for Auto-plan or goals.
   **Buttons** (`taskButtons`, pushed as `actions` and `on`): Done, 10 min later and Tomorrow on a block's reminder;
   Done and Tomorrow on "Did you finish?";
   Done on a tick habit; none on a calendar event; a repeating task has no Tomorrow.
@@ -24,3 +25,4 @@
   The service worker POSTs a tap to `/api/push/act` (session cookie, no window opened), `lib/todos/reminderActs.ts` edits the synced docs with a fresh `updatedAt`, and an open planner gets `{plannerChanged}` and syncs.
   `Todo.later` marks a block moved this way: no reminder before that minute, and `syncDailyFrom` leaves the repeat's own time alone; giving it a time in the planner clears it.
   Copies made by `loadTodosWithDaily` are saved with `updatedAt: 0` (`untouched`), so a tick from a notification beats a copy made before the first sync.
+  Done on a repeating task also reads `planner-daily`, and writes it for an `after` task, so it comes back on the right day.

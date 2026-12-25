@@ -1,7 +1,7 @@
 import { ConflictError, readDoc, writeDoc } from "@/lib/docStore";
 import { pushedFrom } from "@/lib/todos/postpone";
 import { localClock, validTimeZone } from "@/lib/todos/pushReminders";
-import { DEFAULT_DURATION, LATER, dailyCopy, missingDailyTasks, type ReminderAct, type ReminderOn } from "@/lib/todos/reminders";
+import { DEFAULT_DURATION, LATER, dailyCopy, missingDailyTasks, withDone, type ReminderAct, type ReminderOn } from "@/lib/todos/reminders";
 import type { LogItemDef } from "@/lib/todos/plannerSettings";
 import type { DailyTask, DayLog, Todo } from "@/lib/todos/todos";
 
@@ -105,10 +105,12 @@ export async function applyAct(req: ActRequest, now = Date.now()): Promise<boole
     return true;
   }
 
-  return changeItems<MonthItem>(monthKey(date), async (items) => {
+  let dailyId: string | undefined;
+  const changed = await changeItems<MonthItem>(monthKey(date), async (items) => {
     const item = await findTask(items, req);
     if (!item) return null;
     const { todo } = item;
+    dailyId = todo.dailyId;
     if (act === "done") return todo.completed ? items : replace(items, item, { ...todo, completed: true, doneAt: now });
     // Later: only the block the reminder was about, still at that time, on the same day.
     if (todo.completed || todo.start === undefined || todo.start !== req.start || clock.date !== date) return null;
@@ -116,4 +118,12 @@ export async function applyAct(req: ActRequest, now = Date.now()): Promise<boole
     const duration = Math.min(todo.duration ?? DEFAULT_DURATION, DAY_END - start);
     return replace(items, item, { ...todo, start, duration, later: Math.min(clock.minutes + LATER, start) });
   });
+  // One that comes back some days after it was done starts counting again.
+  if (changed && act === "done" && dailyId)
+    await changeItems<{ task: DailyTask; updatedAt: number }>("planner-daily", (items) => {
+      const old = items.find((i) => i.task.id === dailyId);
+      const task = old && withDone(old.task, date, true);
+      return old && task !== old.task ? items.map((i) => (i === old ? { task: task!, updatedAt: now } : i)) : items;
+    });
+  return changed;
 }

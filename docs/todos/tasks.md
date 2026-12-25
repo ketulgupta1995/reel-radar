@@ -20,11 +20,17 @@
   Only one-off tasks have one: `addTodo`, `setTodoDue` and `makeTodoDaily` enforce that, and `copyTodoToDate` drops it.
   `getDueTodos()` feeds the tray, and the page leaves those tasks out of Left from earlier so each shows once.
   That tray can hold tasks planned ahead, so `syncTrayPlanner()` pulls next month as well as every past one.
-- **Repeats**: `RepeatRule` (`lib/todos/reminders.ts`) holds one kind at a time on a `DailyTask`: `days`, `every`, `monthDay` or `timesPerWeek`; none means daily.
+- **Repeats**: `RepeatRule` (`lib/todos/reminders.ts`) holds one kind at a time on a `DailyTask`: `days`, `every`, `monthDay`, `timesPerWeek` or `after`; none means daily.
   `normalizeRepeat()` enforces that.
   `repeatsOn()` only knows the calendar; a `timesPerWeek` task also depends on what's done that week, so go through `missingDailyTasks()` with a `doneInWeek` count.
   Its streak counts weeks, not days.
+  An `after` task comes back that many days after `lastDone`, then stays every day until it's ticked; it has no streak.
+  Every tick must go through `withDone()`, which also keeps `prevDone` so that unticking restores the old date.
   Giving a repeating task's copy a time sets it for later days too (`syncDailyFrom`), which is why auto-schedule skips repeating tasks.
+- **Hide until** (`Todo.hideUntil`, `hideTodoUntil`): moves a one-off task to that day and keeps its deadline out of the tray until then, or until the deadline itself if that comes first.
+  Hiding is not a postponement, unless the task has already slid: then it counts and asks why, so hiding can't be used to dodge the question.
+- **Bills from Money** (`moneyBills.ts`, `Bills`): worked out live from this browser's Money copy, and never written to a `planner-*` doc, because those are stored unencrypted.
+  They show a name and a day, never an amount; Paid ticks the bill in Money itself.
 - **Tags**: a `TagId` is any string.
   Read names and colours with `tagLabel()`/`tagColor()`, and offer choices with `useTags()` (it starts on the built-ins, so the first render matches the prerendered page).
   Colours come only from `TAG_PALETTE`, validated together, which is why tags stop at `MAX_TAGS`.

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { toggleSubtask, type FocusSession } from "@/lib/todos/todos";
 import { tagColor, tagLabel } from "@/lib/todos/plannerSettings";
+import { SOUNDS, saveFocusSound, useFocusSound } from "@/lib/todos/focusSound";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { focusClock, useClock } from "./CurrentCard";
 
@@ -14,6 +15,7 @@ const GROUND = "#c9c9d1"; // under the tag's colour, which is see-through for a 
 export function FocusScreen({ session, onClose, onStop, onKeepGoing, onChanged }: { session: FocusSession; onClose: () => void; onStop: (markDone: boolean) => void; onKeepGoing: () => void; onChanged: () => void }) {
   const nowMs = useClock(true);
   useWakeLock(true);
+  const sound = useFocusSound();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -39,6 +41,15 @@ export function FocusScreen({ session, onClose, onStop, onKeepGoing, onChanged }
         {f.clock}
       </div>
       <div className="font-bfm text-xs opacity-75">{f.note} · the screen stays on</div>
+      {sound.on && (
+        <div role="group" aria-label="Focus sound" className="mt-1 flex flex-wrap gap-1.5">
+          {SOUNDS.map((s) => (
+            <button key={s.id} onClick={() => saveFocusSound({ on: true, kind: s.id })} aria-pressed={sound.kind === s.id} className={`min-h-9 rounded-lg px-3 text-xs font-extrabold ${sound.kind === s.id ? "bg-bf-ontag text-white" : "bg-black/10"}`}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
       {subtasks.length > 0 && (
         <ul className="mt-2 flex max-w-xl flex-col gap-1.5">
           {subtasks.map((s) => (

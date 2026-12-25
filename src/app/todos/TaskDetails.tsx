@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addSubtask,
+  backOn,
   copyTodoToDate,
   DEFAULT_DURATION,
   deleteSubtask,
   binTodo,
   getTodayDate,
+  hideTodoUntil,
   loadAllTodos,
   loadDailyTasks,
   loadTodos,
@@ -22,6 +24,7 @@ import {
   setTodoPriority,
   setTodoRepeat,
   setTodoTag,
+  setTodoTravel,
   shiftDate,
   SLIPPING_AFTER,
   stopTodoDaily,
@@ -40,7 +43,7 @@ import { ClockTimePicker } from "./ClockTimePicker";
 import { MediaStrip, VoiceButton } from "./media";
 import { RepeatPicker } from "./RepeatPicker";
 import { PLAIN, Window } from "./Window";
-import { LengthSelect, fmtDuration, formatShortDate, getRelativeDateLabel, toInputTime, fromInputTime } from "./planner";
+import { LengthSelect, fmtDuration, fmtTime, formatShortDate, getRelativeDateLabel, toInputTime, fromInputTime } from "./planner";
 
 const NEW_LIST = "new";
 const LABEL = "font-bfm text-[11px] uppercase tracking-[.06em] text-bf-muted";
@@ -63,6 +66,27 @@ export function Section({ label, children }: { label: string; children: React.Re
       <span className={LABEL}>{label}</span>
       {children}
     </div>
+  );
+}
+
+const TRAVEL = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180];
+// Minutes to get there, for a task with a time.
+export function TravelSelect({ value, start, disabled, onChange }: { value?: number; start?: number; disabled?: boolean; onChange: (minutes: number | undefined) => void }) {
+  return (
+    <label className="flex flex-wrap items-center gap-2 text-xs text-bf-muted">
+      Travel time
+      <select value={value ?? 0} disabled={disabled} onChange={(e) => onChange(Number(e.target.value) || undefined)} aria-label="Travel time" className={`${FIELD} disabled:opacity-40`}>
+        <option value={0}>None</option>
+        {[...new Set([...TRAVEL, ...(value ? [value] : [])])]
+          .sort((a, b) => a - b)
+          .map((n) => (
+            <option key={n} value={n}>
+              {fmtDuration(n)}
+            </option>
+          ))}
+      </select>
+      {!!value && start !== undefined && <strong className="text-bf-ink">Leave by {fmtTime(Math.max(0, start - value))}</strong>}
+    </label>
   );
 }
 
@@ -132,6 +156,7 @@ export function TaskDetails({
   onFinish,
   onMessage,
   onRemoved,
+  onHidden,
 }: {
   todo: Todo;
   date: string;
@@ -143,11 +168,13 @@ export function TaskDetails({
   onFinish: (t: Todo) => void; // a laptop's Finish task
   onMessage: (text: string) => void;
   onRemoved: (todo: Todo, from: string, text: string) => void;
+  onHidden: (todo: Todo, from: string, until: string) => void;
 }) {
   const [text, setText] = useState(todo.text);
   const [note, setNote] = useState(todo.note ?? "");
   const [step, setStep] = useState("");
   const [sendTo, setSendTo] = useState(shiftDate(date, 1));
+  const [until, setUntil] = useState("");
   const [lists, setLists] = useState<RememberList[]>([]);
   const [listId, setListId] = useState("");
   const [more, setMore] = useState(false); // inline: the goal, list and move fields
@@ -234,6 +261,15 @@ export function TaskDetails({
     const late = mode === "move" && todo.due && sendTo > todo.due ? `, past its ${formatShortDate(todo.due)} deadline` : "";
     onMessage(`${mode === "copy" ? "Copied" : "Moved"} to ${getRelativeDateLabel(sendTo)}${late}`);
     if (mode === "move") onClose();
+  };
+
+  const hide = async (day: string) => {
+    // The day it comes back on may be in a month this device doesn't have yet.
+    await syncPlanner([day]);
+    if (!hideTodoUntil(todo.id, date, day)) return;
+    onChanged();
+    onHidden(todo, date, day);
+    onClose();
   };
 
   const title = (
@@ -338,6 +374,7 @@ export function TaskDetails({
           />
         </label>
       </div>
+      <TravelSelect value={todo.travel} start={todo.start} disabled={todo.start === undefined} onChange={(m) => change(() => setTodoTravel(todo.id, m, date))} />
       {hint && (
         <p className="text-xs text-bf-muted">
           Blocks like this {hint.overBy > 0 ? "usually run over" : "usually finish early"}: about {fmtDuration(hint.minutes)}.{" "}
@@ -379,6 +416,11 @@ export function TaskDetails({
       {repeat ? (
         <>
           <RepeatPicker value={repeat} date={date} onChange={(rule) => change(() => setTodoRepeat(todo.id, rule, date))} />
+          {daily?.lastDone && (
+            <p className="font-bfm text-xs text-bf-muted">
+              Last done {formatShortDate(daily.lastDone)} · back on {formatShortDate(backOn(daily))}
+            </p>
+          )}
           {daily?.timesPerWeek && (
             <p className="font-bfm text-xs text-bf-muted">
               {timesDone(daily, date)} of {daily.timesPerWeek} this week
@@ -466,6 +508,24 @@ export function TaskDetails({
       </div>
     </Section>
   );
+  const soonest = shiftDate(date > getTodayDate() ? date : getTodayDate(), 1);
+  const hideUntil = !todo.dailyId && !todo.completed && (
+    <Section label="Hide until">
+      <div className="flex flex-wrap gap-1.5">
+        {([["1 week", 7], ["1 month", 30]] as const).map(([label, n]) => (
+          <button key={n} onClick={() => void hide(shiftDate(soonest, n - 1))} className={BTN}>
+            {label}
+          </button>
+        ))}
+        <input type="date" min={soonest} value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Day it comes back" className={FIELD} />
+        <button onClick={() => void hide(until)} disabled={!until || until < soonest} className={`${BTN} disabled:opacity-40`}>
+          Hide
+        </button>
+      </div>
+      <p className="text-xs text-bf-muted">Out of sight until then, its deadline too.</p>
+      {todo.due && until > todo.due && <p className="text-xs font-semibold text-bf-late">That&apos;s after its {formatShortDate(todo.due)} deadline, which will still show on the day.</p>}
+    </Section>
+  );
   const buttons = (
     <div className="flex flex-wrap gap-2 border-t border-bf-s2 pt-3">
       {!todo.completed && (
@@ -508,6 +568,7 @@ export function TaskDetails({
           {goal}
           {toAList}
           {move}
+          {hideUntil}
           {buttons}
         </div>
       </div>
@@ -576,6 +637,7 @@ export function TaskDetails({
         {repeatAndDeadline}
         {!inline && goal}
         {!inline && move}
+        {!inline && hideUntil}
       </div>
     </div>
   );
@@ -591,7 +653,10 @@ export function TaskDetails({
               {goal}
               {toAList}
             </div>
-            {move}
+            <div className={column}>
+              {move}
+              {hideUntil}
+            </div>
           </div>
         )}
         {footer}

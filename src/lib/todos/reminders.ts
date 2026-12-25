@@ -15,6 +15,7 @@ export type RepeatRule = {
   every?: number; // every N days, counted from the task's startDate
   monthDay?: number; // on this day of each month; shorter months use their last day
   timesPerWeek?: number; // any day, until it's been done this many times that week (Monday to Sunday)
+  after?: number; // this many days after it was last done; once it's back it shows every day until it's done again
 };
 
 const dayNumber = (date: string) => {
@@ -22,7 +23,22 @@ const dayNumber = (date: string) => {
   return Date.UTC(y, m - 1, d) / 86400000;
 };
 
+const addDays = (date: string, n: number) => new Date((dayNumber(date) + n) * 86400000).toISOString().slice(0, 10);
+
+// The day an `after` task comes back: counted from when it was last done, or its first day while it never has been.
+export const backOn = (task: DailyTask): string => (task.lastDone && task.after ? addDays(task.lastDone, task.after) : task.startDate);
+
+// An `after` task once its copy on `date` was ticked or unticked. `prevDone` lets a tick made by mistake be taken back.
+// The same task back means nothing changed.
+export function withDone(task: DailyTask, date: string, done: boolean): DailyTask {
+  if (!task.after) return task;
+  const { lastDone, prevDone, ...rest } = task;
+  if (done) return lastDone && lastDone >= date ? task : { ...rest, lastDone: date, ...(lastDone ? { prevDone: lastDone } : {}) };
+  return lastDone === date ? { ...rest, ...(prevDone ? { lastDone: prevDone } : {}) } : task;
+}
+
 export function repeatsOn(task: DailyTask, date: string): boolean {
+  if (task.after) return date >= backOn(task);
   if (task.monthDay) {
     const [y, m, d] = date.split("-").map(Number);
     return d === Math.min(task.monthDay, new Date(y, m, 0).getDate());
@@ -69,6 +85,7 @@ export const dailyCopy = (d: DailyTask, date: string): Todo => ({
   ...(d.tag ? { tag: d.tag } : {}),
   ...(d.goalId ? { goalId: d.goalId } : {}),
   ...(d.start !== undefined ? { start: d.start, duration: d.duration ?? DEFAULT_DURATION } : {}),
+  ...(d.travel ? { travel: d.travel } : {}),
 });
 
 export const fmtTime = (mins: number): string => {
@@ -77,10 +94,13 @@ export const fmtTime = (mins: number): string => {
   return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`;
 };
 
-// Unfinished scheduled todos starting within the next `lead` minutes of `now` (minutes since midnight),
+// When to leave for a task with a time: its start, less the time it takes to get there.
+export const leaveAt = (t: Todo): number => Math.max(0, t.start! - (t.travel ?? 0));
+
+// Unfinished scheduled todos starting (or, with travel time, to leave for) within the next `lead` minutes of `now` (minutes since midnight),
 // or that started up to `late` minutes ago. One put off with "10 min later" stays quiet until then.
 export function dueReminders(todos: Todo[], now: number, lead: number, late = 0): Todo[] {
-  return todos.filter((t) => !t.completed && t.start !== undefined && now >= Math.max(t.start - lead, t.later ?? 0) && now <= t.start + late);
+  return todos.filter((t) => !t.completed && t.start !== undefined && now >= Math.max(leaveAt(t) - lead, t.later ?? 0) && now <= t.start + late);
 }
 
 // Identifies one reminder. The page and the server use it as the notification's tag, so when both
@@ -89,7 +109,8 @@ export const reminderKey = (date: string, t: Todo) => `${date}:${t.id}:${t.start
 
 export function reminderBody(t: Todo, now: number): string {
   const mins = t.start! - now;
-  const lead = mins > 0 ? `In ${mins} min` : mins < 0 ? `Started ${-mins} min ago` : "Starting now";
+  const leave = leaveAt(t) - now;
+  const lead = t.travel && mins > 0 ? (leave > 0 ? `Leave in ${leave} min` : "Time to leave") : mins > 0 ? `In ${mins} min` : mins < 0 ? `Started ${-mins} min ago` : "Starting now";
   const when = `${lead} · ${fmtTime(t.start!)}–${fmtTime(t.start! + (t.duration ?? DEFAULT_DURATION))}`;
   return t.note ? `${when}\n${t.note}` : when;
 }

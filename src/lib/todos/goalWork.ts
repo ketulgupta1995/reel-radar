@@ -5,7 +5,7 @@ import { computeGoalProgress } from "./plannerInsights";
 import { postponeCount, whyOf, type WhyId } from "./postpone";
 import { doneInWeek, weekDays } from "./plannerHabits";
 import type { Goal, LogItemDef } from "./plannerSettings";
-import { DEFAULT_DURATION, repeatsOn, WATER_ID, weekday, weekOf } from "./reminders";
+import { DEFAULT_DURATION, leaveAt, repeatsOn, WATER_ID, weekday, weekOf } from "./reminders";
 import type { DailyTask, DayLog, Todo } from "./todos";
 
 // What goals ask of a week and a day (pure): which steps are still to do, where they fit in free time, whether the goals
@@ -87,6 +87,7 @@ function repeatsToCome(g: Goal, ctx: GoalContext, dates: string[]): number {
     .reduce((n, d) => {
       const have = dates.filter((x) => (ctx.days[x] ?? []).some((t) => t.dailyId === d.id && (t.completed || x >= ctx.today))).length;
       if (d.timesPerWeek) return n + Math.max(0, d.timesPerWeek - have);
+      if (d.after) return n + (have || !ahead.some((x) => x >= d.startDate && repeatsOn(d, x)) ? 0 : 1); // once, whichever day it's done
       return n + ahead.filter((x) => x >= d.startDate && repeatsOn(d, x) && !(ctx.days[x] ?? []).some((t) => t.dailyId === d.id)).length;
     }, 0);
 }
@@ -185,7 +186,7 @@ export function placeNudges(nudges: Nudge[], busy: Span[], from: number, to: num
   });
 }
 
-export const busyOf = (todos: Todo[]): Span[] => todos.filter((t) => t.start !== undefined).map((t) => ({ from: t.start!, to: endOf(t) }));
+export const busyOf = (todos: Todo[]): Span[] => todos.filter((t) => t.start !== undefined).map((t) => ({ from: leaveAt(t), to: endOf(t) }));
 
 // ---------------- A week ----------------
 

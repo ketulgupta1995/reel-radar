@@ -10,6 +10,7 @@ import {
   loadAllTodos,
   loadDailyTasks,
   loadTodos,
+  normalizeRepeat,
   saveDailyTasks,
   saveTodos,
   syncAllPlanner,
@@ -68,12 +69,14 @@ const isTodo = (t: unknown): t is Todo =>
 // Deadlines are compared and shown as dates, so one that isn't a date is left out. Attachments keep
 // only well-formed references (cleanMedia).
 const cleanTodo = (t: Todo): Todo => {
-  const { due, media, askWhy, whys, ...rest } = t;
+  const { due, media, askWhy, whys, hideUntil, travel, ...rest } = t;
   const reasons = cleanWhys(whys);
   const refs = cleanMedia(media);
   return {
     ...rest,
     ...(due === undefined || (typeof due === "string" && DATE_RE.test(due)) ? (due !== undefined ? { due } : {}) : {}),
+    ...(typeof hideUntil === "string" && DATE_RE.test(hideUntil) ? { hideUntil } : {}),
+    ...(Number.isInteger(travel) && travel! > 0 && travel! < 24 * 60 ? { travel } : {}),
     ...(refs.length ? { media: refs } : {}),
     ...(askWhy === true ? { askWhy } : {}),
     ...(reasons.length ? { whys: reasons } : {}),
@@ -81,6 +84,13 @@ const cleanTodo = (t: Todo): Todo => {
 };
 const isDailyTask = (t: unknown): t is DailyTask =>
   !!t && typeof (t as DailyTask).id === "string" && typeof (t as DailyTask).startDate === "string";
+// The day an "after it's done" repeat comes back is worked out from these, so they must be dates and a whole number.
+const cleanDaily = (t: DailyTask): DailyTask => {
+  const { after, lastDone, prevDone, ...rest } = t;
+  const rule = normalizeRepeat({ after });
+  const day = (d: unknown): d is string => typeof d === "string" && DATE_RE.test(d);
+  return rule.after ? { ...rest, ...rule, ...(day(lastDone) ? { lastDone } : {}), ...(day(prevDone) ? { prevDone } : {}) } : rest;
+};
 
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -134,7 +144,7 @@ export async function importPlanner(file: File): Promise<PlannerImport> {
   } else {
     throw new Error("Not a planner backup file.");
   }
-  const daily = Array.isArray(p.daily) ? p.daily.filter(isDailyTask) : [];
+  const daily = Array.isArray(p.daily) ? p.daily.filter(isDailyTask).map(cleanDaily) : [];
   const logs = p.log && typeof p.log === "object" ? Object.entries(p.log).filter(([date]) => DATE_RE.test(date)) : [];
 
   await Promise.all([syncAllPlanner(), syncLists()]);

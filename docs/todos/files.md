@@ -18,6 +18,7 @@ HeadsUp (deadline, stuck-goal and event lines; a phone shows one and "+n"),
 CheckIn (woke, slept, weight with the change since the last one, water; `look` line, boxes or columns),
 Habits (day log items: rings on a phone, chips on a laptop; a finished one is also a line on the timeline at its time, as is water drunk, drinks in a row joined),
 WrapUp (the three notes),
+Bills (Money's unpaid bills due by today, at the top of Any time),
 Tasks (the Any time rows, `Markers`, `TickBox`, `useTick`),
 useListReorder (lists and goals),
 Arrange (drag-to-order column for lists and goals, OrderHandle, DropLine),
@@ -37,7 +38,7 @@ Settings (opened from the header gear over any tab: Appearance, then Your day: H
 theme.ts (the saved System/Light/Dark choice and useTheme(); `daypart`/`useDaypart` for the time-of-day tint),
 Icon (the planner's inline SVG icons),
 motion.ts (`motionOK`, `withTransition` for View Transitions, `transitionName`),
-Stats (a tab; section switch: Habits, Body, Tasks, App, each opening with StatsParts' Tiles; Tasks has the unscheduled-done chart)/StatsHabits (summary tiles, habit rows, 12-month heatmap: under its row on a phone, above the table on a laptop)/StatsInsights (Body tiles and trends)/StatsParts,
+Stats (a tab; section switch: Habits, Body, Tasks, Year, App, each opening with StatsParts' Tiles; Tasks has the unscheduled-done chart)/StatsHabits (summary tiles, habit rows, 12-month heatmap: under its row on a phone, above the table on a laptop)/StatsInsights (Body tiles and trends)/StatsYear (the year in review)/StatsParts,
 Search (opens over any tab; results call back into the page); shared widgets RepeatPicker,
 ClockTimePicker,
 Slipping,
@@ -80,6 +81,9 @@ The old sub-pages (/todos/stats, lists, review, goals, search) and /planner-next
 - **goalCoach.ts**: Step and stage ideas from a goal's name, area and size, by rules on the device: no AI, no request (pure)
 - **goalLinks.ts**: Numbers from other apps: Books' finished books become entries, Money's stay in memory; LINKS_EVENT
 - **moneyGoals.ts**: Money's side of a linked goal, worked out from this browser's Money copy; imported on demand
+- **moneyBills.ts**: Money's bills and savings due by a day, and ticking them there ("use client")
+- **focusSound.ts**: Rain or white noise made in the browser during a focus session; off by default, this device only
+- **yearReview.ts**: A year's numbers and what they suggest for the next one (pure)
 - **postpone.ts**: WHYS (8 reasons a task moved, each with a fix and a tip), countWhys, cleanWhys (pure)
 - **plannerHabits.ts**: Habits: a day-log item against its target. dayStatus (done/partial/missed/off/none), habitStreak (days, or weeks for a weekly target), weekCount, habitProgress (the tile's "6/8"), bestStreak, habitRate, habitCells (Stats → Habits), habitSummary (the Habits tiles: mean rate, perfect days, longest run, weakest), targetLabel, waterItem (pure)
 - **plannerSearch.ts**: Finds text in every day's tasks and day notes (pure; used by Search)

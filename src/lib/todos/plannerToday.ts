@@ -1,7 +1,7 @@
 import type { PlacedNudge } from "./goalWork";
 import type { HabitDone } from "./plannerHabits";
 import { fmtTime } from "./reminders";
-import { DEFAULT_DURATION, shiftDate, sortTodos, toDateString, type DayLog, type OverdueTodo, type Todo } from "./todos";
+import { DEFAULT_DURATION, leaveAt, shiftDate, sortTodos, toDateString, type DayLog, type OverdueTodo, type Todo } from "./todos";
 
 // What the top of Today shows, decided from the day's tasks and the time (minutes after midnight):
 // the block under way, the free time before the next one, a wrap-up once the last block is over,
@@ -265,7 +265,7 @@ export function dayLine(todos: Todo[], opts: { date: string; now: number | null;
       if (gaps && !past && cursor !== null && to - cursor >= MIN_GAP) out.push({ kind: "gap", key: `gap-${cursor}`, from: cursor, to, first: cursor === now && !live });
     };
     for (const i of items) {
-      gap(i.at);
+      gap(i.kind === "block" ? leaveAt(i.todo) : i.at); // the way there isn't free
       out.push(i);
       cursor = Math.max(cursor ?? 0, i.end);
     }

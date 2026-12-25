@@ -1,4 +1,4 @@
-import { DEFAULT_DURATION, type DayLog, type Priority, type Todo, shiftDate } from "./todos";
+import { DEFAULT_DURATION, leaveAt, type DayLog, type Priority, type Todo, shiftDate } from "./todos";
 
 // Places a day's unscheduled tasks into the free time between waking and going to bed. Pure: it
 // proposes a plan, and nothing changes until the user applies it.
@@ -44,7 +44,7 @@ export const canAutoSchedule = (t: Todo) => !t.completed && t.start === undefine
 // Highest priority first, each into the earliest gap it fits, never overlapping a block or running
 // past `window.to`. `now` (minutes since midnight, for today) keeps it from planning in the past.
 export function planDay(todos: Todo[], window: DayWindow, now?: number): DayPlan {
-  const busy = todos.filter((t) => t.start !== undefined).map((t) => ({ from: t.start!, to: t.start! + (t.duration ?? DEFAULT_DURATION) }));
+  const busy = todos.filter((t) => t.start !== undefined).map((t) => ({ from: leaveAt(t), to: t.start! + (t.duration ?? DEFAULT_DURATION) }));
   const earliest = Math.ceil(Math.max(window.from, now ?? 0) / SNAP) * SNAP;
   const placed: PlannedBlock[] = [];
   const unplaced: Todo[] = [];
