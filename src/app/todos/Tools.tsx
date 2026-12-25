@@ -84,10 +84,11 @@ export function useFocusAlert(focus: FocusSession | null) {
   const alerted = useRef<string | null>(null);
   useEffect(() => {
     if (!focus) return;
+    const key = `${focus.todoId}${focus.startedAt}:${focus.minutes ?? ""}`; // kept going after a start with help: the block's own end is told too
     const check = () => {
-      if (!focusClock(focus, Date.now()).over || alerted.current === focus.todoId + focus.startedAt) return;
-      alerted.current = focus.todoId + focus.startedAt;
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") notify(`Time's up: ${focus.text}`, { body: "Your planned time for this block is over." });
+      if (!focusClock(focus, Date.now()).over || alerted.current === key) return;
+      alerted.current = key;
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") notify(focus.minutes ? `${focus.minutes} minutes done: ${focus.text}` : `Time's up: ${focus.text}`, { body: focus.minutes ? "Stop here, or keep going." : "Your planned time for this block is over." });
     };
     check();
     const id = setInterval(check, 15000);

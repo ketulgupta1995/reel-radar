@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_DURATION, getDailyStreak, sortTodos, type Todo } from "@/lib/todos";
+import { DEFAULT_DURATION, getDailyStreak, postponeCount, SLIPPING_AFTER, sortTodos, type Todo } from "@/lib/todos";
 import { loadGoals, tagColor, tagLabel } from "@/lib/plannerSettings";
 import { daysUntil } from "./Deadlines";
 import { SWIPE, justMoved, useSwipe, type Hold } from "./gestures";
@@ -66,6 +66,7 @@ export function Markers({ todo, date, today, streak, lead }: { todo: Todo; date:
 export type RowActions = {
   onTick: (t: Todo) => void;
   onFocus: (t: Todo) => void;
+  onHelp: (t: Todo) => void; // Help me start
   onOpen: (t: Todo) => void;
   onSwipeDone: (t: Todo) => void;
   onSwipeTomorrow: (t: Todo) => void;
@@ -122,6 +123,7 @@ function Row({ todo, date, today, streak, reorder, actions, hold, laptop, onMove
   const moves = useRowMoves(todo, actions, hold, laptop);
   const tick = useTick(todo, actions.onTick);
   const lifted = reorder.drag?.id === todo.id;
+  const helps = date === today && postponeCount(todo) >= SLIPPING_AFTER; // Start 10 min stands in for the focus button
   const shift = lifted ? reorder.drag!.dy : 0;
   return (
     <li
@@ -139,11 +141,18 @@ function Row({ todo, date, today, streak, reorder, actions, hold, laptop, onMove
         </span>
         <Markers todo={todo} date={date} today={today} streak={streak} />
       </button>
+      {helps && (
+        <button data-noswipe onClick={() => actions.onHelp(todo)} aria-label={`Help me start “${todo.text}”`} className="ml-1 min-h-9 shrink-0 rounded-lg bg-gold px-2.5 text-xs font-extrabold text-bf-ontag lg:min-h-7">
+          Start 10 min
+        </button>
+      )}
       {/* On a laptop these come up on the row being pointed at; a phone holds the row to drag it and starts focus from its details. */}
       <span className="flex shrink-0 items-center opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-lg:hidden">
-        <button data-noswipe onClick={() => actions.onFocus(todo)} aria-label={`Focus on “${todo.text}”`} className="grid h-9 w-8 place-items-center text-[13px]">
-          <Icon name="play" />
-        </button>
+        {!helps && (
+          <button data-noswipe onClick={() => actions.onFocus(todo)} aria-label={`Focus on “${todo.text}”`} className="grid h-9 w-8 place-items-center text-[13px]">
+            <Icon name="play" />
+          </button>
+        )}
         <button
           data-noswipe
           aria-label={`Drag to reorder ${todo.text}`}

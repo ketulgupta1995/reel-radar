@@ -33,12 +33,15 @@ import {
   dueReminders,
   getDailyStreak,
   getFocusSession,
+  HELP_MINUTES,
+  keepFocusing,
   moveTodoToDate,
   setTodoTag,
   setTodoDue,
   setTodoGoal,
   getDueTodos,
   startFocus,
+  startWithHelp,
   stopFocus,
   getAllStoredDates,
   getTodayDate,
@@ -1044,6 +1047,18 @@ describe("focus timer", () => {
     startFocus(loadTodos(D1)[1], D1, 5 * 60000);
     expect(loadTodos(D1)[0].spent).toBe(5);
     expect(getFocusSession()!.todoId).toBe("bb");
+  });
+
+  it("starts with help on a small step, which joins a one-off task's checklist but not a repeating one's", () => {
+    saveTodos([todo("a"), todo("r", { dailyId: "d" })], D1);
+    expect(startWithHelp(loadTodos(D1)[0], D1, "Open it", 0)).toMatchObject({ minutes: HELP_MINUTES, step: "Open it" });
+    expect(loadTodos(D1)[0].subtasks).toMatchObject([{ text: "Open it", done: false }]);
+    startWithHelp(loadTodos(D1)[1], D1, "Open it", 0);
+    expect(loadTodos(D1)[1].subtasks).toBeUndefined();
+    expect(startWithHelp(loadTodos(D1)[0], D1, "", 0)).not.toHaveProperty("step");
+    expect(keepFocusing()).not.toHaveProperty("minutes");
+    expect(stopFocus(15 * 60000)![0].spent).toBe(15);
+    expect(keepFocusing()).toBeNull();
   });
 
   it("ignores sessions under a minute", () => {

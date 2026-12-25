@@ -128,6 +128,7 @@ export function TaskDetails({
   onClose,
   onChanged,
   onFocus,
+  onHelp,
   onFinish,
   onMessage,
   onRemoved,
@@ -138,6 +139,7 @@ export function TaskDetails({
   onClose: () => void;
   onChanged: () => void;
   onFocus: (t: Todo) => void;
+  onHelp: (t: Todo) => void; // Help me start
   onFinish: (t: Todo) => void; // a laptop's Finish task
   onMessage: (text: string) => void;
   onRemoved: (todo: Todo, from: string, text: string) => void;
@@ -263,10 +265,18 @@ export function TaskDetails({
       className={`${FIELD} w-full resize-y font-normal`}
     />
   );
+  const help = () => {
+    onHelp(todo);
+    onClose();
+  };
+  const slips = !todo.completed && postponeCount(todo) >= SLIPPING_AFTER;
   const slipping = (
-    !todo.completed && postponeCount(todo) >= SLIPPING_AFTER && (
+    slips && (
       <div className="rounded-xl bg-gold px-3 py-2.5 text-sm font-semibold text-bf-ontag">
-        Postponed {postponeCount(todo)} times. Drop it, or break it down into a smaller first step below.
+        Postponed {postponeCount(todo)} times. Start with 10 minutes, break it down below, or drop it.
+        <button onClick={help} className="ml-2 underline">
+          Help me start
+        </button>
         <button onClick={remove} className="ml-2 underline">
           Drop it
         </button>
@@ -482,6 +492,11 @@ export function TaskDetails({
         <div className="relative mt-auto max-h-[88vh] w-full overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink">
           {title}
           <div className="mt-2">{noteBox}</div>
+          {!todo.completed && !slips && (
+            <button onClick={help} className={`${BTN} mt-2`}>
+              Help me start
+            </button>
+          )}
           {slipping && <div className="mt-3">{slipping}</div>}
           {checklist}
           {attachments}
@@ -510,6 +525,11 @@ export function TaskDetails({
       {inline && (
         <button onClick={() => setMore((m) => !m)} aria-expanded={more} className={`${button} underline underline-offset-4`}>
           {more ? "Less" : "Goal, list, move"}
+        </button>
+      )}
+      {!todo.completed && !slips && (
+        <button onClick={help} className={`${button} bg-bf-s2`}>
+          Help me start
         </button>
       )}
       {!todo.completed && (

@@ -347,6 +347,87 @@ describe("full-screen focus", () => {
   });
 });
 
+describe("help me start", () => {
+  const window_ = () => within(screen.getByRole("dialog", { name: "Help me start" }));
+  const focusOpen = () => within(screen.getByRole("dialog", { name: "Focus" }));
+
+  it("offers ten minutes on one small step of a task that keeps moving, then asks to stop or keep going", async () => {
+    resetNotifications();
+    vi.stubGlobal("Notification", FakeNotification);
+    saveTodos([todo("Tax", { postponed: 3 }), todo("Laundry", { postponed: 2 })], T);
+    open();
+    fireEvent.click(await tasks().findByLabelText("Help me start “Tax”"));
+    expect(tasks().queryByLabelText("Help me start “Laundry”")).toBeNull();
+    expect(window_().getByText(/Moved 3 times. Just 10 minutes/)).toBeTruthy();
+    fireEvent.click(window_().getByText("Open what I need"));
+    expect((window_().getByLabelText("One small step") as HTMLInputElement).value).toBe("Open what I need");
+    fireEvent.change(window_().getByLabelText("One small step"), { target: { value: "Find the form" } });
+    fireEvent.click(window_().getByText("Start 10 minutes"));
+    expect(screen.queryByRole("dialog", { name: "Help me start" })).toBeNull();
+    expect(getFocusSession()).toMatchObject({ todoId: "Tax", minutes: 10, step: "Find the form" });
+    expect(loadTodos(T).find((t) => t.id === "Tax")!.subtasks!.map((s) => s.text)).toEqual(["Find the form"]);
+    expect(focusOpen().getByRole("heading").textContent).toBe("Find the form");
+    expect(focusOpen().getByTestId("focus-big-clock").textContent).toBe("10:00");
+    expect(focusOpen().queryByText("Keep going")).toBeNull();
+    fireEvent.click(focusOpen().getByLabelText("Minimise focus"));
+    expect(within(screen.getByRole("region", { name: "Focusing" })).getByText("Find the form")).toBeTruthy();
+
+    at(9, 51);
+    fireEvent.click(screen.getByText("Open focus"));
+    expect(focusOpen().getByText(/past your 10 minutes/)).toBeTruthy();
+    fireEvent.click(focusOpen().getByText("Keep going"));
+    expect(getFocusSession()).not.toHaveProperty("minutes");
+    expect(focusOpen().queryByText("Keep going")).toBeNull();
+    fireEvent.click(focusOpen().getByText("Stop"));
+    expect(await flashed("Recorded 11m on “Tax”")).toBeTruthy();
+    expect(loadTodos(T).find((t) => t.id === "Tax")).toMatchObject({ completed: false, spent: 11 });
+  });
+
+  it("opens from any task's details, starts from its next step without adding it again, and can be left", async () => {
+    saveTodos([todo("Report", { subtasks: [{ id: "a", text: "Outline", done: true }, { id: "b", text: "Pull numbers", done: false }] })], T);
+    open();
+    const start = async () => {
+      fireEvent.click(await tasks().findByLabelText("Open “Report”"));
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Task details" })).getByText("Help me start"));
+      expect(screen.queryByRole("dialog", { name: "Task details" })).toBeNull();
+    };
+    await start();
+    fireEvent.click(window_().getByText("Not now"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await start();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(getFocusSession()).toBeNull();
+    await start();
+    expect((window_().getByLabelText("One small step") as HTMLInputElement).value).toBe("Pull numbers");
+    fireEvent.click(window_().getByText("Start 10 minutes"));
+    expect(loadTodos(T)[0].subtasks).toHaveLength(2);
+    at(9, 50);
+    fireEvent.click(focusOpen().getByText("Finish task"));
+    expect(loadTodos(T)[0]).toMatchObject({ completed: true, spent: 10 });
+  });
+
+  it("is on the card and in the details of a task that keeps moving", async () => {
+    saveTodos([todo("Tax", { start: 570, duration: 60, postponed: 3 })], T);
+    open();
+    const card = within(await screen.findByRole("region", { name: "Under way" }));
+    fireEvent.click(card.getByText("Help me start"));
+    fireEvent.click(window_().getByText("Not now"));
+    fireEvent.click(card.getByLabelText("Open “Tax”"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Task details" })).getByText("Help me start"));
+    expect(window_().getByText("Start “Tax”")).toBeTruthy();
+  });
+
+  it("says once when the ten minutes are over", async () => {
+    resetNotifications();
+    vi.stubGlobal("Notification", FakeNotification);
+    localStorage.setItem("reel-radar-focus", JSON.stringify({ todoId: "Tax", date: T, text: "Tax", startedAt: Date.now() - 11 * 60000, minutes: 10 }));
+    saveTodos([todo("Tax")], T);
+    open();
+    await waitFor(() => expect(FakeNotification.sent).toEqual([{ title: "10 minutes done: Tax", body: "Stop here, or keep going." }]));
+  });
+});
+
 describe("swiping and arranging rows", () => {
   // Earlier than the other tests' 9:40: a swipe's "ignore the next tap" moment can't reach them.
   beforeEach(() => {

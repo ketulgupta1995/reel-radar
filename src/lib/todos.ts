@@ -895,7 +895,9 @@ export function setTodoMedia(id: string, media: MediaRef[], date?: string): Todo
 
 // ---------------- Focus timer ----------------
 
-export type FocusSession = { todoId: string; date: string; text: string; startedAt: number };
+// `minutes` and `step`: a start with help ("Help me start"), a short time on one small piece of the task.
+export type FocusSession = { todoId: string; date: string; text: string; startedAt: number; minutes?: number; step?: string };
+export const HELP_MINUTES = 10;
 
 const FOCUS_STORAGE_KEY = "reel-radar-focus";
 
@@ -910,11 +912,27 @@ export function getFocusSession(): FocusSession | null {
 }
 
 // Start timing a todo. A session already running for another todo is stopped and recorded first.
-export function startFocus(todo: Todo, date: string, now = Date.now()): FocusSession {
+export function startFocus(todo: Todo, date: string, now = Date.now(), help?: { minutes: number; step?: string }): FocusSession {
   if (getFocusSession()) stopFocus(now);
-  const session = { todoId: todo.id, date, text: todo.text, startedAt: now };
+  const session: FocusSession = { todoId: todo.id, date, text: todo.text, startedAt: now, ...help };
   localStorage.setItem(FOCUS_STORAGE_KEY, JSON.stringify(session));
   return session;
+}
+
+// Help with starting a task: a session of HELP_MINUTES on one small step. A new step joins the task's checklist, except on a
+// repeating task, where it would show on every later day too.
+export function startWithHelp(todo: Todo, date: string, step: string, now = Date.now()): FocusSession {
+  if (step && !todo.dailyId && !todo.subtasks?.some((s) => s.text === step)) addSubtask(todo.id, step, date);
+  return startFocus(todo, date, now, { minutes: HELP_MINUTES, ...(step ? { step } : {}) });
+}
+
+// Past the short time: the same session goes on as an ordinary one, its minutes kept.
+export function keepFocusing(): FocusSession | null {
+  const session = getFocusSession();
+  if (!session) return null;
+  const { minutes: _m, ...rest } = session;
+  localStorage.setItem(FOCUS_STORAGE_KEY, JSON.stringify(rest));
+  return rest;
 }
 
 // End the running session and add its length (rounded to whole minutes) to the todo's time spent.

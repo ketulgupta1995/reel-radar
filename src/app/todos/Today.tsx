@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, startFocus, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
+import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, keepFocusing, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, startFocus, startWithHelp, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
 import { checkInLeft, checkInOpen, dayLine, leftFromEarlier, leftoverHidden, todayCard, withOffers, type LineItem } from "@/lib/plannerToday";
 import { habitsDone } from "@/lib/plannerHabits";
 import { canAutoSchedule, dayWindow } from "@/lib/autoSchedule";
@@ -26,6 +26,7 @@ import { Leftover } from "./Leftover";
 import { WeekCalendar } from "./WeekCalendar";
 import { WrapUp } from "./WrapUp";
 import { FocusScreen } from "./FocusScreen";
+import { StartHelp } from "./StartHelp";
 import { Timeline, type ScheduleActions } from "./Schedule";
 import { useCalendarEvents } from "./CalendarLink";
 import { TaskDetails } from "./TaskDetails";
@@ -100,6 +101,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
   // `line`: on a laptop it opens in its place on the timeline (a task with a time), not in the large window.
   const [openTask, setOpenTask] = useState<{ id: string; date: string; line?: boolean } | null>(null);
   const [focusScreen, setFocusScreen] = useState(false);
+  const [helping, setHelping] = useState<{ todo: Todo; date: string } | null>(null); // Help me start is open for this task
   const [view, setView] = useState<DayView>("line");
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [tray, setTray] = useState(false);
@@ -219,10 +221,18 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
     toggleTodo(t.id, date);
     refresh();
   };
-  const beginFocus = (t: Todo) => {
-    setFocus(startFocus(t, date));
+  const beginFocus = (t: Todo, on = date) => {
+    setFocus(startFocus(t, on));
     setFocusScreen(true);
     refresh(); // a session stopped by this one has just been recorded
+  };
+  const help = (t: Todo, on = date) => setHelping({ todo: t, date: on });
+  const beginHelped = (step: string) => {
+    setFocus(startWithHelp(helping!.todo, helping!.date, step));
+    setHelping(null);
+    setTray(false);
+    setFocusScreen(true);
+    refresh();
   };
   const endFocus = (markDone: boolean) => {
     if (!focus) return;
@@ -296,7 +306,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
   };
   // Opening the one that is open on the timeline closes it again.
   const open = (t: Todo) => setOpenTask((o) => (o?.line && o.id === t.id ? null : { id: t.id, date, line: t.start !== undefined }));
-  const rows: RowActions = { onTick: tick, onFocus: beginFocus, onOpen: open, onSwipeDone: swipeDone, onSwipeTomorrow: toTomorrow };
+  const rows: RowActions = { onTick: tick, onFocus: (t) => beginFocus(t), onHelp: (t) => help(t), onOpen: open, onSwipeDone: swipeDone, onSwipeTomorrow: toTomorrow };
 
   keys.current = (e) => {
     if (e.key === "n" || e.key === "/") {
@@ -392,7 +402,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
       look={!laptop ? "sheet" : onLine ? "inline" : "window"}
       onClose={() => setOpenTask(null)}
       onChanged={refresh}
-      onFocus={beginFocus}
+      onFocus={(t) => beginFocus(t, openedDate)}
+      onHelp={(t) => help(t, openedDate)}
       onFinish={(t) => {
         if (openedDate === date) return tick(t);
         toggleTodo(t.id, openedDate);
@@ -407,7 +418,7 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
   const session = isToday ? focus : null;
   const card =
     atNow?.todo || session ? (
-      <CurrentCard todo={atNow?.todo ?? null} end={atNow?.end ?? now} now={now} focus={session} onOpen={open} onFinish={tick} onFocus={beginFocus} onStopFocus={endFocus} onOpenFocus={() => setFocusScreen(true)} />
+      <CurrentCard todo={atNow?.todo ?? null} end={atNow?.end ?? now} now={now} focus={session} onOpen={open} onFinish={tick} onFocus={(t) => beginFocus(t)} onHelp={(t) => help(t)} onStopFocus={endFocus} onOpenFocus={() => setFocusScreen(true)} />
     ) : (
       isToday && done
     );
@@ -550,7 +561,8 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
         </div>
       )}
       {burst > 0 && <Celebration key={burst} />}
-      {focus && focusScreen && <FocusScreen session={focus} onClose={() => setFocusScreen(false)} onStop={endFocus} onChanged={refresh} />}
+      {helping && <StartHelp todo={helping.todo} onStart={beginHelped} onClose={() => setHelping(null)} />}
+      {focus && focusScreen && <FocusScreen session={focus} onClose={() => setFocusScreen(false)} onStop={endFocus} onKeepGoing={() => setFocus(keepFocusing())} onChanged={refresh} />}
     </div>
   );
 }

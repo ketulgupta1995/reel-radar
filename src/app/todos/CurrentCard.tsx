@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULT_DURATION, loadTodos, sortTodos, type FocusSession, type Todo } from "@/lib/todos";
+import { DEFAULT_DURATION, loadTodos, postponeCount, SLIPPING_AFTER, sortTodos, type FocusSession, type Todo } from "@/lib/todos";
 import { dayProgress } from "@/lib/plannerToday";
 import { tagColor, tagLabel } from "@/lib/plannerSettings";
 import { Icon } from "./Icon";
@@ -28,10 +28,15 @@ export function useClock(on: boolean): number {
   return ms;
 }
 
-// A focus session's clock: time left of the block's planned length, or time spent when it has none.
+// A focus session's clock: time left of its own short time (a start with help) or of the block's planned length, or time
+// spent when it has neither.
 export function focusClock(session: FocusSession, nowMs: number) {
   const todo = loadTodos(session.date).find((t) => t.id === session.todoId);
   const elapsed = Math.max(0, (nowMs - session.startedAt) / 1000);
+  if (session.minutes) {
+    const left = session.minutes * 60 - elapsed;
+    return { todo, over: left <= 0, clock: `${left < 0 ? "+" : ""}${fmtClock(left)}`, note: left <= 0 ? `past your ${session.minutes} minutes` : `left of ${session.minutes} minutes` };
+  }
   const spentBefore = (todo?.spent ?? 0) * 60;
   const planned = todo?.start !== undefined ? (todo.duration ?? DEFAULT_DURATION) * 60 : null;
   const remaining = planned === null ? null : planned - spentBefore - elapsed;
@@ -112,6 +117,7 @@ export function CurrentCard({
   onOpen,
   onFinish,
   onFocus,
+  onHelp,
   onStopFocus,
   onOpenFocus,
 }: {
@@ -122,6 +128,7 @@ export function CurrentCard({
   onOpen: (todo: Todo) => void;
   onFinish: (todo: Todo) => void;
   onFocus: (todo: Todo) => void;
+  onHelp: (todo: Todo) => void;
   onStopFocus: (markDone: boolean) => void;
   onOpenFocus: () => void;
 }) {
@@ -145,6 +152,7 @@ export function CurrentCard({
           text
         )}
       </h2>
+      {f && focus!.step && <p className="mt-1 break-words text-sm font-bold">{focus!.step}</p>}
       <NowLine now={now} inCard />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
@@ -175,6 +183,11 @@ export function CurrentCard({
                 <Icon name="play" />
                 Focus
               </button>
+              {postponeCount(todo!) >= SLIPPING_AFTER && (
+                <button onClick={() => onHelp(todo!)} className={LINED}>
+                  Help me start
+                </button>
+              )}
             </>
           )}
         </div>
