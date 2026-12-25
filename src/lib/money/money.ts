@@ -9,9 +9,8 @@ import { normalizeName } from "@/lib/money/payeeName";
 import { deleteAllSavings, restoreSavings, savingsBackup, type SavingsDoc } from "@/lib/money/savings";
 import type { StatementRow } from "@/lib/money/gpayStatement";
 
-// The Money app: spending, income and limits, for you and the family members whose spending you pay
-// back. A family member's spending is logged under their name; the money you send them is logged
-// as a "settlement", so what you still owe them is their spending minus what you've sent.
+// The Money app: your spending, income and limits, and whom the spending was for. Money you send a family member is
+// a "settlement" and counts as spent on them; what they buy with it is theirs and isn't counted.
 
 export type CategoryId =
   | "food"
@@ -39,19 +38,19 @@ export const CATEGORIES: { id: CategoryId; label: string; keywords: string[] }[]
   { id: "bills", label: "Bills & recharge", keywords: ["recharge", "electricity", "airtel", "jio", "vodafone", "broadband", "insurance", "rent", "bill", "mahavitaran", "gas", "uidai", "municipal"] },
   { id: "personal", label: "Personal care", keywords: ["dry clean", "cleaners", "laundry", "salon", "parlour", "parlor", "spa", "beauty", "tailor"] },
   { id: "education", label: "Education", keywords: ["school", "college", "university", "vidyapeeth", "academy", "classes", "course", "books"] },
-  { id: "family", label: "Family & friends", keywords: [] },
+  { id: "family", label: "Money sent", keywords: [] },
   { id: "other", label: "Other", keywords: [] },
 ];
 export const categoryOf = (id: CategoryId) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1];
 
-// spend and refund count toward spending; income toward savings; settlements (money you send a
-// family member to cover their spending) pay down what you owe them; transfers count nowhere.
+// spend and refund count toward spending; income toward savings; a settlement is money you sent a family member and counts
+// as spending on them (what they buy with it doesn't, see isTheirs); transfers count nowhere.
 export type Kind = "spend" | "refund" | "income" | "settlement" | "transfer";
 export const KINDS: { id: Kind; label: string }[] = [
   { id: "spend", label: "Spent" },
   { id: "refund", label: "Refund" },
   { id: "income", label: "Income" },
-  { id: "settlement", label: "Paid back" },
+  { id: "settlement", label: "Sent to family" },
   { id: "transfer", label: "Don’t count" },
 ];
 
@@ -71,7 +70,7 @@ export type Txn = {
   payee: string;
   category: CategoryId;
   kind: Kind;
-  personId: string; // whose spending it is; for a settlement, who was paid back
+  personId: string; // who paid; for a settlement, who it was sent to
   note?: string;
   source: "manual" | "cash" | "gpay" | "paytm"; // "cash": logged by hand as paid in cash
   // All additive (Dec 2026); an older tab keeps them, since it merges payments whole.
@@ -82,8 +81,9 @@ export type Txn = {
   unknown?: true; // stands for money that left the bank with no record
   offLimit?: true; // left out of your own limit, on purpose (still spent, and still in its month)
   sorted?: true; // its category was picked by hand for a payee that varies
-  home?: boolean; // for the family home (true) or yourself (false), when you said; else see homeOf (moneyPlan)
-  owedAfter?: number; // on a payment to family: what is still owed after it (none = it settled everything)
+  home?: boolean; // for the family (true) or yourself (false), when you said; else see whoOf (moneyPlan)
+  member?: string; // for this one family member (`home` is true too, for older tabs)
+  owedAfter?: number; // from when the app counted what you owed; kept so old copies still read
   batch?: string; // the import that brought it in: `<app>:<person>:<ms>`
   typed?: { id: string; payee: string; source: Txn["source"]; category: CategoryId; date?: string; note?: string; time?: string }; // the hand-typed payment this imported one replaced
   updatedAt: number;
@@ -94,8 +94,9 @@ export type Txn = {
 //   "salaryDay" the day it comes; "salary:<YYYY-MM>" it came that month (value = how much, `at` = from
 //   when it counts in the bank balance); "cover:<app>:<person>:<YYYY-MM>" the last day of that month a
 //   statement covers; "notbill:<payee>" not a monthly bill; "varies:<payee>" asked one payment at a time from `at` on; "setup:money" the first-time questions were answered.
-//   "target" what you want to have one day; "budget:home" the family home's part of a month; "home:<payee>" 1 for the family home,
+//   "target" what you want to have one day; "budget:home" the family's part of a month; "home:<payee>" 1 for the family,
 //   0 for you; "moved:<holding>:<YYYY-MM>" money put into an account from the bank (`at` = when; under 0 = taken out);
+//   "raise" % the salary is taken to rise each year, "grow" and "grow:funds" % a year for the target (else worked out);
 //   "spend:from" spending is counted from `at` on (Start fresh);
 //   "about:<fact>" answers the suggestions need; "tip:<id>" 1 done, 2 later (`at` = until), 3 never.
 export type Value = { key: string; value: number; updatedAt: number; at?: number; batch?: string; prev?: number };
@@ -332,7 +333,7 @@ export function reviewQueue(txns: Txn[], rules: Rule[], values: Value[] = []): R
   for (const t of txns) {
     const key = normalizeName(t.payee);
     const since = varies.get(key);
-    if (!isImported(t) || !spentOf(t) || !key || t.sorted || (since === undefined && ruled.has(key))) continue;
+    if (!isImported(t) || !spentOf(t) || t.kind === "settlement" || !key || t.sorted || (since === undefined && ruled.has(key))) continue;
     const choices = categoryMatches(t.payee);
     if (since === undefined && t.category !== "other" && choices.length < 2) continue;
     if (since !== undefined && t.date < since) continue;
@@ -477,8 +478,13 @@ export const importTxns = (txns: Txn[]): void => writeTxns(txns);
 
 // ---------------- Summaries ----------------
 
-// What a transaction adds to spending: refunds take it back off.
-export const spentOf = (t: Txn) => (t.kind === "spend" ? t.amount : t.kind === "refund" ? -t.amount : 0);
+// A payment from a family member's own statement. You record what you send them, so what they buy with it isn't counted again.
+// One you typed under their name is yours, spent on them.
+export const isTheirs = (t: Txn) => t.personId !== ME && t.kind !== "settlement" && isImported(t) && !/^(gpay|paytm):me:/.test(t.batch ?? "");
+// Typed without saying who got it.
+export const unnamed = (t: Pick<Txn, "payee">) => ["cash", "payment", ""].includes(normalizeName(t.payee));
+// What a transaction adds to your spending: refunds take it back off.
+export const spentOf = (t: Txn) => (isTheirs(t) ? 0 : t.kind === "spend" || (t.kind === "settlement" && t.personId !== ME) ? t.amount : t.kind === "refund" ? -t.amount : 0);
 const round = (n: number) => Math.round(n * 100) / 100;
 
 export type MonthSummary = {
@@ -511,47 +517,6 @@ export function summarize(txns: Txn[], month: string, settings: MoneySettings): 
     if (t.kind === "settlement" && t.personId !== ME) paidTo[t.personId] = round((paidTo[t.personId] ?? 0) + t.amount);
   }
   return { spent: round(spent), cash: round(cash), income: round(income), saved: round(income - spent), byCategory, byPerson, paidTo };
-}
-
-// `spentSince`: what they've spent after it, plus what that payment left owed.
-export type LastPayment = { date: string; time?: string; amount: number; spentSince: number };
-
-// The day you last paid each family member back, what you paid them that day, and what they've
-// spent after it. Spending that day before the payment (or with no time) counts as covered by it.
-export function lastPayments(txns: Txn[]): Record<string, LastPayment> {
-  const at = (t: Txn) => `${t.date} ${t.time ?? ""}`;
-  const last: Record<string, Txn> = {};
-  for (const t of txns) {
-    if (t.kind !== "settlement" || t.personId === ME) continue;
-    if (!last[t.personId] || at(t) > at(last[t.personId])) last[t.personId] = t;
-  }
-  const out: Record<string, LastPayment> = {};
-  for (const [personId, payment] of Object.entries(last)) {
-    let amount = 0;
-    let spentSince = payment.owedAfter ?? 0;
-    for (const t of txns) {
-      if (t.personId !== personId) continue;
-      if (t.kind === "settlement" && t.date === payment.date) amount += t.amount;
-      else if (at(t) > at(payment)) spentSince += spentOf(t);
-    }
-    out[personId] = { date: payment.date, time: payment.time, amount: round(amount), spentSince: round(spentSince) };
-  }
-  return out;
-}
-
-// What you owe each family member: what they've spent since you last paid them, since each
-// payment covers what they'd spent up to then (see lastPayments), or all they've spent if you
-// never have. Earlier months you never imported don't matter that way.
-export function balances(txns: Txn[]): Record<string, number> {
-  const paid = lastPayments(txns);
-  const owed: Record<string, number> = {};
-  for (const t of txns) {
-    if (t.personId === ME || paid[t.personId]) continue;
-    const s = spentOf(t);
-    if (s) owed[t.personId] = round((owed[t.personId] ?? 0) + s);
-  }
-  for (const [personId, p] of Object.entries(paid)) owed[personId] = p.spentSince;
-  return owed;
 }
 
 // Whose statement it looks like, from the email printed at its top: the person whose first name
@@ -594,9 +559,10 @@ export const exportMoney = (): void =>
 const csvCell = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 
 // One row per transaction, oldest first, for a spreadsheet. "Spending" is what it adds to spending
-// (a refund is negative; income, paying back and transfers are 0).
-export function moneyCsv(txns: Txn[], people: Person[]): string {
-  const header = ["Date", "Time", "Type", "Amount", "Spending", "Category", "Payee", "Whose", "Note", "Source"];
+// (a refund is negative; income, transfers and a family member's own payments are 0).
+// `whoFor` names whom a payment that counts was for (it lives with the screens' words).
+export function moneyCsv(txns: Txn[], whoFor: (t: Txn) => string): string {
+  const header = ["Date", "Time", "Type", "Amount", "Spending", "Category", "Payee", "For", "Note", "Source"];
   const rows = txns
     .slice()
     .reverse()
@@ -608,7 +574,7 @@ export function moneyCsv(txns: Txn[], people: Person[]): string {
       spentOf(t),
       categoryOf(t.category).label,
       t.payee,
-      t.personId === ME ? "Me" : people.find((p) => p.id === t.personId)?.name ?? "Removed person",
+      whoFor(t),
       t.note ?? "",
       t.source,
     ]);
@@ -616,12 +582,12 @@ export function moneyCsv(txns: Txn[], people: Person[]): string {
 }
 
 // With a byte-order mark, so Excel reads names and ₹ correctly.
-export const exportMoneyCsv = (): void =>
-  download(`money-transactions-${getTodayDate()}.csv`, "\uFEFF" + moneyCsv(loadAllTxns(), peopleOf(loadSettings())), "text/csv");
+export const exportMoneyCsv = (whoFor: (t: Txn) => string): void =>
+  download(`money-transactions-${getTodayDate()}.csv`, "\uFEFF" + moneyCsv(loadAllTxns(), whoFor), "text/csv");
 
 // A payment from a backup file is untrusted: only these extra fields are kept, and only in the right shape.
 function cleanExtras(t: Txn): Txn {
-  const { saved, cashOut, dir, oneOff, unknown, offLimit, sorted, home, owedAfter, batch, typed, ...rest } = t;
+  const { saved, cashOut, dir, oneOff, unknown, offLimit, sorted, home, member, owedAfter, batch, typed, ...rest } = t;
   const was = typed && typeof typed === "object" && [typed.id, typed.payee].every((x) => typeof x === "string") && ["manual", "cash", "gpay", "paytm"].includes(typed.source);
   return {
     ...rest,
@@ -633,6 +599,7 @@ function cleanExtras(t: Txn): Txn {
     ...(offLimit === true && { offLimit }),
     ...(sorted === true && { sorted }),
     ...(typeof home === "boolean" && { home }),
+    ...(typeof member === "string" && member.length <= 120 && { member }),
     ...(typeof owedAfter === "number" && owedAfter > 0 && Number.isFinite(owedAfter) && { owedAfter }),
     ...(typeof batch === "string" && batch.length <= 120 && { batch }),
     ...(was && { typed }),

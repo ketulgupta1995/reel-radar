@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { ME, monthOf, peopleOf } from "@/lib/money/money";
-import { keptRows, keptTotal, owedTo, sources, type MoneyData } from "@/lib/money/moneyNow";
-import { catchUp } from "@/lib/money/moneySpend";
+import { keptRows, keptTotal, sources, type MoneyData } from "@/lib/money/moneyNow";
+import { FAMILY } from "@/lib/money/moneyPlan";
+import { catchUp, entriesFor } from "@/lib/money/moneySpend";
 import { tips } from "@/lib/money/moneyTips";
 import { recurringChecklist } from "@/lib/money/savingsMath";
 import { things } from "../CatchUp";
@@ -11,7 +12,7 @@ import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell } from "../shared";
 import { LineLink } from "../ui";
 import { useMoney } from "../useMoney";
-import { day, listed, monthName, rs } from "../format";
+import { day, monthName, rs } from "../format";
 import { nameOf } from "../words";
 
 // Everything that isn't Now, Spending or Money, each with where it stands (a laptop has them in its rail).
@@ -20,7 +21,7 @@ export default function MorePage() {
   if (!data) return <MoneyShell active="more" />;
   const month = monthOf(data.today);
   const bills = recurringChecklist(data.savings.recurring, month, data.savings.ticks, data.txns);
-  const owed = owedTo(data);
+  const spent = entriesFor(data, month, FAMILY).reduce((n, e) => n + e.amount, 0);
   const family = peopleOf(data.settings).length > 1;
   const kept = keptRows(data).length;
   const todo = catchUp(data).length;
@@ -37,7 +38,7 @@ export default function MorePage() {
         <LineLink href="/money/payments" icon="file" title="Payments" sub="Search every month" />
         <LineLink href="/money/bills" icon="bills" title="Bills and SIPs" sub={bills.total ? `${bills.paid} of ${bills.total} paid in ${monthName(month)}` : "Rent, subscriptions and SIPs"} />
         <LineLink href="/money/accounts" icon="wallet" title="Accounts" sub="Balances, FDs and funds" />
-        {family && <LineLink href="/money/family" icon="family" title="Family" sub={owed.length ? `You owe ${listed(owed.map((o) => `${o.name.split(" ")[0]} ${rs(o.amount)}`))}` : "You owe nobody"} />}
+        {family && <LineLink href="/money/family" icon="family" title="Family" sub={`${rs(spent)} spent in ${monthName(month)}`} />}
         <LineLink href="/money/savings/expenses" icon="calendar" title="Big expenses" sub={kept ? `${rs(keptTotal(data))} kept for ${kept === 1 ? "one" : kept}` : "Insurance, a trip, a new phone"} />
         <LineLink href="/money/settings" icon="gear" title="Settings" sub="Target, salary, reminders, backup" />
       </nav>

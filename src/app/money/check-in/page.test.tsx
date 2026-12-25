@@ -37,7 +37,7 @@ describe("the weekly check-in", () => {
     expect(happened.getByText("Left the bank in all").parentElement!.textContent).toContain("₹10,000");
     const where = card("Where did the ₹8,000 go?");
     expect(where.getByRole("link", { name: "Or import a statement to find it" })).toBeTruthy();
-    fireEvent.click(where.getByRole("button", { name: "Family home" }));
+    fireEvent.click(where.getByRole("button", { name: "Family" }));
     fireEvent.click(button("Done for this week"));
     expect(savedSavings().holdings[0].balances!.at(-1)).toEqual({ at: at("2026-12-24", "12:00"), value: 70000 });
     expect(savedTxns().find((t) => t.payee !== "Cafe")).toMatchObject({ amount: 8000, home: true, unknown: true });

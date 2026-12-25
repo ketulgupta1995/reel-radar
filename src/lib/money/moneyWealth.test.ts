@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bank, data, val } from "@/test/money";
-import { everything, heldGroups, isLocked, monthsTo, targetPlan, yearChange } from "./moneyWealth";
+import { bank, big, data, pay, val } from "@/test/money";
+import { assumed, everything, heldGroups, isLocked, lasts, monthsTo, targetPlan, yearChange, yourPlan } from "./moneyWealth";
 import type { Holding, Snapshot } from "./savings";
 import { withFdValues } from "./savingsMath";
 
@@ -50,18 +50,55 @@ describe("this year", () => {
 
 describe("the target", () => {
   const d = (values: ReturnType<typeof val>[]) => build([h("Fund", "mutual-funds")], snaps("Fund", { "2026-12": 1000000 }), values);
-  it("says when you'll be there, and how much sooner with more each month", () => {
-    expect(monthsTo(100, 200, 0)).toBe(0);
-    expect(monthsTo(1010000, 1000000, 5000)).toBe(1); // 5,000 grown and 5,000 added
-    expect(monthsTo(100, 0, 0)).toBeNull();
-    const t = targetPlan(d([val("target", 2000000), val("goal", 20000)]))!;
-    expect(t).toMatchObject({ share: 0.5, reached: false, extra: 10000 });
-    expect(t.sooner! < t.month!).toBe(true);
+  const T0 = { save: 10000, raise: 0, buy: 0, buyAt: 12, off: 0 };
+  const still = [val("grow", 0), val("inflation", 0)]; // nothing grows and no price rises, so the sums can be done by hand
+  it("counts what is saved, bought and spent on the way", () => {
+    const flat = d(still);
+    expect(monthsTo(flat, 1000000, T0)).toBe(0);
+    expect(monthsTo(flat, 1100000, T0)).toBe(10);
+    expect(monthsTo(flat, 1100000, { ...T0, save: 0 })).toBeNull();
+    expect(monthsTo(flat, 1100000, { ...T0, buy: 50000, buyAt: 6 })).toBe(15);
+    expect(monthsTo(flat, 1100000, { ...T0, buy: 50000, buyAt: 11 })).toBe(10); // there before it is bought
+    expect(monthsTo(flat, 1100000, { ...T0, off: 2 }, 20000)).toBe(16); // two months cost 40,000 and save nothing
+    expect(monthsTo(flat, 1300000, { ...T0, raise: 50 })).toBe(24); // 11 at 10,000, 12 at 15,000, one at 22,500
+  });
+  it("takes off big expenses when they are due, yearly ones every year, and paid ones never", () => {
+    const flat = d(still);
+    const due = (...expenses: ReturnType<typeof big>[]) => monthsTo({ ...flat, savings: { ...flat.savings, expenses } }, 1200000, T0);
+    expect(due()).toBe(20);
+    expect(due(big("Trip", 30000, "2027-03"))).toBe(23);
+    expect(due(big("Fees", 20000, "2027-03", { yearly: true }))).toBe(24);
+    expect(due(big("Late", 30000, "2026-10"))).toBe(23); // still to pay: it comes out next month
+    expect(due(big("Done", 30000, "2027-03", { paidOn: "2026-12-01" }))).toBe(20);
+  });
+  it("moves the target with prices, and grows money at its own accounts' rates", () => {
+    expect(monthsTo(d([val("grow", 0), val("inflation", 6)]), 1100000, T0)!).toBeGreaterThan(10);
+    expect(assumed(d([]))).toEqual({ grow: 6, funds: 6, prices: 5, raise: 5 });
+    expect(assumed(d([val("grow:funds", 9), val("raise", 0), val("inflation", 4)]))).toEqual({ grow: 9, funds: 9, prices: 4, raise: 0 });
+    // 8% before 31.2% tax, 7% tax-free, 3% before tax, and 6% before tax in the sweep-in FD.
+    const rate = (x: Holding) => assumed(build([x], snaps(x.id, { "2026-12": 100000 }), [val("taxSlab", 30)])).grow;
+    expect([rate(h("a", "bank", { rate: 8 })), rate(h("PPF", "pf-ppf")), rate(h("b", "bank")), rate(bank([], { everyday: 0 }))]).toEqual([5.5, 7, 2.1, 4.1]);
+    expect(assumed(build([], [])).grow).toBe(4.1);
+  });
+  it("gives the date with raises and without", () => {
+    const x = d([val("target", 5000000), val("goal", 20000)]);
+    const t = targetPlan(x)!;
+    expect(t).toMatchObject({ share: 0.2, reached: false, raise: 5 });
+    expect(t.month! < t.flat!).toBe(true);
+    expect(yourPlan(x)).toEqual({ save: 20000, raise: 5, buy: 0, buyAt: 12, off: 0 });
   });
   it("is null without one, and has no date when it is too far", () => {
     expect(targetPlan(d([]))).toBeNull();
     expect(targetPlan(d([val("target", 900000)]))).toMatchObject({ reached: true, month: "2026-12" });
     expect(targetPlan(d([val("target", 9e11)]))).toMatchObject({ month: null });
+  });
+});
+
+describe("with no pay", () => {
+  it("says how long the bank and FDs last, then shares, never PF", () => {
+    const x = build([h("Savings", "bank"), h("Fund", "mutual-funds"), h("PPF", "pf-ppf")], [...snaps("Savings", { "2026-12": 95000 }), ...snaps("Fund", { "2026-12": 30000 }), ...snaps("PPF", { "2026-12": 900000 })]);
+    expect(lasts(x)).toBeNull();
+    expect(lasts({ ...x, txns: [pay("2026-11-05", "Shop", 10000)] })).toEqual({ usual: 10000, ready: 95000, months: 9, market: 30000, more: 3 });
   });
 });
 

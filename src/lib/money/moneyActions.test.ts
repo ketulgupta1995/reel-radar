@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SALARY_BANK, TODAY, VALUES, endPage, meera, savedSavings, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { at, bank, big, pay, upi, val } from "@/test/money";
 import { CASH_ID } from "./savings";
-import { answerTip, explainMissing, finishSetup, loadMoneyData, pastImports, payFamily, placeMissing, saveAbout, saveImport, saveMonth, typeBalance, undoImport } from "./moneyActions";
+import { answerTip, explainMissing, finishSetup, loadMoneyData, pastImports, placeMissing, saveAbout, saveImport, saveMonth, typeBalance, undoImport } from "./moneyActions";
 import { balanceOf, freeToSpend, gaps } from "./moneyNow";
 import { answerTo, aboutYou } from "./moneyTips";
 
@@ -37,12 +37,6 @@ it("keeps cash as its own count when you already count it", () => {
   explainMissing("cash");
   expect(savedSavings().holdings[1].balances).toHaveLength(1);
   expect(balanceOf(loadMoneyData(), "cash")!.value).toBe(1100); // the cash taken out joins what was counted
-});
-
-it("pays family, and keeps what stays owed", () => {
-  seedMoney({ people: [meera] });
-  expect(payFamily(meera, 500)).not.toHaveProperty("owedAfter");
-  expect(payFamily(meera, 500, 200)).toMatchObject({ kind: "settlement", owedAfter: 200 });
 });
 
 describe("an import", () => {

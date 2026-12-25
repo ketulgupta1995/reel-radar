@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { CATEGORIES, monthOf, peopleOf, setValue, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { CATEGORIES, monthOf, peopleOf, setValue, unnamed, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
 import { monthFlow, monthGaps, payeesIn, usualBy } from "@/lib/money/moneyNow";
 import { shiftMonth } from "@/lib/money/savingsMath";
 import { EditPayment } from "../../EditPayment";
@@ -40,7 +40,7 @@ export default function CategoryPage() {
   const spent = flow.byCategory[id] ?? 0;
   const u = usual?.byCategory[id] ?? 0;
   const diff = spent - u;
-  const payees = payeesIn(flow, id, usual);
+  const payees = payeesIn(flow, id, usual).map((p) => (unnamed(p) ? { ...p, payee: "No name given" } : p));
   const txns = flow.dailyTxns.filter((t) => t.category === id);
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5));
   const bars = months.map((m) => ({ m, v: monthFlow(data, m).byCategory[id] ?? 0, part: monthGaps(data, m).length > 0 }));
@@ -59,7 +59,7 @@ export default function CategoryPage() {
           <Big>{rs(spent)}</Big>
           {usual && Math.abs(diff) >= 1 && <b className={`text-sm ${diff > 0 ? "text-bf-late" : "text-emerald-300"}`}>{diff > 0 ? "+" : "−"}{rs(Math.abs(diff))} on usual</b>}
         </div>
-        {rose && share > 0.4 && <p className="text-[15px]">{share > 0.8 ? "Almost all" : "Most"} of the rise is <b>{rose.payee}</b>: {times(rose.count)}{Math.round(rose.usualCount) === rose.count ? ", the same number as usual but for more" : rose.usualCount >= 1 ? `, when you usually have ${Math.round(rose.usualCount)}${past ? "" : " by now"}` : ", which is new"}.</p>}
+        {rose && !unnamed({ payee: rose.key }) && share > 0.4 && <p className="text-[15px]">{share > 0.8 ? "Almost all" : "Most"} of the rise is <b>{rose.payee}</b>: {times(rose.count)}{Math.round(rose.usualCount) === rose.count ? ", the same number as usual but for more" : rose.usualCount >= 1 ? `, when you usually have ${Math.round(rose.usualCount)}${past ? "" : " by now"}` : ", which is new"}.</p>}
         <div role="img" aria-label={bars.map((b) => `${monthName(b.m)} ${rs(b.v)}`).join(", ")} className="flex h-[170px] items-end gap-2">
           {bars.map(({ m, v, part }) => (
             <div key={m} className={`flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5 text-xs ${m === month ? "font-extrabold text-gold" : "text-bf-muted"}`}>
@@ -71,7 +71,7 @@ export default function CategoryPage() {
         </div>
         {bars.some((b) => b.part) && <Muted>{listed(bars.filter((b) => b.part).map((b) => monthName(b.m)))} {bars.filter((b) => b.part).length === 1 ? "is" : "are"} dashed because part of it was never imported.</Muted>}
       </Card>
-      {payees.length > 0 && (
+      {payees.some((p) => !unnamed({ payee: p.key })) && (
         <Card title="Who you paid" right={usual && <span className="text-[13px] text-bf-muted">vs usual</span>}>
           <Rows>
             {shown.map((p) => <Payee key={p.key} name={p.payee} count={times(p.count)} amount={p.amount} versus={usual ? versus(p.amount - p.usual, p.usual) : undefined} up={p.amount > p.usual * 1.2} />)}
@@ -80,7 +80,7 @@ export default function CategoryPage() {
         </Card>
       )}
       <Btn wide onClick={() => setAll(!all)} disabled={!txns.length}>{all ? "Hide the payments" : txns.length ? `See ${txns.length === 1 ? "the 1 payment" : `all ${txns.length} payments`}` : "No payments"}</Btn>
-      {all && <Card label="Payments"><Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, peopleOf(data.settings), day(t.date))} onOpen={() => setEditing(t)} />)}</Rows></Card>}
+      {all && <Card label="Payments"><Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, data.settings, day(t.date))} onOpen={() => setEditing(t)} />)}</Rows></Card>}
       {limiting ? (
         <Card label="Limit"><AmountField label={`Limit for ${name.toLowerCase()} each month`} value={limit} note="Saved when you leave the box. Empty it for no limit." onSave={(n) => { setValue(`limit:${id}`, n); setLimiting(false); reload(); }} /></Card>
       ) : (

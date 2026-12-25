@@ -19,7 +19,7 @@ import { Pairs, RenewalAsk } from "../savings/parts";
 
 type Place = "home" | "me" | "saved" | "none";
 const PLACES: { id: Place; label: string; icon?: MoneyIconName }[] = [
-  { id: "home", label: "Family home", icon: "house" },
+  { id: "home", label: "Family", icon: "house" },
   { id: "me", label: "Me", icon: "me" },
   { id: "saved", label: "I moved it to savings", icon: "grow" },
   { id: "none", label: "Leave it as not recorded" },

@@ -16,11 +16,11 @@ const asks = () => screen.getByRole("heading", { level: 1 }).textContent;
 
 describe("sorting imported payments", () => {
   it("files every payment to a payee at a tap, and can take it back", () => {
-    seedMoney({ people: [meera], txns: [upi("2026-12-20", "Zed Traders", 100, { ...other, time: "10:05" }), upi("2026-12-22", "Zed Traders", 200, { ...other, personId: "meera", note: "party" }), upi("2026-12-21", "Quux", 50, other)] });
+    seedMoney({ people: [meera], txns: [upi("2026-12-20", "Zed Traders", 100, { ...other, time: "10:05" }), upi("2026-12-22", "Zed Traders", 200, { ...other, note: "party" }), upi("2026-12-22", "Zed Traders", 70, { ...other, personId: "meera" }), upi("2026-12-21", "Quux", 50, other)] });
     openPage(<SortPage />);
     expect(asks()).toBe("Zed Traders?");
     expect(screen.getByText("1 of 2")).toBeTruthy();
-    expect(screen.getByText("2 payments, ₹300").parentElement!.textContent).toBe("2 payments, ₹300 since 20 December, by Meera");
+    expect(screen.getByText("2 payments, ₹300").parentElement!.textContent).toBe("2 payments, ₹300 since 20 December");
     expect(card("To jog your memory").getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Tue 22 Dec, party₹200", "Sun 20 Dec, 10:05 AM₹100"]);
     fireEvent.click(button("Groceries"));
     expect(savedTxns().filter((t) => t.category === "groceries")).toHaveLength(2);

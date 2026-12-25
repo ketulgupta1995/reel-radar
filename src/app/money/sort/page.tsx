@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ME, categoryOf, fileUnder, isImported, normalizeName, payeeVaries, peopleOf, reviewQueue, unsort, type CategoryId, type ReviewItem } from "@/lib/money/money";
+import { categoryOf, fileUnder, isImported, normalizeName, payeeVaries, reviewQueue, unsort, type CategoryId, type ReviewItem } from "@/lib/money/money";
 import { MoneyIcon } from "../MoneyIcon";
 import { Btn, Muted } from "../ui";
 import { useMoney } from "../useMoney";
 import { clock, day, dayMonth, inr, listed, nearDay, rs } from "../format";
-import { categoryName, nameOf } from "../words";
+import { categoryName } from "../words";
 
 const TILES: CategoryId[] = ["groceries", "food", "shopping", "health", "transport", "bills", "entertainment", "personal", "family"];
 const keyOf = (i: ReviewItem) => (i.one ? i.txns[0].id : normalizeName(i.payee));
@@ -58,8 +58,6 @@ export default function SortPage() {
     );
 
   const dates = item.txns.map((t) => t.date).sort();
-  const people = peopleOf(data.settings);
-  const whose = [...new Set(item.txns.map((t) => t.personId))].filter((id) => id !== ME).map((id) => nameOf(people, id));
   const recent = [...item.txns].sort((a, b) => `${b.date}${b.time ?? ""}`.localeCompare(`${a.date}${a.time ?? ""}`)).slice(0, 3);
   const more = data.txns.filter((t) => isImported(t) && normalizeName(t.payee) === normalizeName(item.payee)).length;
   const guess = item.choices.length ? `Our guess is ${listed(item.choices.map(categoryName)).replace(" and ", " or ")}. ` : "";
@@ -78,7 +76,7 @@ export default function SortPage() {
         <h1 className="break-words text-[34px] font-black leading-[1.1] tracking-tight [font-stretch:112%]">{item.payee}?</h1>
         <p className="mt-2.5 text-[15px] text-bf-muted">
           <b className="text-bf-ink">{item.one ? rs(item.total) : `${item.txns.length} payment${item.txns.length === 1 ? "" : "s"}, ${rs(item.total)}`}</b>{" "}
-          {dates[0] === dates.at(-1) ? `on ${day(dates[0])}` : `since ${dayMonth(dates[0])}`}{item.one && item.txns[0].time ? `, ${clock(item.txns[0].time)}` : ""}{whose.length > 0 && `, by ${listed(whose)}`}
+          {dates[0] === dates.at(-1) ? `on ${day(dates[0])}` : `since ${dayMonth(dates[0])}`}{item.one && item.txns[0].time ? `, ${clock(item.txns[0].time)}` : ""}
         </p>
       </div>
       <div role="group" aria-label={`Category for ${item.payee}`} className="grid grid-cols-3 gap-2.5">

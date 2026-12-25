@@ -7,11 +7,12 @@ import type { StatementRow } from "@/lib/money/gpayStatement";
 import { MAX_NAME } from "@/lib/money/savingsLimits";
 import { loadSavings, saveHolding, saveSnapshots, cleanSavings, type Holding } from "@/lib/money/savings";
 import {
+  isTheirs,
+  spentOf,
   ME,
   addAlias,
   addTxn,
   allMonths,
-  balances,
   guessOwner,
   categorize,
   categoryMatches,
@@ -21,7 +22,6 @@ import {
   deleteTxn,
   fileUnder,
   importTxns,
-  lastPayments,
   loadAllTxns,
   loadMonth,
   loadSettings,
@@ -324,47 +324,22 @@ describe("summaries", () => {
 
   it("totals a month by category and person", () => {
     const s = summarize(txns, "2026-10", settingsWith({ values: [{ key: "income", value: 40000, updatedAt: 1 }] }));
-    expect(s).toEqual({ spent: 1300, cash: 0, income: 43000, saved: 41700, byCategory: { food: 300, shopping: 1000 }, byPerson: { [ME]: 300, k: 1000 }, paidTo: { k: 600 } });
+    expect(s).toEqual({ spent: 1900, cash: 0, income: 43000, saved: 41100, byCategory: { food: 300, other: 600, shopping: 1000 }, byPerson: { [ME]: 300, k: 1600 }, paidTo: { k: 600 } });
     expect(summarize(txns, "2026-09", settingsWith()).paidTo).toEqual({ s: 500 });
+  });
+
+  it("counts money you sent a member, and never what they paid from it", () => {
+    const sent = txn("gpay:1", { amount: 600, kind: "settlement", personId: "k", source: "gpay" });
+    const theirs = txn("gpay:2", { amount: 250, personId: "k", source: "gpay", batch: "gpay:k:1" });
+    const typed = txn("t", { amount: 90, personId: "k" }); // typed under their name in an older version
+    const mine = txn("gpay:3", { amount: 40, personId: "k", source: "gpay", batch: "gpay:me:2" }); // your own statement's
+    expect([sent, theirs, typed, mine].map(spentOf)).toEqual([600, 0, 90, 40]);
+    expect([sent, theirs, typed, mine].map(isTheirs)).toEqual([false, true, false, false]);
   });
 
   it("counts what was paid in cash", () => {
     const s = summarize([txn("a", { amount: 250, source: "cash" }), txn("b", { amount: 50, source: "cash", kind: "refund" }), txn("c", { amount: 900 })], "2026-10", settingsWith());
     expect(s).toMatchObject({ spent: 1100, cash: 200 });
-  });
-
-  it("finds the last payment to each family member and what they've spent since", () => {
-    const k = (id: string, extra: Partial<Txn>) => txn(id, { personId: "k", ...extra });
-    expect(
-      lastPayments([
-        k("old pay", { amount: 900, kind: "settlement", date: "2026-09-10" }),
-        k("before", { amount: 300, date: "2026-10-12", time: "09:00" }),
-        k("no time", { amount: 50, date: "2026-10-12" }),
-        k("pay 1", { amount: 1000, kind: "settlement", date: "2026-10-12", time: "10:00" }),
-        k("pay 2", { amount: 500, kind: "settlement", date: "2026-10-12", time: "15:30" }),
-        k("after", { amount: 400, date: "2026-10-12", time: "18:00" }),
-        k("refund", { amount: 100, kind: "refund", date: "2026-10-20" }),
-        k("later", { amount: 250, date: "2026-10-25" }),
-        txn("s spent", { personId: "s", amount: 70 }),
-        txn("mine", { amount: 999, kind: "settlement" }),
-      ])
-    ).toEqual({ k: { date: "2026-10-12", time: "15:30", amount: 1500, spentSince: 550 } });
-  });
-
-  it("works out what you owe each family member since you last paid them", () => {
-    expect(balances(txns)).toEqual({ k: 0, s: 0 }); // each was paid after what they spent
-    const k = (id: string, extra: Partial<Txn>) => txn(id, { personId: "k", ...extra });
-    expect(
-      balances([
-        k("before", { amount: 9364, date: "2026-10-03" }),
-        k("pay", { amount: 19000, kind: "settlement", date: "2026-10-09", time: "12:27" }),
-        k("after", { amount: 8600, date: "2026-10-20" }),
-        k("refund", { amount: 11, kind: "refund", date: "2026-10-21" }),
-        txn("never paid", { personId: "n", amount: 300 }),
-        txn("refund", { personId: "n", amount: 50, kind: "refund" }),
-        txn("mine", { amount: 999 }),
-      ])
-    ).toEqual({ k: 8589, n: 250 });
   });
 
   it("guesses whose statement it is from its email", () => {
@@ -391,20 +366,19 @@ describe("summaries", () => {
 
 describe("backup", () => {
   it("writes transactions as CSV, oldest first, quoting where needed", () => {
-    const people = [{ id: ME, name: "Me", aliases: [], updatedAt: 0 }, { id: "k", name: "Priya Sharma", aliases: [], updatedAt: 0 }];
     const csv = moneyCsv(
       [
         txn("b", { date: "2026-10-06", payee: 'Joe\'s "Cafe", Pune', category: "food", kind: "refund", amount: 40, personId: "k", note: "line\nbreak" }),
         txn("a", { time: "09:05", amount: 120.5, source: "cash", personId: "gone" }),
         txn("c", { kind: "x" as never }),
       ].reverse().reverse(),
-      people
+      (t) => (t.id === "b" ? "Priya" : "")
     );
     expect(csv.split("\r\n")).toEqual([
-      "Date,Time,Type,Amount,Spending,Category,Payee,Whose,Note,Source",
-      "2026-10-05,,x,100,0,Other,c,Me,,manual",
-      "2026-10-05,09:05,Spent,120.5,120.5,Other,a,Removed person,,cash",
-      '2026-10-06,,Refund,40,-40,Food & dining,"Joe\'s ""Cafe"", Pune",Priya Sharma,"line\nbreak",manual',
+      "Date,Time,Type,Amount,Spending,Category,Payee,For,Note,Source",
+      "2026-10-05,,x,100,0,Other,c,,,manual",
+      "2026-10-05,09:05,Spent,120.5,120.5,Other,a,,,cash",
+      '2026-10-06,,Refund,40,-40,Food & dining,"Joe\'s ""Cafe"", Pune",Priya,"line\nbreak",manual',
     ]);
   });
 

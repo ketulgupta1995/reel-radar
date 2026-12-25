@@ -1,6 +1,6 @@
-import { ME, normalizeName, reviewQueue, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
-import { addDays, balanceOf, keptRows, lastPaid, monthFlow, owedTo, partMonth, period, priceChanges, round, statementGaps, sum, unrecorded, usualBy, whyChanged, type Entry, type MoneyData, type PriceChange, type Source, type Unrecorded } from "@/lib/money/moneyNow";
-import { stillFree } from "@/lib/money/moneyPlan";
+import { ME, normalizeName, reviewQueue, unnamed, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { addDays, balanceOf, keptRows, monthFlow, monthGaps, partMonth, period, priceChanges, round, statementGaps, sum, unrecorded, usualBy, type Entry, type MoneyData, type PriceChange, type Source, type Unrecorded } from "@/lib/money/moneyNow";
+import { FAMILY, monthPlan, stillFree, whoOf } from "@/lib/money/moneyPlan";
 import { daysInMonth, monthOf, recurringActiveIn, shiftMonth, termEnd } from "@/lib/money/savingsMath";
 
 // Around the month's plan (moneyPlan): whether something fits in it, payments you make again and again, what keeps the
@@ -28,7 +28,7 @@ export function repeats(data: MoneyData, most = 3): Repeat[] {
     for (const { part, txn: t } of monthFlow(data, shiftMonth(monthOf(data.today), -m)).entries) {
       if (part !== "daily" || !t || t.date < since || t.kind !== "spend" || t.personId !== ME || t.unknown) continue;
       const name = normalizeName(t.payee);
-      if (!name || name === "cash" || name === "payment") continue;
+      if (unnamed(t)) continue;
       const key = `${name}:${t.amount}`;
       const had = seenBy.get(key);
       seenBy.set(key, had ? { ...had, times: had.times + 1 } : { payee: t.payee, amount: t.amount, category: t.category, source: t.source, times: 1 });
@@ -80,57 +80,110 @@ export type CatchUp =
   | { id: "gap"; gap: Unrecorded }
   | { id: "payday" }
   | { id: `statement:${string}`; source: Source & { days: number } }
-  | { id: "sort"; payees: number; total: number }
-  | { id: `owed:${string}`; person: { id: string; name: string }; amount: number; since?: string };
+  | { id: "sort"; payees: number; total: number };
 
 // The few things that keep the numbers right, in the order worth doing them.
 export function catchUp(data: MoneyData): CatchUp[] {
   const bank = balanceOf(data, "bank");
   const gap = unrecorded(data);
   const sort = reviewQueue(data.txns, data.settings.rules, data.settings.values);
-  const paid = lastPaid(data.txns);
   return [
     ...(!bank || bank.daysOld >= 7 ? [{ id: "balance" as const, expected: bank?.value ?? null, days: bank?.daysOld ?? null }] : []),
     ...(gap && Math.abs(gap.missing) >= 100 ? [{ id: "gap" as const, gap }] : []),
     ...(!period(data).set ? [{ id: "payday" as const }] : []),
     ...statementGaps(data).map((source) => ({ id: `statement:${source.key}` as const, source })),
     ...(sort.length ? [{ id: "sort" as const, payees: sort.length, total: sum(sort, (i) => i.total) }] : []),
-    ...owedTo(data).map(({ id, name, amount }) => ({ id: `owed:${id}` as const, person: { id, name }, amount, since: paid[id] })),
   ];
 }
 
 // ---------------- A month, day by day ----------------
 
-export type DayBar = { date: string; amount: number; payees: string[] };
+export type DayBar = { date: string; amount: number; categories: CategoryId[] };
 
-// Everyday spending on each day of a month, with who got the most of it first.
-export function dayBars(data: MoneyData, month: string): DayBar[] {
-  const days = Array.from({ length: daysInMonth(month) }, (_, n): DayBar & { by: Map<string, number> } => ({ date: `${month}-${String(n + 1).padStart(2, "0")}`, amount: 0, payees: [], by: new Map() }));
-  for (const e of monthFlow(data, month).entries) {
+// Everyday spending on each day of a month, with what took the most of it first.
+export function dayBars(data: MoneyData, month: string, who = ALL): DayBar[] {
+  const days = Array.from({ length: daysInMonth(month) }, (_, n): DayBar & { by: Map<CategoryId, number> } => ({ date: `${month}-${String(n + 1).padStart(2, "0")}`, amount: 0, categories: [], by: new Map() }));
+  for (const e of entriesFor(data, month, who)) {
     if (e.part !== "daily") continue;
     const d = days[Number(e.date.slice(8)) - 1];
     d.amount = round(d.amount + e.amount);
-    d.by.set(e.payee, (d.by.get(e.payee) ?? 0) + e.amount);
+    d.by.set(e.category, (d.by.get(e.category) ?? 0) + e.amount);
   }
-  return days.map(({ by, ...d }) => ({ ...d, payees: [...by].sort((a, b) => b[1] - a[1]).map(([name]) => name) }));
+  return days.map(({ by, ...d }) => ({ ...d, categories: [...by].sort((a, b) => b[1] - a[1]).map(([id]) => id) }));
 }
 
-export type Change = { id: CategoryId; amount: number; usual: number; diff: number; why: string };
+// ---------------- Against the month before ----------------
+
+// `who`: ALL, or what whoOf (moneyPlan) says: FAMILY, a member, ME. FAMILY here takes in its members.
+export const ALL = "all";
+const isFor = (data: MoneyData, who: string) => (e: Entry) => {
+  if (who === ALL) return true;
+  if (e.txn?.unknown && e.txn.home === undefined) return false; // nobody said for whom
+  const w = whoOf(data, e.txn ?? e);
+  return w === who || (who === FAMILY && w !== ME);
+};
+export const entriesFor = (data: MoneyData, month: string, who: string): Entry[] => monthFlow(data, month).entries.filter(isFor(data, who));
+
+export type Base = { kind: "last" | "usual"; months: string[]; day: number }; // what a month is held against, up to this day of it
+
+// The same days of the month before; once there are three whole months, their average. Null when the month before has nothing to
+// compare with. A month counts when it isn't from before Start fresh and its statements reach that day.
+export function baseOf(data: MoneyData, month: string): Base | null {
+  const day = month < monthOf(data.today) ? 31 : Number(data.today.slice(8));
+  const whole = (m: string) => !partMonth(data, m) && monthFlow(data, m).entries.length > 0 && monthGaps(data, m).every((s) => (s.months.get(m)?.day ?? 0) >= Math.min(day, daysInMonth(m)));
+  const months = [1, 2, 3].map((n) => shiftMonth(month, -n));
+  if (months.every(whole)) return { kind: "usual", months, day };
+  return whole(months[0]) ? { kind: "last", months: [months[0]], day } : null;
+}
+
+export type Change = { id: CategoryId; amount: number; usual: number; diff: number; more: number; who: string | null }; // more: payments over (or under) the base; who: whom most of the change was for, when it was for several
 
 // Whether a change from usual is worth a word.
 export const differs = (diff: number, usual: number) => Math.abs(diff) >= Math.max(200, usual * 0.08);
 
-// Categories that are up or down on usual, the biggest change first.
-export function whatChanged(data: MoneyData, month: string): Change[] {
+type Tally = { amount: number; usual: number; count: number; usualCount: number; by: Map<string, number> };
+
+// A month against its base, one-offs left out of both: the whole difference, and the categories that differ, the biggest first.
+export function compared(data: MoneyData, month: string, who = ALL): { base: Base; diff: number; changed: Change[] } | null {
+  const base = baseOf(data, month);
+  if (!base) return null;
+  const rows = new Map<CategoryId, Tally>();
+  const add = (m: string, part: number) => {
+    for (const e of entriesFor(data, m, who)) {
+      if (e.part === "oneOff" || (part < 0 && Number(e.date.slice(8)) > base.day)) continue;
+      const r = rows.get(e.category) ?? { amount: 0, usual: 0, count: 0, usualCount: 0, by: new Map() };
+      const w = whoOf(data, e.txn ?? e);
+      if (part > 0) { r.amount += e.amount; r.count += 1; } else { r.usual -= e.amount * part; r.usualCount -= part; }
+      r.by.set(w, (r.by.get(w) ?? 0) + e.amount * part);
+      rows.set(e.category, r);
+    }
+  };
+  add(month, 1);
+  for (const m of base.months) add(m, -1 / base.months.length);
+  const changed = [...rows].map(([id, r]): Change => {
+    const diff = round(r.amount - r.usual);
+    const most = [...r.by].sort((a, b) => (diff > 0 ? b[1] - a[1] : a[1] - b[1]))[0];
+    return { id, amount: round(r.amount), usual: round(r.usual), diff, more: r.count - Math.round(r.usualCount), who: r.by.size > 1 ? most[0] : null };
+  });
+  return { base, diff: round(sum(changed, (c) => c.diff)), changed: changed.filter((c) => differs(c.diff, c.usual)).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)) };
+}
+export const whatChanged = (data: MoneyData, month: string): Change[] => compared(data, month)?.changed ?? [];
+
+export type CategoryRow = { id: CategoryId; amount: number; count: number };
+export function categoriesFor(entries: Entry[]): CategoryRow[] {
+  const rows = new Map<CategoryId, CategoryRow>();
+  for (const e of entries) {
+    const r = rows.get(e.category) ?? { id: e.category, amount: 0, count: 0 };
+    rows.set(e.category, { ...r, amount: round(r.amount + e.amount), count: r.count + 1 });
+  }
+  return [...rows.values()].sort((a, b) => b.amount - a.amount);
+}
+
+// What an ordinary month costs: the average of up to three finished whole months, else the month's budget. Null when nothing says.
+export function usualMonth(data: MoneyData): number | null {
   const now = monthOf(data.today);
-  const flow = monthFlow(data, month);
-  const usual = usualBy(data, month, month < now ? 31 : Number(data.today.slice(8)));
-  if (!usual) return [];
-  return (Object.keys({ ...flow.byCategory, ...usual.byCategory }) as CategoryId[])
-    .map((id) => ({ id, amount: flow.byCategory[id] ?? 0, usual: usual.byCategory[id] ?? 0 }))
-    .map((c) => ({ ...c, diff: round(c.amount - c.usual), why: whyChanged(flow, c.id, usual) }))
-    .filter((c) => differs(c.diff, c.usual))
-    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  const months = [1, 2, 3].map((n) => shiftMonth(now, -n)).filter((m) => !partMonth(data, m) && monthFlow(data, m).entries.length > 0);
+  return months.length ? sum(months, (m) => monthPlan(data, m).spent) / months.length : monthPlan(data, now).budget;
 }
 
 export type Watch = { id: string } & ({ kind: "price"; change: PriceChange } | { kind: "expense"; name: string; due: string; needs: number } | { kind: "fd"; name: string; date: string; holdingId: string } | { kind: "category"; category: CategoryId; diff: number });
@@ -141,10 +194,11 @@ export function monthEnd(data: MoneyData, month: string): MonthEnd {
   const flow = monthFlow(data, month);
   const next = shiftMonth(month, 1);
   const changed = whatChanged(data, month);
-  const up = changed.find((c) => c.diff > 0);
+  const dearer = priceChanges(data, month).filter((c) => c.now > c.was);
+  const up = changed.find((c) => c.diff > 0 && !dearer.some((d) => d.item.category === c.id)); // a dearer bill is said by name
   const soon = shiftMonth(next, 1);
   const watch: Watch[] = [
-    ...priceChanges(data, month).filter((c) => c.now > c.was).map((change) => ({ id: `price:${change.item.id}`, kind: "price" as const, change })),
+    ...dearer.map((change) => ({ id: `price:${change.item.id}`, kind: "price" as const, change })),
     ...keptRows(data).filter((e) => e.due >= next && e.due <= soon && e.amount > e.keptNow).map((e) => ({ id: `expense:${e.id}`, kind: "expense" as const, name: e.name, due: e.due, needs: e.amount - e.keptNow })),
     ...data.savings.holdings.flatMap((h) => {
       const end = h.fd && !h.fd.autoRenew && !h.archivedMonth && !h.useAtEnd ? termEnd(h.fd, data.today, 0)?.date : undefined;

@@ -3,16 +3,16 @@
 import { useState } from "react";
 import { ME, monthOf, peopleOf, type CategoryId, type Txn } from "@/lib/money/money";
 import { monthFlow, priceChanges, type MoneyData, type MonthFlow } from "@/lib/money/moneyNow";
-import { monthPlan } from "@/lib/money/moneyPlan";
+import { monthPlan, whoOf } from "@/lib/money/moneyPlan";
 import { EditPayment } from "../../EditPayment";
 import { MoneyShell, Sheet } from "../../shared";
 import { Bar, COLORS, Card, Muted, Rows, SplitBar, TextLink } from "../../ui";
 import { useMoney } from "../../useMoney";
 import { day, rs } from "../../format";
-import { TxnRow, about, categoryName, nameOf } from "../../words";
+import { TxnRow, about, categoryName, whoName } from "../../words";
 import { CategoryBars, nameIn, useMonthInAddress } from "../parts";
 
-// Where a month's money went: every category against its usual, the limits, whose spending it was, and the one-offs.
+// Where a month's money went: every category against its usual, the limits, whom it was for, and the one-offs.
 export default function WherePage() {
   const { data, reload } = useMoney();
   const [picked] = useMonthInAddress();
@@ -32,7 +32,7 @@ export default function WherePage() {
           <Whose data={data} flow={flow} />
           {flow.oneOffTxns.length > 0 && (
             <Card title="One-offs">
-              <Rows>{flow.oneOffTxns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, people, day(t.date))} onOpen={() => setEditing(t)} />)}</Rows>
+              <Rows>{flow.oneOffTxns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, data.settings, day(t.date))} onOpen={() => setEditing(t)} />)}</Rows>
               <Muted>Counted here, but {flow.oneOffTxns.length === 1 ? "it doesn’t" : "they don’t"} make a normal month look expensive.</Muted>
             </Card>
           )}
@@ -71,12 +71,14 @@ function Limits({ data, flow }: { data: MoneyData; flow: MonthFlow }) {
 const SHADES = [COLORS.free, COLORS.family, COLORS.bills, COLORS.kept, COLORS.have];
 function Whose({ data, flow }: { data: MoneyData; flow: MonthFlow }) {
   const people = peopleOf(data.settings);
-  const rows = Object.entries(flow.byPerson).filter(([, v]) => Math.abs(v) >= 1).sort((a, b) => Number(b[0] === ME) - Number(a[0] === ME) || b[1] - a[1]);
-  if (people.length < 2 || !rows.length) return null;
-  const name = (id: string) => (id === ME ? "You" : nameOf(people, id));
+  const by = new Map<string, number>();
+  for (const e of flow.entries) if (!e.txn?.unknown || e.txn.home !== undefined) by.set(whoOf(data, e.txn ?? e), (by.get(whoOf(data, e.txn ?? e)) ?? 0) + e.amount);
+  const rows = [...by].filter(([, v]) => v >= 1).sort((a, b) => Number(a[0] === ME) - Number(b[0] === ME) || b[1] - a[1]);
+  if (!rows.length) return null;
+  const name = (id: string) => whoName(people, id);
   return (
-    <Card title="Who paid">
-      <SplitBar label="Who paid" parts={rows.map(([id, value], i) => ({ label: name(id), value, color: SHADES[i % SHADES.length] }))} />
+    <Card title="Who it was for">
+      <SplitBar label="Who it was for" parts={rows.map(([id, value], i) => ({ label: name(id), value, color: SHADES[i % SHADES.length] }))} />
       <dl className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-[15px]">{rows.map(([id, v], i) => <div key={id} className="flex items-center gap-2"><span aria-hidden className={`h-2.5 w-2.5 rounded ${SHADES[i % SHADES.length]}`} /><dt className="text-bf-muted">{name(id)}</dt><dd className="font-extrabold tabular-nums">{rs(v)}</dd></div>)}</dl>
     </Card>
   );

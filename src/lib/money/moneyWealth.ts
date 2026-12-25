@@ -1,11 +1,10 @@
 import { valueOf } from "@/lib/money/money";
-import { round, savingAccounts, sum, sweepOf, type MoneyData } from "@/lib/money/moneyNow";
+import { inflationOf, round, savingAccounts, slabTax, sum, sweepOf, type MoneyData } from "@/lib/money/moneyNow";
+import { usualMonth } from "@/lib/money/moneySpend";
 import type { Holding } from "@/lib/money/savings";
-import { categoryOf, fdMatured, holdingValue, monthOf, monthTotals, shiftMonth, termEnd } from "@/lib/money/savingsMath";
+import { afterTax, categoryOf, fdMatured, fdRate, holdingValue, monthOf, monthTotals, monthsBetween, shiftMonth, termEnd } from "@/lib/money/savingsMath";
 
 // Everything you have: how much, how it grew, when it reaches your target, and what of it can be used. Pure, like moneyNow.
-
-export const GROWTH = 6; // % a year it is taken to grow by itself, on top of what you save
 
 export const everything = (data: MoneyData): number => round(sum(savingAccounts(data), (h) => holdingValue(h, monthOf(data.today), data.savings.snapshots)));
 
@@ -50,28 +49,87 @@ export function yearChange(data: MoneyData): YearChange | null {
 
 // ---------------- The target ----------------
 
-export type TargetPlan = { target: number; share: number; reached: boolean; month: string | null; sooner: string | null; extra: number };
+// A target is in today's prices: it moves up with them, and so do the big expenses that come out on the way.
 
-const EXTRA = 10000;
-const FAR = 600; // months: past this, no date is worth saying
+const FUNDS = 6; // % a year for shares, funds and gold, a careful guess
+export const RAISE = 5; // % a year the salary (and what is saved of it) may rise; never certain, so the date without it is always said too
+const PF = 7; // tax-free, for a PF or PPF with no rate typed
+const SWEEP = 6; // before tax, for the sweep-in FD of the account you spend from
+const BANK = 3; // before tax, for any other account with no rate
+const FAR = 720; // months: past this, no date is worth saying
 
-// How many months until it is there, growing at GROWTH and with `each` added every month.
-export function monthsTo(target: number, have: number, each: number): number | null {
-  let total = have;
-  for (let n = 0; n <= FAR; n++) {
-    if (total >= target) return n;
-    total += (total * GROWTH) / 1200 + each;
+const MARKET = new Set(["shares", "mutual-funds", "gold"]);
+const inMarket = (data: MoneyData, h: Holding) => MARKET.has(categoryOf(h, data.savings.categories));
+
+export type Assumed = { grow: number; funds: number; prices: number; raise: number };
+
+// What everything you have grows by in a year, after tax: each account's own rate by its share of the total.
+export function assumed(data: MoneyData): Assumed {
+  const { savings, settings, today } = data;
+  const tax = slabTax(settings);
+  const funds = valueOf(settings, "grow:funds") ?? FUNDS;
+  const rateOf = (h: Holding, value: number): number => {
+    const own = h.fd ? fdRate(h.fd, today) : h.rate;
+    if (own !== undefined) return afterTax(own, tax, h.taxFree);
+    if (inMarket(data, h)) return funds;
+    if (isLocked(h, savings.categories)) return PF;
+    const sweep = h.spend === "bank" && value > 0 ? sweepOf(h, value) / value : 0;
+    return afterTax(SWEEP * sweep + BANK * (1 - sweep), tax);
+  };
+  const held = savingAccounts(data).map((h) => ({ h, value: holdingValue(h, monthOf(today), savings.snapshots) })).filter((x) => x.value > 0);
+  const total = sum(held, (x) => x.value);
+  const own = total ? sum(held, (x) => rateOf(x.h, x.value) * x.value) / total : afterTax(SWEEP, tax);
+  return { grow: valueOf(settings, "grow") ?? Math.round(own * 10) / 10, funds, prices: inflationOf(settings), raise: valueOf(settings, "raise") ?? RAISE };
+}
+
+// `buy` comes out `buyAt` months from now, in today's prices. For the first `off` months nothing is earned and a usual month is spent.
+export type Try = { save: number; raise: number; buy: number; buyAt: number; off: number };
+
+// How many months until everything reaches the target. Null when it doesn't within FAR.
+export function monthsTo(data: MoneyData, target: number, t: Try, usual = usualMonth(data) ?? 0): number | null {
+  const a = assumed(data);
+  const month = monthOf(data.today);
+  const grow = (1 + a.grow / 100) ** (1 / 12);
+  const price = (1 + a.prices / 100) ** (1 / 12);
+  const due = data.savings.expenses.filter((e) => !e.paidOn).map((e) => ({ amount: e.amount, yearly: e.yearly, at: Math.max(1, monthsBetween(month, e.due)) }));
+  let have = everything(data);
+  if (have >= target) return 0;
+  for (let n = 1; n <= FAR; n++) {
+    const cost = price ** n;
+    have *= grow;
+    have += n <= t.off ? -usual * cost : t.save * (1 + t.raise / 100) ** Math.floor(n / 12);
+    for (const e of due) if (e.at === n || (e.yearly && n > e.at && (n - e.at) % 12 === 0)) have -= e.amount * cost;
+    if (t.buy && t.buyAt === n) have -= t.buy * cost;
+    if (have >= target * cost) return n;
   }
   return null;
 }
 
-export function targetPlan(data: MoneyData): TargetPlan | null {
+export const yourPlan = (data: MoneyData): Try => ({ save: valueOf(data.settings, "goal") ?? 0, raise: assumed(data).raise, buy: 0, buyAt: 12, off: 0 });
+
+export type TargetPlan = { target: number; share: number; reached: boolean; month: string | null; flat: string | null; raise: number }; // flat: when the salary never rises
+
+export function targetPlan(data: MoneyData, t: Try = yourPlan(data)): TargetPlan | null {
   const target = valueOf(data.settings, "target");
   if (!target) return null;
   const have = everything(data);
-  const each = valueOf(data.settings, "goal") ?? 0;
-  const at = (n: number | null) => (n === null ? null : shiftMonth(monthOf(data.today), n));
-  return { target, share: have / target, reached: have >= target, month: at(monthsTo(target, have, each)), sooner: at(monthsTo(target, have, each + EXTRA)), extra: EXTRA };
+  const at = (x: Try) => {
+    const n = monthsTo(data, target, x);
+    return n === null ? null : shiftMonth(monthOf(data.today), n);
+  };
+  return { target, share: have / target, reached: have >= target, month: at(t), flat: at({ ...t, raise: 0 }), raise: t.raise };
+}
+
+// How long the money would last with no pay: what is in the bank and FDs, then what shares and funds would add if sold.
+export type Lasts = { usual: number; months: number; ready: number; more: number; market: number };
+export function lasts(data: MoneyData): Lasts | null {
+  const usual = usualMonth(data);
+  if (!usual || usual <= 0) return null;
+  const rows = heldGroups(data).filter((g) => g.id !== "locked").flatMap((g) => g.rows);
+  const market = sum(rows.filter((r) => inMarket(data, r.holding)), (r) => r.value);
+  const ready = sum(rows, (r) => r.value) - market;
+  const months = Math.floor(ready / usual);
+  return { usual: round(usual), ready: round(ready), months, market: round(market), more: Math.floor((ready + market) / usual) - months };
 }
 
 // ---------------- What can be used ----------------

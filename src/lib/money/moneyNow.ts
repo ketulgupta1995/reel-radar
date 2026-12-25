@@ -1,4 +1,4 @@
-import { ME, balances, entryOf, isImported, lastPayments, normalizeName, peopleOf, spentOf, valueOf, type CategoryId, type MoneySettings, type Txn, type Value } from "@/lib/money/money";
+import { ME, entryOf, isImported, isTheirs, normalizeName, spentOf, valueOf, type CategoryId, type MoneySettings, type Txn, type Value } from "@/lib/money/money";
 import type { BigExpense, Holding, Recurring, SavingsDoc } from "@/lib/money/savings";
 import { daysInMonth, keptBy, monthOf, monthsBetween, paymentsFor, recurringActiveIn, recurringChecklist, saveEachMonth, shiftMonth, taxRate, termEnd, tickedWithoutPayment, upcomingExpenses } from "@/lib/money/savingsMath";
 
@@ -59,12 +59,12 @@ export const spendAccount = (savings: SavingsDoc, kind: "bank" | "cash"): Holdin
 // A payment with no time counts from the start of its day, so a balance typed that day covers it.
 export const txnMs = (t: Txn) => dayMs(t.date, t.time);
 
-// What a payment does to your bank account. A family member's own payments never touch it.
+// What a payment does to your bank account. One from a family member's own statement never touches it.
 export function bankMove(t: Txn): number {
   if (t.cashOut) return -t.amount;
   if (t.source === "cash") return 0;
   if (t.kind === "settlement") return -t.amount;
-  if (t.personId !== ME) return 0;
+  if (isTheirs(t)) return 0;
   if (t.kind === "income") return t.amount;
   if (t.kind !== "transfer") return -spentOf(t);
   return t.dir === "in" ? t.amount : t.dir === "out" || t.saved ? -t.amount : 0;
@@ -359,8 +359,6 @@ export type Free = {
   have: number; // the rest of it, and cash
   bills: BillRow[];
   billsTotal: number;
-  owed: { id: string; name: string; amount: number }[];
-  owedTotal: number;
   kept: number; // kept for big expenses, the part the sweep-in FD doesn't hold
   free: number;
 };
@@ -368,29 +366,16 @@ export type Free = {
 // The part of a balance that is in the account's sweep-in FD: everything over its everyday part.
 export const sweepOf = (h: Holding | undefined, balance: number) => (h?.everyday === undefined ? 0 : Math.max(0, round(balance - h.everyday)));
 
-export const owedTo = (data: MoneyData) => {
-  const people = peopleOf(data.settings);
-  return Object.entries(balances(data.txns))
-    .filter(([id, amount]) => amount > 0 && people.some((p) => p.id === id))
-    .map(([id, amount]) => ({ id, name: people.find((p) => p.id === id)!.name, amount }))
-    .sort((a, b) => b.amount - a.amount);
-};
-
-// The day you last paid each family member back.
-export const lastPaid = (txns: Txn[]): Record<string, string> => Object.fromEntries(Object.entries(lastPayments(txns)).map(([id, p]) => [id, p.date]));
-
 export function freeToSpend(data: MoneyData): Free {
   const bank = balanceOf(data, "bank");
   const cash = balanceOf(data, "cash");
   const month = monthOf(data.today);
   const bills = billsToCome(data, `${month}-01`, `${shiftMonth(month, 1)}-01`);
-  const owed = owedTo(data);
   const sweep = sweepOf(spendAccount(data.savings, "bank"), bank?.value ?? 0);
   const have = round((bank?.value ?? 0) - sweep + (cash?.value ?? 0));
   const billsTotal = round(sum(bills, (b) => b.amount));
-  const owedTotal = round(sum(owed, (o) => o.amount));
   const kept = Math.max(0, round(keptTotal(data) - sweep));
-  return { known: !!bank, bank, cash, sweep, have, bills, billsTotal, owed, owedTotal, kept, free: round(have - billsTotal - owedTotal - kept) };
+  return { known: !!bank, bank, cash, sweep, have, bills, billsTotal, kept, free: round(have - billsTotal - kept) };
 }
 
 // ---------------- A month ----------------
@@ -407,7 +392,6 @@ export type MonthFlow = {
   oneOffTxns: Txn[];
   byCategory: Partial<Record<CategoryId, number>>; // of daily spending
   all: Partial<Record<CategoryId, number>>; // of everything spent (what a category's limit counts)
-  byPerson: Record<string, number>;
   entries: Entry[]; // everything in `spent`, dated, so it can be added up between any two days
 };
 // `txn` is missing for a bill ticked as paid that no payment shows; it counts on the day it was due.
@@ -416,11 +400,10 @@ export type Entry = { date: string; amount: number; part: "bills" | "daily" | "o
 export const monthFlow = perMonth((data, month): MonthFlow => {
   const { recurring, ticks } = data.savings;
   const kindOf = new Map([...paidIn(data, month)].map(([id, t]) => [t.id, recurring.find((r) => r.id === id)!.kind]));
-  const f: MonthFlow = { month, income: entryOf(data.settings, `salary:${month}`)?.value ?? valueOf(data.settings, "income") ?? 0, bills: 0, daily: 0, oneOffs: 0, saved: 0, spent: 0, dailyTxns: [], oneOffTxns: [], byCategory: {}, all: {}, byPerson: {}, entries: [] };
+  const f: MonthFlow = { month, income: entryOf(data.settings, `salary:${month}`)?.value ?? valueOf(data.settings, "income") ?? 0, bills: 0, daily: 0, oneOffs: 0, saved: 0, spent: 0, dailyTxns: [], oneOffTxns: [], byCategory: {}, all: {}, entries: [] };
   const count = (t: Pick<Txn, "category" | "personId" | "date" | "payee">, amount: number, part: Entry["part"], txn?: Txn) => {
     f.entries.push({ date: t.date, amount, part, category: t.category, personId: t.personId, payee: t.payee, ...(txn && { txn }) });
     f.all[t.category] = round((f.all[t.category] ?? 0) + amount);
-    f.byPerson[t.personId] = round((f.byPerson[t.personId] ?? 0) + amount);
   };
   for (const t of data.txns) {
     if (monthOf(t.date) !== month) continue;
@@ -461,7 +444,7 @@ export const monthFlow = perMonth((data, month): MonthFlow => {
 export type Source = { key: string; app: "gpay" | "paytm"; person: string; upTo: string; months: Map<string, { day: number; sure: boolean }> };
 const COVER = /^cover:(gpay|paytm):(.+):(\d{4}-\d{2})$/;
 
-// Each person's Google Pay or Paytm and how far it has been imported: from the statements' own dates, or, for imports
+// Your Google Pay and Paytm and how far it has been imported: from the statements' own dates, or, for imports
 // from before those were kept, from the last payment seen.
 export function sources(data: MoneyData): Source[] {
   const out = new Map<string, Source>();
@@ -474,13 +457,12 @@ export function sources(data: MoneyData): Source[] {
     if (date > s.upTo) s.upTo = date;
     out.set(key, s);
   };
-  for (const t of data.txns) if (isImported(t) && (t.source === "gpay" || t.source === "paytm") && (spentOf(t) || t.kind === "income")) note(t.source, t.personId, monthOf(t.date), Number(t.date.slice(8)), false);
+  for (const t of data.txns) if (isImported(t) && !isTheirs(t) && t.personId === ME && (t.source === "gpay" || t.source === "paytm") && (spentOf(t) || t.kind === "income")) note(t.source, t.personId, monthOf(t.date), Number(t.date.slice(8)), false);
   for (const v of data.settings.values) {
     const m = v.key.match(COVER);
     if (m) note(m[1] as Source["app"], m[2], m[3], Math.min(v.value, daysInMonth(m[3])), true);
   }
-  const people = new Set(peopleOf(data.settings).map((p) => p.id));
-  return [...out.values()].filter((s) => people.has(s.person)).sort((a, b) => Number(b.person === ME) - Number(a.person === ME) || a.key.localeCompare(b.key));
+  return [...out.values()].filter((s) => s.person === ME).sort((a, b) => a.key.localeCompare(b.key));
 }
 
 const QUIET_DAYS = 70; // an app nothing came from for this long isn't in use any more
@@ -557,19 +539,6 @@ export function payeesIn(flow: MonthFlow, category: CategoryId, usual: Usual | n
   return [...rows.values()].sort((a, b) => b.amount - a.amount);
 }
 
-// Why a category is up or down, from who was paid: "Swiggy: 9 payments, usually 5".
-export function whyChanged(flow: MonthFlow, category: CategoryId, usual: Usual | null): string {
-  if (!usual) return "";
-  const change = (flow.byCategory[category] ?? 0) - (usual.byCategory[category] ?? 0);
-  if (Math.abs(change) < Math.max(200, (usual.byCategory[category] ?? 0) * 0.08)) return "About the same";
-  const rows = payeesIn(flow, category, usual);
-  const top = [...rows].sort((a, b) => (change > 0 ? b.amount - b.usual - (a.amount - a.usual) : a.amount - a.usual - (b.amount - b.usual)))[0];
-  if (!top || (change > 0 ? top.amount <= top.usual : top.amount >= top.usual)) return change > 0 ? "Many small payments" : "Fewer payments";
-  const times = (n: number) => `${n} payment${n === 1 ? "" : "s"}`;
-  const often = Math.round(top.usualCount);
-  return `${top.payee}: ${times(top.count)}${often && often !== top.count ? `, usually ${often}` : often ? "" : ", new"}`;
-}
-
 export type Forecast = { total: number; bills: number; daily: number };
 
 // Where the month is heading: bills paid and to come, one-offs, and daily spending at its pace so far (in the first week,
@@ -586,15 +555,17 @@ export function forecast(data: MoneyData): Forecast {
 
 // ---------------- Same payment, typed and imported ----------------
 
-// For each payment about to be imported, the hand-typed one it probably is: same person and amount, a day apart at most.
+// For each payment about to be imported, the hand-typed one it probably is: the same amount, a day apart at most.
 export function typedTwins(incoming: Txn[], existing: Txn[]): Map<string, Txn> {
   const counted = (t: Txn) => t.kind === "spend" || t.kind === "settlement" || t.kind === "refund";
   const typed = existing.filter((t) => !isImported(t) && t.source !== "cash" && !t.unknown && counted(t));
+  // Whom it was for can differ (the statement doesn't know); money sent to one person is never money sent to another.
+  const sameSort = (x: Txn, t: Txn) => x.kind === t.kind && (t.kind !== "settlement" || x.personId === t.personId);
   const out = new Map<string, Txn>();
   const used = new Set<string>();
   const pairs = incoming
     .filter((t) => counted(t))
-    .flatMap((t) => typed.filter((x) => x.personId === t.personId && x.kind === t.kind && Math.abs(x.amount - t.amount) < 0.5 && Math.abs(daysFrom(x.date, t.date)) <= 1).map((x) => ({ t, x, gap: Math.abs(daysFrom(x.date, t.date)) })))
+    .flatMap((t) => typed.filter((x) => sameSort(x, t) && Math.abs(x.amount - t.amount) < 0.5 && Math.abs(daysFrom(x.date, t.date)) <= 1).map((x) => ({ t, x, gap: Math.abs(daysFrom(x.date, t.date)) })))
     .sort((a, b) => a.gap - b.gap || a.t.id.localeCompare(b.t.id));
   for (const { t, x } of pairs) {
     if (out.has(t.id) || used.has(x.id)) continue;
@@ -610,7 +581,8 @@ export const joinTyped = (imported: Txn, typed: Txn): Txn => ({
   category: typed.category,
   ...(typed.note ? { note: typed.note } : typed.payee && normalizeName(typed.payee) !== normalizeName(imported.payee) && typed.payee !== "Payment" ? { note: typed.payee } : {}),
   ...(typed.oneOff && { oneOff: true as const }),
-  ...(typed.owedAfter && { owedAfter: typed.owedAfter }),
+  ...(typed.home !== undefined && { home: typed.home }),
+  ...(typed.kind !== "settlement" && (typed.member ?? (typed.personId !== ME && typed.personId)) && { member: typed.member ?? typed.personId, home: true }),
   typed: { id: typed.id, payee: typed.payee, source: typed.source, category: typed.category, date: typed.date, ...(typed.note && { note: typed.note }), ...(typed.time && { time: typed.time }) },
 });
 

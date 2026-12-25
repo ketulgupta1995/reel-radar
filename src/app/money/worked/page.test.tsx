@@ -14,21 +14,21 @@ it("lists the plan and the bank line by line, and which one decides", () => {
   seedMoney({
     people: [meera],
     values: [...VALUES, val("goal", 100000)],
-    txns: [upi("2026-12-22", "Cafe", 500), pay("2026-12-23", "Tea", 100, { source: "cash" }), upi("2026-12-14", "Bus", 950, { personId: "meera" }), power("2026-09", 1000), power("2026-10", 1500), power("2026-11", 1250)],
+    txns: [upi("2026-12-22", "Cafe", 500), pay("2026-12-23", "Tea", 100, { source: "cash" }), upi("2026-12-14", "Bus", 950, { category: "transport", home: true, member: "meera" }), power("2026-09", 1000), power("2026-10", 1500), power("2026-11", 1250)],
     savings: { holdings: [bank([["2026-12-21", 60000]]), { id: CASH_ID, name: "Cash", categoryId: "bank", spend: "cash", balances: [{ at: new Date("2026-12-20T10:00").getTime(), value: 2500 }], updatedAt: 1 }], recurring: [bill("Power", 1200, 27, { match: "Power Board" })], expenses: [big("Trip", 60000, "2027-05", { kept: 20000, keptMonth: "2026-12" })] },
   });
   openPage(<WorkedPage />);
   const sum = card("Your bank");
   expect(sum.getByText("Bank ₹59,500, cash ₹2,400")).toBeTruthy();
   expect(sum.getByText("− ₹1,250")).toBeTruthy(); // the average of the last three bills
-  expect(sum.getByText("Meera ₹950")).toBeTruthy();
+  expect(sum.queryByText(/Meera/)).toBeNull(); // nobody is owed anything
   expect(sum.getByText("Everything kept so far, not only this month’s share")).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("How ₹17,200 is worked out"); // 20,000 - 600 - 950 - 1,250
   expect(card("How sure is this?").getByText(/typed in on 21 Dec at 9:00 AM: ₹60,000\. What’s recorded since then took off ₹500\. Cash was counted on 20 Dec at 10:00 AM\. Power is a guess/)).toBeTruthy();
   expect(card("Which one decides").getByText("your plan for December")).toBeTruthy();
   const plan = card("Your plan for December");
   expect(plan.getByText("− ₹1,00,000")).toBeTruthy();
-  expect(plan.getByText("Spent on the family home").closest("li")!.textContent).toContain("− ₹950");
+  expect(plan.getByText("Spent on the family").closest("li")!.textContent).toContain("− ₹950");
   expect(plan.getByText("Spent on you").closest("li")!.textContent).toContain("− ₹600");
   expect(plan.getByText("Bills still to come")).toBeTruthy();
   expect(plan.getByText("Left to spend").parentElement!.textContent).toBe("Left to spend₹17,200");

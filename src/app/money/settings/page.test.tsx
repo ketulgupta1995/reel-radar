@@ -2,9 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { button, card, endPage, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
-import { pay } from "@/test/money";
+import { pay, upi, val } from "@/test/money";
 import { ME, loadAllTxns } from "@/lib/money/money";
 import { loadMoneyAsks } from "@/lib/todos/push";
+import { forSheet } from "../words";
 import MoneySettingsPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/settings" }));
@@ -46,7 +47,7 @@ describe("amounts", () => {
     expect([savedValue("limit:total"), savedValue("salaryDay")]).toEqual([undefined, undefined]);
   });
 
-  it("says what saving first leaves for the family home and for you", () => {
+  it("says what saving first leaves for the family and for you", () => {
     seedMoney();
     openPage(<MoneySettingsPage />);
     const plan = card("Your plan");
@@ -54,9 +55,9 @@ describe("amounts", () => {
     type("Save each month", "60,000");
     expect(plan.getByText("That leaves ₹60,000 a month to spend.")).toBeTruthy();
     expect(plan.queryByLabelText("Spending limit")).toBeNull(); // the plan takes its place
-    type("Family home each month", "40,000");
-    expect(plan.getByText("That leaves ₹60,000 a month to spend: ₹40,000 for the family home and ₹20,000 for you.")).toBeTruthy();
-    type("Family home each month", "70,000");
+    type("Family each month", "40,000");
+    expect(plan.getByText("That leaves ₹60,000 a month to spend: ₹40,000 for the family and ₹20,000 for you.")).toBeTruthy();
+    type("Family each month", "70,000");
     expect(plan.getByRole("alert").textContent).toContain("more than the month can spend");
     expect([savedValue("goal"), savedValue("budget:home")]).toEqual([60000, 70000]);
   });
@@ -156,8 +157,23 @@ describe("your data", () => {
     fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [f] } });
   };
 
+  it("says in the spreadsheet whom each payment was for", () => {
+    const settings = { people: [meera], values: [], rules: [], months: [] };
+    const forWhom = forSheet(settings);
+    expect([
+      pay("2026-12-01", "Basket", 10, { category: "groceries" }),
+      pay("2026-12-01", "Shoes", 10, { member: meera.id }),
+      pay("2026-12-01", "Lunch", 10),
+      pay("2026-12-01", "Meera", 10, { kind: "settlement", personId: meera.id }),
+      pay("2026-12-01", "Job", 10, { kind: "income" }),
+      pay("2026-12-01", "Fund", 10, { kind: "transfer", saved: true }),
+      pay("2026-12-01", "Not recorded", 10, { unknown: true }),
+      upi("2026-12-01", "Tea Stall", 10, { personId: meera.id }),
+    ].map(forWhom)).toEqual(["Family", "Meera", "Me", "Meera", "", "", "", "Meera’s own"]);
+  });
+
   it("downloads a backup and a CSV, and restores the backup", async () => {
-    seedMoney({ people: [meera], txns: [pay("2026-12-05", "Tea Stall", 120)] });
+    seedMoney({ people: [meera], values: [val("raise", 0)], txns: [pay("2026-12-05", "Tea Stall", 120)] });
     const blobs: Blob[] = [];
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => (blobs.push(b), "blob:x")), revokeObjectURL: vi.fn() }));
     const names: string[] = [];
@@ -172,6 +188,7 @@ describe("your data", () => {
     file(text);
     await waitFor(() => expect(said()).toBe("Restored 1 payment, 1 savings record and the settings."));
     expect(savedTxns()).toHaveLength(1);
+    expect(savedValue("raise")).toBe(0); // "no raise" is an answer, so a restore keeps it
     file(JSON.stringify({ ...backup, savings: { holdings: [{ id: "", name: "bad" }] } }));
     await waitFor(() => expect(said()).toBe("Restored 1 payment and the settings (1 skipped)."));
     file("not json");

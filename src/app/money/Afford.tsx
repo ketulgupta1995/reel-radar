@@ -23,7 +23,7 @@ export function Afford({ data, amount, name, onChange, onSaved, onClose }: { dat
   const why = !a.plan && !a.bank
     ? "Type your bank balance or say what you want to save each month, and this can answer."
     : a.fits
-      ? "It fits, with your bills, family and big expenses already taken off."
+      ? "It fits, with your bills and big expenses already taken off."
       : over && !short
         ? a.bank ? "Your bank can pay for it, but then you’d save less than you want to." : "It’s more than this month has left."
         : over ? "Neither this month’s plan nor your bank has room for it." : a.plan ? "This month has room, but the bank needs that money for something else." : "The bank needs that money for something else.";
@@ -50,7 +50,7 @@ export function Afford({ data, amount, name, onChange, onSaved, onClose }: { dat
         </div>
         <ul className="divide-y divide-bf-line/60">
           {a.plan && <Line icon="target" title="This month’s plan" sub={a.plan.after + amount >= 0 ? `${rs(a.plan.after + amount)} left before this` : "Used up already"} after={a.plan.after} bad="over" />}
-          {a.bank && <Line icon="bank" title="Your bank" sub="After bills, family and big expenses" after={a.bank.after} bad="short" />}
+          {a.bank && <Line icon="bank" title="Your bank" sub="After bills and big expenses" after={a.bank.after} bad="short" />}
         </ul>
         {saved ? (
           <p role="status" className="text-sm text-emerald-300">{saved}</p>

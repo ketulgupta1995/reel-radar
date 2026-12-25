@@ -1,8 +1,8 @@
-import { ME, entryOf, normalizeName, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { ME, entryOf, normalizeName, peopleOf, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
 import { addDays, balanceOf, billsToCome, dateOf, daysFrom, freeToSpend, monthFlow, notRecordedIn, partMonth, perMonth, round, savingAccounts, spendAccount, sum, type Entry, type Free, type MoneyData } from "@/lib/money/moneyNow";
 import { daysInMonth, holdingValue, monthOf, shiftMonth } from "@/lib/money/savingsMath";
 
-// A month's plan: what you want to save comes first, the rest is what the family home and you can spend. And when the next
+// A month's plan: what you want to save comes first, the rest is what the family and you can spend. And when the next
 // check-in is due. Pure, like moneyNow.
 //
 // The rules (see docs/money/screens.md):
@@ -10,18 +10,26 @@ import { daysInMonth, holdingValue, monthOf, shiftMonth } from "@/lib/money/savi
 //  - The month is the calendar month, whatever day the salary comes.
 //  - What is still free is the lower of the plan and the everyday part of the bank; a sweep-in FD never counts.
 
-// ---------------- Family home or you ----------------
+// ---------------- Who it was for ----------------
 
 const HOME: CategoryId[] = ["groceries", "bills", "education", "family"];
 export const homeKey = (payee: string) => `home:${normalizeName(payee)}`;
 export const homeByCategory = (category: CategoryId) => HOME.includes(category);
 
-// Whether spending was for the family home: what you said, then what you said about the payee, then who paid and on what.
-export function homeOf(data: Pick<MoneyData, "settings">, t: Pick<Txn, "home" | "payee" | "personId" | "category">): boolean {
-  if (t.home !== undefined) return t.home;
-  const rule = entryOf(data.settings, homeKey(t.payee));
-  return rule ? rule.value === 1 : t.personId !== ME || homeByCategory(t.category);
+export const FAMILY = "family"; // everyone at home, no one in particular
+
+// Whom a payment was for: FAMILY, one member's id, or ME. What you said, then what you said about the payee, then the category.
+export function whoOf({ settings }: Pick<MoneyData, "settings">, t: Pick<Txn, "home" | "member" | "payee" | "personId" | "category"> & { kind?: Txn["kind"] }): string {
+  const known = (id: string) => (peopleOf(settings).some((p) => p.id === id) ? id : FAMILY); // removed since: the family's
+  if (t.kind === "settlement" && t.personId !== ME) return known(t.personId);
+  if (t.member) return known(t.member);
+  if (t.home === false) return ME;
+  if (t.personId !== ME) return known(t.personId);
+  if (t.home) return FAMILY;
+  const rule = entryOf(settings, homeKey(t.payee));
+  return (rule ? rule.value === 1 : homeByCategory(t.category)) ? FAMILY : ME;
 }
+export const homeOf = (...args: Parameters<typeof whoOf>): boolean => whoOf(...args) !== ME; // the family's amount covers its members
 
 export type Side = "home" | "me" | "none"; // none: it left the bank and nobody said for whom
 export const sideOf = (data: MoneyData, e: Entry): Side => (e.txn?.unknown && e.txn.home === undefined ? "none" : homeOf(data, e.txn ?? e) ? "home" : "me");
@@ -83,19 +91,6 @@ export function stillFree(data: MoneyData): StillFree {
   const days = length - day + 1;
   const fast = plan.budget !== null && plan.spent / plan.budget > day / length + FAST;
   return { plan, bank, amount, by, days, perDay: amount !== null && amount > 0 ? amount / days : 0, state: amount !== null && amount <= -1 ? "over" : fast ? "fast" : "good" };
-}
-
-export type CategoryRow = { id: CategoryId; amount: number; count: number; payees: string[] };
-
-// One side's spending by category, biggest first, with who got it.
-export function categoriesOf(data: MoneyData, plan: MonthPlan, side: Side): CategoryRow[] {
-  const rows = new Map<CategoryId, CategoryRow>();
-  for (const e of plan.entries) {
-    if (sideOf(data, e) !== side) continue;
-    const r = rows.get(e.category) ?? { id: e.category, amount: 0, count: 0, payees: [] };
-    rows.set(e.category, { ...r, amount: round(r.amount + e.amount), count: r.count + 1, payees: r.payees.includes(e.payee) ? r.payees : [...r.payees, e.payee] });
-  }
-  return [...rows.values()].sort((a, b) => b.amount - a.amount);
 }
 
 // ---------------- Check-ins ----------------

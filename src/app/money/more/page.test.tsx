@@ -19,13 +19,12 @@ it("lists the other pages, each with where it stands", () => {
   });
   openPage(<MorePage />);
   expect(links()).toEqual([
-    ["/money/import", "Import a statementYours is up to 23 Dec, Meera’s to 14 Dec"],
-    ["/money/catch-up", "Catch upWhat keeps the numbers right2 quick things"],
+    ["/money/import", "Import a statementYours is up to 23 Dec"],
     ["/money/suggestions", "Suggestions1 worth doing"],
     ["/money/payments", "PaymentsSearch every month"],
     ["/money/bills", "Bills and SIPs1 of 2 paid in December"],
     ["/money/accounts", "AccountsBalances, FDs and funds"],
-    ["/money/family", "FamilyYou owe Meera ₹950"],
+    ["/money/family", "Family₹22,000 spent in December"],
     ["/money/savings/expenses", "Big expenses₹20,000 kept for one"],
     ["/money/settings", "SettingsTarget, salary, reminders, backup"],
   ]);

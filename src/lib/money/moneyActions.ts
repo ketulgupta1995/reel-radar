@@ -30,7 +30,7 @@ export function typeBalance(kind: "bank" | "cash", value: number): void {
   saveBalance(account.id, value);
 }
 
-// Say what left the bank with no record between the last two balances: for the family home, for you, or into savings.
+// Say what left the bank with no record between the last two balances: for the family, for you, or into savings.
 export function placeMissing(as: "home" | "me" | "saved"): void {
   const g = gaps(loadMoneyData()).at(-1);
   if (!g || g.missing <= 0) return;
@@ -75,13 +75,6 @@ function shrinkUnknown(): void {
       return;
     }
   }
-}
-
-// ---------------- Family ----------------
-
-// Money sent to a family member. It settles everything, unless `rest` says how much stays owed.
-export function payFamily(person: { id: string; name: string }, amount: number, rest = 0): Txn {
-  return addTxn({ date: getTodayDate(), amount, payee: person.name, category: "family", kind: "settlement", personId: person.id, ...(rest > 0 && { owedAfter: rest }) });
 }
 
 // ---------------- Imports ----------------

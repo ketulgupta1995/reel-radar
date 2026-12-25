@@ -2,18 +2,19 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { parseStatementPdf, type Statement } from "@/lib/money/gpayStatement";
-import { ME, guessOwner, loadAllTxns, loadSettings, matchPerson, monthOf, peopleOf, reviewQueue, savePerson, syncMoney } from "@/lib/money/money";
+import { ME, guessOwner, loadAllTxns, loadSettings, matchPerson, monthOf, peopleOf, reviewQueue, syncMoney } from "@/lib/money/money";
 import { loadMoneyData, pastImports, undoImport } from "@/lib/money/moneyActions";
 import { sources, type MoneyData } from "@/lib/money/moneyNow";
 import { takeShared } from "@/lib/money/sharedFiles";
 import { daysInMonth } from "@/lib/money/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell, TO_MORE } from "../shared";
-import { Bar, Btn, COLORS, Card, Chips, Field, LineLink, Muted, Rows, TextLink } from "../ui";
+import { Bar, Btn, COLORS, Card, Chips, LineLink, Muted, Rows, TextLink } from "../ui";
 import { useMoney } from "../useMoney";
 import { day, moment, monthName, rs } from "../format";
 import { APP, firstName, nameOf } from "../words";
 import { Check, type Saved } from "./Check";
+import { Look } from "./Look";
 
 function readBytes(file: File): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
@@ -24,16 +25,15 @@ function readBytes(file: File): Promise<Uint8Array> {
   });
 }
 
-const NEW = "someone-new";
+const OTHER = "someone-else";
 type Trouble = "offline" | "unreadable" | "owner" | "short";
 // The file being looked at. `data`: what was here when it was read (after a sync), which it is compared with.
 type Step = { trouble?: Trouble; message?: string; statement?: Statement; owner: string; guess?: string; data?: MoneyData };
 
+// Your own statements are imported. Anyone else's is only looked at (Look): no sync, nothing kept.
 export default function ImportPage() {
   const { data, reload } = useMoney();
   const [owner, setOwner] = useState(ME);
-  const [adding, setAdding] = useState(false);
-  const [newName, setNewName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [step, setStep] = useState<Step | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,25 +42,25 @@ export default function ImportPage() {
   const [dragging, setDragging] = useState(false);
   const [shareNote, setShareNote] = useState("");
 
-  // Read the first of `list`. Payments already imported on another device must be known first, so it syncs; `anyway` skips that.
-  const read = async (list: File[], person = owner, anyway = false) => {
+  // Read the first of `list`. Payments already imported on another device must be known first, so it syncs; `anyway` skips that. `sure`: you said whose it is.
+  const read = async (list: File[], person = owner, { anyway = false, sure = false } = {}) => {
     setFiles(list);
     setStep(null);
     setUndone("");
     if (!list.length) return;
     setBusy(true);
     try {
-      if (!anyway && (await syncMoney()) === null) return setStep({ trouble: "offline", owner: person });
+      if (person === ME && !anyway && (await syncMoney()) === null) return setStep({ trouble: "offline", owner: person });
       const statement = await parseStatementPdf(await readBytes(list[0]));
       const now = loadMoneyData();
       const everyone = peopleOf(now.settings);
-      const mine = everyone.find((p) => p.id === person)!;
       // Someone else's email or name at the top, or a payment to the very person it is meant to belong to.
       const looks = guessOwner(statement.email, everyone, statement.holder);
-      const own = statement.rows.find((r) => matchPerson(r.name, [mine]));
+      const own = statement.rows.find((r) => matchPerson(r.name, [everyone[0]]));
       const next: Step = { statement, owner: person, data: now };
-      if (looks && looks.id !== person) setStep({ ...next, trouble: "owner", guess: looks.id, message: `The name at the top is ${statement.holder ?? looks.name}, but you picked “${person === ME ? "Mine" : firstName(mine)}”.` });
-      else if (!looks && own) setStep({ ...next, trouble: "owner", message: `It has a payment with ${own.name}, so it’s probably someone else’s.` });
+      if (!sure && person === ME && looks && looks.id !== ME) setStep({ ...next, trouble: "owner", guess: looks.id, message: `The name at the top is ${statement.holder ?? looks.name}, but you picked “Mine”.` });
+      else if (!sure && person !== ME && looks?.id === ME) setStep({ ...next, trouble: "owner", guess: ME, message: "Your name is at the top. Only your own statements are added to your spending." });
+      else if (!sure && person === ME && !looks && own) setStep({ ...next, trouble: "owner", message: `It has a payment with ${own.name}, so it’s probably someone else’s.` });
       else setStep(checkTotal(next));
     } catch (err) {
       setStep({ trouble: "unreadable", owner: person, message: err instanceof Error ? err.message : undefined });
@@ -80,16 +80,9 @@ export default function ImportPage() {
 
   if (!data) return <MoneyShell active="import" />;
   const people = peopleOf(data.settings);
-  const whose = (id: string) => (id === ME ? "your" : `${nameOf(people, id)}’s`);
+  const whose = (id: string) => (id === ME ? "your" : id === OTHER ? "someone else’s" : `${nameOf(people, id)}’s`);
   const next = () => read(files.slice(1), owner);
   const pick = (list: FileList | null) => list?.length && void read([...list]);
-  const addPerson = () => {
-    if (!newName.trim()) return;
-    setOwner(savePerson({ name: newName, aliases: [newName] }).id);
-    setNewName("");
-    setAdding(false);
-    reload();
-  };
   const onSaved = (s: Saved) => {
     setSaved([...saved, { ...s, ids: new Set(loadAllTxns().filter((t) => t.batch === s.batch).map((t) => t.id)) }]);
     reload();
@@ -100,7 +93,11 @@ export default function ImportPage() {
     return (
       <MoneyShell active="import">
         <TextLink onClick={() => void read([])}>‹ Import</TextLink>
-        <Check key={files.length} statement={step.statement} owner={step.owner} data={step.data} more={files.length - 1} onSaved={onSaved} onCancel={() => void next()} />
+        {step.owner === ME ? (
+          <Check key={files.length} statement={step.statement} data={step.data} more={files.length - 1} onSaved={onSaved} onCancel={() => void next()} />
+        ) : (
+          <Look key={files.length} statement={step.statement} person={step.owner} whose={step.owner === OTHER ? "Someone else’s" : whose(step.owner)} data={step.data} more={files.length - 1} onClose={() => void next()} />
+        )}
       </MoneyShell>
     );
   }
@@ -130,7 +127,7 @@ export default function ImportPage() {
       {step?.trouble === "offline" && (
         <Problem title="You’re offline" text="We can’t check for payments already imported on your other devices. Your file is kept until you’re back.">
           <Btn look="main" onClick={() => void read(files)}>Try again</Btn>
-          <Btn onClick={() => void read(files, owner, true)}>Go on anyway</Btn>
+          <Btn onClick={() => void read(files, owner, { anyway: true })}>Go on anyway</Btn>
           {cancel}
         </Problem>
       )}
@@ -142,14 +139,14 @@ export default function ImportPage() {
       )}
       {step?.trouble === "owner" && (
         <Problem title={step.guess ? `This looks like ${whose(step.guess)} statement` : `This may not be ${whose(step.owner)} statement`} text={step.message!}>
-          {step.guess && <Btn look="main" onClick={() => { setOwner(step.guess!); setStep(checkTotal({ ...step, owner: step.guess! })); }}>Use {step.guess === ME ? "mine" : nameOf(people, step.guess)}</Btn>}
-          <Btn onClick={() => setStep(checkTotal(step))}>Keep {step.owner === ME ? "mine" : nameOf(people, step.owner)}</Btn>
+          {step.guess === ME ? <Btn look="main" onClick={() => { setOwner(ME); void read(files, ME, { sure: true }); }}>It’s mine, import it</Btn> : <Btn look="main" onClick={() => setStep(checkTotal({ ...step, owner: step.guess ?? OTHER }))}>Just look at it</Btn>}
+          <Btn onClick={() => setStep(checkTotal(step))}>{step.owner === ME ? "It’s mine, import it" : "Just look at it"}</Btn>
           {cancel}
         </Problem>
       )}
       {step?.trouble === "short" && (
         <Problem title={step.message!.split("|")[0]} text={step.message!.split("|")[1]}>
-          <Btn onClick={() => setStep({ ...step, trouble: undefined })}>Import anyway</Btn>
+          <Btn onClick={() => setStep({ ...step, trouble: undefined })}>{step.owner === ME ? "Import anyway" : "Look anyway"}</Btn>
           {cancel}
         </Problem>
       )}
@@ -157,15 +154,9 @@ export default function ImportPage() {
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <div className="space-y-4 lg:space-y-5">
           <Card title="Whose statement?">
-            <Chips label="Whose statement?" value={adding ? NEW : owner} onChange={(id) => { setAdding(id === NEW); if (id !== NEW) setOwner(id); }} options={[...people.map((p) => ({ id: p.id, label: p.id === ME ? "Mine" : firstName(p) })), { id: NEW, label: "Someone new" }]} />
-            {adding && (
-              <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); addPerson(); }}>
-                <div className="flex-1"><Field label="Their name, as in their statement" autoFocus value={newName} onChange={setNewName} /></div>
-                <Btn type="submit" disabled={!newName.trim()}>Add</Btn>
-              </form>
-            )}
-            <Muted>It also reads the name inside the file and tells you if it doesn’t match.</Muted>
-            {owner === ME && people.length > 1 && !people[0].aliases.length && <Muted>Add your own name in Settings, so money your family gets from you is recognised.</Muted>}
+            <Chips label="Whose statement?" value={owner} onChange={setOwner} options={[...people.map((p) => ({ id: p.id, label: p.id === ME ? "Mine" : firstName(p) })), { id: OTHER, label: "Someone else" }]} />
+            <Muted>{owner === ME ? "It also reads the name inside the file and tells you if it doesn’t match." : "You can look at where their money went. Nothing from it is saved or added to your spending."}</Muted>
+            {owner === ME && people.length > 1 && !people[0].aliases.length && <Muted>Add your own name in Settings, so your own statements are recognised.</Muted>}
           </Card>
           <label
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -185,7 +176,7 @@ export default function ImportPage() {
             <Muted><b className="text-bf-ink">Google Pay:</b> your profile, then Statement.</Muted>
             <Muted><b className="text-bf-ink">Paytm:</b> Balance &amp; History, then Download Statement.</Muted>
             <Muted><b className="text-bf-ink">On a phone:</b> share the PDF from either app to My Apps, and it opens here.</Muted>
-            <Muted>Older months work too, so you can fill in past spending. For family, they send you theirs and you pick it here.</Muted>
+            <Muted>Older months work too, so you can fill in past spending. A family member can send you theirs, and you can look at it here without saving it.</Muted>
           </Card>
           {past.length > 0 && (
             <Card title="Imported the wrong one?">

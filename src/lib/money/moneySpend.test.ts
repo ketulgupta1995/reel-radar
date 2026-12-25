@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bank, big, bill, data, pay, upi, val } from "@/test/money";
-import { afford, catchUp, dayBars, monthEnd, repeats, usualDay, whatChanged } from "./moneySpend";
+import { FAMILY } from "./moneyPlan";
+import { afford, baseOf, catchUp, categoriesFor, compared, dayBars, entriesFor, monthEnd, repeats, usualDay, usualMonth, whatChanged } from "./moneySpend";
 import type { Holding } from "./savings";
 
 const meera = { id: "meera", name: "Meera", aliases: [], updatedAt: 1 };
@@ -42,7 +43,7 @@ it("lists what keeps the numbers right", () => {
     savings: { holdings: [bank([["2026-12-01T09:00", 60000], [T, 50000]])] },
     txns: [upi("2026-12-10", "Zed", 1000, { category: "other" }), upi("2026-12-11", "Bus", 950, { personId: "meera" })],
   });
-  expect(catchUp(d)).toMatchObject([{ id: "gap", gap: { missing: 9000 } }, { id: "statement:gpay:me" }, { id: "statement:gpay:meera", source: { days: 13 } }, { id: "sort", payees: 1, total: 1000 }, { id: "owed:meera", amount: 950 }]);
+  expect(catchUp(d)).toMatchObject([{ id: "gap", gap: { missing: 9000 } }, { id: "statement:gpay:me" }, { id: "sort", payees: 1, total: 1000 }] );
 });
 
 describe("a month", () => {
@@ -50,12 +51,43 @@ describe("a month", () => {
   it("goes day by day, everyday spending only", () => {
     const bars = dayBars(data(T, { txns }), "2026-12");
     expect(bars).toHaveLength(31);
-    expect(bars[2]).toEqual({ date: "2026-12-03", amount: 9300, payees: ["Cafe", "Canteen"] });
+    expect(bars[2]).toEqual({ date: "2026-12-03", amount: 9300, categories: ["food"] });
     expect(bars[3].amount).toBe(0);
   });
   it("lists only what differs from usual", () => {
     expect(whatChanged(data(T, { txns }), "2026-12")).toMatchObject([{ id: "food", amount: 9300, usual: 7200, diff: 2100 }]);
     expect(whatChanged(data(T), "2026-12")).toEqual([]);
+  });
+  it("is held against the same days of last month, then against the usual month", () => {
+    const last = [pay("2026-11-05", "Shop", 1000, { category: "groceries" }), pay("2026-11-28", "Shop", 700, { category: "groceries" })];
+    const d = data(T, { txns: [...last, pay("2026-12-05", "Shop", 900, { category: "groceries" }), pay("2026-12-06", "Shop", 800, { category: "groceries" })] });
+    expect(baseOf(d, "2026-12")).toEqual({ kind: "last", months: ["2026-11"], day: 24 });
+    expect(compared(d, "2026-12")).toMatchObject({ diff: 700, changed: [{ id: "groceries", amount: 1700, usual: 1000, more: 1, who: null }] });
+    expect(baseOf(data(T, { txns: usual }), "2026-12")).toMatchObject({ kind: "usual", months: ["2026-11", "2026-10", "2026-09"] });
+    expect(baseOf(d, "2026-11")).toBeNull();
+    // A statement that stops before the day leaves last month too short to compare with.
+    const short = data("2026-12-24", { settings: { values: [val("cover:gpay:me:2026-11", 10), val("cover:gpay:me:2026-12", 24)] }, txns: [upi("2026-11-05", "Shop", 1000), upi("2026-12-05", "Shop", 1000)] });
+    expect(baseOf(short, "2026-12")).toBeNull();
+  });
+  it("can be for one person, and says whose change it was", () => {
+    const d = data(T, {
+      settings: { people: [meera] },
+      txns: [
+        pay("2026-11-05", "Shoes", 1000, { category: "shopping", home: true, member: "meera" }), pay("2026-11-06", "Shirt", 500, { category: "shopping", home: false }),
+        pay("2026-12-05", "Shoes", 1100, { category: "shopping", home: true, member: "meera" }), pay("2026-12-06", "Shirt", 2500, { category: "shopping", home: false }),
+        pay("2026-12-07", "Milk", 60, { category: "groceries", home: true }), pay("2026-12-08", "Meera", 400, { kind: "settlement", personId: "meera", category: "family" }), pay("2026-12-09", "Not recorded", 77, { unknown: true, oneOff: true }),
+      ],
+    });
+    const total = (who: string) => entriesFor(d, "2026-12", who).reduce((n, e) => n + e.amount, 0);
+    expect([total("all"), total(FAMILY), total("meera"), total("me")]).toEqual([4137, 1560, 1500, 2500]);
+    expect(compared(d, "2026-12")!.changed[0]).toMatchObject({ id: "shopping", diff: 2100, more: 0, who: "me" });
+    expect(compared(d, "2026-12", "meera")!.changed).toMatchObject([{ id: "family", diff: 400, who: null }]);
+    expect(categoriesFor(entriesFor(d, "2026-12", "meera"))).toEqual([{ id: "shopping", amount: 1100, count: 1 }, { id: "family", amount: 400, count: 1 }]);
+  });
+  it("costs the average of the whole months before, or what is planned", () => {
+    expect(usualMonth(data(T, { txns: usual }))).toBeCloseTo((9000 + 9300 + 9000) / 3);
+    expect(usualMonth(data(T, { settings: { values: [val("income", 100000), val("goal", 40000)] } }))).toBe(60000);
+    expect(usualMonth(data(T))).toBeNull();
   });
   it("ends in a summary with what to watch", () => {
     const gym = (m: string, n: number) => pay(`${m}-05`, "Gym", n, { category: "bills" });

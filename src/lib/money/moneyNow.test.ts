@@ -4,7 +4,7 @@ import type { Txn } from "./money";
 import {
   FRESH_KEY, partMonth,
   balanceOf, bankMove, billGuess, billIdeas, billsToCome, cashMove, forecast, freeToSpend, joinTyped, keptRows, monthFlow, monthGaps, payeesIn, period, priceChanges, salaryMonth,
-  gaps, notRecordedIn, shareKept, sources, statementGaps, sweepOf, typedTwins, unrecorded, usualBy, whyChanged, withBalance,
+  gaps, notRecordedIn, shareKept, sources, statementGaps, sweepOf, typedTwins, unrecorded, usualBy, withBalance,
 } from "./moneyNow";
 
 const meera = { id: "meera", name: "Meera", aliases: [], updatedAt: 1 };
@@ -45,7 +45,8 @@ describe("balances", () => {
   });
   it("knows which payments touch the bank and which touch cash", () => {
     const t = (extra: Partial<Txn>) => pay("2026-12-01", "x", 100, extra);
-    expect([t({}), t({ kind: "refund" }), t({ kind: "income" }), t({ source: "cash" }), t({ personId: "meera" }), t({ kind: "settlement", personId: "meera" }), t({ kind: "transfer" }), t({ kind: "transfer", saved: true }), t({ kind: "transfer", dir: "in" }), t({ kind: "transfer", dir: "out" }), t({ kind: "transfer", cashOut: true })].map(bankMove)).toEqual([-100, 100, 100, 0, 0, -100, 0, -100, 100, -100, -100]);
+    expect([t({}), t({ kind: "refund" }), t({ kind: "income" }), t({ source: "cash" }), t({ personId: "meera" }), t({ kind: "settlement", personId: "meera" }), t({ kind: "transfer" }), t({ kind: "transfer", saved: true }), t({ kind: "transfer", dir: "in" }), t({ kind: "transfer", dir: "out" }), t({ kind: "transfer", cashOut: true })].map(bankMove)).toEqual([-100, 100, 100, 0, -100, -100, 0, -100, 100, -100, -100]);
+    expect(bankMove(upi("2026-12-01", "Bus", 100, { personId: "meera", batch: "gpay:meera:1" }))).toBe(0); // from her own statement
     expect([t({}), t({ source: "cash" }), t({ source: "cash", kind: "income" }), t({ source: "cash", kind: "settlement" }), t({ kind: "transfer", cashOut: true })].map(cashMove)).toEqual([0, -100, 100, -100, 100]);
   });
   it("says what left the bank without a record, and forgets it once the payment is imported", () => {
@@ -68,15 +69,15 @@ describe("freeToSpend", () => {
     },
     txns: [pay("2026-12-22", "Tea", 150, { source: "cash" }), upi("2026-12-10", "Basket", 4650, { personId: "meera", category: "groceries" })],
   };
-  it("is what you have, minus bills, family and everything kept", () => {
+  it("is what you have, minus bills and everything kept", () => {
     const f = freeToSpend(data("2026-12-24", parts));
-    expect(f).toMatchObject({ known: true, have: 82150, billsTotal: 12100, owedTotal: 4650, kept: 44000, free: 21400, sweep: 0 });
+    expect(f).toMatchObject({ known: true, have: 82150, billsTotal: 12100, kept: 44000, free: 26050, sweep: 0 });
     expect(f.bills.map((b) => b.item.name)).toEqual(["Electricity", "Index fund"]);
   });
   it("never counts the sweep-in FD, which holds what is kept for big expenses first", () => {
     const d = data("2026-12-24", { ...parts, savings: { ...parts.savings, holdings: [bank([["2026-12-24", 80300]], { everyday: 30300 })] } });
     // 50,000 is in the FD and holds all 44,000 kept.
-    expect(freeToSpend(d)).toMatchObject({ have: 30300, sweep: 50000, kept: 0, free: 30300 - 12100 - 4650 });
+    expect(freeToSpend(d)).toMatchObject({ have: 30300, sweep: 50000, kept: 0, free: 30300 - 12100 });
     const small = data("2026-12-24", { ...parts, savings: { ...parts.savings, holdings: [bank([["2026-12-24", 80300]], { everyday: 60300 })] } });
     expect(freeToSpend(small)).toMatchObject({ sweep: 20000, kept: 24000 });
     expect(sweepOf(bank([], { everyday: 500 }), 300)).toBe(0);
@@ -195,21 +196,21 @@ describe("monthFlow", () => {
       savings: { recurring: [bill("Rent", 22000, 1), bill("Fund", 5000, 5, { kind: "saving" }), bill("Help", 3000, 2, { category: "other" }), bill("PPF", 1000, 2, { kind: "saving" })], ticks: ["help", "ppf"].map((id) => ({ id: `${id}:2026-12`, state: "paid" as const, updatedAt: 1 })) },
       txns: [
         upi("2026-12-01", "Rent", 22000, { category: "other" }), upi("2026-12-05", "Fund", 5000), upi("2026-12-06", "Cafe", 400), upi("2026-12-07", "Cafe", 100, { kind: "refund" }), upi("2026-12-08", "Repair", 8500, { oneOff: true, category: "other" }),
-        upi("2026-12-09", "Recharge", 200, { category: "bills" }), upi("2026-12-09", "Broker", 1000, { kind: "transfer", saved: true }), upi("2026-12-10", "Bonus", 500, { kind: "income" }), upi("2026-12-10", "Meera", 900, { kind: "settlement", personId: "meera" }), upi("2026-11-10", "Cafe", 1),
+        upi("2026-12-09", "Recharge", 200, { category: "bills" }), upi("2026-12-09", "Broker", 1000, { kind: "transfer", saved: true }), upi("2026-12-10", "Bonus", 500, { kind: "income" }), upi("2026-12-10", "Meera", 900, { kind: "settlement", personId: "meera", category: "family" }), upi("2026-12-10", "Bus", 70, { personId: "meera", batch: "gpay:meera:1" }), upi("2026-11-10", "Cafe", 1),
       ],
     });
     const f = monthFlow(d, "2026-12");
-    expect(f).toMatchObject({ income: 120500, bills: 25200, daily: 300, oneOffs: 8500, saved: 7000, spent: 34000, byCategory: { food: 300 } });
-    expect(f.all).toEqual({ other: 33500, food: 300, bills: 200 });
+    expect(f).toMatchObject({ income: 120500, bills: 25200, daily: 1200, oneOffs: 8500, saved: 7000, spent: 34900, byCategory: { food: 300, family: 900 } });
+    expect(f.all).toEqual({ other: 33500, food: 300, bills: 200, family: 900 });
   });
 });
 
 describe("statements and usual", () => {
   const month = (m: string, extra: Partial<Txn> = {}) => [upi(`${m}-03`, "Cafe", 100, extra), upi(`${m}-28`, "Cafe", 50, extra)];
-  it("knows how far each app was imported, from the statements or the last payment", () => {
+  it("knows how far each app was imported, from your own statements or the last payment", () => {
     const d = data("2026-12-24", { settings: { people: [meera], values: [val("cover:paytm:me:2026-12", 5), val("cover:gpay:gone:2026-12", 5)] }, txns: [upi("2026-12-22", "Cafe", 1), upi("2026-12-10", "Shop", 1, { personId: "meera" })] });
-    expect(sources(d).map((s) => [s.key, s.upTo])).toEqual([["gpay:me", "2026-12-22"], ["paytm:me", "2026-12-05"], ["gpay:meera", "2026-12-10"]]);
-    expect(statementGaps(d).map((s) => [s.key, s.days])).toEqual([["paytm:me", 19], ["gpay:meera", 14]]);
+    expect(sources(d).map((s) => [s.key, s.upTo])).toEqual([["gpay:me", "2026-12-22"], ["paytm:me", "2026-12-05"]]);
+    expect(statementGaps(d).map((s) => [s.key, s.days])).toEqual([["paytm:me", 19]]);
   });
   it("calls a month incomplete when a statement stopped early", () => {
     const d = data("2026-12-24", { settings: { values: [val("cover:paytm:me:2026-10", 31), val("cover:paytm:me:2026-11", 5)] }, txns: [...month("2026-10"), ...month("2026-11"), ...month("2026-12")] });
@@ -228,18 +229,13 @@ describe("statements and usual", () => {
     expect(u.byCategory.food).toBeCloseTo(100);
     expect(usualBy(data("2026-12-24"), "2026-12", 24)).toBeNull();
   });
-  it("says who made a category change", () => {
+  it("adds up who got a category, against usual", () => {
     const past = ["2026-09", "2026-10", "2026-11"].flatMap((m) => [upi(`${m}-03`, "Swiggy", 500), upi(`${m}-28`, "Cafe", 10)]);
     const now = [1, 2, 3].map((n) => upi(`2026-12-0${n}`, "Swiggy", 500));
     const d = data("2026-12-29", { txns: [...past, ...now, upi("2026-12-05", "Bus", 40, { category: "transport" }), upi("2026-12-06", "Doctor", 900, { category: "health" })] });
     const [flow, u] = [monthFlow(d, "2026-12"), usualBy(d, "2026-12", 29)];
-    expect(whyChanged(flow, "food", u)).toBe("Swiggy: 3 payments, usually 1");
-    expect(whyChanged(flow, "health", u)).toBe("Doctor: 1 payment, new");
-    expect(whyChanged(flow, "transport", u)).toBe("About the same");
-    expect(whyChanged(flow, "food", null)).toBe("");
     expect(payeesIn(flow, "food", u)).toEqual([{ payee: "Swiggy", key: "swiggy", count: 3, amount: 1500, usual: 500, usualCount: 1 }]);
     const less = data("2026-12-29", { txns: past });
-    expect(whyChanged(monthFlow(less, "2026-12"), "food", usualBy(less, "2026-12", 29))).toBe("Fewer payments");
   });
   it("forecasts at the pace so far, and in the first week from a usual month", () => {
     const savings = { recurring: [bill("Rent", 1000, 28)] };

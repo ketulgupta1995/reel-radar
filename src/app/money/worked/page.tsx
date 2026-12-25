@@ -32,7 +32,7 @@ export default function WorkedPage() {
                 <Row dot={COLORS.kept} title="Kept back to save" value={`− ${rs(p.goal)}`} />
               </>
             ) : <Row dot={COLORS.have} title="Your spending limit" value={rs(p.budget!)} />}
-            <Row dot={COLORS.bills} title="Spent on the family home" value={`− ${rs(p.home.spent)}`} href="/money/month" />
+            <Row dot={COLORS.bills} title="Spent on the family" value={`− ${rs(p.home.spent)}`} href="/money/month" />
             <Row dot={COLORS.free} title="Spent on you" value={`− ${rs(p.me.spent)}`} href="/money/month" />
             {p.notRecorded > 0 && <Row dot={COLORS.grey} title="Not recorded" sub="It left the bank between two check-ins" value={`− ${rs(p.notRecorded)}`} />}
             {p.toCome > 0 && <Row dot={COLORS.family} title="Bills still to come" sub="SIPs don’t count: they are savings" value={`− ${rs(p.toCome)}`} href="/money/bills" />}
@@ -51,7 +51,6 @@ export default function WorkedPage() {
               <Row dot={COLORS.have} title="You have now" sub={[`Bank ${rs(free.bank!.value)}`, free.cash && `cash ${rs(free.cash.value)}`].filter(Boolean).join(", ")} value={rs(free.have + free.sweep)} />
               {free.sweep > 0 && <Row dot={COLORS.grey} title="In its sweep-in FD" sub="Safe savings, not counted as spending money" value={`− ${rs(free.sweep)}`} />}
               <Row dot={COLORS.bills} title="Bills and SIP to come" sub={free.bills.length ? listed(free.bills.map((b) => b.item.name)) : `Nothing more in ${month}`} value={`− ${rs(free.billsTotal)}`} href="/money/bills" />
-              <Row dot={COLORS.family} title="Owed to family" sub={free.owed.length ? free.owed.map((o) => `${o.name.split(" ")[0]} ${rs(o.amount)}`).join(", ") : "You owe nobody"} value={`− ${rs(free.owedTotal)}`} />
               <Row dot={COLORS.kept} title="Kept for big expenses" sub={free.kept > 0 ? (free.sweep > 0 ? "The part the sweep-in FD doesn’t hold" : "Everything kept so far, not only this month’s share") : free.sweep > 0 ? "The sweep-in FD holds it" : "Nothing kept yet"} value={`− ${rs(free.kept)}`} href="/money/savings/expenses" />
             </Rows>
             <Sum label={free.free < 0 ? "Your bank is short by" : "Your bank could cover"} value={free.free} />

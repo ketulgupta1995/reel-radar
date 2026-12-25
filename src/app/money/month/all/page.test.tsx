@@ -10,10 +10,10 @@ afterEach(endPage);
 
 const cafe = ["2026-09", "2026-10", "2026-11"].map((m) => pay(`${m}-05`, "Cafe", 3000));
 
-it("shows every category against usual, the limits, whose it was and what stands apart", () => {
+it("shows every category against usual, the limits, whom it was for and what stands apart", () => {
   seedMoney({
     people: [meera],
-    txns: [...cafe, pay("2026-12-05", "Cafe", 6000), pay("2026-12-06", "Books", 500, { personId: "meera", category: "education" }), pay("2026-12-09", "Laptop shop", 50000, { category: "shopping", oneOff: true }), pay("2026-11-07", "Video Club", 500, { category: "bills" }), pay("2026-12-07", "Video Club", 650, { category: "bills" })],
+    txns: [...cafe, pay("2026-12-05", "Cafe", 6000), pay("2026-12-06", "Books", 500, { home: true, member: "meera", category: "education" }), pay("2026-12-09", "Laptop shop", 50000, { category: "shopping", oneOff: true }), pay("2026-11-07", "Video Club", 500, { category: "bills" }), pay("2026-12-07", "Video Club", 650, { category: "bills" })],
     values: [...VALUES, val("limit:total", 90000), val("limit:food", 5000)],
     savings: { recurring: [bill("Video Club", 500, 7), bill("Internet", 1000, 27)] },
   });
@@ -25,7 +25,7 @@ it("shows every category against usual, the limits, whose it was and what stands
   expect(limits.getByText("₹1,000 over ₹5,000")).toBeTruthy();
   expect(limits.getByText("₹31,850 left of ₹90,000")).toBeTruthy();
   expect(limits.getByText("Bills still to come are counted in it.")).toBeTruthy();
-  expect(card("Who paid").getByText("₹500")).toBeTruthy();
+  expect(card("Who it was for").getByRole("img", { name: "Who it was for: Family ₹650, Meera ₹500, Me ₹56,000" })).toBeTruthy();
   expect(card("Bills that changed").getByText("Video Club went up from ₹500 to ₹650.")).toBeTruthy();
   fireEvent.click(card("One-offs").getByRole("button", { name: "Laptop shop" }));
   const sheet = within(screen.getByRole("dialog", { name: "Edit payment" }));

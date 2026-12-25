@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ME, monthOf, peopleOf, type CategoryId } from "@/lib/money/money";
 import { monthGaps, usualBy, type MoneyData, type MonthFlow, type Usual } from "@/lib/money/moneyNow";
-import { dayBars, differs, monthEnd, type Watch } from "@/lib/money/moneySpend";
+import { ALL, compared, dayBars, differs, monthEnd, type Watch } from "@/lib/money/moneySpend";
 import { MoneyIcon, type MoneyIconName } from "../MoneyIcon";
 import { Btn, COLORS, Card, Muted, Row, Rows } from "../ui";
 import { day, listed, longDay, monthName, monthYear, ordinal, rs } from "../format";
@@ -80,21 +80,21 @@ export function CategoryBars({ data, flow }: { data: MoneyData; flow: MonthFlow 
   );
 }
 
-// Everyday spending on each day; the picked one (the dearest at first) says who got it.
-export function DayChart({ data, month, title }: { data: MoneyData; month: string; title: string }) {
+// Everyday spending on each day; the picked one (the dearest at first) says what it went on.
+export function DayChart({ data, month, title, who = ALL }: { data: MoneyData; month: string; title: string; who?: string }) {
   const [picked, setPicked] = useState<{ month: string; n: number } | null>(null);
-  const days = dayBars(data, month);
+  const days = dayBars(data, month, who);
   const top = Math.max(...days.map((d) => d.amount), 1);
   const upTo = month < monthOf(data.today) ? days.length : Number(data.today.slice(8));
   const n = picked?.month === month ? picked.n : Math.max(0, days.findIndex((d) => d.amount === top));
   const go = (to: number) => setPicked({ month, n: to });
   const on = days[n];
   const flow = days.reduce((t, d) => t + d.amount, 0);
-  const usual = usualIn(data, month);
+  const usual = who === ALL ? usualIn(data, month) : null;
   const diff = usual ? Math.round(flow - usual.total) : 0;
   if (flow <= 0) return null;
   const arrow = (to: number, icon: MoneyIconName, label: string) => <button type="button" aria-label={label} disabled={to < 0 || to >= upTo} onClick={() => go(to)} className="flex h-11 w-9 shrink-0 items-center justify-center text-bf-muted hover:text-gold disabled:opacity-30"><MoneyIcon name={icon} size={18} /></button>;
-  const names = on.payees.length > 4 ? [...on.payees.slice(0, 3), `${on.payees.length - 3} more`] : on.payees;
+  const names = on.categories.map(categoryName);
   return (
     <Card title={title} right={usual && Math.abs(diff) >= 1 && <span className={`shrink-0 text-[13px] font-bold ${diff <= 0 ? "text-emerald-300" : differs(diff, usual.total) ? "text-bf-late" : "text-bf-muted"}`}>{rs(Math.abs(diff))} {diff > 0 ? "over" : "under"} usual</span>}>
       <div>
@@ -129,7 +129,7 @@ export function Summary({ data, month }: { data: MoneyData; month: string }) {
     if (w.kind === "price") return <Row key={w.id} icon="bills" title={`${w.change.item.name} costs more`} sub={`Up from ${rs(w.change.was)} to ${rs(w.change.now)}`} href="/money/bills" />;
     if (w.kind === "expense") return <Row key={w.id} icon="target" title={`${w.name} is due in ${monthName(w.due)}`} sub={`${rs(w.needs)} still to keep for it`} href="/money/savings/expenses" />;
     if (w.kind === "fd") return <Row key={w.id} icon="bank" title={`${w.name} ends on ${day(w.date)}`} sub="Renew it, or use the money" href="/money/savings" />;
-    return <Row key={w.id} icon={w.category} title={`${categoryName(w.category)} was ${rs(w.diff)} over usual`} sub="See who got it" href={`/money/month/${w.category}?month=${month}`} />;
+    return <Row key={w.id} icon={w.category} title={`${categoryName(w.category)} went up ${rs(w.diff)}`} sub="See where it went" href={`/money/month/${w.category}?month=${month}`} />;
   };
   return (
     <Card title={`${monthName(month)} in short`}>
@@ -140,7 +140,7 @@ export function Summary({ data, month }: { data: MoneyData; month: string }) {
         </p>
       )}
       <p className="text-[15px] text-bf-muted">
-        {s.changed.length ? <>{listed(s.changed.map((c) => `${categoryName(c.id)} was ${c.diff > 0 ? "up" : "down"} ${rs(Math.abs(c.diff))}`))}.</> : usualIn(data, month) ? "Everyday spending was about the same as usual." : "Your first month. From the next one, this says what changed."}
+        {s.changed.length ? <>{listed(s.changed.map((c) => `${categoryName(c.id)} was ${c.diff > 0 ? "up" : "down"} ${rs(Math.abs(c.diff))}`))}.</> : compared(data, month) ? "Every category was about the same as before." : "Your first month. From the next one, this says what changed."}
       </p>
       {s.watch.length > 0 && (
         <div>

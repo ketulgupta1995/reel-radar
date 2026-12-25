@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { exportMoney, peopleOf, type Txn } from "@/lib/money/money";
+import { exportMoney, type Txn } from "@/lib/money/money";
 import { freshSplit, loadMoneyData, readyForFresh, startFresh, typeBalance } from "@/lib/money/moneyActions";
 import { dateOf, spendAccount, type MoneyData } from "@/lib/money/moneyNow";
 import { parseAmount } from "../savings/amount";
@@ -9,7 +9,7 @@ import { MoneyIcon } from "../MoneyIcon";
 import { Sheet } from "../Sheet";
 import { Btn, Confirm, Field, Muted, Row, Rows, Tile } from "../ui";
 import { dayYear, monthName } from "../format";
-import { about, amountOf, iconOf } from "../words";
+import { about, amountOf, iconOf, titleOf } from "../words";
 
 const payments = (n: number) => `${n} payment${n === 1 ? "" : "s"}`;
 
@@ -88,13 +88,12 @@ const STEP = 20;
 function List({ title, data, txns, action, onMove }: { title: string; data: MoneyData; txns: Txn[]; action: string; onMove: (t: Txn) => void }) {
   const [most, setMost] = useState(0);
   if (!txns.length) return null;
-  const people = peopleOf(data.settings);
   return (
     <section aria-label={title}>
       <button type="button" aria-expanded={most > 0} onClick={() => setMost(most ? 0 : STEP)} className="flex min-h-[44px] w-full items-center justify-between text-[15px] font-extrabold hover:text-gold">
         {title} ({txns.length})<MoneyIcon name="next" size={16} className={most ? "-rotate-90" : "rotate-90"} />
       </button>
-      {most > 0 && <Rows>{txns.slice(0, most).map((t) => <Row key={t.id} icon={iconOf(t)} title={t.payee} sub={about(t, people, dayYear(t.date))} value={amountOf(t)} action={<Btn label={`${action} ${t.payee}, ${dayYear(t.date)}`} onClick={() => onMove(t)}>{action}</Btn>} />)}</Rows>}
+      {most > 0 && <Rows>{txns.slice(0, most).map((t) => <Row key={t.id} icon={iconOf(t)} title={titleOf(t)} sub={about(t, data.settings, dayYear(t.date))} value={amountOf(t)} action={<Btn label={`${action} ${titleOf(t)}, ${dayYear(t.date)}`} onClick={() => onMove(t)}>{action}</Btn>} />)}</Rows>}
       {most > 0 && txns.length > most && <Btn wide onClick={() => setMost(most + 50)}>Show more</Btn>}
     </section>
   );

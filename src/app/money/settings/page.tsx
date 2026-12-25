@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CATEGORIES, ME, categoryOf, deleteAllMoney, exportMoney, exportMoneyCsv, kindLabel, peopleOf, removePerson, removeRule, restoreMoney, savePerson, setValue, valueOf, type CategoryId, type Person } from "@/lib/money/money";
+import { CATEGORIES, ME, categoryOf, deleteAllMoney, exportMoney, exportMoneyCsv, kindLabel, loadSettings, peopleOf, removePerson, removeRule, restoreMoney, savePerson, setValue, valueOf, type CategoryId, type Person } from "@/lib/money/money";
 import type { MoneyData } from "@/lib/money/moneyNow";
 import { enablePush, loadMoneyAsks, loadReminderLead, saveMoneyAsks, stopPush } from "@/lib/todos/push";
 import { monthPlan } from "@/lib/money/moneyPlan";
@@ -14,7 +14,7 @@ import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { AmountField, Btn, Card, Confirm, Field, LOOK, Muted, Row, Rows, SelectField, Switch } from "../ui";
 import { useMoney } from "../useMoney";
 import { ordinal, rs, worded } from "../format";
-import { categoryName } from "../words";
+import { categoryName, forSheet } from "../words";
 import { StartFresh } from "./StartFresh";
 
 type Part = { data: MoneyData; reload: () => void };
@@ -55,11 +55,11 @@ function Goals({ data, reload }: Part) {
           <option value="">Not set</option>
           {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{ordinal(i + 1)}</option>)}
         </SelectField>
-        {amount("Family home each month", "budget:home")}
+        {amount("Family each month", "budget:home")}
         {!goal && amount("Spending limit", "limit:total")}
       </div>
-      <Muted>{!budget ? "Salary less what you save is what a month can spend." : `That leaves ${rs(budget)} a month to spend${home.budget !== undefined && me.budget !== undefined ? `: ${rs(home.budget)} for the family home and ${rs(me.budget)} for you` : ""}.`}</Muted>
-      {budget !== null && home.budget !== undefined && me.budget === undefined && <p role="alert" className="text-[13px] text-bf-late">The family home’s amount is more than the month can spend.</p>}
+      <Muted>{!budget ? "Salary less what you save is what a month can spend." : `That leaves ${rs(budget)} a month to spend${home.budget !== undefined && me.budget !== undefined ? `: ${rs(home.budget)} for the family and ${rs(me.budget)} for you` : ""}.`}</Muted>
+      {budget !== null && home.budget !== undefined && me.budget === undefined && <p role="alert" className="text-[13px] text-bf-late">The family’s amount is more than the month can spend.</p>}
     </Card>
   );
 }
@@ -139,7 +139,7 @@ function Family({ data, reload }: Part) {
           <Btn type="submit" disabled={!adding.trim()}>Add</Btn>
         </form>
       )}
-      <Muted>People whose spending you pay back. Add every name they show up under, so money you send them is matched.</Muted>
+      <Muted>The people you pay for. Add every name they show up under, so money you send them is matched.</Muted>
     </Card>
   );
 }
@@ -147,7 +147,7 @@ function Family({ data, reload }: Part) {
 const PersonBox = ({ person, reload }: { person: Person; reload: () => void }) => (
   <div className="space-y-2">
     <Saved label={person.name} value={person.aliases.join(", ")} onSave={(v) => { savePerson({ ...person, aliases: names(v) }); reload(); }} />
-    <Confirm question={`Remove ${person.name}? Their payments stay, but you won’t see what you owe them.`} yes="Remove" onYes={() => { removePerson(person.id); reload(); }}>Remove {person.name.split(" ")[0]}</Confirm>
+    <Confirm question={`Remove ${person.name}? Their payments stay, and count as the family’s.`} yes="Remove" onYes={() => { removePerson(person.id); reload(); }}>Remove {person.name.split(" ")[0]}</Confirm>
   </div>
 );
 
@@ -248,7 +248,7 @@ function YourData({ reload }: { reload: () => void }) {
   return (
     <Card title="Your data">
       <Btn wide onClick={exportMoney}>Download a backup</Btn>
-      <Btn wide onClick={exportMoneyCsv}>Download payments for Excel</Btn>
+      <Btn wide onClick={() => exportMoneyCsv(forSheet(loadSettings()))}>Download payments for Excel</Btn>
       <label className={`${LOOK.plain} w-full cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-gold`}>
         Restore a backup
         <input aria-label="Backup file" type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ME, peopleOf } from "@/lib/money/money";
-import { balanceOf, lastPaid, owedTo, spendAccount, type Balance, type MoneyData } from "@/lib/money/moneyNow";
+import { balanceOf, spendAccount, type Balance, type MoneyData } from "@/lib/money/moneyNow";
+import { entriesFor } from "@/lib/money/moneySpend";
 import type { Holding, SavingsCategory } from "@/lib/money/savings";
 import { categoryOf, fdRate, holdingValue, monthOf, termEnd } from "@/lib/money/savingsMath";
 import { AccountForm } from "../AccountForm";
@@ -29,9 +30,7 @@ export default function AccountsPage() {
   const cash = balanceOf(data, "cash");
   const account = spendAccount(savings, "bank");
   const family = peopleOf(data.settings).filter((p) => p.id !== ME);
-  const owed = owedTo(data);
-  const owes = Object.fromEntries(owed.map((o) => [o.id, o.amount]));
-  const paid = lastPaid(data.txns);
+  const spentOn = (id: string) => entriesFor(data, month, id).reduce((n, e) => n + e.amount, 0);
   const live = savings.holdings.filter((h) => !h.archivedMonth && !h.spend);
   const old = savings.holdings.filter((h) => h.archivedMonth);
   const total = (list: Holding[]) => list.reduce((n, h) => n + holdingValue(h, month, savings.snapshots), 0);
@@ -58,11 +57,11 @@ export default function AccountsPage() {
           </Rows>
           {account && <TextLink href={`/money/savings/holding/${account.id}`}>Details of {account.name}</TextLink>}
         </Card>
-        <Card title="Family" right={owed.length > 0 && <b className="tabular-nums">you owe {rs(owed.reduce((n, o) => n + o.amount, 0))}</b>}>
+        <Card title="Family">
           {family.length ? (
-            <Rows>{family.map((p) => <Row key={p.id} icon="family" title={p.name.split(" ")[0]} sub={paid[p.id] ? `Since ${day(paid[p.id])}` : "Not paid back yet"} value={<span className={owes[p.id] ? "text-pink-300" : ""}>{rs(owes[p.id] ?? 0)}</span>} href={`/money/family#${p.id}`} />)}</Rows>
+            <Rows>{family.map((p) => <Row key={p.id} icon="family" title={p.name.split(" ")[0]} sub={`Spent on them in ${monthName(month)}`} value={rs(spentOn(p.id))} href={`/money/family#${p.id}`} />)}</Rows>
           ) : (
-            <><Muted>Do you pay back anyone’s spending? Add them, and their payments show what you owe.</Muted><Btn wide href="/money/settings">Add a person</Btn></>
+            <><Muted>Add the people you pay for, and each payment can say who it was for.</Muted><Btn wide href="/money/settings">Add a person</Btn></>
           )}
         </Card>
         {groups.map(({ c, list }) => (

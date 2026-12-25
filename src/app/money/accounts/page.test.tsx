@@ -31,7 +31,7 @@ it("lists everything in one place", () => {
   });
   openPage(<AccountsPage />);
   expect(rows("Money you spend from")).toEqual(["Salary bankTyped in on 22 Dec, and what’s recorded since₹4,900", "CashCounted 20 Dec, less what you spent₹700"]);
-  expect(rows("Family")).toEqual(["MeeraSince 3 Dec₹950", "VikramNot paid back yet₹0"]);
+  expect(rows("Family")).toEqual(["MeeraSpent on them in December₹10", "VikramSpent on them in December₹0"]);
   expect(rows("Other bank accounts")).toEqual(["City Bank3%, recorded this month₹9,000"]);
   expect(rows("PF and PPF")).toEqual(["PPF7.1%, tax-free, last recorded in November₹2,55,000"]);
   expect(rows("Mutual funds")).toEqual(["Index fundNo value yet₹0"]);

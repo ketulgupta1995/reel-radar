@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { VALUES, asLaptop, card, endPage, goTo, meera, openPage, seedMoney } from "@/test/moneyPage";
 import { bank, big, bill, pay, upi, val } from "@/test/money";
 import MonthPage from "./page";
@@ -17,74 +17,135 @@ const december = [
   pay("2026-12-09", "Laptop shop", 50000, { category: "shopping", oneOff: true }),
 ];
 
+const items = (name: string) => card(name).getAllByRole("listitem").map((x) => x.textContent);
+const pick = (name: string) => fireEvent.click(within(screen.getByRole("group", { name: "Who it was for" })).getByRole("button", { name }));
+
 describe("this month", () => {
-  it("shows what is spent and left, the dearest day, and what changed", () => {
-    seedMoney({ people: [meera], txns: [...before, ...december, pay("2026-12-10", "Books", 500, { personId: "meera", category: "education" })], values: [...VALUES, val("goal", 60000), val("budget:home", 20000)], savings: { recurring: [bill("Rent", 21000, 2), bill("Internet", 1000, 27)] } });
+  const seed = (extra = {}) => seedMoney({ people: [meera], txns: [...before, ...december, pay("2026-12-10", "Books", 500, { home: true, member: "meera", category: "education" })], values: [...VALUES, val("goal", 60000), val("budget:home", 20000)], savings: { recurring: [bill("Rent", 21000, 2), bill("Internet", 1000, 27)] }, ...extra });
+
+  it("shows the total, how it compares, where it went and what changed", () => {
+    seed();
     openPage(<MonthPage />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("December");
     expect(screen.getByText("1 to 24 December")).toBeTruthy();
     const spent = card("Spent");
     expect(spent.getByText("₹78,900")).toBeTruthy();
-    expect(spent.getByRole("img", { name: "Spent: Family home ₹22,500, You ₹56,400, Bills to come ₹1,000" })).toBeTruthy();
-    expect(spent.getByText(/over/).closest("p")!.textContent).toBe("₹19,900 over the ₹60,000 this month could spend. ₹1,000 of bills still to come is counted in.");
-    const who = card("Who it was for");
-    expect(who.getByText("₹2,500 over ₹20,000")).toBeTruthy();
-    expect(who.getByText("₹16,400 over ₹40,000")).toBeTruthy();
-    expect(card("Family home").getAllByRole("listitem").map((x) => x.textContent)).toEqual(["BillsRent₹22,000", "EducationBooks₹500"]);
-    expect(card("You").getByRole("link", { name: "Shopping" }).getAttribute("href")).toBe("/money/month/shopping?month=2026-12");
-    expect(card("You").getByRole("link", { name: "See all of You" }).getAttribute("href")).toBe("/money/month/all");
+    // 28,900 without the laptop, against 4,000 by the 24th in the three months before.
+    expect(spent.getByText("₹24,900 more").closest("p")!.textContent).toBe("₹24,900 more than your usual by this day, one-offs left out.");
+    expect(spent.getByText(/over$/).closest("p")!.textContent).toBe("₹19,900 over the ₹60,000 this month could spend. ₹1,000 of bills still to come is counted in.");
+    expect(items("Where it went")).toEqual(["Shopping1 payment₹50,000", "Bills1 payment₹22,000", "Food1 payment₹6,000", "Education1 payment₹500", "Transport1 payment₹400"]);
+    expect(card("Where it went").getByRole("link", { name: "Limits and one-offs" }).getAttribute("href")).toBe("/money/month/all");
+    expect(items("What changed")).toEqual(["Bills1 more payment+₹22,000", "FoodSame number of payments, bigger amounts+₹3,000", "TransportSame number of payments, smaller amounts−₹600", "Education1 more payment+₹500"]);
+    const amounts = card("This month’s amounts");
+    expect(amounts.getByText("₹2,500 over ₹20,000")).toBeTruthy();
+    expect(amounts.getByText("₹16,400 over ₹40,000")).toBeTruthy();
+    expect(items("This month’s amounts")).toEqual(["Shared by everyone₹22,000", "Meera₹500"]);
     expect(screen.getByText(/^Heading for/).textContent).toMatch(/You’d save ₹[\d,]+, and your goal is ₹60,000\.$/);
-    const days = card("Everyday spending");
-    expect(days.getByText("₹2,900 over usual")).toBeTruthy();
-    expect(days.getByRole("status").textContent).toBe("Saturday 5 December₹6,000Cafe");
-    fireEvent.click(days.getByRole("button", { name: "Day after" }));
-    expect(days.getByRole("status").textContent).toBe("Sunday 6 December₹0Nothing spent");
-    fireEvent.click(days.getByRole("button", { name: "8 Dec, ₹400" }));
-    expect(days.getByRole("status").textContent).toContain("Metro");
-    fireEvent.click(days.getByRole("button", { name: "Day before" }));
-    expect(days.getByRole("status").textContent).toContain("Monday 7 December");
-    expect((days.getByRole("button", { name: "25 Dec, ₹0" }) as HTMLButtonElement).disabled).toBe(true);
-    const changed = card("What changed");
-    expect(changed.getAllByRole("listitem")).toHaveLength(3);
-    expect(changed.getByText("+₹3,000")).toBeTruthy();
-    expect(changed.getByText("−₹600")).toBeTruthy();
-    expect(changed.getByRole("link", { name: "All categories" }).getAttribute("href")).toBe("/money/month/all");
     expect(screen.getByRole("link", { name: "See all 5 payments" })).toBeTruthy();
   });
 
-  it("has every category beside the days on a laptop", () => {
-    asLaptop();
-    seedMoney({ txns: [...before, ...december, pay("2026-12-07", "Cafe", 100)], values: [...VALUES, val("limit:total", 60000)] });
+  it("goes day by day, saying what the money went on", () => {
+    seed();
     openPage(<MonthPage />);
-    expect(card("Spent").getByText("₹18,500 over")).toBeTruthy();
-    expect(card("Who it was for").getByRole("link", { name: "Set an amount for the family home" })).toBeTruthy();
-    const changed = card("What changed");
-    expect(changed.getByText(/Food is up/).parentElement!.textContent).toBe("Food is up ₹3,100. Cafe: 2 payments, usually 1. 1 more differs from usual.");
-    expect(changed.getByRole("img", { name: "₹6,100, usually ₹3,000" })).toBeTruthy();
-    expect(changed.getByRole("link", { name: "Food" }).getAttribute("href")).toBe("/money/month/food?month=2026-12");
-    expect(changed.getByText(/The white line is your usual by the 24th, from September, October and November/)).toBeTruthy();
-    expect(changed.getByText(/^Heading for/)).toBeTruthy();
+    const days = card("Everyday spending");
+    expect(days.getByText("₹2,900 over usual")).toBeTruthy();
+    expect(days.getByRole("status").textContent).toBe("Saturday 5 December₹6,000Food");
+    fireEvent.click(days.getByRole("button", { name: "Day after" }));
+    expect(days.getByRole("status").textContent).toBe("Sunday 6 December₹0Nothing spent");
+    fireEvent.click(days.getByRole("button", { name: "8 Dec, ₹400" }));
+    expect(days.getByRole("status").textContent).toContain("Transport");
+    fireEvent.click(days.getByRole("button", { name: "Day before" }));
+    expect(days.getByRole("status").textContent).toContain("Monday 7 December");
+    expect((days.getByRole("button", { name: "25 Dec, ₹0" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("shows what nobody recorded, and what is left of the plan", () => {
+  it("can show one person's part, without putting them in the address", () => {
+    seed();
+    openPage(<MonthPage />);
+    pick("Meera");
+    expect(card("Spent").getByText("₹500")).toBeTruthy();
+    expect(card("Spent").queryByText(/this month could spend/)).toBeNull();
+    expect(items("Where it went")).toEqual(["Education1 payment₹500"]);
+    expect(screen.queryByText(/^Heading for/)).toBeNull();
+    pick("Family");
+    expect(card("Spent").getByText("₹22,500")).toBeTruthy();
+    pick("Me");
+    expect(card("Spent").getByText("₹56,400")).toBeTruthy();
+    expect(window.location.href).not.toContain("meera");
+    pick("Everyone");
+    expect(card("Spent").getByText("₹78,900")).toBeTruthy();
+  });
+
+  it("opens a category on its payments, and lets you correct one", () => {
+    seed();
+    openPage(<MonthPage />);
+    fireEvent.click(card("What changed").getByRole("button", { name: "Food" }));
+    let sheet = within(screen.getByRole("dialog", { name: "Food" }));
+    expect(sheet.getByRole("link", { name: "Food over six months" }).getAttribute("href")).toBe("/money/month/food?month=2026-12");
+    fireEvent.click(sheet.getByRole("button", { name: "Cafe" }));
+    sheet = within(screen.getByRole("dialog", { name: "Edit payment" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Groceries" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    expect(within(screen.getByRole("dialog", { name: "Food" })).getByText("No payments here this month.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close Food" }));
+    expect(items("Where it went")[2]).toBe("Groceries1 payment₹6,000");
+    pick("Me");
+    fireEvent.click(card("Where it went").getByRole("button", { name: "Transport" }));
+    expect(screen.getByRole("dialog", { name: "Transport, you" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close Transport, you" }));
+    pick("Meera");
+    fireEvent.click(card("Where it went").getByRole("button", { name: "Education" }));
+    expect(screen.getByRole("dialog", { name: "Education, Meera" })).toBeTruthy();
+  });
+
+  it("lists a bill ticked as paid that has no payment of its own", () => {
+    seedMoney({ savings: { recurring: [bill("Rent", 21000, 2)], ticks: [{ id: "rent:2026-12", state: "paid", updatedAt: 1 }] } });
+    openPage(<MonthPage />);
+    fireEvent.click(card("Where it went").getByRole("button", { name: "Bills" }));
+    expect(within(screen.getByRole("dialog")).getByRole("listitem").textContent).toMatch(/^Rent.*marked as paid₹21,000$/);
+  });
+
+  it("is held against the same days of last month while that is all there is", () => {
+    const shirt = (date: string, amount: number, extra = {}) => pay(date, "Shirt", amount, { category: "shopping", home: false, ...extra });
+    seedMoney({ people: [meera], txns: [shirt("2026-11-05", 1000), shirt("2026-11-29", 4000), shirt("2026-11-06", 300, { home: true, member: "meera" }), shirt("2026-12-05", 2500), shirt("2026-12-06", 900), shirt("2026-12-07", 300, { home: true, member: "meera" })] });
+    const { unmount } = openPage(<MonthPage />);
+    expect(card("Spent").getByText("₹2,400 more").closest("p")!.textContent).toBe("₹2,400 more than 1 to 24 November.");
+    expect(card("What changed").getByText("Against 1 to 24 November")).toBeTruthy();
+    expect(items("What changed")).toEqual(["Shopping1 more payment, mostly you+₹2,400"]);
+    unmount();
+    seedMoney({ people: [meera], txns: [shirt("2026-11-05", 1000), shirt("2026-11-06", 100, { home: true }), shirt("2026-11-07", 100, { home: true }), shirt("2026-12-05", 1000), shirt("2026-12-06", 2000, { home: true })] });
+    openPage(<MonthPage />);
+    expect(items("What changed")).toEqual(["ShoppingFewer payments, but bigger amounts, mostly shared family spending+₹1,800"]);
+  });
+
+  it("puts what changed and the amounts beside the categories on a laptop", () => {
     asLaptop();
+    seedMoney({ txns: [...before, ...december], values: [...VALUES, val("limit:total", 60000)] });
+    openPage(<MonthPage />);
+    expect(card("Spent").getByText("₹18,400 over")).toBeTruthy();
+    expect(card("This month’s amounts").getByRole("link", { name: "Set an amount for the family" })).toBeTruthy();
+    expect(card("Everyday spending, day by day")).toBeTruthy();
+  });
+
+  it("says what nobody recorded, and what is left of the plan", () => {
     seedMoney({ values: [...VALUES, val("goal", 60000), val("budget:home", 40000)], savings: { holdings: [bank([["2026-12-13", 90000], ["2026-12-20", 85000]])], recurring: [bill("Internet", 1000, 27)] } });
     openPage(<MonthPage />);
     expect(card("Spent").getByText("₹54,000 left").closest("p")!.textContent).toBe("₹54,000 left if you want to save ₹60,000. ₹1,000 of bills still to come is already taken off.");
-    expect(card("Who it was for").getByText("Left the bank, no details")).toBeTruthy();
-    expect(card("Who it was for").getByText("₹20,000 left of ₹20,000")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Family home" })).toBeNull(); // nothing to list
+    expect(card("Spent").getByText(/^₹5,000 of it left the bank without a record/)).toBeTruthy();
+    expect(card("This month’s amounts").getByText("₹20,000 left of ₹20,000")).toBeTruthy();
+    expect(card("Where it went").getByText("No payments here yet.")).toBeTruthy();
   });
 
-  it("has nothing to compare with in the first month, and says when it is all as usual", () => {
+  it("has nothing to compare with in the first month, and says when it is all the same", () => {
     seedMoney({ txns: [pay("2026-12-05", "Cafe", 6000)], values: [val("setup:money", 1), val("income", 1000)] });
     const { unmount } = openPage(<MonthPage />);
-    expect(card("What changed").getByText(/After one complete month/)).toBeTruthy();
+    expect(card("What changed").getByText(/This needs November recorded as well/)).toBeTruthy();
     expect(screen.getByText(/more than your salary/)).toBeTruthy();
     unmount();
     seedMoney({ txns: [...before, pay("2026-12-05", "Cafe", 3000), pay("2026-12-08", "Metro", 1000, { category: "transport" })] });
     openPage(<MonthPage />);
-    expect(card("What changed").getByText("Every category is about the same as usual.")).toBeTruthy();
+    expect(card("What changed").getByText("Every category is about the same.")).toBeTruthy();
+    expect(card("Spent").getByText("The same as your usual by this day.")).toBeTruthy();
   });
 
   it("says so when nothing is recorded", () => {
@@ -127,7 +188,7 @@ describe("a past month", () => {
     expect(card("November in short").getByText(/^You spent/).textContent).toBe("You spent ₹650 more than came in.");
     expect(card("November in short").getByText("Video Club costs more")).toBeTruthy();
     expect(card("November in short").getByText("City FD ends on 20 Dec")).toBeTruthy();
-    expect(card("November in short").getByText("Food was ₹6,000 over usual")).toBeTruthy();
+    expect(card("November in short").getByText("Food went up ₹6,000")).toBeTruthy();
     unmount();
     seedMoney({ txns, values: income(40000) });
     openPage(<MonthPage />);
@@ -136,10 +197,10 @@ describe("a past month", () => {
 
   it("says when a statement for it is missing, and leaves it out of usual", () => {
     goTo("/money/month?month=2026-11");
-    const txns = [...["2026-09", "2026-10"].map((m) => upi(`${m}-28`, "Cafe", 3000)), upi("2026-11-08", "Cafe", 500, { personId: "meera" }), upi("2026-11-09", "Cafe", 500)];
+    const txns = [...["2026-09", "2026-10"].map((m) => upi(`${m}-28`, "Cafe", 3000)), upi("2026-11-09", "Cafe", 500)];
     seedMoney({ people: [meera], txns, values: [...VALUES, val("cover:gpay:me:2026-11", 15)] });
     openPage(<MonthPage />);
-    expect(card("November isn’t complete").getByText(/Google Pay was imported only up to 15 Nov/).textContent).toContain("Meera’s Google Pay was imported only up to 8 Nov");
+    expect(card("November isn’t complete").getByText(/Google Pay was imported only up to 15 Nov/)).toBeTruthy();
     expect(card("Spent").getByText("Spent, as far as recorded")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Month after" })[0]);
     expect(card("Nothing recorded")).toBeTruthy();

@@ -14,7 +14,7 @@ Pages: `src/app/money/`. Logic: `src/lib/money/`. Tests while working: `npm run 
 
 ## Read when the task touches it
 
-- `docs/money/screens.md`: Now, Spending, Your money, check-in, suggestions, target, start fresh
+- `docs/money/screens.md`: Now, Spending, Your money, check-in, suggestions, target, what if, start fresh
 - `docs/money/payments.md`: payments, categories, sorting, family, import, backup and restore
 - `docs/money/savings.md`: the savings doc: holdings, monthly snapshots, big expenses, bills
 - `docs/money/files.md`: what each file is for

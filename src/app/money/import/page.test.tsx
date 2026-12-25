@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { VALUES, button, card, endPage, goTo, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { bank, pay, upi } from "@/test/money";
 import { firstPageHeader, gpayPdf, makePdf, paytmPdf, rowText, type FakeRow } from "@/test/gpayPdf";
-import { ME } from "@/lib/money/money";
+import { ME, isTheirs, savePerson } from "@/lib/money/money";
 import ImportPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/import" }));
@@ -99,31 +99,72 @@ describe("a statement", () => {
 });
 
 describe("whose it is", () => {
-  it("adds someone new, and moves payments imported under the wrong person", async () => {
-    seedMoney({ txns: [upi("2026-10-09", "BLINKIT", 158, { id: "gpay:101" })] });
-    openPage(<ImportPage />);
-    fireEvent.click(button("Someone new"));
-    fireEvent.submit(screen.getByLabelText(/Their name/).closest("form")!);
-    fireEvent.change(screen.getByLabelText(/Their name/), { target: { value: "Vikram Demo" } });
-    fireEvent.click(button("Add"));
-    expect(button("Vikram").getAttribute("aria-pressed")).toBe("true");
-    upload(gpayPdf([blinkit, canteen]));
-    expect((await screen.findByText(/imported before as Me’s, and moves to Vikram/))).toBeTruthy();
-    await save(2);
-    await ended();
-    expect(new Set(oct().map((t) => t.personId))).toEqual(new Set([savedSettings().people.find((p) => p.name === "Vikram Demo")!.id]));
+  const nothingKept = () => {
+    expect(oct()).toEqual([]);
+    expect(savedSettings().rules).toEqual([]);
+    expect(savedSettings().values.some((v) => v.key.startsWith("cover:"))).toBe(false);
+  };
+
+  it("only looks at someone else's: totals, categories and the biggest, with nothing saved", async () => {
+    seedMoney({ people: [meera] });
+    const { fetch } = openPage(<ImportPage />);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    const calls = fetch.mock.calls.length;
+    fireEvent.click(button("Meera"));
+    expect(screen.getByText(/Nothing from it is saved/)).toBeTruthy();
+    const small = Array.from({ length: 5 }, (_, i) => row("15", `Canteen ${i}`, `20${i}`, "10"));
+    upload(gpayPdf([blinkit, canteen, row("11", "BLINKIT", "103", "58", { dir: "Received from" }), row("12", "Arjun Demo", "104", "2,000", { dir: "Received from" }), row("13", "Alpha Store", "105", "700"), ...small]));
+    await waitFor(() => expect(title()).toBe("Meera’s statement"));
+    expect(screen.getByRole("status").textContent).toBe("Only looking. Nothing is saved or added to your spending.");
+    expect(card("Spent").getByText("₹880")).toBeTruthy(); // the refund is off, the money from you isn't counted
+    expect(card("Spent").getByText("9 payments")).toBeTruthy();
+    expect(card("Where it went").getAllByRole("listitem")[0].textContent).toBe("Shopping1 payment₹700");
+    expect(card("Biggest payments").getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.click(button("See all 9"));
+    expect(card("Every payment").getAllByRole("listitem")).toHaveLength(9);
+    fireEvent.click(button("Only the biggest"));
+    fireEvent.click(button("Close and forget it"));
+    await waitFor(() => expect(title()).toBe("Import"));
+    expect(screen.queryByText("Alpha Store")).toBeNull();
+    nothingKept();
+    expect(fetch.mock.calls.length).toBe(calls);
   });
 
-  it("notices a name at the top that doesn't match", async () => {
-    seedMoney({ people: [{ ...meera, aliases: ["Meera Vikram Sharma"] }] });
+  it("looks at one from nobody you know, and warns when it is really yours", async () => {
+    seedMoney({ people: [{ ...meera, aliases: [] }] });
     openPage(<ImportPage />);
-    const file = paytmPdf([{ day: "31 Oct", time: "8:17 PM", details: "Paid to Tea Stall", ref: "630445833061", amount: "130" }]);
-    upload(file);
-    const c = await screen.findByRole("region", { name: "This looks like Meera’s statement" });
-    fireEvent.click(within(c).getByRole("button", { name: "Use Meera" }));
+    fireEvent.click(button("Someone else"));
+    const pdfOf = () => paytmPdf([{ day: "31 Oct", time: "8:17 PM", details: "Paid to Tea Stall", ref: "630445833061", amount: "130" }]);
+    upload(pdfOf());
+    await waitFor(() => expect(title()).toBe("Someone else’s statement"));
+    fireEvent.click(button("‹ Import"));
+    await waitFor(() => expect(title()).toBe("Import"));
+    nothingKept();
+  });
+
+  it("imports it after all when you say it is yours", async () => {
+    seedMoney({ people: [meera] });
+    savePerson({ id: ME, name: "Me", aliases: ["Meera Vikram Sharma"] });
+    openPage(<ImportPage />);
+    fireEvent.click(button("Someone else"));
+    upload(paytmPdf([{ day: "31 Oct", time: "8:17 PM", details: "Paid to Tea Stall", ref: "630445833061", amount: "130" }]));
+    const c = await screen.findByRole("region", { name: "This looks like your statement" });
+    fireEvent.click(within(c).getByRole("button", { name: "It’s mine, import it" }));
     await save(1);
     await ended();
-    expect(oct()[0]).toMatchObject({ personId: "meera", source: "paytm" });
+    expect(oct()[0]).toMatchObject({ personId: ME, source: "paytm" });
+  });
+
+  it("notices a name at the top that isn't yours, and only looks", async () => {
+    seedMoney({ people: [{ ...meera, aliases: ["Meera Vikram Sharma"] }] });
+    openPage(<ImportPage />);
+    upload(paytmPdf([{ day: "31 Oct", time: "8:17 PM", details: "Paid to Tea Stall", ref: "630445833061", amount: "130" }]));
+    const c = await screen.findByRole("region", { name: "This looks like Meera’s statement" });
+    fireEvent.click(within(c).getByRole("button", { name: "Just look at it" }));
+    await waitFor(() => expect(title()).toBe("Meera’s statement"));
+    fireEvent.click(button("Close and forget it"));
+    await waitFor(() => expect(title()).toBe("Import"));
+    nothingKept();
   });
 
   it("notices a payment to its own owner, and lets you keep it", async () => {
@@ -131,10 +172,21 @@ describe("whose it is", () => {
     openPage(<ImportPage />);
     upload(gpayPdf([row("29", "Arjun Demo", "103", "2,000", { dir: "Received from" })]));
     const c = await screen.findByRole("region", { name: "This may not be your statement" });
-    fireEvent.click(within(c).getByRole("button", { name: "Keep mine" }));
+    fireEvent.click(within(c).getByRole("button", { name: "It’s mine, import it" }));
     expect(await screen.findByRole("region", { name: "What this statement brings" })).toBeTruthy();
     fireEvent.click(button("Cancel"));
     await waitFor(() => expect(title()).toBe("Import"));
+  });
+
+  it("takes payments imported before under someone else's name as yours", async () => {
+    seedMoney({ people: [meera], txns: [upi("2026-10-09", "BLINKIT", 158, { id: "gpay:101", personId: "meera", batch: "gpay:meera:1" })] });
+    openPage(<ImportPage />);
+    upload(gpayPdf([blinkit, canteen]));
+    expect(await screen.findByText(/imported before as Meera’s, and moves to you/)).toBeTruthy();
+    await save(2);
+    await ended();
+    expect(new Set(oct().map((t) => t.personId))).toEqual(new Set([ME]));
+    expect(oct().every((t) => !isTheirs(t))).toBe(true);
   });
 });
 

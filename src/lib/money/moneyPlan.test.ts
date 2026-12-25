@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bank, bill, data, pay, upi, val } from "@/test/money";
-import { categoriesOf, checkIn, heldBefore, homeOf, monthPlan, stillFree, typedAccounts } from "./moneyPlan";
+import { FAMILY, checkIn, heldBefore, homeOf, monthPlan, stillFree, typedAccounts, whoOf } from "./moneyPlan";
 import type { Holding, Snapshot } from "./savings";
 
 const T = "2026-12-24"; // a Thursday
@@ -19,6 +19,19 @@ it("tells the family home's spending from yours", () => {
   expect(home({ category: "groceries", home: false }, "Corner Cafe")).toBe(false); // what you said about this one
 });
 
+it("knows whom a payment was for", () => {
+  const meera = { id: "meera", name: "Meera", aliases: [], updatedAt: 1 };
+  const d = data(T, { settings: { people: [meera] } });
+  const who = (extra: Parameters<typeof pay>[3]) => whoOf(d, pay(T, "Shop", 1, extra));
+  expect(who({ home: true })).toBe(FAMILY);
+  expect(who({ home: true, member: "meera" })).toBe("meera");
+  expect(who({ home: false })).toBe("me");
+  expect(who({ kind: "settlement", personId: "meera", category: "family" })).toBe("meera");
+  expect(who({ personId: "meera" })).toBe("meera"); // typed as hers in an older version
+  expect(who({ home: true, member: "gone" })).toBe(FAMILY); // someone removed since
+  expect(who({ category: "groceries" })).toBe(FAMILY); // nobody said: the category decides
+});
+
 describe("a month's plan", () => {
   it("takes what you save off first, then splits the rest", () => {
     const d = data(T, {
@@ -30,12 +43,6 @@ describe("a month's plan", () => {
     // 10,000 left the bank between the balances, 2,000 of it recorded.
     expect(p).toMatchObject({ budget: 60000, notRecorded: 8700, home: { spent: 6300, budget: 35000 }, me: { spent: 1000, budget: 25000 }, spent: 16000, toCome: 2000, left: 42000, saved: 84000 });
     expect(monthPlan(d, "2026-11")).toMatchObject({ spent: 0, toCome: 0, left: 60000 });
-    expect(categoriesOf(d, p, "home")).toEqual([{ id: "groceries", amount: 6000, count: 1, payees: ["Big Basket"] }, { id: "other", amount: 300, count: 1, payees: ["Not recorded"] }]);
-  });
-  it("adds up a category, naming each payee once", () => {
-    const d = data(T, { txns: [pay("2026-12-02", "Cafe", 100), pay("2026-12-03", "Cafe", 50), pay("2026-12-03", "Canteen", 60)] });
-    expect(categoriesOf(d, monthPlan(d, "2026-12"), "me")).toMatchObject([{ amount: 210, count: 3, payees: expect.arrayContaining(["Cafe", "Canteen"]) }]);
-    expect(categoriesOf(d, monthPlan(d, "2026-12"), "me")[0].payees).toHaveLength(2);
   });
   it("goes by the spending limit when there is no goal, or one the salary can't make", () => {
     expect(monthPlan(data(T, { settings: { values: [val("income", 5), val("goal", 40000), val("limit:total", 20000), val("salary:2026-12", 7)] } }), "2026-12")).toMatchObject({ salary: 7, budget: 20000, me: { budget: undefined } });

@@ -44,7 +44,8 @@ describe("Now", () => {
     expect(all.getByTitle("₹2,00,000").textContent).toBe("₹2.0 L");
     expect(all.getByText(/you saved/).textContent).toBe("Up ₹50,000 this year: ₹30,000 you saved and ₹20,000 it earned.");
     expect(all.getByRole("img", { name: "20% of the way to ₹10 lakh" })).toBeTruthy();
-    expect(all.getByText(/^At this pace/).textContent).toMatch(/^At this pace you’ll get there in \w+ 202\d\. Saving ₹10,000 more a month makes it /);
+    expect(all.getByText(/^You’d get there in/).textContent).toMatch(/^You’d get there in \w+ 202\d if your salary rises 5% a year, or in \w+ 202\d if it never does\.$/);
+    expect(all.getByRole("link", { name: /^What if you save more/ }).getAttribute("href")).toBe("/money/what-if");
     const month = card("December");
     // 1,20,000 - 60,000 to save - 7,000 spent - the 1,000 bill to come. The SIP is savings.
     expect(month.getByText("₹52,000")).toBeTruthy();
@@ -88,7 +89,7 @@ describe("Now", () => {
     expect(say(0, { holdings: [bank([[TODAY, 400]])], recurring: [net] })).toMatch(/Over by₹600.*Your bank’s everyday money doesn’t cover what is still to pay\./);
   });
 
-  it("asks for a target, an amount to save and one for the family home, and checks them", () => {
+  it("asks for a target, an amount to save and one for the family, and checks them", () => {
     seedMoney({ values: VALUES, savings: { holdings: [SALARY_BANK], snapshots: [inBank("2026-12", 80000)] } });
     openPage(<NowPage />);
     fireEvent.click(button("Set a target"));
@@ -98,7 +99,7 @@ describe("Now", () => {
     fireEvent.change(all.getByLabelText("Total to reach"), { target: { value: "1,00,00,000" } });
     expect(all.getByText("₹1 crore")).toBeTruthy();
     fireEvent.change(all.getByLabelText("Save each month"), { target: { value: "60,000" } });
-    const home = all.getByLabelText("Of the rest, for the family home each month");
+    const home = all.getByLabelText("Of the rest, for the family each month");
     fireEvent.change(home, { target: { value: "some" } });
     fireEvent.click(all.getByRole("button", { name: "Save" }));
     expect(all.getByText("Type an amount, or leave it blank.")).toBeTruthy();
@@ -118,7 +119,7 @@ describe("Now", () => {
       return text;
     };
     expect(now(50000, 1000)).toContain("You reached your target. Set a new one");
-    expect(now(9000000000, 1)).toContain("At this pace it’s more than 50 years away.");
+    expect(now(9000000000, 1)).toContain("At this pace it’s more than 60 years away.");
   });
 
   it("says when it all went down, money was taken out or prices fell", () => {
@@ -253,7 +254,8 @@ describe("adding a payment on a laptop", () => {
   const open = () => {
     asLaptop();
     openPage(<NowPage />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Add a payment" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add payments" })[0]);
+    fireEvent.click(button("Use the keypad"));
     return within(screen.getByRole("dialog", { name: "Add a payment" }));
   };
   const put = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
@@ -278,7 +280,7 @@ describe("adding a payment on a laptop", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("records money paid back, and keeps what was typed after Can I afford it?", () => {
+  it("records money sent to a member, and keeps what was typed after Can I afford it?", () => {
     seedMoney({ people: [meera] });
     const s = open();
     put(s.getByLabelText("Amount"), "500");
@@ -286,17 +288,17 @@ describe("adding a payment on a laptop", () => {
     fireEvent.click(button("Change"));
     const back = within(screen.getByRole("dialog", { name: "Add a payment" }));
     expect((back.getByLabelText("Amount") as HTMLInputElement).value).toBe("500");
-    fireEvent.click(back.getByRole("button", { name: "Paid back" }));
-    expect(back.queryByRole("group", { name: "Category" })).toBeNull();
-    expect(back.getByRole("group", { name: "Paid back to" })).toBeTruthy();
+    fireEvent.click(back.getByRole("button", { name: "Money sent" }));
+    fireEvent.click(back.getByRole("button", { name: "Meera" }));
     fireEvent.click(back.getByRole("button", { name: "Save ₹500" }));
-    expect(savedTxns()).toMatchObject([{ kind: "settlement", personId: "meera", amount: 500 }]);
+    expect(savedTxns()).toMatchObject([{ kind: "settlement", personId: "meera", payee: "Meera", amount: 500 }]);
   });
 });
 
 describe("adding a payment", () => {
   const open = () => {
-    fireEvent.click(screen.getAllByRole("button", { name: "Add a payment" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add payments" })[0]);
+    fireEvent.click(button("Use the keypad"));
     return within(screen.getByRole("dialog", { name: "Add a payment" }));
   };
   const type = (s: ReturnType<typeof open>, keys: string) => keys.split(" ").forEach((k) => fireEvent.click(s.getByRole("button", { name: k })));
@@ -325,18 +327,26 @@ describe("adding a payment", () => {
     expect(card("December").getByText("₹450")).toBeTruthy(); // the page under it has it at once
   });
 
-  it("asks who it is for, guessing from the category until you say", () => {
-    seedMoney();
+  it("is for the family until you pick a member or yourself", () => {
+    seedMoney({ people: [meera] });
     openPage(<NowPage />);
-    const s = open();
-    const on = (name: string) => s.getByRole("button", { name }).getAttribute("aria-pressed");
+    let s = open();
     type(s, "5 00");
-    expect([on("Me"), on("Family home")]).toEqual(["true", "false"]);
-    fireEvent.click(s.getByRole("button", { name: "Groceries" }));
-    expect(on("Family home")).toBe("true");
-    fireEvent.click(s.getByRole("button", { name: "Me" }));
+    expect(s.getByRole("button", { name: "Family" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(s.getByRole("button", { name: "Save ₹500" }));
-    expect(savedTxns()).toMatchObject([{ category: "groceries", home: false }]);
+    s = open();
+    type(s, "6 00");
+    fireEvent.click(s.getByRole("button", { name: "Meera" }));
+    fireEvent.click(s.getByRole("button", { name: "Save ₹600" }));
+    s = open();
+    type(s, "7 00");
+    fireEvent.click(s.getByRole("button", { name: "Me" }));
+    fireEvent.click(s.getByRole("button", { name: "Save ₹700" }));
+    const by = (n: number) => savedTxns().find((t) => t.amount === n)!;
+    expect(by(500)).toMatchObject({ home: true, personId: "me" });
+    expect(by(500).member).toBeUndefined();
+    expect(by(600)).toMatchObject({ home: true, member: "meera", personId: "me" });
+    expect(by(700).home).toBe(false);
   });
 
   it("takes digits from a keyboard, but not while typing in a box", () => {
@@ -346,7 +356,7 @@ describe("adding a payment", () => {
     for (const key of ["1", "2", ".", "5", "0", "9", "a"]) fireEvent.keyDown(window.document.body, { key });
     fireEvent.keyDown(document.body, { key: "Backspace" });
     fireEvent.keyDown(document.body, { key: "7", ctrlKey: true });
-    fireEvent.click(s.getByRole("button", { name: "Add who, a name or a note" }));
+    fireEvent.click(s.getByRole("button", { name: "Name, note or something else" }));
     fireEvent.keyDown(s.getByLabelText("Note"), { key: "3" });
     expect(s.getByLabelText("Amount").textContent).toBe("₹12.5");
   });
@@ -360,22 +370,21 @@ describe("adding a payment", () => {
     expect(savedTxns().filter((t) => t.date === TODAY)).toMatchObject([{ payee: "Milk Man", amount: 60, category: "groceries", source: "paytm" }]);
   });
 
-  it("records money paid to family, for someone, on another day", () => {
+  it("takes a name, a note, another day and another app", () => {
     seedMoney({ people: [meera] });
     openPage(<NowPage />);
     const s = open();
     type(s, "5 00");
     fireEvent.change(s.getByLabelText("Date"), { target: { value: "2026-12-20" } });
     fireEvent.change(s.getByLabelText("Paid with"), { target: { value: "paytm" } });
-    fireEvent.click(s.getByRole("button", { name: "Add who, a name or a note" }));
-    fireEvent.change(s.getByLabelText("Paid to"), { target: { value: "Meera New" } });
-    fireEvent.click(s.getByRole("button", { name: "Paid back" }));
-    expect(words(s)).toBe("Money you owed was already set aside.");
-    fireEvent.change(s.getByLabelText("Note"), { target: { value: "December" } });
+    fireEvent.click(s.getByRole("button", { name: "Name, note or something else" }));
+    fireEvent.change(s.getByLabelText("Paid to"), { target: { value: "Corner Shop" } });
+    fireEvent.click(s.getByRole("button", { name: "Refund" }));
+    fireEvent.change(s.getByLabelText("Note"), { target: { value: "lamp" } });
     fireEvent.click(s.getByRole("button", { name: "Back to the keypad" }));
-    expect(s.getByRole("button", { name: "Meera New, Paid back, December" })).toBeTruthy();
+    expect(s.getByRole("button", { name: "Corner Shop, Refund, lamp" })).toBeTruthy();
     fireEvent.click(s.getByRole("button", { name: "Save ₹500" }));
-    expect(savedTxns()).toMatchObject([{ date: "2026-12-20", payee: "Meera New", kind: "settlement", personId: "meera", category: "family", source: "paytm", note: "December" }]);
+    expect(savedTxns()).toMatchObject([{ date: "2026-12-20", payee: "Corner Shop", kind: "refund", personId: "me", source: "paytm", note: "lamp" }]);
   });
 
   it("knows what isn't spending, and works from the plan without a balance", () => {
@@ -389,7 +398,7 @@ describe("adding a payment", () => {
     for (let i = 0; i < 3; i++) fireEvent.click(s.getByRole("button", { name: "Delete a digit" }));
     fireEvent.click(s.getByRole("button", { name: "More" }));
     fireEvent.click(s.getByRole("button", { name: "Education" }));
-    fireEvent.click(s.getByRole("button", { name: "Add who, a name or a note" }));
+    fireEvent.click(s.getByRole("button", { name: "Name, note or something else" }));
     fireEvent.click(s.getByRole("button", { name: "Moved to savings" }));
     expect(words(s)).toBe("Not counted as spending.");
     fireEvent.click(s.getByRole("button", { name: "Income" }));
@@ -494,7 +503,7 @@ describe("changing a payment", () => {
     fireEvent.change(s.getByLabelText("Paid to"), { target: { value: "Shop 2" } });
     fireEvent.click(s.getByRole("button", { name: "Meera" }));
     fireEvent.click(s.getByRole("button", { name: "Save" }));
-    expect(savedTxns()).toMatchObject([{ amount: 150, date: "2026-12-21", payee: "Shop 2", personId: "meera" }]);
+    expect(savedTxns()).toMatchObject([{ amount: 150, date: "2026-12-21", payee: "Shop 2", personId: "me", member: "meera", home: true }]);
     s = edit("Shop 2");
     fireEvent.click(s.getByRole("button", { name: "Delete" }));
     fireEvent.click(s.getByRole("button", { name: "Keep it" }));
@@ -507,19 +516,39 @@ describe("changing a payment", () => {
     seedMoney({ txns: [upi("2026-12-20", "Corner Shop", 100, { category: "food" })] });
     openPage(<PaymentsPage />);
     const s = edit("Corner Shop");
-    fireEvent.click(s.getByRole("button", { name: "Family home" }));
+    fireEvent.click(s.getByRole("button", { name: "Family" }));
     fireEvent.click(s.getByRole("button", { name: "Save" }));
     expect(savedTxns()[0].home).toBe(true);
     expect(savedValue("home:corner shop")).toBe(1);
   });
 
-  it("turns a payment into money paid back, and remembers the name", () => {
+  it("turns a payment into money sent to a member, remembers the name, and turns it back", () => {
     seedMoney({ people: [meera], txns: [upi("2026-12-20", "M Demo", 700, { category: "other" })] });
     openPage(<PaymentsPage />);
-    const s = edit("M Demo");
-    fireEvent.click(s.getByRole("button", { name: "Paid back" }));
+    let s = edit("M Demo");
+    fireEvent.click(s.getByRole("button", { name: "Meera" }));
+    fireEvent.click(s.getByRole("button", { name: "More" }));
+    fireEvent.click(s.getByRole("button", { name: "Money sent" }));
     fireEvent.click(s.getByRole("button", { name: "Save" }));
     expect(savedTxns()[0]).toMatchObject({ kind: "settlement", personId: "meera", category: "family" });
     expect(JSON.parse(localStorage.getItem("reel-radar-money-settings")!).people.find((p: { id: string }) => p.id === "meera").aliases).toContain("M Demo");
+    s = edit("M Demo");
+    expect(s.getByRole("button", { name: "Money sent" }).getAttribute("aria-pressed")).toBe("true");
+    expect(s.getByRole("button", { name: "Meera" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(s.getByRole("button", { name: "Food" }));
+    fireEvent.click(s.getByRole("button", { name: "Save" }));
+    expect(savedTxns()[0]).toMatchObject({ kind: "spend", personId: "me", member: "meera", home: true, category: "food" });
+  });
+
+  it("leaves whom it was for open when nobody has said", () => {
+    seedMoney({ people: [meera], txns: [upi("2026-12-20", "Corner Shop", 100, { category: "food" }), pay("2026-12-21", "Old one", 50, { personId: "meera" })] });
+    openPage(<PaymentsPage />);
+    let s = edit("Corner Shop");
+    fireEvent.click(s.getByRole("button", { name: "Groceries" }));
+    fireEvent.click(s.getByRole("button", { name: "Save" }));
+    expect(savedTxns().find((t) => t.payee === "Corner Shop")).not.toHaveProperty("home");
+    s = edit("Old one"); // typed as hers in an older version
+    fireEvent.click(s.getByRole("button", { name: "Save" }));
+    expect(savedTxns().find((t) => t.payee === "Old one")).toMatchObject({ personId: "me", member: "meera" });
   });
 });

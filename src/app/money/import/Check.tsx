@@ -9,7 +9,7 @@ import { MoneyIcon } from "../MoneyIcon";
 import { Btn, Card, Chips, Kicker, Muted, Rows, SelectField, Tile } from "../ui";
 import { clock, day, inr, rs, weekday } from "../format";
 import { APP, amountOf, categoryName, firstName, nameOf } from "../words";
-import { WHATS, asKind, whatOf, type What } from "../kinds";
+import { WHATS, asKind, type What } from "../kinds";
 
 const INVEST = /\b(broking|brokers?|securities|mutual|funds?|zerodha|groww|upstox|kuvera|amc|invest\w*|clearing|indian clearing|nps|sip)\b/i;
 const USUAL: CategoryId[] = ["shopping", "groceries", "health", "other"];
@@ -19,25 +19,25 @@ type Line = { txn: Txn; here: boolean; movedFrom?: string; include: boolean };
 export type Saved = { batch: string; count: number; month: string };
 
 // The rows of a statement, planned as payments and compared with what is here already.
-function plan(statement: Statement, owner: string, data: MoneyData): Line[] {
+function plan(statement: Statement, data: MoneyData): Line[] {
   const existing = new Map(data.txns.map((t) => [t.id, t]));
-  return planImport(statement.rows, owner, data.settings, new Set(existing.keys()), statement.app).map(({ txn, duplicate }) => {
+  return planImport(statement.rows, ME, data.settings, new Set(existing.keys()), statement.app).map(({ txn, duplicate }) => {
     const was = existing.get(txn.id);
     const movedFrom = was && was.personId !== txn.personId ? was.personId : undefined; // here, but under someone else
     return { txn, here: duplicate && !movedFrom, movedFrom, include: !duplicate || !!movedFrom };
   });
 }
 
-// What a statement brings, before anything is saved: only what needs an answer is asked, the rest is one tap away.
-export function Check({ statement, owner, data, more, onSaved, onCancel }: { statement: Statement; owner: string; data: MoneyData; more: number; onSaved: (s: Saved) => void; onCancel: () => void }) {
+// What your statement brings, before anything is saved: only what needs an answer is asked, the rest is one tap away.
+export function Check({ statement, data, more, onSaved, onCancel }: { statement: Statement; data: MoneyData; more: number; onSaved: (s: Saved) => void; onCancel: () => void }) {
   const people = peopleOf(data.settings);
-  const [lines, setLines] = useState(() => plan(statement, owner, data));
+  const [lines, setLines] = useState(() => plan(statement, data));
   const [same, setSame] = useState<Record<string, boolean>>({}); // imported id -> it is the typed one
   const [filed, setFiled] = useState<Record<string, string>>({}); // payee -> what was picked
   const [open, setOpen] = useState<Record<string, boolean>>({}); // payees whose full list of categories shows
   const [all, setAll] = useState(false);
 
-  const fresh = useMemo(() => plan(statement, owner, data).filter((l) => !l.here && !l.movedFrom).map((l) => l.txn), [statement, owner, data]);
+  const fresh = useMemo(() => plan(statement, data).filter((l) => !l.here && !l.movedFrom).map((l) => l.txn), [statement, data]);
   const twins = useMemo(() => typedTwins(fresh, data.txns), [fresh, data]);
   const asks = useMemo(() => reviewQueue(fresh, data.settings.rules, data.settings.values), [fresh, data]);
 
@@ -63,18 +63,18 @@ export function Check({ statement, owner, data, more, onSaved, onCancel }: { sta
   const finds = before && after && before.missing >= 100 ? before.missing - Math.max(0, after.missing) : 0;
 
   const save = () => {
-    const planned = new Map(plan(statement, owner, data).map((l) => [l.txn.id, l.txn]));
+    const planned = new Map(plan(statement, data).map((l) => [l.txn.id, l.txn]));
     // What you changed here is remembered: a payee's category and type, and who a name in the statement is.
     for (const { txn: t } of chosen) {
       const was = planned.get(t.id)!;
       if (t.kind === "settlement") {
-        if (owner === ME && t.personId !== ME && (was.personId !== t.personId || was.kind !== t.kind)) addAlias(t.personId, t.payee);
+        if (t.personId !== ME && (was.personId !== t.personId || was.kind !== t.kind)) addAlias(t.personId, t.payee);
       } else if (was.category !== t.category || was.kind !== t.kind || was.saved !== t.saved || filed[t.payee]) setRule(t.payee, t.category, t.kind === "transfer" ? { kind: "transfer", ...(t.saved && { saved: true as const }) } : {});
     }
     const dates = statement.rows.map((r) => r.date).sort();
     const batch = saveImport({
       app: statement.app,
-      person: owner,
+      person: ME,
       txns: added,
       moved: chosen.filter((l) => l.movedFrom).map((l) => l.txn),
       same: new Map([...twins].filter(([id]) => isSame(id))),
@@ -92,7 +92,7 @@ export function Check({ statement, owner, data, more, onSaved, onCancel }: { sta
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <div className="space-y-4 lg:space-y-5">
           <Card label="What this statement brings">
-            <Kicker>{owner === ME ? "Your" : `${nameOf(people, owner)}’s`} {APP[statement.app]}{from && to ? `, ${day(from)} to ${day(to)}` : ""}</Kicker>
+            <Kicker>Your {APP[statement.app]}{from && to ? `, ${day(from)} to ${day(to)}` : ""}</Kicker>
             <div className="grid grid-cols-2 gap-2">
               <Tile label="Filed for you" value={fresh.length - asks.reduce((n, a) => n + a.txns.length, 0)} />
               <Tile label="Already here" value={lines.filter((l) => l.here).length} />
@@ -101,7 +101,7 @@ export function Check({ statement, owner, data, more, onSaved, onCancel }: { sta
             </div>
             {statement.sent !== undefined && Math.abs(statement.sent - found) < 0.01 && <p className="flex items-center gap-2 text-sm text-emerald-300"><MoneyIcon name="check" size={18} /> Matches the total printed on the statement</p>}
             {finds >= 1 && <p className="text-[15px]"><b className="text-emerald-300">Finds {rs(finds)} of the missing {rs(before!.missing)}.</b> {after!.missing >= 1 && <span className="text-bf-muted">{rs(after!.missing)} is still without a record.</span>}</p>}
-            {moved.length > 0 && <Muted>{moved.length} payment{moved.length === 1 ? " was" : "s were"} imported before as {nameOf(people, moved[0].movedFrom!)}’s, and move{moved.length === 1 ? "s" : ""} to {owner === ME ? "you" : nameOf(people, owner)}.</Muted>}
+            {moved.length > 0 && <Muted>{moved.length} payment{moved.length === 1 ? " was" : "s were"} imported before as {nameOf(people, moved[0].movedFrom!)}’s, and move{moved.length === 1 ? "s" : ""} to you.</Muted>}
           </Card>
           {twins.size > 0 && (
             <Card title="Same payment?">
@@ -164,10 +164,10 @@ export function Check({ statement, owner, data, more, onSaved, onCancel }: { sta
                   <span className="font-extrabold tabular-nums">{amountOf(t)}</span>
                 </label>
                 <SelectField label={`Category for ${t.payee}`} value={t.category} onChange={(c) => edit(t.id, { category: c as CategoryId })}>{ALL.map((c) => <option key={c} value={c}>{categoryName(c)}</option>)}</SelectField>
-                <SelectField label={`Type for ${t.payee}`} value={whatOf(t)} onChange={(w) => edit(t.id, { ...asKind(w as What, t.dir), personId: w === "settlement" && owner === ME ? (t.personId === ME ? (family[0]?.id ?? ME) : t.personId) : owner })}>
-                  {WHATS.filter((w) => w.id !== "settlement" || family.length).map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
+                <SelectField label={`Type for ${t.payee}`} value={t.kind === "transfer" && t.saved ? "saved" : t.kind} onChange={(w) => edit(t.id, w === "settlement" ? { kind: w, saved: undefined, dir: undefined, category: "family", personId: t.personId === ME ? family[0].id : t.personId } : { ...asKind(w as What, t.dir), personId: ME })}>
+                  {[...WHATS, ...(family.length ? [{ id: "settlement", label: "Sent to family" }] : [])].map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
                 </SelectField>
-                {owner === ME && t.kind === "settlement" && family.length > 0 && <SelectField label={`Who ${t.payee} is`} value={t.personId} onChange={(personId) => edit(t.id, { personId })}>{family.map((p) => <option key={p.id} value={p.id}>To {firstName(p)}</option>)}</SelectField>}
+                {t.kind === "settlement" && family.length > 0 && <SelectField label={`Who ${t.payee} is`} value={t.personId} onChange={(personId) => edit(t.id, { personId })}>{family.map((p) => <option key={p.id} value={p.id}>To {firstName(p)}</option>)}</SelectField>}
               </li>
             ))}
           </Rows>

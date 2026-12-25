@@ -15,9 +15,10 @@ balance/ typing the bank and cash balance (BalanceBox) and explaining what doesn
 family/ (a person is `#<id>`, never in the path, since ids are made from names),
 payments/ every payment (search, filters),
 accounts/ (AccountForm),
-import/ (page the steps, Check.tsx the check before saving, undo),
+what-if/ (try changes to the target, save them as the plan),
+import/ (page the steps, Check.tsx the check before saving your own, Look.tsx someone else's, only looked at; undo),
 month/ = the Spending tab (parts.tsx holds its pieces: DayChart, CategoryBars, Summary),
-month/all/ "Where it went" (every category, limits, who paid, one-offs, changed bills) and month/[category]/,
+month/all/ "Where it went" (every category, limits, whom it was for, one-offs, changed bills) and month/[category]/,
 bills/ (BillForm),
 settings/ (backup, reminders, StartFresh, Log out),
 savings/ = the Money tab ("Your money"): page,
@@ -36,7 +37,8 @@ shared.tsx (MoneyShell, Meter, CARD, FIELD),
 Sheet.tsx,
 format.ts (amounts and dates),
 words.tsx and kinds.ts (what a payment is called),
-AddPayment (the + in a phone's bar, and its form: a number pad on a phone, a wide two-column form with an amount box on a laptop),
+AddSeveral (what the + opens: several payments on one screen),
+AddPayment (the + itself, and the form for one payment: a number pad on a phone, a wide two-column form with an amount box on a laptop),
 EditPayment,
 MoneyIcon,
 layout.tsx (fonts, `.bf` always dark)
@@ -48,12 +50,12 @@ layout.tsx (fonts, `.bf` always dark)
 - **savings.ts**: Money Savings doc (`money-savings`): categories, holdings, monthly snapshots, big expenses, recurring items, ticks; write helpers, merge, sync, taxSlab/inflation settings ("use client")
 - **payeeName.ts**: normalizeName() (no "use client", so the server's bill reminder can use it)
 - **moneyNow.ts**: What the Money screens say, as pure functions over one `MoneyData`: pay period, balance, gaps between typed balances, bills to come and bill ideas, money kept for big expenses, freeToSpend, monthFlow, statement gaps, a usual month, forecast, typed payments a statement repeats, a year ahead
-- **moneySpend.ts**: Spending over the same `MoneyData` (pure): usualDay, afford, repeats, catchUp, dayBars, whatChanged, monthEnd
-- **moneyPlan.ts**: A month's plan (pure): homeOf, monthPlan, stillFree, categoriesOf, and when the next check-in is (`checkIn`)
-- **moneyWealth.ts**: Everything you have (pure): everything, yearChange, targetPlan, heldGroups, isLocked
+- **moneySpend.ts**: Spending over the same `MoneyData` (pure): usualDay, afford, repeats, catchUp, dayBars, entriesFor, compared, whatChanged, monthEnd
+- **moneyPlan.ts**: A month's plan (pure): whoOf, homeOf, monthPlan, stillFree, and when the next check-in is (`checkIn`)
+- **moneyWealth.ts**: Everything you have (pure): everything, yearChange, assumed, targetPlan, monthsTo, lasts, heldGroups, isLocked
 - **moneyTips.ts**: Suggestions (pure): which apply, in which order, and what you answered (`tips`)
 - **sharedFiles.ts**: Statement PDFs shared from the phone, waiting in Cache Storage `money-shared`: takeShared (reads and empties it), forgetShared (on log out)
-- **moneyActions.ts**: Money's writes that touch more than one list: typeBalance, placeMissing, saveMonth, explainMissing, answerTip, saveAbout, payFamily, saveImport/undoImport, notABill, finishSetup; and loadMoneyData ("use client")
+- **moneyActions.ts**: Money's writes that touch more than one list: typeBalance, placeMissing, saveMonth, explainMissing, answerTip, saveAbout, saveImport/undoImport, notABill, finishSetup; and loadMoneyData ("use client")
 - **savingsMath.ts**: Every Savings number as pure functions (no "use client", `today` passed in): month totals and carry-forward, FD terms/value/interest/renewal check, rates after tax, FY interest, TDS and tax due, big expenses and what is kept for them, recurring paid state, the monthly plan, the growth table, `withFdValues`, `shareTotal`.
   Ignores orphans (snapshots with no holding, ticks with no recurring item) and files an unknown category under "other"
 - **savingsAnalytics.ts**: Where savings are (`placesOf`: deposits by bank against `DEPOSIT_COVER`, the 5 L DICGC cover, the rest by kind), how soon they can be used (`liquidity`), and `blendedReturn` (value-weighted after-tax rate)

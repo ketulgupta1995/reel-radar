@@ -49,14 +49,15 @@ function Goal({ data, onChange }: { data: MoneyData; onChange: () => void }) {
   const t = targetPlan(data);
   if (!t || !valueOf(data.settings, "goal")) return <SetGoal data={data} onChange={onChange} />;
   const pct = Math.floor(t.share * 100);
-  const sooner = t.sooner && t.month && t.sooner < t.month ? (t.sooner.slice(0, 4) === t.month.slice(0, 4) ? monthName(t.sooner) : monthYear(t.sooner)) : null;
   return (
     <>
       <div className="flex justify-between gap-3 text-[15px]"><span className="text-bf-muted">{t.reached ? "You’re there" : `${pct}% of the way`}</span><b>{worded(t.target)}</b></div>
       <Bar value={t.share} max={1} label={`${pct}% of the way to ${worded(t.target)}`} />
       <p className="text-[15px] text-bf-muted">
-        {t.reached ? <>You reached your target. <TextLink href="/money/settings">Set a new one</TextLink></> : t.month ? <>At this pace you’ll get there in <b className="text-bf-ink">{monthYear(t.month)}</b>.{sooner && ` Saving ${rs(t.extra)} more a month makes it ${sooner}.`}</> : "At this pace it’s more than 50 years away. Saving more each month brings it closer."}
+        {t.reached ? <>You reached your target. <TextLink href="/money/settings">Set a new one</TextLink></> : t.month ? <>You’d get there in <b className="text-bf-ink">{monthYear(t.month)}</b>{t.raise > 0 && <> if your salary rises {t.raise}% a year, or {t.flat ? <>in <b className="text-bf-ink">{monthYear(t.flat)}</b></> : "not within 60 years"} if it never does</>}.</> : "At this pace it’s more than 60 years away. Saving more each month brings it closer."}
       </p>
+      {!t.reached && <Muted>In today’s prices, with your big expenses taken off.</Muted>}
+      <TextLink href="/money/what-if">What if you save more, buy something big or stop earning?</TextLink>
     </>
   );
 }
@@ -85,7 +86,7 @@ function SetGoal({ data, onChange }: { data: MoneyData; onChange: () => void }) 
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <Field label="Total to reach" inputMode="decimal" autoFocus placeholder="1,00,00,000" value={target} onChange={setTarget} error={bad(amounts[0])} note={amounts[0] ? worded(amounts[0]) : undefined} />
       <Field label="Save each month" inputMode="decimal" value={goal} onChange={setGoal} error={bad(amounts[1])} />
-      <Field label="Of the rest, for the family home each month" inputMode="decimal" value={home} onChange={setHome} error={tried && homeAmount === null ? "Type an amount, or leave it blank." : undefined} note="Groceries, bills, classes. You can leave it blank." />
+      <Field label="Of the rest, for the family each month" inputMode="decimal" value={home} onChange={setHome} error={tried && homeAmount === null ? "Type an amount, or leave it blank." : undefined} note="Groceries, bills, classes. You can leave it blank." />
       <Btn look="main" wide type="submit">Save</Btn>
     </form>
   );

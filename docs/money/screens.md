@@ -7,16 +7,23 @@
     Typed balances are never touched.
     `gaps` and `unrecorded` only compare balances from then on, `billsToCome` skips bills due before it, and the payments kept are taken as all of that month so far, so it is a whole month; an earlier month (`partMonth`, `MonthPlan.part`) has no `left`, no saved amount and is never a usual month.
     The bank (and cash) balance is asked for when none was typed today, since the worked-out one leaned on the deleted payments.
-  - **Target** (`target`, `goal`, `targetPlan`): the month it is reached if it all grows `GROWTH` (6) % a year and `goal` is added each month.
+  - **Target** (`target`, `goal`, `targetPlan`) is in today's prices, with big expenses taken off when they are due.
+    What it assumes is in `assumed`, and each can be changed: growth after tax from your own accounts' rates (`grow`), 6% for shares and funds (`grow:funds`), prices (`inflation`) and a 5% raise a year (`raise`), which the saving follows.
+    A raise isn't certain, so the date if the salary never rises is always shown beside it.
+  - **What if** (`/money/what-if`, opened from the target): saving more, a raise, a big purchase and months without pay are only tried on the page (`Try`); nothing is stored until "Make this my plan".
+    `lasts` says how long bank and FD money covers a usual month; locked money is left out.
   - **The month's plan** (`monthPlan`) goes by calendar month: budget = salary - `goal` (without a goal, `limit:total`).
     Spent = payments and bills recorded + what left the bank without a record (`notRecordedIn`, shared by days over a month's end), so payments never have to be complete.
     Bills still due are taken off;
     SIPs are savings.
-  - **Still free to spend** (`stillFree`) is the lower of the plan and `freeToSpend`: the everyday part of the bank (`Holding.everyday`; what is over it is the sweep-in FD, `sweepOf`, never spending money) + cash - bills and SIPs due this month - owed to family - what is kept for big expenses beyond what the sweep-in FD holds.
+  - **Still free to spend** (`stillFree`) is the lower of the plan and `freeToSpend`: the everyday part of the bank (`Holding.everyday`; what is over it is the sweep-in FD, `sweepOf`, never spending money) + cash - bills and SIPs due this month - what is kept for big expenses beyond what the sweep-in FD holds.
     "Can I afford it?" (`afford`) uses the same two.
-  - **Family home or me** (`homeOf`): what the payment says (`Txn.home`), then what you said about the payee (`home:<payee>`), then who paid and the category. `budget:home` is the family home's part of the budget.
+  - **Who it was for** (`whoOf`): what the payment says (`Txn.member`, `Txn.home`), then what you said about the payee (`home:<payee>`), then the category.
+    `budget:home` is the family's amount for the month and covers its members too.
+  - **Spending** (`/money/month`): every number follows the Everyone, Family, member or Me choice (`entriesFor`).
+    It compares with the same days of last month, or with a usual month once there are three whole ones (`baseOf`), and "What changed" (`whatChanged`) is by category; there is no list of top shops, since payments are typed without names.
   - **Check-in** (`checkIn`, `/money/check-in`): Sundays, one number, the main bank balance; the first one of a month asks for every account but FDs and shows last month's result.
-    What is missing between two balances (`gaps`, from 100 rupees) can be placed on the family home, you or savings (`placeMissing`), or left as not recorded.
+    What is missing between two balances (`gaps`, from 100 rupees) can be placed on the family, you or savings (`placeMissing`), or left as not recorded.
     An account typed for the first time is not counted as money moved.
   - **What can be used** (`heldGroups`): ready, safe (FDs and the sweep-in FD), locked (`Holding.locked`, else PF, PPF and NPS by kind or name).
   - **Suggestions** (`moneyTips`, words in `app/money/suggestions/words.tsx`): rules on this device, most urgent first; investing waits until insurance and the safety fund are dealt with.
@@ -29,7 +36,7 @@
     Cash is left out of savings: use `savingAccounts(data)`, not `holdings`.
     What typed and worked-out balances don't explain (from 100 rupees) is asked about.
   - **New data is additive**: fields on existing records, or entries in `money-settings` `values`, never a new top-level list (an older open tab drops one on merge).
-    Keys: `salaryDay`, `income`, `goal`, `limit:<cat>`, `limit:total`, `target`, `budget:home`, `home:<payee>`, `moved:<account>:<YYYY-MM>`, `about:<key>`, `tip:<id>`, `setup:money`, `spend:from`, `salary:<YYYY-MM>`, `cover:<app>:<person>:<YYYY-MM>` (how far a statement reaches), `notbill:<payee>`, `varies:<payee>`.
+    Keys: `salaryDay`, `income`, `goal`, `limit:<cat>`, `limit:total`, `target`, `budget:home`, `home:<payee>`, `raise`, `grow`, `grow:funds`, `moved:<account>:<YYYY-MM>`, `about:<key>`, `tip:<id>`, `setup:money`, `spend:from`, `salary:<YYYY-MM>`, `cover:<app>:<person>:<YYYY-MM>` (how far a statement reaches), `notbill:<payee>`, `varies:<payee>`.
     New record fields must go through `cleanSavings` or `cleanExtras`, or a restore loses them.
   - **Salary**: `salaryMonth()` takes money in within 10% of the salary and -7 to +10 days of payday as that month's salary, so a statement never counts it twice. A typed balance that is up by half a salary or more while one is due records it (`withBalance`).
   - **Import**: `saveImport` stamps a batch id, so `undoImport` can take one back; `typedTwins`/`joinTyped` join a typed payment with the statement's copy of it.

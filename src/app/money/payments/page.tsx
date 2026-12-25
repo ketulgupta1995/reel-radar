@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CATEGORIES, ME, monthOf, peopleOf, reviewQueue, spentOf, type Txn } from "@/lib/money/money";
+import { CATEGORIES, ME, isTheirs, monthOf, peopleOf, reviewQueue, spentOf, type Txn } from "@/lib/money/money";
+import { FAMILY, whoOf } from "@/lib/money/moneyPlan";
+import type { MoneyData } from "@/lib/money/moneyNow";
 import { AddButton } from "../AddPayment";
 import { EditPayment } from "../EditPayment";
 import { MoneyIcon } from "../MoneyIcon";
@@ -10,7 +12,7 @@ import { Btn, Card, Muted, Pick, Rows, TONE } from "../ui";
 import { useLaptop, useMoney } from "../useMoney";
 import Link from "next/link";
 import { day, longDay, monthName, monthYear, nearDay, rs } from "../format";
-import { TxnRow, about, amountOf, categoryName, counted, firstName, howPaid, nameOf, toneOf, whyNot } from "../words";
+import { TxnRow, about, amountOf, categoryName, counted, howPaid, titleOf, toneOf, whoName, whoOptions, whyNot } from "../words";
 
 const PAGE = 60;
 const ALL = "all";
@@ -22,6 +24,8 @@ const matches = (t: Txn, words: string) => {
 };
 
 const isKind = (t: Txn, kind: string) => kind === ALL || (kind === "not" ? !counted(t) : kind === "oneOff" ? !!t.oneOff && counted(t) : counted(t) && t.kind !== "income" && t.category === kind);
+// Whom it was for; a payment from a member's own statement goes with that member. Income and moved money are nobody's.
+const isWho = (data: MoneyData, t: Txn, who: string) => who === ALL || (isTheirs(t) ? t.personId === who : counted(t) && t.kind !== "income" && (whoOf(data, t) === who || (who === FAMILY && whoOf(data, t) !== ME)));
 const short = (m: string, now: string) => (m.slice(0, 4) === now.slice(0, 4) ? monthName(m) : monthYear(m));
 
 // Every payment, a month at a time or searched across all of them, with a way to the ones nobody has sorted yet.
@@ -44,7 +48,7 @@ export default function PaymentsPage() {
   const now = data ? monthOf(data.today) : "";
   const picked = month || now;
   const words = query.trim().toLowerCase();
-  const list = useMemo(() => (data ? data.txns.filter((t) => (words ? matches(t, words) : picked === ALL || monthOf(t.date) === picked) && (who === ALL || t.personId === who) && isKind(t, kind)) : []), [data, words, picked, who, kind]);
+  const list = useMemo(() => (data ? data.txns.filter((t) => (words ? matches(t, words) : picked === ALL || monthOf(t.date) === picked) && isWho(data, t, who) && isKind(t, kind)) : []), [data, words, picked, who, kind]);
   if (!data) return <MoneyShell active="payments" />;
 
   const people = peopleOf(data.settings);
@@ -77,12 +81,10 @@ export default function PaymentsPage() {
           <option value={ALL}>All months</option>
           {months.map((m) => <option key={m} value={m}>{monthYear(m)}</option>)}
         </Pick>
-        {people.length > 1 && (
-          <Pick label="Whose" on={who !== ALL} value={who} shown={who === ALL ? "Everyone" : who === ME ? "Me" : nameOf(people, who)} onPick={setWho}>
-            <option value={ALL}>Everyone</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{p.id === ME ? "Me" : firstName(p)}</option>)}
-          </Pick>
-        )}
+        <Pick label="Who it was for" on={who !== ALL} value={who} shown={who === ALL ? "Everyone" : whoName(people, who)} onPick={setWho}>
+          <option value={ALL}>Everyone</option>
+          {whoOptions(people).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </Pick>
         <Pick label="Kind" on={kind !== ALL} value={kind} shown={kind === ALL ? "All kinds" : kind === "not" ? "Not counted" : kind === "oneOff" ? "One-offs" : categoryName(kind as Txn["category"])} onPick={setKind}>
           <option value={ALL}>All kinds</option>
           {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{categoryName(c.id)}</option>)}
@@ -106,18 +108,18 @@ export default function PaymentsPage() {
           <Card label="Payments">
             <table className="w-full text-left text-[15px]">
               <thead className="text-[13px] text-bf-muted">
-                <tr>{["Date", "Paid to", "Category", "Whose", "How", "Amount"].map((h) => <th key={h} scope="col" className={`border-b border-bf-line/60 px-2 pb-2 font-semibold ${h === "Amount" ? "text-right" : ""}`}>{h}</th>)}</tr>
+                <tr>{["Date", "Paid to", "Category", "For", "How", "Amount"].map((h) => <th key={h} scope="col" className={`border-b border-bf-line/60 px-2 pb-2 font-semibold ${h === "Amount" ? "text-right" : ""}`}>{h}</th>)}</tr>
               </thead>
               <tbody>
                 {list.slice(0, shown).map((t) => (
                   <tr key={t.id} className={`border-b border-bf-line/60 last:border-0 ${t.id === editing ? "bg-gold/15" : ""}`}>
                     <td className="whitespace-nowrap px-2 py-3 text-bf-muted">{words || picked === ALL ? `${day(t.date)} ${t.date.slice(0, 4)}` : day(t.date)}</td>
                     <td className="px-2 py-3">
-                      <button type="button" onClick={() => setEditing(t.id)} className="break-words text-left font-bold hover:text-gold">{t.payee}</button>
-                      {(t.note || whyNot(t)) && <div className="text-[13px] text-bf-muted">{[whyNot(t), t.note].filter(Boolean).join(", ")}</div>}
+                      <button type="button" onClick={() => setEditing(t.id)} className="break-words text-left font-bold hover:text-gold">{titleOf(t)}</button>
+                      {((t.note && t.note !== titleOf(t)) || whyNot(t)) && <div className="text-[13px] text-bf-muted">{[whyNot(t), t.note !== titleOf(t) && t.note].filter(Boolean).join(", ")}</div>}
                     </td>
                     <td className="px-2 py-3">{counted(t) ? categoryName(t.category) : "–"}</td>
-                    <td className="px-2 py-3">{nameOf(people, t.personId)}</td>
+                    <td className="px-2 py-3">{isTheirs(t) ? `${whoName(people, t.personId)}’s own` : counted(t) && t.kind !== "income" ? whoName(people, whoOf(data, t)) : "–"}</td>
                     <td className="px-2 py-3 text-bf-muted">{howPaid(t).replace(/^./, (c) => c.toUpperCase())}</td>
                     <td className={`whitespace-nowrap px-2 py-3 text-right font-extrabold tabular-nums ${TONE[toneOf(t)]}`}>{amountOf(t)}</td>
                   </tr>
@@ -135,12 +137,12 @@ export default function PaymentsPage() {
             <h2>{dated(d)}</h2>
             <span className="tabular-nums">{rs(main.filter((t) => t.date === d).reduce((n, t) => n + spentOf(t), 0))}</span>
           </div>
-          <div className="rounded-2xl bg-bf-s1 px-4 py-1"><Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, people)} onOpen={() => setEditing(t.id)} />)}</Rows></div>
+          <div className="rounded-2xl bg-bf-s1 px-4 py-1"><Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, data.settings)} onOpen={() => setEditing(t.id)} />)}</Rows></div>
         </section>
       ))}
       {!laptop && rest.length > 0 && (
         <Card title="Not counted">
-          <Rows>{rest.slice(0, shown).map((t) => <TxnRow key={t.id} t={t} sub={about(t, people, dated(t.date))} onOpen={() => setEditing(t.id)} />)}</Rows>
+          <Rows>{rest.slice(0, shown).map((t) => <TxnRow key={t.id} t={t} sub={about(t, data.settings, dated(t.date))} onOpen={() => setEditing(t.id)} />)}</Rows>
         </Card>
       )}
       {more > 0 && <Btn wide onClick={() => setShown(shown + PAGE * 2)}>Show {Math.min(more, PAGE * 2)} more</Btn>}
