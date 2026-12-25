@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { DEFAULT_DIALOGUE, DEFAULT_VOICE, loadVoicePrefs, saveVoicePrefs, VoicePrefs } from "./books";
+import { withoutClutter } from "./clutter";
 import { quoteStarts, splitDialogue } from "./dialogue";
 import { trackListening } from "./listenClock";
 import { loadModelFiles, loadPhonon, Progress } from "./neuralVoices";
@@ -30,7 +31,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
-  const [prefs, setPrefs] = useState<VoicePrefs>({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1 });
+  const [prefs, setPrefs] = useState<VoicePrefs>({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1, skipClutter: true });
   const [own, setOwn] = useState<ModelFiles<Blob> | null>(null); // model files picked on this phone
   const [loading, setLoading] = useState<Progress | null>(null); // while the model downloads
   const [waiting, setWaiting] = useState(false); // playing, but this sentence's clip isn't made yet
@@ -111,11 +112,14 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   }, [prefs.rate]);
 
   // The pieces of sentence `index` with the voice for each: narration in the main voice, quoted speech
-  // in the dialogue voice (when one is chosen and differs).
+  // in the dialogue voice (when one is chosen and differs). None when the sentence was only a link or a citation.
   const piecesOf = useCallback((index: number): { text: string; voice: string }[] => {
     const { voice } = prefsRef.current;
     const dialogue = dialogueOnRef.current ? prefsRef.current.dialogue : null;
-    const text = applySayings(sentencesRef.current[index] ?? "", sayingsRef.current);
+    const written = sentencesRef.current[index] ?? "";
+    const kept = prefsRef.current.skipClutter ? withoutClutter(written) : written;
+    if (written && !kept) return [];
+    const text = applySayings(kept, sayingsRef.current);
     const parts = dialogue && dialogue !== voice ? splitDialogue(text, startsRef.current[index] ?? null).parts : [];
     const spoken = parts.length ? parts : [{ text, quoted: false }];
     return spoken.flatMap((p) => chunkSentence(p.text).map((t) => ({ text: t, voice: p.quoted ? dialogue! : voice })));
@@ -128,7 +132,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
     const pieces = piecesOf(index);
     const piece = pieces[part] ?? { text: "", voice: main };
     const pause = part === pieces.length - 1 ? (pausesRef.current[index] ?? 0) : 0;
-    const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${main}|${dialogue}|${sayKeyRef.current}`;
+    const key = `${stateRef.current.key}|${index}|${part}|${modelRef.current}|${main}|${dialogue}|${prefsRef.current.skipClutter}|${sayKeyRef.current}`;
     let made = clips.current.get(key);
     if (!made) {
       const { text, voice } = piece;
@@ -171,6 +175,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
 
     const { runId, index } = state;
     const parts = piecesOf(index).length;
+    if (!parts) return dispatch({ type: "ENDED", runId }); // nothing to say here: on to the next sentence
     const timers: ReturnType<typeof setTimeout>[] = [];
     let stopped = false;
     const current = () => !stopped && stateRef.current.runId === runId;

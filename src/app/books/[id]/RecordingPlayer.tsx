@@ -6,7 +6,7 @@ import { commitPosition } from "@/lib/books/booksDoc";
 import { sendToPlanner } from "@/lib/books/booksPlanner";
 import { Section, formatDuration, loadSections } from "@/lib/books/librivox";
 import { useWakeLock } from "@/lib/useWakeLock";
-import { RATES } from "@/lib/books/player";
+import { SpeedPicker } from "./ListenSettings";
 
 // Plays a LibriVox recording one section at a time, straight from archive.org. Sections don't line up with
 // the book's chapters, and the recording has no sentence timings, so only the section is tracked.
@@ -144,23 +144,7 @@ export function RecordingPlayer({
           Next section
         </button>
       </div>
-      <div>
-        <span className="block font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45">Speed</span>
-        <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Recording speed">
-          {RATES.map((r) => (
-            <button
-              key={r}
-              onClick={() => onRate(r)}
-              aria-pressed={rate === r}
-              className={`rounded-full border px-3 py-1.5 text-sm transition ${
-                rate === r ? "border-gold/50 bg-gold/15 text-gold" : "border-bf-line/60 text-bf-ink/70 hover:border-bf-ink/25"
-              }`}
-            >
-              {r}×
-            </button>
-          ))}
-        </div>
-      </div>
+      <SpeedPicker rate={rate} onRate={onRate} name="Recording speed" />
     </div>
   );
 }

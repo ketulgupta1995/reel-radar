@@ -35,7 +35,9 @@ import { Recording, searchRecordings } from "@/lib/books/librivox";
 import type { ParsedBook } from "@/lib/books/epub";
 import { paragraphsOf, pausesOf } from "@/lib/books/paragraphs";
 import { usePlayer } from "@/lib/books/usePlayer";
-import { RATES, skipPlace } from "@/lib/books/player";
+import { type Place, nextRate, skipPlace } from "@/lib/books/player";
+import { type RecentPlace, addRecent, isNear, loadRecent, saveRecent } from "@/lib/books/recentPlaces";
+import { DEFAULT_TRACK, type TrackAction, type TrackButtons, loadTrackButtons, saveTrackButtons } from "@/lib/books/trackButtons";
 import { articleQueue, nextInQueue } from "@/lib/books/articleQueue";
 import { artworkOf, coverOf } from "@/lib/books/bookCovers";
 import type { Saying } from "@/lib/books/sayings";
@@ -52,6 +54,7 @@ import { PictureScreen, PictureView, usePictures } from "./Pictures";
 import { MoreControls, PlayerBar } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
 import { DisplaySettings, Finder, ListenMode, RecordingSection, SayItLike, VoiceSettings } from "./Settings";
+import { ClutterSwitch, RecentPlaces, TrackButtonSettings } from "./ListenSettings";
 import { SKIP_KEY, Sleep, loadSkipStep, row } from "./ui";
 
 const SETTLE_MS = 700; // how long your scrolling must stop before "Play from here" is offered
@@ -60,6 +63,7 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
 // After a break this long, Play starts CONTEXT_BACK sentences before your place, so you pick the thread up.
 export const BREAK_MS = 10 * 60_000;
 export const CONTEXT_BACK = 3;
+const JUMPS_TOGETHER_MS = 10_000; // jumps this close together are one: only the place before the first is kept
 const FADE_MS = 10_000; // the sleep timer fades the voice out over its last seconds
 const HINT_KEY = "books-keys-hint-v1"; // "0" once the laptop's key hint is dismissed
 import { useWakeLock } from "@/lib/useWakeLock";
@@ -138,7 +142,10 @@ export default function BookPage() {
   const [hint, setHint] = useState(false); // the laptop's key hint (per device, read in an effect)
   const [artwork, setArtwork] = useState<{ src: string; type: string } | undefined>(undefined);
   const [step, setStep] = useState(3); // the skip step, per device (read in an effect)
-  const [done, setDone] = useState<{ said: string; undo?: () => void } | null>(null); // "Bookmarked · Undo"
+  const [done, setDone] = useState<{ said: string; undo?: () => void; undoName?: string } | null>(null); // "Bookmarked · Undo", "Moved · Go back"
+  const [recent, setRecent] = useState<RecentPlace[]>([]); // where you were before your last jumps (per device, read in an effect)
+  const lastJump = useRef(0);
+  const [track, setTrack] = useState<TrackButtons>(DEFAULT_TRACK); // what Previous and Next do (per device, read in an effect)
   const [picked, setPicked] = useState<number | null>(null);
   const [exported, setExported] = useState("");
   const [sleep, setSleep] = useState<Sleep>(null);
@@ -153,6 +160,10 @@ export default function BookPage() {
   useEffect(() => {
     setReading(loadReadingPrefs());
     setStep(loadSkipStep());
+    setTrack(loadTrackButtons());
+    setRecent(loadRecent(id));
+    lastJump.current = 0;
+    setDone(null);
     setDialogueState(dialogueOn(id));
     setSayings(loadSayings(id));
     setPanelShown(localStorage.getItem(PANEL_KEY) === "1");
@@ -284,6 +295,7 @@ export default function BookPage() {
     const saved = loadPosition(id);
     const now = latest.current;
     if (!saved || now.status === "playing" || (saved.chapter === now.chapter && saved.sentence === now.index)) return;
+    keepPlace(saved, false);
     if (saved.chapter === now.chapter) player.jump(saved.sentence);
     else {
       start.current = { index: saved.sentence, play: false };
@@ -415,6 +427,7 @@ export default function BookPage() {
   const playFromOffer = () => {
     if (offer === null) return;
     setOffer(null);
+    keepPlace({ chapter, sentence: offer });
     player.jump(offer);
     player.play();
   };
@@ -497,7 +510,7 @@ export default function BookPage() {
   }, [id, book]);
   // The lock screen, car and media keys control the voice (a recording's own player has its own).
   const nowPlaying = book && mode === "speech" ? { title: book.title, artist: book.author, album: book.chapters[chapter]?.title ?? "", artwork } : null;
-  useMediaControls(nowPlaying, playing, { play: startPlaying, pause: () => (markPause.current(), player.pause()), back: () => skip(-step), next: () => skip(step) });
+  useMediaControls(nowPlaying, playing, { play: startPlaying, pause: () => (markPause.current(), player.pause()), back: () => skip(-step), forward: () => skip(step), previous: () => pressTrack(track.previous, -1), next: () => pressTrack(track.next, 1) });
 
   // The article queue (Play all): the next unfinished article opens in this page and plays, so listening
   // carries on with the screen locked.
@@ -529,24 +542,71 @@ export default function BookPage() {
     start.current = { index: 0, play: false };
     setChapter(index);
   }, []);
+  // Goes to a place, in this chapter or another. `play`: start (or carry on) speaking there.
+  const moveTo = (to: Place, play: boolean) => {
+    if (to.chapter === latest.current.chapter) {
+      player.jump(to.sentence);
+      if (play) player.play();
+    } else {
+      start.current = { index: to.sentence, play };
+      setChapter(to.chapter);
+    }
+  };
+  // Called before every jump to `to`: keeps the place being left in Recent places and, for a far jump,
+  // offers the way back at once.
+  const keepPlace = (to: Place, offerBack = true) => {
+    const now = latest.current;
+    const from = { chapter: now.chapter, sentence: now.index };
+    if (!book || mode !== "speech" || (from.chapter === to.chapter && from.sentence === to.sentence)) return;
+    const at = Date.now();
+    const again = at - lastJump.current < JUMPS_TOGETHER_MS;
+    lastJump.current = at;
+    const list = loadRecent(id);
+    const next = again && list.length ? list : addRecent(list, { ...from, at });
+    if (next !== list) saveRecent(id, next);
+    setRecent(next);
+    const wasPlaying = now.status === "playing";
+    if (offerBack && !isNear(next[0], to)) setDone({ said: "Moved", undoName: "Go back", undo: () => goBack(next[0], wasPlaying) });
+  };
+  // Back to a recent place; the place being left takes its spot in the list.
+  const goBack = (place: RecentPlace, play: boolean) => {
+    const now = latest.current;
+    const others = loadRecent(id).filter((p) => p.chapter !== place.chapter || p.sentence !== place.sentence);
+    const next = addRecent(others, { chapter: now.chapter, sentence: now.index, at: Date.now() });
+    saveRecent(id, next);
+    setRecent(next);
+    lastJump.current = 0;
+    setDone(null);
+    moveTo(place, play || now.status === "playing");
+  };
+  // Previous or Next pressed on a car, a headset or the lock screen.
+  const pressTrack = (action: TrackAction, by: -1 | 1) => {
+    if (action === "skip") return skip(by * step);
+    if (action === "mark") return markLater();
+    const to = { chapter: chapter + by, sentence: 0 };
+    if (!book?.chapters[to.chapter]) return;
+    keepPlace(to);
+    moveTo(to, latest.current.status === "playing");
+  };
+  const chooseTrack = (change: Partial<TrackButtons>) => {
+    const next = { ...track, ...change };
+    setTrack(next);
+    saveTrackButtons(next);
+  };
   // Moves the place `step` sentences, into the previous or next chapter when it runs past this one;
   // playing carries on from there.
   const skip = (step: number) => {
     if (!book) return;
     const now = latest.current;
     const to = skipPlace({ chapter: now.chapter, sentence: now.index }, step, book.chapters.map((c) => c.sentences.length));
+    keepPlace(to, false);
     if (to.chapter === now.chapter) return player.jump(to.sentence);
-    start.current = { index: to.sentence, play: now.status === "playing" };
-    setChapter(to.chapter);
+    moveTo(to, now.status === "playing");
   };
   // On a laptop: Space plays or pauses, ← and → move one skip step. Not while typing in a field, not
   // with a modifier (the browser's shortcuts), and Space on a button or link still presses it.
   // M leaves a pause mark without pausing, [ and ] change speed, P pops out the mini player.
-  const nudgeRate = (by: -1 | 1) => {
-    const at = RATES.indexOf(player.prefs.rate);
-    const next = RATES[Math.min(RATES.length - 1, Math.max(0, (at === -1 ? RATES.indexOf(1) : at) + by))];
-    player.choose({ rate: next });
-  };
+  const nudgeRate = (by: -1 | 1) => player.choose({ rate: nextRate(player.prefs.rate, by) });
   const markLater = () => {
     markPause.current();
     setDone({ said: "Marked for later" });
@@ -597,6 +657,7 @@ export default function BookPage() {
   }, [book, mode, onKey]);
   const goToChapter = (next: number) => {
     if (!book || next < 0 || next >= book.chapters.length) return;
+    keepPlace({ chapter: next, sentence: 0 });
     start.current = { index: 0, play: false };
     setChapter(next);
     window.scrollTo?.({ top: 0 });
@@ -629,6 +690,7 @@ export default function BookPage() {
   // ---- Sentence actions: highlight, note, bookmark, look a word up ----
   const markAt = (kind: MarkKind, i: number) => marks.find((m) => m.kind === kind && m.chapter === chapter && m.sentence === i);
   const pickSentence = (i: number) => {
+    keepPlace({ chapter, sentence: i });
     player.jump(i);
     setPicked(i);
   };
@@ -671,13 +733,8 @@ export default function BookPage() {
   // play: start listening there at once (the Marks screen); otherwise only move the place.
   const goToMark = (m: Mark, play = false) => {
     if (!book || m.chapter >= book.chapters.length) return;
-    if (m.chapter === chapter) {
-      player.jump(m.sentence);
-      if (play) player.play();
-    } else {
-      start.current = { index: m.sentence, play };
-      setChapter(m.chapter);
-    }
+    keepPlace(m);
+    moveTo(m, play);
   };
   // Hearing a pause mark to sort it: from SORT_CONTEXT sentences before, with the Marks screen kept open.
   const hearPause = (m: Mark) => {
@@ -1041,6 +1098,18 @@ export default function BookPage() {
                 </span>
               </button>
               <details className="group border-b border-bf-line/60">
+                <summary className={`${row} cursor-pointer list-none`}>Recent places</summary>
+                <div className="px-3.5 pb-3">
+                  <RecentPlaces book={book} places={recent} onGo={(p) => goBack(p, false)} />
+                </div>
+              </details>
+              <details className="group border-b border-bf-line/60">
+                <summary className={`${row} cursor-pointer list-none`}>Car &amp; headphone buttons</summary>
+                <div className="px-3.5 pb-3">
+                  <TrackButtonSettings buttons={track} step={step} onChange={chooseTrack} />
+                </div>
+              </details>
+              <details className="group border-b border-bf-line/60">
                 <summary className={`${row} cursor-pointer list-none`}>Display</summary>
                 <div className="px-3.5 pb-3">
                   <DisplaySettings reading={reading} choose={choose} />
@@ -1050,6 +1119,7 @@ export default function BookPage() {
                 <summary className={`${row} cursor-pointer list-none`}>Voice &amp; recording</summary>
                 <div className="px-3.5 pb-3">
                   <VoiceSettings player={player}>
+                    <ClutterSwitch on={player.prefs.skipClutter} onChange={(skipClutter) => player.choose({ skipClutter })} />
                     <SayItLike title={book.title} sayings={sayings} draft={sayDraft} onAdd={addSaying} onRemove={dropSaying} onHear={hear} />
                     {recordingSection}
                   </VoiceSettings>
@@ -1068,7 +1138,7 @@ export default function BookPage() {
               {done.said}
               {done.undo && (
                 <button onClick={done.undo} className="font-bold text-gold">
-                  Undo
+                  {done.undoName ?? "Undo"}
                 </button>
               )}
             </p>

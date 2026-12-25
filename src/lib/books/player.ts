@@ -3,8 +3,18 @@
 // was cancelled, so every "speak this sentence" request has a run id and an end from an earlier run is
 // ignored.
 
-// Speeds offered for reading aloud and for recordings.
+// Speeds offered for reading aloud and for recordings; − and + reach the ones between, RATE_STEP apart.
 export const RATES = [0.75, 1, 1.25, 1.5, 2];
+export const MIN_RATE = RATES[0];
+export const MAX_RATE = RATES[RATES.length - 1];
+const RATE_STEP = 0.05;
+
+/** The speed one small step slower or faster. */
+export const stepRate = (rate: number, by: -1 | 1) => Math.min(MAX_RATE, Math.max(MIN_RATE, Math.round((rate + by * RATE_STEP) * 100) / 100));
+
+/** The next offered speed below or above `rate`, which may lie between two of them. */
+export const nextRate = (rate: number, by: -1 | 1) =>
+  by === 1 ? (RATES.find((r) => r > rate) ?? MAX_RATE) : (RATES.filter((r) => r < rate).pop() ?? MIN_RATE);
 
 export type PlayerStatus = "stopped" | "playing" | "paused" | "finished";
 export type PlayerState = {

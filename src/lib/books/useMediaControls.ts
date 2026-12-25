@@ -6,16 +6,17 @@ import { useEffect, useRef } from "react";
 // book is open, and what their buttons do. Browsers without a media session (or an action) are left alone.
 // artwork: a picture of the cover (a blob URL), shown on the lock screen and the car display.
 export type NowPlaying = { title: string; artist: string; album: string; artwork?: { src: string; type: string } };
-// back and next move the place one skip step; seek buttons (where a device shows them) do the same.
-export type MediaControls = { play: () => void; pause: () => void; back: () => void; next: () => void };
+// previous and next do what was chosen for them (trackButtons.ts); seek buttons (where a device shows them)
+// always move the place one skip step.
+export type MediaControls = { play: () => void; pause: () => void; previous: () => void; next: () => void; back: () => void; forward: () => void };
 
 const ACTIONS: [MediaSessionAction, keyof MediaControls][] = [
   ["play", "play"],
   ["pause", "pause"],
-  ["previoustrack", "back"],
+  ["previoustrack", "previous"],
   ["nexttrack", "next"],
   ["seekbackward", "back"],
-  ["seekforward", "next"],
+  ["seekforward", "forward"],
 ];
 
 export function useMediaControls(now: NowPlaying | null, playing: boolean, controls: MediaControls) {

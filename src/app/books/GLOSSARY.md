@@ -36,6 +36,10 @@ _Avoid_: Place, position
 How far one Back or Forward press moves your place, counted in sentences.
 _Avoid_: Seek, jump size
 
+**Recent place**:
+A place you left by jumping elsewhere, kept on this device so you can go back to it.
+_Avoid_: History, undo point
+
 **Time left**:
 How long the rest of the chapter and of the book take to hear at your speed; an estimate.
 _Avoid_: Remaining, duration
@@ -91,6 +95,10 @@ _Avoid_: Picture-in-picture, popup
 **Say it like**:
 Words the voice says your way in one book (a name it gets wrong, spelt as it should sound); the text on screen stays as written.
 _Avoid_: Pronunciation dictionary, lexicon
+
+**Clutter**:
+Links, note numbers and citations the voice leaves out; they stay on the page.
+_Avoid_: Noise, junk
 
 **Article queue**:
 Your unfinished articles in the order Play all reads them, one after another.

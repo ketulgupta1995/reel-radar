@@ -1,5 +1,5 @@
 import { BookCover } from "../BookCover";
-import { RATES } from "@/lib/books/player";
+import { SpeedPicker } from "./ListenSettings";
 import { SKIP_STEPS, SLEEP_MINUTES, Sleep, label, pick } from "./ui";
 
 const side = "flex h-14 w-11 shrink-0 items-center justify-center gap-0.5 rounded-xl text-[17px] font-extrabold transition hover:text-gold lg:w-14";
@@ -153,16 +153,7 @@ export function MoreControls(props: {
   const small = "h-11 rounded-lg bg-bf-s2 text-lg font-black disabled:opacity-40";
   return (
     <div className="space-y-3.5">
-      <div>
-        <span className={label}>Speed</span>
-        <div role="group" aria-label="Playback speed" className="mt-2 grid grid-cols-5 gap-1.5">
-          {RATES.map((r) => (
-            <button key={r} onClick={() => props.onRate(r)} aria-pressed={props.rate === r} className={pick(props.rate === r)}>
-              {r}×
-            </button>
-          ))}
-        </div>
-      </div>
+      <SpeedPicker rate={props.rate} onRate={props.onRate} name="Playback speed" />
       <div className="grid grid-cols-2 gap-3">
         <div>
           <span className={label}>Skip step</span>
