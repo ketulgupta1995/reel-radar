@@ -18,6 +18,7 @@
   Unauthenticated `/api/*` requests get a 401 JSON response, and unauthenticated pages redirect to `/login?next=...`.
   Login guesses are capped (`beginLoginAttempt()`/`forgetLoginAttempt()` in `docStore`, `login_attempts` table or `data/login-attempts.json`): 10 failures an hour across all clients, then 429 even for the right password.
   Each attempt is recorded before the password is checked so parallel guesses count; if it can't be recorded, login answers 503 rather than skipping the cap.
+- **Region**: `vercel.json` runs the functions in Mumbai (`bom1`), next to the Turso database and the owner; move both or neither.
 - **Vercel usage**: TMDB GET routes answer through `cachedJson()` with `LIST_MAX_AGE` or `DETAIL_MAX_AGE`, which match the data-cache TTLs in `lib/reel-radar/tmdb.ts`, so change them together.
   Tonight builds the taste profile in the browser and posts it with up to 10 seeds, so `/api/tonight` never fetches watched titles (about 60 cached TMDB calls at most per request); keep it that way.
   Runtime and episodes are stored once per title (`enrichedAt`), so nothing refetches details for the whole history.
