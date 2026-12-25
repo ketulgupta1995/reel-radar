@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { loadSettings, recentRecords } from "@/lib/pianoData";
-import { canSwap, plan } from "@/lib/pianoSession";
-import { SessionState, isDone, loadToday, newState, nextRound, roundDone, saveToday, startLabel } from "@/lib/pianoSessionState";
-import { unlockAudio } from "@/lib/pianoSynth";
+import { loadSettings, recentRecords } from "@/lib/piano/pianoData";
+import { canSwap, plan } from "@/lib/piano/pianoSession";
+import { SessionState, isDone, loadToday, newState, nextRound, roundDone, saveToday, startLabel } from "@/lib/piano/pianoSessionState";
+import { unlockAudio } from "@/lib/piano/pianoSynth";
 
 const PLAN_DAYS = 30; // history the planner reads
 

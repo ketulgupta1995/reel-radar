@@ -1,6 +1,6 @@
 import { same } from "@/lib/syncDocs";
 
-// Client side of /api/sync, shared by Reel Radar (lib/storage.ts) and the planner (lib/todos.ts).
+// Client side of /api/sync, shared by Reel Radar (lib/reel-radar/storage.ts) and the planner (lib/todos/todos.ts).
 //
 // Each synced doc keeps, in localStorage: its server etag, a dirty flag, when it was last synced,
 // and `base`, the last copy this device and the server agreed on. Base makes merges three-way,

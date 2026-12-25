@@ -1,5 +1,5 @@
 // Short words and rows for payments, people and categories, shared by Money's screens.
-import { CATEGORIES, ME, isImported, type CategoryId, type Person, type Txn } from "@/lib/money";
+import { CATEGORIES, ME, isImported, type CategoryId, type Person, type Txn } from "@/lib/money/money";
 import { MoneyIcon, type MoneyIconName } from "./MoneyIcon";
 import { Row, type Tone } from "./ui";
 import { clock, inr } from "./format";

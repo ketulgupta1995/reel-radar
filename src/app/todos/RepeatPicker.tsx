@@ -1,6 +1,6 @@
 "use client";
 
-import type { RepeatRule } from "@/lib/reminders";
+import type { RepeatRule } from "@/lib/todos/reminders";
 import { DAY_LETTERS, DAY_NAMES } from "./planner";
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];

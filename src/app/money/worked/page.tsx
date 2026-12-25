@@ -1,7 +1,7 @@
 "use client";
 
-import type { Free, MoneyData } from "@/lib/moneyNow";
-import { stillFree } from "@/lib/moneyPlan";
+import type { Free, MoneyData } from "@/lib/money/moneyNow";
+import { stillFree } from "@/lib/money/moneyPlan";
 import { MoneyShell } from "../shared";
 import { Btn, COLORS, Card, Muted, Row, Rows, TextLink } from "../ui";
 import { useMoney } from "../useMoney";

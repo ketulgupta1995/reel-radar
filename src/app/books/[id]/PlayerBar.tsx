@@ -1,5 +1,5 @@
 import { BookCover } from "../BookCover";
-import { RATES } from "@/lib/player";
+import { RATES } from "@/lib/books/player";
 import { SKIP_STEPS, SLEEP_MINUTES, Sleep, label, pick } from "./ui";
 
 const side = "flex h-14 w-11 shrink-0 items-center justify-center gap-0.5 rounded-xl text-[17px] font-extrabold transition hover:text-gold lg:w-14";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { HELP_MINUTES, postponeCount, type Todo } from "@/lib/todos";
+import { HELP_MINUTES, postponeCount, type Todo } from "@/lib/todos/todos";
 import { BTN, FIELD, PRIMARY } from "./TaskDetails";
 import { Window } from "./Window";
 

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { setValue, valueOf } from "@/lib/money";
-import { monthOf, shiftMonth } from "@/lib/savingsMath";
-import type { MoneyData } from "@/lib/moneyNow";
-import { checkIn, stillFree } from "@/lib/moneyPlan";
-import { tips } from "@/lib/moneyTips";
-import { everything, targetPlan, yearChange, type YearChange } from "@/lib/moneyWealth";
+import { setValue, valueOf } from "@/lib/money/money";
+import { monthOf, shiftMonth } from "@/lib/money/savingsMath";
+import type { MoneyData } from "@/lib/money/moneyNow";
+import { checkIn, stillFree } from "@/lib/money/moneyPlan";
+import { tips } from "@/lib/money/moneyTips";
+import { everything, targetPlan, yearChange, type YearChange } from "@/lib/money/moneyWealth";
 import { BalanceBox } from "./BalanceBox";
 import { MoneyIcon } from "./MoneyIcon";
 import { formatAmount, parseAmount } from "./savings/amount";

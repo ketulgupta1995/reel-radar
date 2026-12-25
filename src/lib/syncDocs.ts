@@ -1,6 +1,6 @@
 import { Title, keyOf } from "@/types/title";
 
-// Shared by the browser (lib/storage.ts), the sync route and scripts/upload-storage.ts.
+// Shared by the browser (lib/reel-radar/storage.ts), the sync route and scripts/upload-storage.ts.
 
 export type State = {
   watched: Title[];

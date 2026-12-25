@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { CalEvent } from "@/lib/calendarIcs";
-import { getTodayDate } from "@/lib/todos";
+import type { CalEvent } from "@/lib/todos/calendarIcs";
+import { getTodayDate } from "@/lib/todos/todos";
 
 // Google Calendar, read-only: Settings › Google Calendar keeps the secret iCal address on the server
 // (encrypted), and the timeline shows that day's events as grey blocks. The address never comes back

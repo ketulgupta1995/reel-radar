@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { finishedBooks } from "@/lib/goalLinks";
-import { judgeGoal, type Measured } from "@/lib/goalProgress";
-import { BOOKS_SOURCE, fmtAmount, SAVINGS_SOURCE, SPENDING_SOURCE, TASKS_SOURCE, type GoalEntry, type GoalPlan } from "@/lib/goals";
-import type { AccountChoice } from "@/lib/moneyGoals";
-import type { LogItemDef } from "@/lib/plannerSettings";
-import { getTodayDate } from "@/lib/todos";
+import { finishedBooks } from "@/lib/todos/goalLinks";
+import { judgeGoal, type Measured } from "@/lib/todos/goalProgress";
+import { BOOKS_SOURCE, fmtAmount, SAVINGS_SOURCE, SPENDING_SOURCE, TASKS_SOURCE, type GoalEntry, type GoalPlan } from "@/lib/todos/goals";
+import type { AccountChoice } from "@/lib/todos/moneyGoals";
+import type { LogItemDef } from "@/lib/todos/plannerSettings";
+import { getTodayDate } from "@/lib/todos/todos";
 import { formatShortDate } from "./planner";
 import { FIELD, Section } from "./TaskDetails";
 
@@ -109,7 +109,7 @@ function Accounts({ start, value, onChange, plan, by }: { start: string; value: 
   const goal = { ...plan, ...value, start, startOn: start };
   useEffect(() => {
     let on = true;
-    void import("@/lib/moneyGoals").then(async (m) => {
+    void import("@/lib/todos/moneyGoals").then(async (m) => {
       await m.syncMoneyGoals([{ source: SAVINGS_SOURCE, start }], today);
       if (on) setChoices(m.accountChoices(today));
     });
@@ -121,7 +121,7 @@ function Accounts({ start, value, onChange, plan, by }: { start: string; value: 
   useEffect(() => {
     if (!choices) return;
     let on = true;
-    void import("@/lib/moneyGoals").then((m) => on && setMeasured(m.measureMoney(goal, today)));
+    void import("@/lib/todos/moneyGoals").then((m) => on && setMeasured(m.measureMoney(goal, today)));
     return () => {
       on = false;
     };
@@ -161,7 +161,7 @@ function Spending({ value, onChange }: { value: SourceDraft; onChange: (v: Sourc
   const [kinds, setKinds] = useState<{ id: string; label: string }[]>([]);
   useEffect(() => {
     let on = true;
-    void import("@/lib/moneyGoals").then((m) => on && setKinds(m.spendingChoices()));
+    void import("@/lib/todos/moneyGoals").then((m) => on && setKinds(m.spendingChoices()));
     return () => {
       on = false;
     };

@@ -1,4 +1,4 @@
-import { DiscoverOptions, discover, genreList } from "@/lib/tmdb";
+import { DiscoverOptions, discover, genreList } from "@/lib/reel-radar/tmdb";
 import { MediaType, Title } from "@/types/title";
 import { LIST_MAX_AGE, cachedJson } from "@/lib/http";
 

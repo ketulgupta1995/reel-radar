@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { noteName, noteOctave } from "@/lib/pianoMidi";
+import { noteName, noteOctave } from "@/lib/piano/pianoMidi";
 import { usePiano } from "../PianoProvider";
 import { KeyboardStatus } from "../KeyboardStatus";
 import { Stage } from "../Stage";

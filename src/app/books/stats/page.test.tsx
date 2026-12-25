@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { addEntry, addListening, savePosition, setFinished } from "@/lib/booksDoc";
-import { PLANNER_ITEM } from "@/lib/booksPlanner";
-import { activeLogItems } from "@/lib/plannerSettings";
+import { addEntry, addListening, savePosition, setFinished } from "@/lib/books/booksDoc";
+import { PLANNER_ITEM } from "@/lib/books/booksPlanner";
+import { activeLogItems } from "@/lib/todos/plannerSettings";
 import { routeFetch } from "@/test/pages";
 import { IDBFactory } from "fake-indexeddb";
-import { addUpload } from "@/lib/books";
+import { addUpload } from "@/lib/books/books";
 import { epubFile } from "@/test/epub";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/books/stats" }));

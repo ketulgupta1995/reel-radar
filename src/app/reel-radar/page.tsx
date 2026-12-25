@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { genreName } from "@/lib/genres";
-import { statusOf } from "@/lib/library";
-import { Filters, MOODS, MoodId, NO_FILTERS, buildProfile, passes, pickSeeds, reasonFor, scoreTitle, shuffled } from "@/lib/taste";
+import { genreName } from "@/lib/reel-radar/genres";
+import { statusOf } from "@/lib/reel-radar/library";
+import { Filters, MOODS, MoodId, NO_FILTERS, buildProfile, passes, pickSeeds, reasonFor, scoreTitle, shuffled } from "@/lib/reel-radar/taste";
 import { Title, keyOf } from "@/types/title";
 import { Icon } from "./Icon";
 import { Poster } from "./Poster";

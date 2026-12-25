@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { answerTip, saveAbout } from "@/lib/moneyActions";
-import type { MoneyData } from "@/lib/moneyNow";
-import { aboutYou, tips, type About, type Answer } from "@/lib/moneyTips";
+import { answerTip, saveAbout } from "@/lib/money/moneyActions";
+import type { MoneyData } from "@/lib/money/moneyNow";
+import { aboutYou, tips, type About, type Answer } from "@/lib/money/moneyTips";
 import { MoneyIcon } from "../../MoneyIcon";
 import { MoneyShell } from "../../shared";
 import { Btn, Card, Chips, Muted } from "../../ui";

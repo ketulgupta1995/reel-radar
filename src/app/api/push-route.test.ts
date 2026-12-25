@@ -552,7 +552,7 @@ describe("writes racing each other", () => {
       ConflictErrorInModule = real.ConflictError;
       return { ...real, writeDoc };
     });
-    const { saveSubscription, parseSubscription } = await import("@/lib/pushReminders");
+    const { saveSubscription, parseSubscription } = await import("@/lib/todos/pushReminders");
     const sub = parseSubscription({ subscription: newDevice().subscription, lead: 5, timeZone: "Asia/Kolkata" })!;
     return { writeDoc, save: () => saveSubscription(sub) };
   }

@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { saveExpense } from "@/lib/savings";
-import { MAX_NAME } from "@/lib/savingsLimits";
-import { afford } from "@/lib/moneySpend";
-import type { MoneyData } from "@/lib/moneyNow";
+import { saveExpense } from "@/lib/money/savings";
+import { MAX_NAME } from "@/lib/money/savingsLimits";
+import { afford } from "@/lib/money/moneySpend";
+import type { MoneyData } from "@/lib/money/moneyNow";
 import { MoneyIcon, type MoneyIconName } from "./MoneyIcon";
 import { Sheet } from "./Sheet";
 import { Btn, Field, IconTile, Muted, TONE } from "./ui";

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { statusOf } from "@/lib/library";
+import { statusOf } from "@/lib/reel-radar/library";
 import { Title, keyOf } from "@/types/title";
 import { Icon } from "../Icon";
 import { Poster } from "../Poster";

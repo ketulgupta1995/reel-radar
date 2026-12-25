@@ -1,5 +1,5 @@
 import { RefObject, useLayoutEffect, useRef, useState } from "react";
-import type { Mark } from "@/lib/booksDoc";
+import type { Mark } from "@/lib/books/booksDoc";
 import { agoLabel } from "./ui";
 
 const GAP = 14; // px between two notes that would otherwise overlap

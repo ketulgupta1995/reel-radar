@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { bestStreak, habitCells, habitRate, habitStreak, habitSummary, targetLabel, waterItem, type HabitCell, type Streak } from "@/lib/plannerHabits";
-import { allLogItems, useLogItems, useWaterGoal, type LogItemDef } from "@/lib/plannerSettings";
-import { weekStart } from "@/lib/plannerStats";
-import { shiftDate, type DayLog } from "@/lib/todos";
+import { bestStreak, habitCells, habitRate, habitStreak, habitSummary, targetLabel, waterItem, type HabitCell, type Streak } from "@/lib/todos/plannerHabits";
+import { allLogItems, useLogItems, useWaterGoal, type LogItemDef } from "@/lib/todos/plannerSettings";
+import { weekStart } from "@/lib/todos/plannerStats";
+import { shiftDate, type DayLog } from "@/lib/todos/todos";
 import { fmtTime, formatShortDate, useLaptop } from "./planner";
 import { Card, Legend, TableToggle, Tiles } from "./StatsParts";
 import { Headline, LineChart } from "./StatsInsights";

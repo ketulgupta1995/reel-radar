@@ -1,7 +1,7 @@
 "use client";
 
-import { answerTip } from "@/lib/moneyActions";
-import { aboutYou, tips } from "@/lib/moneyTips";
+import { answerTip } from "@/lib/money/moneyActions";
+import { aboutYou, tips } from "@/lib/money/moneyTips";
 import { TipRows } from "../NowParts";
 import { MoneyShell, TO_MORE } from "../shared";
 import { Btn, Card, Muted, Row, Rows } from "../ui";

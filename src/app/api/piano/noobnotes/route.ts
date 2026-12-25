@@ -1,7 +1,7 @@
 // GET /api/piano/noobnotes?url=<noobnotes.net song page>: the page's title and note lines (no lyrics). The
 // browser can't fetch the page itself (no cross-origin access). Only noobnotes.net is ever contacted,
 // including after a redirect.
-import { noobUrl, parseNoobPage } from "@/lib/pianoNoobNotes";
+import { noobUrl, parseNoobPage } from "@/lib/piano/pianoNoobNotes";
 
 export const maxDuration = 10;
 

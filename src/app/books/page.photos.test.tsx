@@ -2,13 +2,13 @@
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { loadLibrary } from "@/lib/books";
-import type { Job, ReadPage } from "@/lib/pagePhotos";
+import { loadLibrary } from "@/lib/books/books";
+import type { Job, ReadPage } from "@/lib/books/pagePhotos";
 import { routeFetch } from "@/test/pages";
 
-type ReadPages = typeof import("@/lib/pagePhotos").readPages;
+type ReadPages = typeof import("@/lib/books/pagePhotos").readPages;
 const fake = vi.hoisted(() => ({ readPages: vi.fn(), previewOf: vi.fn() }));
-vi.mock("@/lib/pagePhotos", async (original) => ({ ...(await original<typeof import("@/lib/pagePhotos")>()), ...fake }));
+vi.mock("@/lib/books/pagePhotos", async (original) => ({ ...(await original<typeof import("@/lib/books/pagePhotos")>()), ...fake }));
 import BooksPage from "./page";
 
 configure({ asyncUtilTimeout: 5000 });

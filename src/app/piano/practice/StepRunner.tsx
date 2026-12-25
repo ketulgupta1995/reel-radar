@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DrillDef, DrillItem } from "@/lib/pianoDrill";
-import { CHORD_DRILL } from "@/lib/pianoChordDrill";
-import { EAR_DRILL } from "@/lib/pianoEarDrill";
-import { FINGER_DRILL } from "@/lib/pianoFingerDrill";
-import { NOTE_DRILL } from "@/lib/pianoNoteDrill";
-import { RHYTHM_ID } from "@/lib/pianoRhythm";
-import { scaleSongById } from "@/lib/pianoScales";
-import { Step } from "@/lib/pianoSession";
-import { songById } from "@/lib/pianoSongLibrary";
+import { DrillDef, DrillItem } from "@/lib/piano/pianoDrill";
+import { CHORD_DRILL } from "@/lib/piano/pianoChordDrill";
+import { EAR_DRILL } from "@/lib/piano/pianoEarDrill";
+import { FINGER_DRILL } from "@/lib/piano/pianoFingerDrill";
+import { NOTE_DRILL } from "@/lib/piano/pianoNoteDrill";
+import { RHYTHM_ID } from "@/lib/piano/pianoRhythm";
+import { scaleSongById } from "@/lib/piano/pianoScales";
+import { Step } from "@/lib/piano/pianoSession";
+import { songById } from "@/lib/piano/pianoSongLibrary";
 import { BLURBS } from "../blurbs";
 import { DrillRunner } from "../DrillRunner";
 import { RhythmRunner } from "../RhythmRunner";

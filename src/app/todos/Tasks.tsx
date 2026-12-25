@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_DURATION, getDailyStreak, postponeCount, SLIPPING_AFTER, sortTodos, type Todo } from "@/lib/todos";
-import { loadGoals, tagColor, tagLabel } from "@/lib/plannerSettings";
+import { DEFAULT_DURATION, getDailyStreak, postponeCount, SLIPPING_AFTER, sortTodos, type Todo } from "@/lib/todos/todos";
+import { loadGoals, tagColor, tagLabel } from "@/lib/todos/plannerSettings";
 import { daysUntil } from "./Deadlines";
 import { SWIPE, justMoved, useSwipe, type Hold } from "./gestures";
 import { fmtDuration, formatShortDate } from "./planner";

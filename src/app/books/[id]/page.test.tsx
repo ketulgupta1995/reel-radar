@@ -2,9 +2,9 @@
 import { IDBFactory } from "fake-indexeddb";
 import { act, cleanup, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books";
-import { dayKey, dialogueOn, loadListening, loadMarks, loadRecording, loadShelf, saveMark, setRecording } from "@/lib/booksDoc";
-import { loadDayLog } from "@/lib/todos";
+import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books/books";
+import { dayKey, dialogueOn, loadListening, loadMarks, loadRecording, loadShelf, saveMark, setRecording } from "@/lib/books/booksDoc";
+import { loadDayLog } from "@/lib/todos/todos";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
 import { requests, routeFetch } from "@/test/pages";
@@ -20,7 +20,7 @@ import BookPage from "./page";
 configure({ asyncUtilTimeout: 5000 });
 vi.setConfig({ testTimeout: 20_000 });
 
-vi.mock("@/lib/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
+vi.mock("@/lib/books/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const said = () => FakeAudio.last?.played.map((p) => p.text) ?? [];

@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { exportMoney, valueOf } from "@/lib/money";
-import { finishSetup } from "@/lib/moneyActions";
-import type { MoneyData } from "@/lib/moneyNow";
+import { exportMoney, valueOf } from "@/lib/money/money";
+import { finishSetup } from "@/lib/money/moneyActions";
+import type { MoneyData } from "@/lib/money/moneyNow";
 import { MoneyIcon } from "./MoneyIcon";
 import { parseAmount } from "./savings/amount";
 import { Btn, Card, Field, INPUT } from "./ui";

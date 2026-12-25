@@ -1,10 +1,10 @@
 "use client";
 
-import { monthOf, valueOf } from "@/lib/money";
-import { forecast, monthFlow, monthGaps, type MoneyData, type MonthFlow } from "@/lib/moneyNow";
-import { categoriesOf, monthPlan, type MonthPlan } from "@/lib/moneyPlan";
-import { whatChanged } from "@/lib/moneySpend";
-import { shiftMonth } from "@/lib/savingsMath";
+import { monthOf, valueOf } from "@/lib/money/money";
+import { forecast, monthFlow, monthGaps, type MoneyData, type MonthFlow } from "@/lib/money/moneyNow";
+import { categoriesOf, monthPlan, type MonthPlan } from "@/lib/money/moneyPlan";
+import { whatChanged } from "@/lib/money/moneySpend";
+import { shiftMonth } from "@/lib/money/savingsMath";
 import { AddButton } from "../AddPayment";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell } from "../shared";

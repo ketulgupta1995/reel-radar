@@ -4,16 +4,16 @@
 import { IDBFactory } from "fake-indexeddb";
 import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addBook, addUpload, loadVoicePrefs, savePosition } from "@/lib/books";
-import { loadPauseMarks, loadSayings, loadShelf } from "@/lib/booksDoc";
-import { articleEpub } from "@/lib/articles";
+import { addBook, addUpload, loadVoicePrefs, savePosition } from "@/lib/books/books";
+import { loadPauseMarks, loadSayings, loadShelf } from "@/lib/books/booksDoc";
+import { articleEpub } from "@/lib/books/articles";
 import { epubFile } from "@/test/epub";
 import { routeFetch } from "@/test/pages";
 import { FakeAudio, resetVoice, voice } from "@/test/bookPlayer";
 
 const nav = vi.hoisted(() => ({ params: { id: "" } as Record<string, string> }));
 vi.mock("next/navigation", () => ({ useParams: () => nav.params }));
-vi.mock("@/lib/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
+vi.mock("@/lib/books/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
 
 import BookPage, { BREAK_MS } from "./page";
 

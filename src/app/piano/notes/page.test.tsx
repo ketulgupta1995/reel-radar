@@ -7,7 +7,7 @@ import { fakeMidi, uninstallMidi } from "@/test/midi";
 import PianoLayout from "../layout";
 import NotesPage from "./page";
 import { DrillRunner } from "../DrillRunner";
-import { NOTE_DRILL } from "@/lib/pianoNoteDrill";
+import { NOTE_DRILL } from "@/lib/piano/pianoNoteDrill";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/piano/notes" }));
 

@@ -1,0 +1,43 @@
+# Money: Now, Spending, Your money
+
+- **Money: Now, Spending, Your money** (redesigned 2026-12-25; the owner wants to see everything they have and where it is heading first, and to type one number a week. Numbers only in `moneyNow`, `moneyPlan`, `moneyWealth`, `moneyTips`, `savingsMath` and `savingsAnalytics`; pages display them):
+  - **Everything you have** (`everything`) counts every account, the main bank included; only cash is left out.
+    `yearChange` splits the change since December (in January, the last 12 months) into saved and earned: a bank account's change is saved, an FD earns what is over its deposit, anything with a price earns whatever you didn't say you put in (`moved:<account>:<YYYY-MM>`).
+  - **Start fresh** (Settings › Your data, `startFresh`): deletes the payments added before today (`freshSplit`: the import's time, else `updatedAt`; each can be moved between the two lists first), after a sync and a backup download, and stores `spend:from` (`at` = the start of that day).
+    Typed balances are never touched.
+    `gaps` and `unrecorded` only compare balances from then on, `billsToCome` skips bills due before it, and the payments kept are taken as all of that month so far, so it is a whole month; an earlier month (`partMonth`, `MonthPlan.part`) has no `left`, no saved amount and is never a usual month.
+    The bank (and cash) balance is asked for when none was typed today, since the worked-out one leaned on the deleted payments.
+  - **Target** (`target`, `goal`, `targetPlan`): the month it is reached if it all grows `GROWTH` (6) % a year and `goal` is added each month.
+  - **The month's plan** (`monthPlan`) goes by calendar month: budget = salary - `goal` (without a goal, `limit:total`).
+    Spent = payments and bills recorded + what left the bank without a record (`notRecordedIn`, shared by days over a month's end), so payments never have to be complete.
+    Bills still due are taken off;
+    SIPs are savings.
+  - **Still free to spend** (`stillFree`) is the lower of the plan and `freeToSpend`: the everyday part of the bank (`Holding.everyday`; what is over it is the sweep-in FD, `sweepOf`, never spending money) + cash - bills and SIPs due this month - owed to family - what is kept for big expenses beyond what the sweep-in FD holds.
+    "Can I afford it?" (`afford`) uses the same two.
+  - **Family home or me** (`homeOf`): what the payment says (`Txn.home`), then what you said about the payee (`home:<payee>`), then who paid and the category. `budget:home` is the family home's part of the budget.
+  - **Check-in** (`checkIn`, `/money/check-in`): Sundays, one number, the main bank balance; the first one of a month asks for every account but FDs and shows last month's result.
+    What is missing between two balances (`gaps`, from 100 rupees) can be placed on the family home, you or savings (`placeMissing`), or left as not recorded.
+    An account typed for the first time is not counted as money moved.
+  - **What can be used** (`heldGroups`): ready, safe (FDs and the sweep-in FD), locked (`Holding.locked`, else PF, PPF and NPS by kind or name).
+  - **Suggestions** (`moneyTips`, words in `app/money/suggestions/words.tsx`): rules on this device, most urgent first; investing waits until insurance and the safety fund are dealt with.
+    They name kinds of products, never a company, a fund or a share, and nothing is sent anywhere.
+    Answers are `tip:<id>` (Not now comes back after `LATER_DAYS`), what you told it `about:<key>`.
+    Don't nag about selling shares.
+  - **Balances**: `Holding.spend` marks the account you spend from ("bank") and the cash one ("cash", id `cash-in-hand`).
+    A typed balance is the truth at that moment; only what happens after it moves the number, and a ticked bill without a payment still counts as paid.
+    Saving a bank balance also saves that month's snapshot.
+    Cash is left out of savings: use `savingAccounts(data)`, not `holdings`.
+    What typed and worked-out balances don't explain (from 100 rupees) is asked about.
+  - **New data is additive**: fields on existing records, or entries in `money-settings` `values`, never a new top-level list (an older open tab drops one on merge).
+    Keys: `salaryDay`, `income`, `goal`, `limit:<cat>`, `limit:total`, `target`, `budget:home`, `home:<payee>`, `moved:<account>:<YYYY-MM>`, `about:<key>`, `tip:<id>`, `setup:money`, `spend:from`, `salary:<YYYY-MM>`, `cover:<app>:<person>:<YYYY-MM>` (how far a statement reaches), `notbill:<payee>`, `varies:<payee>`.
+    New record fields must go through `cleanSavings` or `cleanExtras`, or a restore loses them.
+  - **Salary**: `salaryMonth()` takes money in within 10% of the salary and -7 to +10 days of payday as that month's salary, so a statement never counts it twice. A typed balance that is up by half a salary or more while one is due records it (`withBalance`).
+  - **Import**: `saveImport` stamps a batch id, so `undoImport` can take one back; `typedTwins`/`joinTyped` join a typed payment with the statement's copy of it.
+  - **FDs**: a month nobody typed gets its worked-out value (`withFdValues`, `updatedAt: 0`, never stored). `Holding.useAtEnd` is the choice between renewing and using the money, asked from 100 days before the end. Past months shares a typed total for a kind by the accounts' sizes (`shareTotal`).
+  - **Tax** is the slab plus 4% cess (30% is 31.2%).
+  - **Per device, not synced**: hide amounts (`reel-radar-money-hide`, the Hide/Show button on Now, kept until tapped again) and reminders (`reel-radar-money-reminders`).
+  - **Sharing a statement** (installed Android app): the manifest's `share_target` POSTs to `/share`, which `public/sw.js` answers on the phone, so the file never reaches the server.
+    PDFs (at most 5, 10 MB each) wait in Cache Storage `money-shared`, the page opens at `/money/import?shared=<n>&left=<n>` (counts only, never names) and Import takes them into its usual check before saving, emptying the cache; logging out empties it too.
+    Shared text goes to `/todos?shared_…`.
+    Without a service worker `app/share/route.ts` does the same for text and drops files.
+    The proxy sends a signed-out POST to `/login` with a 303 and no `next`.

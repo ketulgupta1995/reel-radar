@@ -1,4 +1,4 @@
-import { detail } from "@/lib/tmdb";
+import { detail } from "@/lib/reel-radar/tmdb";
 import { MediaType } from "@/types/title";
 import { DETAIL_MAX_AGE, cachedJson } from "@/lib/http";
 

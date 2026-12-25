@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
-import { addEntry, setFinished } from "@/lib/booksDoc";
-import { addGoal, loadGoals, setLogTarget } from "@/lib/plannerSettings";
-import { loadTodos, saveTodos, shiftDate, type Todo } from "@/lib/todos";
+import { addEntry, setFinished } from "@/lib/books/booksDoc";
+import { addGoal, loadGoals, setLogTarget } from "@/lib/todos/plannerSettings";
+import { loadTodos, saveTodos, shiftDate, type Todo } from "@/lib/todos/todos";
 import { Goals } from "./Goals";
 
 // Thursday 2026-03-05, in the week of Monday 2026-03-02.

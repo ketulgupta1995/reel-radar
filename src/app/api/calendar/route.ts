@@ -1,7 +1,7 @@
 import { deleteDoc, flushUsage, readDoc, writeDoc } from "@/lib/docStore";
-import { calendarLinkOk, eventsOn, parseIcs, zoneOk, type CalEvent, type Raw } from "@/lib/calendarIcs";
-import { googleEventsOn } from "@/lib/googleCalendar";
-import { readGoogleDoc } from "@/lib/googleCalendarDoc";
+import { calendarLinkOk, eventsOn, parseIcs, zoneOk, type CalEvent, type Raw } from "@/lib/todos/calendarIcs";
+import { googleEventsOn } from "@/lib/todos/googleCalendar";
+import { readGoogleDoc } from "@/lib/todos/googleCalendarDoc";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

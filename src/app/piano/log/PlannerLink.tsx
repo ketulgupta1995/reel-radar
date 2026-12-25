@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogItemDef, WATER_ID, activeLogItems } from "@/lib/plannerSettings";
-import { linkPianoHabit, pianoHabit, syncPlannerHabits, unlinkPianoHabit } from "@/lib/pianoPlanner";
+import { LogItemDef, WATER_ID, activeLogItems } from "@/lib/todos/plannerSettings";
+import { linkPianoHabit, pianoHabit, syncPlannerHabits, unlinkPianoHabit } from "@/lib/piano/pianoPlanner";
 
 const BTN = "rounded-2xl bg-gold px-5 py-2 font-black text-bf-ontag disabled:opacity-40";
 const FIELD = "rounded-lg border border-bf-line bg-bf-bg px-3 py-2";

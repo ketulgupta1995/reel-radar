@@ -1,6 +1,6 @@
-import { ME, type MoneySettings, type Txn, type Value } from "@/lib/money";
-import type { MoneyData } from "@/lib/moneyNow";
-import type { BigExpense, Holding, Recurring, SavingsDoc } from "@/lib/savings";
+import { ME, type MoneySettings, type Txn, type Value } from "@/lib/money/money";
+import type { MoneyData } from "@/lib/money/moneyNow";
+import type { BigExpense, Holding, Recurring, SavingsDoc } from "@/lib/money/savings";
 
 // Builders for the Money tests. Everything here is made up.
 

@@ -1,4 +1,4 @@
-import { getSimilar } from "@/lib/tmdb";
+import { getSimilar } from "@/lib/reel-radar/tmdb";
 import { MediaType } from "@/types/title";
 import { LIST_MAX_AGE, cachedJson } from "@/lib/http";
 

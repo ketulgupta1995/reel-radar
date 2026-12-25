@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { canAutoSchedule } from "@/lib/autoSchedule";
-import { answerWeek, removeGoalTasks, weekAnswered } from "@/lib/goalSteps";
-import { loadChecks } from "@/lib/push";
-import { missedBlocks } from "@/lib/reminders";
-import { binTodo, DEFAULT_DURATION, getAskWhy, moveTodoToDate, scheduleTodo, shiftDate, toggleTodo, weekday, type Todo } from "@/lib/todos";
+import { canAutoSchedule } from "@/lib/todos/autoSchedule";
+import { answerWeek, removeGoalTasks, weekAnswered } from "@/lib/todos/goalSteps";
+import { loadChecks } from "@/lib/todos/push";
+import { missedBlocks } from "@/lib/todos/reminders";
+import { binTodo, DEFAULT_DURATION, getAskWhy, moveTodoToDate, scheduleTodo, shiftDate, toggleTodo, weekday, type Todo } from "@/lib/todos/todos";
 import { Icon } from "./Icon";
 import { formatShortDate, fmtTime } from "./planner";
 import { BTN, PRIMARY } from "./TaskDetails";

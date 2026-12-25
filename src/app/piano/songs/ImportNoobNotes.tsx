@@ -1,10 +1,10 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { saveImportedSong } from "@/lib/pianoData";
-import { MAX_SONG_BPM, MIN_SONG_BPM } from "@/lib/pianoMidiFile";
-import { MAX_TITLE } from "@/lib/pianoSongImport";
-import { NOOB_BPM, NoobPage, buildNoobSong, noobNotes, noobUrl } from "@/lib/pianoNoobNotes";
+import { saveImportedSong } from "@/lib/piano/pianoData";
+import { MAX_SONG_BPM, MIN_SONG_BPM } from "@/lib/piano/pianoMidiFile";
+import { MAX_TITLE } from "@/lib/piano/pianoSongImport";
+import { NOOB_BPM, NoobPage, buildNoobSong, noobNotes, noobUrl } from "@/lib/piano/pianoNoobNotes";
 import { SAVE_ERRORS } from "./ImportSong";
 
 // Import a NoobNotes link: fetch its note lines, preview them, then save an imported (right-hand) song.

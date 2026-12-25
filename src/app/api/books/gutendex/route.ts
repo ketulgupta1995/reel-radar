@@ -3,7 +3,7 @@
 // so this gives up quickly and the browser falls back to Gutenberg's own feed. Next's data cache keeps
 // Gutendex's answers for a day (a repeat is fast even when Gutendex is slow), and the browser keeps ours.
 import { cachedJson } from "@/lib/http";
-import { toBooks } from "@/lib/gutendex";
+import { toBooks } from "@/lib/books/gutendex";
 
 const DAY = 24 * 60 * 60;
 

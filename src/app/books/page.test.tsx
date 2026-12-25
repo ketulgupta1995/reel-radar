@@ -9,16 +9,16 @@ import { opdsFeed } from "@/test/gutenberg";
 import { jsonResponse } from "@/test/fixtures";
 import { routeFetch } from "@/test/pages";
 import { bytesResponse, resultsPage, textResponse } from "@/test/standardEbooks";
-import { addUpload, loadLibrary, loadPosition, savePosition } from "@/lib/books";
-import { addEntry, removeEntry, saveMark, setFinished } from "@/lib/booksDoc";
-import { addArticle } from "@/lib/articles";
+import { addUpload, loadLibrary, loadPosition, savePosition } from "@/lib/books/books";
+import { addEntry, removeEntry, saveMark, setFinished } from "@/lib/books/booksDoc";
+import { addArticle } from "@/lib/books/articles";
 
 const ARTICLE = `<html><head><title>The Clock Tower</title></head><body><article><h1>The Clock Tower</h1><p>The clock in the square has run fast for as long as anyone can remember, and nobody minds very much.</p><p>Last week the council voted to repair it at last, and the baker was not pleased about it at all.</p></article></body></html>`;
 
 // parsePdf is the real one unless a test holds it part way, to look at the page while a PDF is being read.
 const reading = vi.hoisted(() => ({ hold: null as null | ((opts: { onProgress?: (d: number, t: number) => void; signal?: AbortSignal }) => Promise<void>) }));
-vi.mock("@/lib/pdf", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/pdf")>();
+vi.mock("@/lib/books/pdf", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/books/pdf")>();
   return {
     ...real,
     parsePdf: async (bytes: ArrayBuffer, title?: string, opts: Parameters<typeof real.parsePdf>[2] = {}) => {
@@ -633,7 +633,7 @@ describe("A library shared between devices", () => {
       fireEvent.click(await screen.findByRole("button", { name: `Remove ${made.title}` }));
       fireEvent.click(screen.getByText("Yes, remove"));
       await screen.findByText("Your library is empty");
-      const { localIds } = await import("@/lib/books");
+      const { localIds } = await import("@/lib/books/books");
       expect((await localIds()).has(made.id)).toBe(false);
     });
 
@@ -642,7 +642,7 @@ describe("A library shared between devices", () => {
       serverWith([{ entry: made, removed: true, updatedAt: Date.now() + 1000 }]);
       render(<BooksPage />);
       await screen.findByText("Your library is empty");
-      const { localIds } = await import("@/lib/books");
+      const { localIds } = await import("@/lib/books/books");
       await waitFor(async () => expect((await localIds()).has(made.id)).toBe(false));
     });
   });
@@ -679,7 +679,7 @@ describe("A library shared between devices", () => {
     serverWith([{ entry: made, removed: true, updatedAt: Date.now() + 1000 }]);
     render(<BooksPage />);
     await screen.findByText("Your library is empty");
-    const { localIds } = await import("@/lib/books");
+    const { localIds } = await import("@/lib/books/books");
     await waitFor(async () => expect((await localIds()).has(made.id)).toBe(false));
   });
 

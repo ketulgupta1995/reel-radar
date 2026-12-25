@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { statementGaps, unrecorded, spendAccount, balanceOf, type MoneyData } from "@/lib/moneyNow";
-import { explainMissing } from "@/lib/moneyActions";
-import { removeBalance, saveHolding, setSpendAccount } from "@/lib/savings";
+import { statementGaps, unrecorded, spendAccount, balanceOf, type MoneyData } from "@/lib/money/moneyNow";
+import { explainMissing } from "@/lib/money/moneyActions";
+import { removeBalance, saveHolding, setSpendAccount } from "@/lib/money/savings";
 import { AddPayment } from "../AddPayment";
 import { BalanceBox } from "../BalanceBox";
 import { MoneyShell } from "../shared";

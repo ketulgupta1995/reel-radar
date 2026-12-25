@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Mark } from "@/lib/booksDoc";
+import type { Mark } from "@/lib/books/booksDoc";
 import { ChapterRail } from "./ChapterRail";
 import { MarginMarks, stackNotes } from "./MarginMarks";
 

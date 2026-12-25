@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { TODAY, VALUES, button, card, endPage, openPage, savedValue, seedMoney } from "@/test/moneyPage";
 import { bank, val } from "@/test/money";
-import type { Txn } from "@/lib/money";
+import type { Txn } from "@/lib/money/money";
 import SuggestionPage from "./[id]/page";
 import SuggestionsPage from "./page";
 

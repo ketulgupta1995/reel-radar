@@ -1,6 +1,6 @@
 import { flushUsage } from "@/lib/docStore";
-import { clientIdOk, GoogleAuthError, listCalendars, revoke } from "@/lib/googleCalendar";
-import { deleteGoogleDoc, readGoogleDoc, writeGoogleDoc } from "@/lib/googleCalendarDoc";
+import { clientIdOk, GoogleAuthError, listCalendars, revoke } from "@/lib/todos/googleCalendar";
+import { deleteGoogleDoc, readGoogleDoc, writeGoogleDoc } from "@/lib/todos/googleCalendarDoc";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

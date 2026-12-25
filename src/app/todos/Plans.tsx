@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getTodayDate, loadDayLog, weekday } from "@/lib/todos";
-import { reviewWeek } from "@/lib/plannerInsights";
+import { getTodayDate, loadDayLog, weekday } from "@/lib/todos/todos";
+import { reviewWeek } from "@/lib/todos/plannerInsights";
 import { formatShortDate, useLaptop } from "./planner";
 import { Goals } from "./Goals";
 import { Lists } from "./Lists";

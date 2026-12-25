@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { COACH_ASKS, helpfulHabits, suggestSteps, timesLabel, weeklyMinutes, type CoachGoal, type StepIdea } from "@/lib/goalCoach";
-import { MAX_STAGE, MAX_WORK, WEIGHT_SOURCE, type GoalWork } from "@/lib/goals";
-import { pickableHabits, targetLabel } from "@/lib/plannerHabits";
-import { patchGoal, type Goal, type LogItemDef } from "@/lib/plannerSettings";
-import { getTodayDate } from "@/lib/todos";
+import { COACH_ASKS, helpfulHabits, suggestSteps, timesLabel, weeklyMinutes, type CoachGoal, type StepIdea } from "@/lib/todos/goalCoach";
+import { MAX_STAGE, MAX_WORK, WEIGHT_SOURCE, type GoalWork } from "@/lib/todos/goals";
+import { pickableHabits, targetLabel } from "@/lib/todos/plannerHabits";
+import { patchGoal, type Goal, type LogItemDef } from "@/lib/todos/plannerSettings";
+import { getTodayDate } from "@/lib/todos/todos";
 import { Icon } from "./Icon";
 import { fmtDuration, LengthSelect } from "./planner";
 import { BTN, FIELD, FOOT, Section, WIDE } from "./TaskDetails";

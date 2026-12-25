@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mk } from "@/test/fixtures";
 
-vi.mock("@/lib/tmdb", () => ({ detail: vi.fn() }));
+vi.mock("@/lib/reel-radar/tmdb", () => ({ detail: vi.fn() }));
 
-import * as tmdb from "@/lib/tmdb";
+import * as tmdb from "@/lib/reel-radar/tmdb";
 import { MAX_KEYS, POST } from "./route";
 
 const m = vi.mocked(tmdb);

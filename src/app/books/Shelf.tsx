@@ -1,10 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { ShelfBook } from "@/lib/booksDoc";
-import { tileHue } from "@/lib/bookCovers";
-import { bookProgress, progressLabel } from "@/lib/bookProgress";
-import { formatLeft, sizesTimeLeft } from "@/lib/timeLeft";
+import type { ShelfBook } from "@/lib/books/booksDoc";
+import { tileHue } from "@/lib/books/bookCovers";
+import { bookProgress, progressLabel } from "@/lib/books/bookProgress";
+import { formatLeft, sizesTimeLeft } from "@/lib/books/timeLeft";
 import { BookCover } from "./BookCover";
 
 // The library as shelves: one book faces out with its card, the others show their spines.

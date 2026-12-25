@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadAllDayLogs, loadAllTodos, syncAllPlanner, getTodayDate, shiftDate, type DayLog, type Todo } from "@/lib/todos";
-import { tagColor, tagLabel, useTags } from "@/lib/plannerSettings";
-import { computePlannerStats, computeUnscheduled, type PlannerStats } from "@/lib/plannerStats";
-import { countWhys } from "@/lib/postpone";
-import { bucketDate, usageByDay, type UsageBucket } from "@/lib/usageStats";
+import { loadAllDayLogs, loadAllTodos, syncAllPlanner, getTodayDate, shiftDate, type DayLog, type Todo } from "@/lib/todos/todos";
+import { tagColor, tagLabel, useTags } from "@/lib/todos/plannerSettings";
+import { computePlannerStats, computeUnscheduled, type PlannerStats } from "@/lib/todos/plannerStats";
+import { countWhys } from "@/lib/todos/postpone";
+import { bucketDate, usageByDay, type UsageBucket } from "@/lib/todos/usageStats";
 import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
 import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tiles, Tip } from "./StatsParts";
 import { BodyTrends, PatternsCard, TimeFitCard } from "./StatsInsights";

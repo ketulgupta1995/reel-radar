@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { getTodayDate, setLogCount, setLogTick, type DayLog } from "@/lib/todos";
-import { dayStatus, habitProgress, habitStreak, type Streak } from "@/lib/plannerHabits";
-import { useLogItems, type LogItemDef } from "@/lib/plannerSettings";
+import { getTodayDate, setLogCount, setLogTick, type DayLog } from "@/lib/todos/todos";
+import { dayStatus, habitProgress, habitStreak, type Streak } from "@/lib/todos/plannerHabits";
+import { useLogItems, type LogItemDef } from "@/lib/todos/plannerSettings";
 import { useLogs } from "./CheckIn";
 import { Icon } from "./Icon";
 import { fmtTime } from "./planner";

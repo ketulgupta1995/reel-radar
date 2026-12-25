@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { config } from "@/proxy";
-import { SHARED_CACHE } from "@/lib/sharedFiles";
+import { SHARED_CACHE } from "@/lib/money/sharedFiles";
 
 const publicFile = (name: string) => path.join(process.cwd(), "public", name);
 

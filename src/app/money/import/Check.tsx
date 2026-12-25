@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Statement } from "@/lib/gpayStatement";
-import { ME, addAlias, normalizeName, peopleOf, planImport, reviewQueue, setRule, spentOf, type CategoryId, type Txn } from "@/lib/money";
-import { saveImport } from "@/lib/moneyActions";
-import { typedTwins, unrecorded, type MoneyData } from "@/lib/moneyNow";
+import type { Statement } from "@/lib/money/gpayStatement";
+import { ME, addAlias, normalizeName, peopleOf, planImport, reviewQueue, setRule, spentOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { saveImport } from "@/lib/money/moneyActions";
+import { typedTwins, unrecorded, type MoneyData } from "@/lib/money/moneyNow";
 import { MoneyIcon } from "../MoneyIcon";
 import { Btn, Card, Chips, Kicker, Muted, Rows, SelectField, Tile } from "../ui";
 import { clock, day, inr, rs, weekday } from "../format";

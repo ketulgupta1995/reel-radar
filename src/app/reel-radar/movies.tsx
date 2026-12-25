@@ -1,9 +1,9 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { State, empty, load, save, syncWithServer } from "@/lib/storage";
+import { State, empty, load, save, syncWithServer } from "@/lib/reel-radar/storage";
 import { SYNC_EVENT, watchKeys } from "@/lib/sync";
-import { applyDetails, needsDetails } from "@/lib/library";
+import { applyDetails, needsDetails } from "@/lib/reel-radar/library";
 import { Title } from "@/types/title";
 
 // The movie app's shared state: the saved library (synced), today's date, the open title sheet.

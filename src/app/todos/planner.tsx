@@ -3,9 +3,9 @@
 // Pieces shared by the planner's screens: dates, lengths, block layout and resizing.
 
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_DURATION, getTodayDate, shiftDate, type Todo } from "@/lib/todos";
-import { fmtTime } from "@/lib/reminders";
-import { parseDuration } from "@/lib/quickAdd";
+import { DEFAULT_DURATION, getTodayDate, shiftDate, type Todo } from "@/lib/todos/todos";
+import { fmtTime } from "@/lib/todos/reminders";
+import { parseDuration } from "@/lib/todos/quickAdd";
 
 export { fmtTime };
 

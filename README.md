@@ -49,6 +49,7 @@ After 10 failed logins within an hour, login is locked for everyone (even with t
 |---|---|
 | `npm run dev` | Start the dev server |
 | `npm test` | Run the test suite (Vitest + Testing Library) |
+| `npm run test:books` (or `piano`, `money`, `todos`, `movies`) | Run one app's tests |
 | `npm run coverage` | Tests plus a coverage report (terminal, and HTML in `coverage/`); fails below the thresholds |
 | `npx vitest` | Run tests in watch mode |
 | `npx tsc --noEmit` | Quick typecheck |
@@ -148,7 +149,7 @@ Two more Turso tables sit beside `docs`, neither of them synced: `usage` (databa
 
 ### Indian vs Global
 
-A title counts as **Indian** if its origin country is `IN` or its original language is one of `hi, te, ta, ml, kn, bn, mr, pa, gu`. This rule is defined once in [`src/lib/region.ts`](src/lib/region.ts), and Tonight, Find, Library, Stats and the title sheet all use it.
+A title counts as **Indian** if its origin country is `IN` or its original language is one of `hi, te, ta, ml, kn, bn, mr, pa, gu`. This rule is defined once in [`src/lib/reel-radar/region.ts`](src/lib/reel-radar/region.ts), and Tonight, Find, Library, Stats and the title sheet all use it.
 
 ### How picks are scored
 
@@ -163,7 +164,7 @@ match = clamp(round(45 + 11·score), 5, 99)
 - **quality** is (TMDB rating − 6.3) / 2, clamped to −1…0.5, and only counts with at least 20 votes.
 - **seeds** are sampled each Shuffle from your titles: 6 loved, 3 liked and 2 of the 30 most recent unrated, from a seeded random order, kept to the chosen format and region when at least 3 fit.
 
-Watched, watchlisted (mixed in separately with a boost), dismissed and already shown titles are never picked, and the mood, length, format and region filters remove candidates before scoring. The reason line names the seed titles, else a person you rate highly, else your top matching genre. The implementation is in [`src/lib/taste.ts`](src/lib/taste.ts) and [`src/app/api/tonight/route.ts`](src/app/api/tonight/route.ts).
+Watched, watchlisted (mixed in separately with a boost), dismissed and already shown titles are never picked, and the mood, length, format and region filters remove candidates before scoring. The reason line names the seed titles, else a person you rate highly, else your top matching genre. The implementation is in [`src/lib/reel-radar/taste.ts`](src/lib/reel-radar/taste.ts) and [`src/app/api/tonight/route.ts`](src/app/api/tonight/route.ts).
 
 ---
 
@@ -216,16 +217,12 @@ src/
 │   ├── sync.ts, syncDocs.ts      # Client sync engine (etags, batching, three-way merge); doc shapes and merges
 │   ├── docStore.ts               # Server: docs as Turso rows, or data/ locally; money encryption; usage counts
 │   ├── http.ts                   # cachedJson(): browser-cacheable API responses
-│   ├── tmdb.ts, taste.ts, library.ts, movieStats.ts, genres.ts, region.ts, storage.ts   # Reel Radar
-│   ├── todos.ts, lists.ts, media.ts, planner*.ts, autoSchedule.ts, quickAdd.ts, usageStats.ts   # Daily Planner
-│   ├── reminders.ts, push.ts, pushReminders.ts, webPush.ts   # Reminders (shared rules, browser, server, VAPID)
-│   ├── money.ts, savings.ts, savingsMath.ts, savingsAnalytics.ts, moneyNow.ts, moneySpend.ts, moneyPlan.ts, moneyWealth.ts, moneyTips.ts, moneyActions.ts, sharedFiles.ts, payeeName.ts, moneyFamily.ts, gpayStatement.ts, paytmStatement.ts   # Money
-│   ├── books.ts, booksDoc.ts, epub.ts, pdf.ts, pdfText.ts, sentences.ts, player.ts, usePlayer.ts, voices.ts,
-│   │   useWakeLock.ts, catalogue.ts, sources.ts, standardEbooks.ts, gutenberg.ts, gutendex.ts, openLibrary.ts, librivox.ts,
-│   │   voiceTest.ts, neuralVoices.ts, timeLeft.ts, sayings.ts, articleQueue.ts, feeds.ts   # Books
-│   ├── piano*.ts                 # Piano: MIDI and synth, timing engine, drills (ear training too), songs, chord charts and ladders,
-│   │                             #   bar loops, recording, touch, milestones, scales, MIDI file and NoobNotes import, fingering,
-│   │                             #   session planner, log, local data and sync
+│   ├── useWakeLock.ts            # Keeps the screen on (Books, Piano, Planner)
+│   ├── reel-radar/               # Movies: TMDB client, picks, library changes, stats, region rule, state
+│   ├── todos/                    # Daily Planner: tasks, lists, goals, habits, calendar, reminders and push
+│   ├── money/                    # Money: payments, savings, plans, suggestions, statement readers
+│   ├── books/                    # Books: EPUB and PDF readers, player and voices, catalogues, articles, sync
+│   ├── piano/                    # Piano: MIDI and synth, timing, drills, songs, scales, session planner, log
 │   └── *.test.ts                 # Vitest unit tests
 ├── test/                         # Shared test helpers: fixtures, fake PDFs, EPUBs, MIDI devices and files, audio
 └── types/title.ts                # Title, MediaType, keyOf()
@@ -237,23 +234,23 @@ scripts/migrate-blob-to-turso.ts  # One-off: copy the old Vercel Blob docs into 
 
 Imports use the `@/` alias for `src/`. Every app shares one look: the planner's `bf-*` tokens and faces (Archivo, JetBrains Mono) with `gold` `#f6c453` as the accent; the planner is light or dark, Reel Radar, Piano, Books and Money always dark. Piano, Books and Money use `components/AppFrame.tsx` (a side rail on a laptop, a bottom tab bar on a phone), like Reel Radar's shell. Only Piano's keyboard drawings keep the `pn-*` tokens (ivory and ebony keys, crimson felt). The launcher and the login page use the same look.
 
-`CLAUDE.md` has the detailed file-by-file layout, invariants and testing rules.
+`CLAUDE.md` has the rules for the whole repo, each app's own `CLAUDE.md` (in `src/app/<app>/`) its rules, and `docs/` the details.
 
 ---
 
 ## Testing
 
-`npm test` runs about 2,830 tests in 209 files, entirely offline. Coverage is about 99% of lines, 98% of statements and functions, and 94% of branches (`npm run coverage`; it fails below 97% of lines or statements, 95% of functions or 90% of branches). TMDB and `fetch` are mocked, sync runs against an in-memory libSQL database, and the storage tests write to a temporary directory, never to `data/`.
+`npm test` runs every test (about 3,000), entirely offline; `npm run test:books`, `test:piano`, `test:money`, `test:todos` and `test:movies` run one app's. Coverage is about 99% of lines, 98% of statements and functions, and 94% of branches (`npm run coverage`; it fails below 97% of lines or statements, 95% of functions or 90% of branches). TMDB and `fetch` are mocked, sync runs against an in-memory libSQL database, and the storage tests write to a temporary directory, never to `data/`.
 
 | Area | What's covered |
 |---|---|
-| `lib/taste`, `lib/library`, `lib/movieStats`, `lib/region`, `lib/tmdb` | Taste profile, scoring, reasons, moods and filters, seed sampling; logging, reactions and details catch-up; every stats figure and personas; TMDB normalisation, retry and errors |
+| `lib/reel-radar/taste`, `lib/reel-radar/library`, `lib/reel-radar/movieStats`, `lib/reel-radar/region`, `lib/reel-radar/tmdb` | Taste profile, scoring, reasons, moods and filters, seed sampling; logging, reactions and details catch-up; every stats figure and personas; TMDB normalisation, retry and errors |
 | `lib/sync`, `lib/syncDocs`, `lib/docStore` | Three-way merge, batching, refocus sync, conflict retry, mid-push edits, encryption at rest |
-| Planner (`lib/todos`, `lib/lists`, `lib/planner*`, `lib/autoSchedule`, `lib/quickAdd`, `lib/usageStats`) | Daily tasks, repeats, streaks, carry-over, deadlines, goals and their pace, reasons for postponing, day log, lists, search, stats, backup, proposed plans, add-box shorthand, spoken and shared text into it |
-| `lib/money`, `lib/moneyNow`, `lib/moneySpend`, `lib/moneyPlan`, `lib/moneyWealth`, `lib/moneyTips`, `lib/moneyActions`, `lib/sharedFiles`, `lib/savings`, `lib/moneyFamily`, `lib/gpayStatement`, `lib/paytmStatement` | Spending and balances, the month's plan, everything you have and the target, suggestions, catching up, month summaries, shared statements, bills, big expenses, categories, backup and restore, starter family, statement parsing against generated fake PDFs |
-| Books (`lib/books`, `lib/booksDoc`, `lib/epub`, `lib/pdf`, `lib/pdfText`, `lib/player`, catalogues, LibriVox) | EPUB and PDF reading (DRM, scans, outlines, headers and footers, columns), library sync and removal across devices, the sentence player, search merging and ranking, Gutendex and Open Library, recordings |
-| Piano (`lib/piano*`, every `/piano` page) | MIDI connection and hot-plug, timing engine, drills and unlocks, rhythm, songs in wait and play-along modes, chord charts, ladders, bar loops, record and replay, evenness of touch, ear training, milestones, scales, exercises, MIDI file and NoobNotes import, session planner, log and streaks, sync — driven by a fake MIDI device and clock |
-| `lib/reminders`, `lib/push`, `lib/webPush`, PWA | Reminder rules, subscribing, VAPID signing and payload encryption, manifest and service worker |
+| Planner (`lib/todos/todos`, `lib/todos/lists`, `lib/todos/planner*`, `lib/todos/autoSchedule`, `lib/todos/quickAdd`, `lib/todos/usageStats`) | Daily tasks, repeats, streaks, carry-over, deadlines, goals and their pace, reasons for postponing, day log, lists, search, stats, backup, proposed plans, add-box shorthand, spoken and shared text into it |
+| `lib/money/money`, `lib/money/moneyNow`, `lib/money/moneySpend`, `lib/money/moneyPlan`, `lib/money/moneyWealth`, `lib/money/moneyTips`, `lib/money/moneyActions`, `lib/money/sharedFiles`, `lib/money/savings`, `lib/money/moneyFamily`, `lib/money/gpayStatement`, `lib/money/paytmStatement` | Spending and balances, the month's plan, everything you have and the target, suggestions, catching up, month summaries, shared statements, bills, big expenses, categories, backup and restore, starter family, statement parsing against generated fake PDFs |
+| Books (`lib/books/books`, `lib/books/booksDoc`, `lib/books/epub`, `lib/books/pdf`, `lib/books/pdfText`, `lib/books/player`, catalogues, LibriVox) | EPUB and PDF reading (DRM, scans, outlines, headers and footers, columns), library sync and removal across devices, the sentence player, search merging and ranking, Gutendex and Open Library, recordings |
+| Piano (`lib/piano/*`, every `/piano` page) | MIDI connection and hot-plug, timing engine, drills and unlocks, rhythm, songs in wait and play-along modes, chord charts, ladders, bar loops, record and replay, evenness of touch, ear training, milestones, scales, exercises, MIDI file and NoobNotes import, session planner, log and streaks, sync — driven by a fake MIDI device and clock |
+| `lib/todos/reminders`, `lib/todos/push`, `lib/todos/webPush`, PWA | Reminder rules, subscribing, VAPID signing and payload encryption, manifest and service worker |
 | `lib/auth`, `proxy`, security headers | Session signing and expiry, redirects, 401s, headers on every response |
 | API routes | Validation, responses, cache headers, conditional reads and writes, migration, media, push, usage, outbound-host pinning |
 | Every page | Rendered and driven through the UI against the real `lib/` code: Reel Radar pages, every planner tab, Money, Books and Piano |

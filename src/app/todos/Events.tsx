@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { isPast, upcoming, type PlannerEvent, type Upcoming } from "@/lib/plannerEvents";
-import { MAX_EVENT_NAME, deleteEvent, saveEvent, useEvents } from "@/lib/plannerSettings";
-import { getTodayDate } from "@/lib/todos";
+import { isPast, upcoming, type PlannerEvent, type Upcoming } from "@/lib/todos/plannerEvents";
+import { MAX_EVENT_NAME, deleteEvent, saveEvent, useEvents } from "@/lib/todos/plannerSettings";
+import { getTodayDate } from "@/lib/todos/todos";
 import { formatShortDate } from "./planner";
 
 // Countdown events: Plans → Events to add, change and delete them, and the heads-up on Today shows them.

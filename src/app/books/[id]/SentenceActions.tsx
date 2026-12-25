@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { Mark } from "@/lib/booksDoc";
-import { Definition, lookUpWord, wordsOf } from "@/lib/dictionary";
+import type { Mark } from "@/lib/books/booksDoc";
+import { Definition, lookUpWord, wordsOf } from "@/lib/books/dictionary";
 import { chip } from "./ui";
 
 type Lookup = { open: boolean; word?: string; state?: "loading" | "ready"; found?: Definition | null; error?: string };

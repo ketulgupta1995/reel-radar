@@ -14,9 +14,9 @@ import {
   type TimeFit,
   type Trend,
   type TrendPoint,
-} from "@/lib/plannerInsights";
-import { tagColor, tagLabel, useWaterGoal } from "@/lib/plannerSettings";
-import { shiftDate, type DayLog, type TagId, type Todo } from "@/lib/todos";
+} from "@/lib/todos/plannerInsights";
+import { tagColor, tagLabel, useWaterGoal } from "@/lib/todos/plannerSettings";
+import { shiftDate, type DayLog, type TagId, type Todo } from "@/lib/todos/todos";
 import { fmtDuration, formatShortDate } from "./planner";
 import { Card, Legend, NO_TAG_COLOR, PLANNED, TableToggle, Tiles, Tip } from "./StatsParts";
 

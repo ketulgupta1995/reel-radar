@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CATEGORIES, ME, monthOf, peopleOf, reviewQueue, spentOf, type Txn } from "@/lib/money";
+import { CATEGORIES, ME, monthOf, peopleOf, reviewQueue, spentOf, type Txn } from "@/lib/money/money";
 import { AddButton } from "../AddPayment";
 import { EditPayment } from "../EditPayment";
 import { MoneyIcon } from "../MoneyIcon";

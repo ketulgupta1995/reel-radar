@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useLayoutEffect, useRef } from "react";
-import { updateDayLog, type DayLog } from "@/lib/todos";
+import { updateDayLog, type DayLog } from "@/lib/todos/todos";
 
 const FIELD = "block min-h-12 w-full resize-none overflow-hidden border-t border-bf-s2 bg-transparent py-3 text-[15px] leading-6 text-bf-ink placeholder-bf-muted focus:border-bf-ink focus:outline-none";
 

@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
-import { ME, type MoneySettings, type Person, type Txn } from "@/lib/money";
-import type { SavingsDoc } from "@/lib/savings";
+import { ME, type MoneySettings, type Person, type Txn } from "@/lib/money/money";
+import type { SavingsDoc } from "@/lib/money/savings";
 import { routeFetch } from "./pages";
 import { bank, val } from "./money";
 

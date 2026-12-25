@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
-import { addGoal, loadGoals } from "@/lib/plannerSettings";
-import { getFocusSession, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
-import { addList, archiveList, loadItems, loadLists } from "@/lib/lists";
+import { addGoal, loadGoals } from "@/lib/todos/plannerSettings";
+import { getFocusSession, loadTodos, saveTodos, updateDayLog } from "@/lib/todos/todos";
+import { addList, archiveList, loadItems, loadLists } from "@/lib/todos/lists";
 import { T, todo, at, open, tasks, line, heading, showHours, showTools, flashed, add, FakeNotification, resetNotifications, dragTo, box } from "@/test/planner";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));

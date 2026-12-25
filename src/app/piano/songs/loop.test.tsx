@@ -6,9 +6,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { installFakeAudio } from "@/test/audio";
 import { fakeMidi, uninstallMidi } from "@/test/midi";
 import { openSettings } from "@/test/stage";
-import { SCALES, scaleSong } from "@/lib/pianoScales";
-import { songById } from "@/lib/pianoSongLibrary";
-import { buildSong, handOf } from "@/lib/pianoSongs";
+import { SCALES, scaleSong } from "@/lib/piano/pianoScales";
+import { songById } from "@/lib/piano/pianoSongLibrary";
+import { buildSong, handOf } from "@/lib/piano/pianoSongs";
 import PianoLayout from "../layout";
 import { SongPlayer } from "./SongPlayer";
 

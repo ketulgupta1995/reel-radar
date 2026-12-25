@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { button, card, endPage, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { pay } from "@/test/money";
-import { ME, loadAllTxns } from "@/lib/money";
-import { loadMoneyAsks } from "@/lib/push";
+import { ME, loadAllTxns } from "@/lib/money/money";
+import { loadMoneyAsks } from "@/lib/todos/push";
 import MoneySettingsPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/settings" }));
 const push = vi.hoisted(() => ({ enable: vi.fn(), stop: vi.fn() }));
-vi.mock("@/lib/push", async (real) => ({ ...(await real<typeof import("@/lib/push")>()), enablePush: push.enable, stopPush: push.stop, disablePush: vi.fn() }));
+vi.mock("@/lib/todos/push", async (real) => ({ ...(await real<typeof import("@/lib/todos/push")>()), enablePush: push.enable, stopPush: push.stop, disablePush: vi.fn() }));
 afterEach(() => {
   push.enable.mockReset();
   push.stop.mockReset();

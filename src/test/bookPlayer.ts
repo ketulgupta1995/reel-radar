@@ -17,7 +17,7 @@ export function resetVoice() {
   voice.files = null;
 }
 
-/** The stand-in for `@/lib/neuralVoices`: `vi.mock("@/lib/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices())`. */
+/** The stand-in for `@/lib/books/neuralVoices`: `vi.mock("@/lib/books/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices())`. */
 export const fakeNeuralVoices = () => ({
   loadModelFiles: async () => voice.files,
   saveModelFiles: async (files: unknown) => void (voice.files = files as typeof voice.files),

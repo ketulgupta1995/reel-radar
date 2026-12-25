@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { keepEach, keptRows, keptTotal, period } from "@/lib/moneyNow";
-import { payExpense, unpayExpense, type BigExpense } from "@/lib/savings";
-import { dueIn12, fdEvents, monthOf, pastExpenses, shiftMonth } from "@/lib/savingsMath";
+import { keepEach, keptRows, keptTotal, period } from "@/lib/money/moneyNow";
+import { payExpense, unpayExpense, type BigExpense } from "@/lib/money/savings";
+import { dueIn12, fdEvents, monthOf, pastExpenses, shiftMonth } from "@/lib/money/savingsMath";
 import { MoneyShell, Sheet } from "../../shared";
 import { Btn, Card, Muted, Row, Rows, Tile } from "../../ui";
 import { useMoney } from "../../useMoney";

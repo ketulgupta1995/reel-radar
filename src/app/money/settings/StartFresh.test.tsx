@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { loadAllTxns } from "@/lib/money";
+import { loadAllTxns } from "@/lib/money/money";
 import { SALARY_BANK, TODAY, VALUES, button, card, endPage, openPage, savedSavings, savedValue, seedMoney } from "@/test/moneyPage";
 import { at, bank, pay, upi, val } from "@/test/money";
 import CheckInPage from "../check-in/page";

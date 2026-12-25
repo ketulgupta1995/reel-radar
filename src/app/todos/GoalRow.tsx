@@ -1,7 +1,7 @@
 "use client";
 
-import { goalArea } from "@/lib/goals";
-import type { PlacedNudge } from "@/lib/goalWork";
+import { goalArea } from "@/lib/todos/goals";
+import type { PlacedNudge } from "@/lib/todos/goalWork";
 import { fmtDuration } from "./planner";
 
 // A goal's step offered in the day's free time: a dashed line in the goal's colour, until it's added. `more`: how many

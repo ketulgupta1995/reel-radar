@@ -1,4 +1,4 @@
-// Builds small text PDFs that pdf.js can read, for tests of lib/pdf.ts. (gpayPdf.ts draws statements with a
+// Builds small text PDFs that pdf.js can read, for tests of lib/books/pdf.ts. (gpayPdf.ts draws statements with a
 // stand-in font that only its own reader understands; these use the standard Helvetica font.)
 
 // A line is drawn 16 points below the one before it, unless it says where (`y` counts up from the page's bottom, 0 to 792).

@@ -1,4 +1,4 @@
-import type { Txn } from "@/lib/money";
+import type { Txn } from "@/lib/money/money";
 
 // "What it was", as the forms offer it; "saved" is a transfer into your own savings.
 export type What = "spend" | "refund" | "income" | "settlement" | "saved" | "transfer";

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ME, addAlias, addTxn, categorize, peopleOf, type CategoryId, type Txn } from "@/lib/money";
-import { loadMoneyData } from "@/lib/moneyActions";
-import type { MoneyData } from "@/lib/moneyNow";
-import { homeOf, stillFree } from "@/lib/moneyPlan";
-import { repeats } from "@/lib/moneySpend";
+import { ME, addAlias, addTxn, categorize, peopleOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { loadMoneyData } from "@/lib/money/moneyActions";
+import type { MoneyData } from "@/lib/money/moneyNow";
+import { homeOf, stillFree } from "@/lib/money/moneyPlan";
+import { repeats } from "@/lib/money/moneySpend";
 import { Afford } from "./Afford";
 import { MoneyIcon } from "./MoneyIcon";
 import { Sheet } from "./Sheet";

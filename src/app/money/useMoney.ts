@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { seedFamily, syncMoney, useMoneySync } from "@/lib/money";
-import { loadMoneyData } from "@/lib/moneyActions";
-import { syncSavings, useSavingsSync } from "@/lib/savings";
-import type { MoneyData } from "@/lib/moneyNow";
+import { seedFamily, syncMoney, useMoneySync } from "@/lib/money/money";
+import { loadMoneyData } from "@/lib/money/moneyActions";
+import { syncSavings, useSavingsSync } from "@/lib/money/savings";
+import type { MoneyData } from "@/lib/money/moneyNow";
 import { setAmountsHidden } from "./format";
 
 // A payment added from the + in the bar isn't the page's own doing: this tells every open useMoney to read again.

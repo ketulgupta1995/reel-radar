@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { parseStatementPdf, type Statement } from "@/lib/gpayStatement";
-import { ME, guessOwner, loadAllTxns, loadSettings, matchPerson, monthOf, peopleOf, reviewQueue, savePerson, syncMoney } from "@/lib/money";
-import { loadMoneyData, pastImports, undoImport } from "@/lib/moneyActions";
-import { sources, type MoneyData } from "@/lib/moneyNow";
-import { takeShared } from "@/lib/sharedFiles";
-import { daysInMonth } from "@/lib/savingsMath";
+import { parseStatementPdf, type Statement } from "@/lib/money/gpayStatement";
+import { ME, guessOwner, loadAllTxns, loadSettings, matchPerson, monthOf, peopleOf, reviewQueue, savePerson, syncMoney } from "@/lib/money/money";
+import { loadMoneyData, pastImports, undoImport } from "@/lib/money/moneyActions";
+import { sources, type MoneyData } from "@/lib/money/moneyNow";
+import { takeShared } from "@/lib/money/sharedFiles";
+import { daysInMonth } from "@/lib/money/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell, TO_MORE } from "../shared";
 import { Bar, Btn, COLORS, Card, Chips, Field, LineLink, Muted, Rows, TextLink } from "../ui";

@@ -1,5 +1,5 @@
 import { flushUsage } from "@/lib/docStore";
-import { applyAct, parseAct } from "@/lib/reminderActs";
+import { applyAct, parseAct } from "@/lib/todos/reminderActs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

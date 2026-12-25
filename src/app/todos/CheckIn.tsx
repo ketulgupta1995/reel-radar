@@ -1,11 +1,11 @@
 "use client";
 
 import { forwardRef, useEffect, useId, useMemo, useState } from "react";
-import { addWater, getTodayDate, loadAllDayLogs, loadDayLog, updateDayLog, WATER_STEP, type DayLog } from "@/lib/todos";
-import { habitStreak, waterItem } from "@/lib/plannerHabits";
-import { sleepHours } from "@/lib/plannerInsights";
-import { bedtimeDay, checkInLeft } from "@/lib/plannerToday";
-import { useWaterGoal } from "@/lib/plannerSettings";
+import { addWater, getTodayDate, loadAllDayLogs, loadDayLog, updateDayLog, WATER_STEP, type DayLog } from "@/lib/todos/todos";
+import { habitStreak, waterItem } from "@/lib/todos/plannerHabits";
+import { sleepHours } from "@/lib/todos/plannerInsights";
+import { bedtimeDay, checkInLeft } from "@/lib/todos/plannerToday";
+import { useWaterGoal } from "@/lib/todos/plannerSettings";
 import { ClockTimePicker, formatClock } from "./ClockTimePicker";
 import { Icon } from "./Icon";
 import { fmtTime } from "./planner";

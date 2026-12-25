@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ShelfBook, loadListening, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
-import { linkPlanner, plannerLinked } from "@/lib/booksPlanner";
-import { ListeningStats, STREAK_MIN_SECONDS, listeningStats } from "@/lib/listeningStats";
-import { coverOf } from "@/lib/bookCovers";
+import { ShelfBook, loadListening, loadShelf, syncBooks, useBooksSync } from "@/lib/books/booksDoc";
+import { linkPlanner, plannerLinked } from "@/lib/books/booksPlanner";
+import { ListeningStats, STREAK_MIN_SECONDS, listeningStats } from "@/lib/books/listeningStats";
+import { coverOf } from "@/lib/books/bookCovers";
 import { BookCover } from "../BookCover";
 
 const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";

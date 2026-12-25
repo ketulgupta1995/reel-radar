@@ -1,7 +1,7 @@
 "use client";
 
-import { isSetUp } from "@/lib/moneyActions";
-import { balanceOf } from "@/lib/moneyNow";
+import { isSetUp } from "@/lib/money/moneyActions";
+import { balanceOf } from "@/lib/money/moneyNow";
 import { AddButton } from "./AddPayment";
 import { FirstTime } from "./FirstTime";
 import { MoneyIcon } from "./MoneyIcon";

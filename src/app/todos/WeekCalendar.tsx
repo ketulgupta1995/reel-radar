@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadAllTodos, loadTodos, previewTodosWithDaily, shiftDate, syncPlanner, usePlannerSync, weekday, type Todo } from "@/lib/todos";
-import { daysBetween, nextDate } from "@/lib/plannerEvents";
-import { weekStart } from "@/lib/plannerStats";
-import { useEvents } from "@/lib/plannerSettings";
+import { loadAllTodos, loadTodos, previewTodosWithDaily, shiftDate, syncPlanner, usePlannerSync, weekday, type Todo } from "@/lib/todos/todos";
+import { daysBetween, nextDate } from "@/lib/todos/plannerEvents";
+import { weekStart } from "@/lib/todos/plannerStats";
+import { useEvents } from "@/lib/todos/plannerSettings";
 import { DAY_LETTERS, DAY_NAMES, formatShortDate, shiftMonth } from "./planner";
 import { Icon } from "./Icon";
 import { LoadBar, tagCounts } from "./WeekStrip";

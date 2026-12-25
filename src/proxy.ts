@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
-import { PHONON_CDN, PHONON_PATH } from "@/lib/voiceTest";
+import { PHONON_CDN, PHONON_PATH } from "@/lib/books/voiceTest";
 
 const PHONON_FILE = /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.(?:js|wasm)$/i;
 

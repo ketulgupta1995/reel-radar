@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { findTitle, statusOf } from "@/lib/library";
+import { findTitle, statusOf } from "@/lib/reel-radar/library";
 import { Title, keyOf } from "@/types/title";
 import { Icon } from "../../Icon";
 import { Poster } from "../../Poster";

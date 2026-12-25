@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { deleteSession, loadSettings, newSessionId, openKeys, recentRecords, saveManual, syncPianoHistory, usePianoSync } from "@/lib/pianoData";
-import { ManualRecord, SessionRecord } from "@/lib/pianoDrill";
+import { deleteSession, loadSettings, newSessionId, openKeys, recentRecords, saveManual, syncPianoHistory, usePianoSync } from "@/lib/piano/pianoData";
+import { ManualRecord, SessionRecord } from "@/lib/piano/pianoDrill";
 import { PlannerLink } from "./PlannerLink";
-import { drillsIn, lastDays, minutesOf, streak, todayMs, weeklyTrend } from "@/lib/pianoLog";
+import { drillsIn, lastDays, minutesOf, streak, todayMs, weeklyTrend } from "@/lib/piano/pianoLog";
 
 const DRILL_TITLES: Record<string, string> = { notes: "Note drill", chords: "Chord drill", fingers: "Five-finger positions", rhythm: "Rhythm drill", ear: "Ear training", songs: "Song", scales: "Scale" };
 const NO_TREND = new Set(["songs", "scales"]); // timed-practice drills: they count as minutes, their items aren't answers

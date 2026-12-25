@@ -1,9 +1,9 @@
 "use client";
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { DEFAULT_DURATION, type Todo } from "@/lib/todos";
-import { DAY_END, gapSlots, gapStart, type LineItem } from "@/lib/plannerToday";
-import { tagColor } from "@/lib/plannerSettings";
+import { DEFAULT_DURATION, type Todo } from "@/lib/todos/todos";
+import { DAY_END, gapSlots, gapStart, type LineItem } from "@/lib/todos/plannerToday";
+import { tagColor } from "@/lib/todos/plannerSettings";
 import type { Hold } from "./gestures";
 import { Icon } from "./Icon";
 import { transitionName } from "./motion";
@@ -177,7 +177,7 @@ function Gap({ gap, laptop, dragging, over, onAdd, onPlace }: { gap: LineItem & 
 }
 
 // The day from top to bottom on one line: the check-in, what's done, the time now with the block under way, what's next
-// with the free time between, and the wrap-up. The items and their order come from dayLine() (lib/plannerToday.ts).
+// with the free time between, and the wrap-up. The items and their order come from dayLine() (lib/todos/plannerToday.ts).
 // On a phone the finished tasks and habits, and water, fold into "n done"; a laptop lists them. `card` is the block or task at now.
 export function DayLine({
   items,

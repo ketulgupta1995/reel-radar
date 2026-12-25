@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MAX_DELETE, MEDIA_TYPES, fmtBytes, isText, mediaUrl, type MediaKind, type StoredMedia } from "@/lib/media";
-import { forgetMedia, leftoverMedia, mediaUses, oldTaskMedia, type MediaUse } from "@/lib/plannerMedia";
-import { syncLists } from "@/lib/lists";
-import { getTodayDate, syncAllPlanner, syncBin } from "@/lib/todos";
+import { MAX_DELETE, MEDIA_TYPES, fmtBytes, isText, mediaUrl, type MediaKind, type StoredMedia } from "@/lib/todos/media";
+import { forgetMedia, leftoverMedia, mediaUses, oldTaskMedia, type MediaUse } from "@/lib/todos/plannerMedia";
+import { syncLists } from "@/lib/todos/lists";
+import { getTodayDate, syncAllPlanner, syncBin } from "@/lib/todos/todos";
 import { formatShortDate } from "./planner";
 import { Card } from "./StatsParts";
 

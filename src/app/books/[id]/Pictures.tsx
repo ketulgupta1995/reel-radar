@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { bookPictures } from "@/lib/books";
-import type { ParsedBook, Picture } from "@/lib/epub";
-import { SVG } from "@/lib/epubFile";
+import { bookPictures } from "@/lib/books/books";
+import type { ParsedBook, Picture } from "@/lib/books/epub";
+import { SVG } from "@/lib/books/epubFile";
 
 export type Shown = { url: string; width: number; height: number };
 type Enlarged = { shown: Shown; alt: string };

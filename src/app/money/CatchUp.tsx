@@ -2,10 +2,10 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ME, deleteTxn, peopleOf, type Txn } from "@/lib/money";
-import { payFamily } from "@/lib/moneyActions";
-import type { MoneyData } from "@/lib/moneyNow";
-import { catchUp, type CatchUp } from "@/lib/moneySpend";
+import { ME, deleteTxn, peopleOf, type Txn } from "@/lib/money/money";
+import { payFamily } from "@/lib/money/moneyActions";
+import type { MoneyData } from "@/lib/money/moneyNow";
+import { catchUp, type CatchUp } from "@/lib/money/moneySpend";
 import { BalanceBox } from "./BalanceBox";
 import { MoneyIcon, type MoneyIconName } from "./MoneyIcon";
 import { Btn, Card, Muted } from "./ui";

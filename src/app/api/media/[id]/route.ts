@@ -1,5 +1,5 @@
 import { deleteDoc, flushUsage, readDoc, writeDoc } from "@/lib/docStore";
-import { MAX_MEDIA_BYTES, MEDIA_ID, MEDIA_TYPES, baseMime, isText } from "@/lib/media";
+import { MAX_MEDIA_BYTES, MEDIA_ID, MEDIA_TYPES, baseMime, isText } from "@/lib/todos/media";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

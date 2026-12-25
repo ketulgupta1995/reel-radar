@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { binTodo, carryOverFromYesterday, carryOverdueTo, moveTodoToDate, postponeCount, SLIPPING_AFTER, type OverdueTodo } from "@/lib/todos";
-import { hideLeftover, leftFromEarlier, leftoverHidden } from "@/lib/plannerToday";
+import { binTodo, carryOverFromYesterday, carryOverdueTo, moveTodoToDate, postponeCount, SLIPPING_AFTER, type OverdueTodo } from "@/lib/todos/todos";
+import { hideLeftover, leftFromEarlier, leftoverHidden } from "@/lib/todos/plannerToday";
 import { Icon } from "./Icon";
 import { formatShortDate } from "./planner";
 import type { Day } from "./useDay";

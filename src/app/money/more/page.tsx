@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ME, monthOf, peopleOf } from "@/lib/money";
-import { keptRows, keptTotal, owedTo, sources, type MoneyData } from "@/lib/moneyNow";
-import { catchUp } from "@/lib/moneySpend";
-import { tips } from "@/lib/moneyTips";
-import { recurringChecklist } from "@/lib/savingsMath";
+import { ME, monthOf, peopleOf } from "@/lib/money/money";
+import { keptRows, keptTotal, owedTo, sources, type MoneyData } from "@/lib/money/moneyNow";
+import { catchUp } from "@/lib/money/moneySpend";
+import { tips } from "@/lib/money/moneyTips";
+import { recurringChecklist } from "@/lib/money/savingsMath";
 import { things } from "../CatchUp";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell } from "../shared";

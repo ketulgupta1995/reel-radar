@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { toggleSubtask, type FocusSession } from "@/lib/todos";
-import { tagColor, tagLabel } from "@/lib/plannerSettings";
+import { toggleSubtask, type FocusSession } from "@/lib/todos/todos";
+import { tagColor, tagLabel } from "@/lib/todos/plannerSettings";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { focusClock, useClock } from "./CurrentCard";
 

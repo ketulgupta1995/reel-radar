@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
-import { loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
+import { loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos/todos";
 import { T, Y, todo, at, open, tasks, line, heading, showHours, tiles } from "@/test/planner";
 import { pass } from "@/test/timers";
 

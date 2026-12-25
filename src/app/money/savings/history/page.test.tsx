@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import { asLaptop, button, card, endPage, goTo, openPage, savedSavings, seedMoney } from "@/test/moneyPage";
-import type { Holding, Snapshot } from "@/lib/savings";
+import type { Holding, Snapshot } from "@/lib/money/savings";
 import PastMonthsPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/savings/history" }));

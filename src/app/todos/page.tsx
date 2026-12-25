@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AppSwitcher } from "@/components/AppSwitcher";
-import { fromShare } from "@/lib/quickAdd";
-import { sharedTextIn } from "@/lib/articleUrl";
+import { fromShare } from "@/lib/todos/quickAdd";
+import { sharedTextIn } from "@/lib/books/articleUrl";
 import type { Shared } from "./AddBox";
-import { CHECK_ACTS } from "@/lib/reminders";
-import { getTodayDate, shiftDate, syncPlanner, weekday } from "@/lib/todos";
+import { CHECK_ACTS } from "@/lib/todos/reminders";
+import { getTodayDate, shiftDate, syncPlanner, weekday } from "@/lib/todos/todos";
 import { DAY_NAMES, shiftMonth, useLaptop } from "./planner";
 import { Calendar, type CalendarView } from "./Calendar";
 import { Icon, type IconName } from "./Icon";

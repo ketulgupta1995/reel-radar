@@ -1,7 +1,7 @@
 "use client";
 
-import { loadTodos, shiftDate, weekday, type Todo } from "@/lib/todos";
-import { tagColor } from "@/lib/plannerSettings";
+import { loadTodos, shiftDate, weekday, type Todo } from "@/lib/todos/todos";
+import { tagColor } from "@/lib/todos/plannerSettings";
 import { DAY_LETTERS, formatDate } from "./planner";
 
 // The tasks of a day counted by tag, as the load bars draw them.

@@ -31,11 +31,11 @@ import {
   updateTodo,
   type Priority,
   type Todo,
-} from "@/lib/todos";
-import { computeTimeFit, suggestBlockLength } from "@/lib/plannerInsights";
-import { allTags, loadGoals, tagColor, useTags } from "@/lib/plannerSettings";
-import { STARTER_LISTS, activeLists, addList, addTodoToList, type RememberList } from "@/lib/lists";
-import { FILE_ACCEPT, MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, fileMime, isPhoto, shrinkImage, uploadMedia, type MediaRef } from "@/lib/media";
+} from "@/lib/todos/todos";
+import { computeTimeFit, suggestBlockLength } from "@/lib/todos/plannerInsights";
+import { allTags, loadGoals, tagColor, useTags } from "@/lib/todos/plannerSettings";
+import { STARTER_LISTS, activeLists, addList, addTodoToList, type RememberList } from "@/lib/todos/lists";
+import { FILE_ACCEPT, MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, fileMime, isPhoto, shrinkImage, uploadMedia, type MediaRef } from "@/lib/todos/media";
 import { ClockTimePicker } from "./ClockTimePicker";
 import { MediaStrip, VoiceButton } from "./media";
 import { RepeatPicker } from "./RepeatPicker";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { scaleSongById } from "@/lib/pianoScales";
+import { scaleSongById } from "@/lib/piano/pianoScales";
 import { SongPlayer } from "../../songs/SongPlayer";
 import { BackLink } from "@/components/AppFrame";
 

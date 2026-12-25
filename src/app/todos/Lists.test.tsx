@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { requests, routeFetch } from "@/test/pages";
 import { jsonResponse } from "@/test/fixtures";
-import { addItem, addList, archiveList, getItem, loadItems, loadLists } from "@/lib/lists";
-import { getTodayDate, loadTodos, shiftDate } from "@/lib/todos";
+import { addItem, addList, archiveList, getItem, loadItems, loadLists } from "@/lib/todos/lists";
+import { getTodayDate, loadTodos, shiftDate } from "@/lib/todos/todos";
 
 import { Lists } from "./Lists";
 

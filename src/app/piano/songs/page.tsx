@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { deleteImportedSong, loadImportedSongs, loadSettings, pullImportedSongs, usePianoSync } from "@/lib/pianoData";
-import { SongProgress, progressLine } from "@/lib/pianoSongLadder";
-import { EXERCISES } from "@/lib/pianoExercises";
-import { SONGS } from "@/lib/pianoSongLibrary";
-import { Song } from "@/lib/pianoSongs";
+import { deleteImportedSong, loadImportedSongs, loadSettings, pullImportedSongs, usePianoSync } from "@/lib/piano/pianoData";
+import { SongProgress, progressLine } from "@/lib/piano/pianoSongLadder";
+import { EXERCISES } from "@/lib/piano/pianoExercises";
+import { SONGS } from "@/lib/piano/pianoSongLibrary";
+import { Song } from "@/lib/piano/pianoSongs";
 import { KeyboardStatus } from "../KeyboardStatus";
 import { ImportNoobNotes } from "./ImportNoobNotes";
 import { ImportSong } from "./ImportSong";

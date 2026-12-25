@@ -1,4 +1,4 @@
-import { search, searchPeople } from "@/lib/tmdb";
+import { search, searchPeople } from "@/lib/reel-radar/tmdb";
 import { LIST_MAX_AGE, cachedJson } from "@/lib/http";
 
 export const maxDuration = 10;

@@ -1,6 +1,6 @@
-import { detail, discover, getRecommendations } from "@/lib/tmdb";
-import { genreName } from "@/lib/genres";
-import { Filters, NO_FILTERS, Profile, SeedRef, moodById, passes, passesQuick, reasonFor, scoreTitle } from "@/lib/taste";
+import { detail, discover, getRecommendations } from "@/lib/reel-radar/tmdb";
+import { genreName } from "@/lib/reel-radar/genres";
+import { Filters, NO_FILTERS, Profile, SeedRef, moodById, passes, passesQuick, reasonFor, scoreTitle } from "@/lib/reel-radar/taste";
 import { MediaType, Title, keyOf } from "@/types/title";
 
 // Tonight's picks. The browser sends a few seed titles (mostly ones the owner loved), its taste

@@ -5,11 +5,11 @@
 // beats. A 50 ms tick moves the falling notes and colours each note as it is scored; after the last note (plus
 // a short wait for late hits) the run is scored with scorePlayAlong and handed to `onDone`.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PianoMidi } from "@/lib/pianoMidi";
-import { COUNT_IN_BARS, Hit, NoteScore, Onset, PlaySummary, onsetsFor, runEndMs, scorePlayAlong, summarize } from "@/lib/pianoSongPlay";
-import { HandChoice, Song, SongNote, handOf, songBeats } from "@/lib/pianoSongs";
-import { DEFAULT_WINDOW_MS, Grade, Scheduler, beatInterval, createScheduler } from "@/lib/pianoTiming";
-import { loadLatencyMs } from "@/lib/pianoTimingSettings";
+import type { PianoMidi } from "@/lib/piano/pianoMidi";
+import { COUNT_IN_BARS, Hit, NoteScore, Onset, PlaySummary, onsetsFor, runEndMs, scorePlayAlong, summarize } from "@/lib/piano/pianoSongPlay";
+import { HandChoice, Song, SongNote, handOf, songBeats } from "@/lib/piano/pianoSongs";
+import { DEFAULT_WINDOW_MS, Grade, Scheduler, beatInterval, createScheduler } from "@/lib/piano/pianoTiming";
+import { loadLatencyMs } from "@/lib/piano/pianoTimingSettings";
 
 const SETTLE_MS = 300; // after the last note, wait this long for late hits
 const REACH_MS = DEFAULT_WINDOW_MS * 2.5; // past this a note with no hit is shown missed

@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ME, monthOf, peopleOf, type CategoryId } from "@/lib/money";
-import { monthGaps, usualBy, type MoneyData, type MonthFlow, type Usual } from "@/lib/moneyNow";
-import { dayBars, differs, monthEnd, type Watch } from "@/lib/moneySpend";
+import { ME, monthOf, peopleOf, type CategoryId } from "@/lib/money/money";
+import { monthGaps, usualBy, type MoneyData, type MonthFlow, type Usual } from "@/lib/money/moneyNow";
+import { dayBars, differs, monthEnd, type Watch } from "@/lib/money/moneySpend";
 import { MoneyIcon, type MoneyIconName } from "../MoneyIcon";
 import { Btn, COLORS, Card, Muted, Row, Rows } from "../ui";
 import { day, listed, longDay, monthName, monthYear, ordinal, rs } from "../format";

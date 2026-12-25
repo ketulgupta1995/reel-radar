@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Summary } from "@/lib/pianoDrill";
-import { noteSpeed } from "@/lib/pianoNoteSpeed";
-import { RhythmSummary } from "@/lib/pianoRhythm";
+import { Summary } from "@/lib/piano/pianoDrill";
+import { noteSpeed } from "@/lib/piano/pianoNoteSpeed";
+import { RhythmSummary } from "@/lib/piano/pianoRhythm";
 import { Results, slowLine, songTag } from "./Results";
 import type { SongResult } from "./songs/SongPlayer";
 import type { PlayDone } from "./songs/usePlayAlong";

@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dayWindow, planDay, readyToPlan, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/autoSchedule";
-import { addGoalTask, goalAsks, goalSteps, type GoalOffer } from "@/lib/goalSteps";
-import type { Nudge } from "@/lib/goalWork";
-import { WHYS, type WhyId } from "@/lib/postpone";
-import { enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead, stopPush, withButtons } from "@/lib/push";
-import { dueChecks, dueHabits, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, taskButtons, type Checks } from "@/lib/reminders";
-import { addTodo, answerWhy, applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadAllTodos, loadTodos, moveTodoToDate, saveDayAsTemplate, scheduleTodo, shiftDate, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos";
-import { deleteTemplate, loadTemplates, remindableItems, tagColor, tagLabel, type DayTemplate } from "@/lib/plannerSettings";
+import { dayWindow, planDay, readyToPlan, type DayPlan, type DayWindow, type PlannedBlock } from "@/lib/todos/autoSchedule";
+import { addGoalTask, goalAsks, goalSteps, type GoalOffer } from "@/lib/todos/goalSteps";
+import type { Nudge } from "@/lib/todos/goalWork";
+import { WHYS, type WhyId } from "@/lib/todos/postpone";
+import { enablePush, loadChecks, loadReminderLead, notify, saveChecks, saveReminderLead, stopPush, withButtons } from "@/lib/todos/push";
+import { dueChecks, dueHabits, missedBlocks, REMINDER_LEADS, reminderBody, reminderKey, taskButtons, type Checks } from "@/lib/todos/reminders";
+import { addTodo, answerWhy, applyTemplate, dueReminders, getTodayDate, loadAllDayLogs, loadAllTodos, loadTodos, moveTodoToDate, saveDayAsTemplate, scheduleTodo, shiftDate, sortTodos, type FocusSession, type TagId, type Todo } from "@/lib/todos/todos";
+import { deleteTemplate, loadTemplates, remindableItems, tagColor, tagLabel, type DayTemplate } from "@/lib/todos/plannerSettings";
 import { SYNC_EVENT } from "@/lib/sync";
 import { LengthSelect, clampStart, fmtTime, fromInputTime, toInputTime } from "./planner";
 import { focusClock } from "./CurrentCard";

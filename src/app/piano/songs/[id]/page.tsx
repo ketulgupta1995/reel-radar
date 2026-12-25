@@ -2,10 +2,10 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { loadImportedSong, pullSongDoc } from "@/lib/pianoData";
-import { exerciseById } from "@/lib/pianoExercises";
-import { songById } from "@/lib/pianoSongLibrary";
-import { Song } from "@/lib/pianoSongs";
+import { loadImportedSong, pullSongDoc } from "@/lib/piano/pianoData";
+import { exerciseById } from "@/lib/piano/pianoExercises";
+import { songById } from "@/lib/piano/pianoSongLibrary";
+import { Song } from "@/lib/piano/pianoSongs";
 import { SongPlayer } from "../SongPlayer";
 import { BackLink } from "@/components/AppFrame";
 

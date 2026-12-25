@@ -1,4 +1,4 @@
-import { poster, posterSrcSet } from "@/lib/tmdb";
+import { poster, posterSrcSet } from "@/lib/reel-radar/tmdb";
 import { Title } from "@/types/title";
 
 // A title's poster, or its name on a tinted block when TMDB has none.

@@ -1,7 +1,7 @@
 // What each suggestion says. Kinds of products only: never a company, a fund or a share.
-import type { About, Tip, TipId } from "@/lib/moneyTips";
+import type { About, Tip, TipId } from "@/lib/money/moneyTips";
 import type { MoneyIconName } from "../MoneyIcon";
-import type { CategoryId } from "@/lib/money";
+import type { CategoryId } from "@/lib/money/money";
 import { listed, rs, short, worded } from "../format";
 
 export const TIP_ICON: Record<TipId, { icon: MoneyIconName | CategoryId; tone: string }> = {

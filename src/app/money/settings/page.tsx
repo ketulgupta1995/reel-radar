@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CATEGORIES, ME, categoryOf, deleteAllMoney, exportMoney, exportMoneyCsv, kindLabel, peopleOf, removePerson, removeRule, restoreMoney, savePerson, setValue, valueOf, type CategoryId, type Person } from "@/lib/money";
-import type { MoneyData } from "@/lib/moneyNow";
-import { enablePush, loadMoneyAsks, loadReminderLead, saveMoneyAsks, stopPush } from "@/lib/push";
-import { monthPlan } from "@/lib/moneyPlan";
-import { monthOf } from "@/lib/savingsMath";
-import { NO_MONEY_ASKS, type MoneyAsks } from "@/lib/reminders";
-import { MAX_BACKUP_CHARS } from "@/lib/savingsLimits";
-import { DEFAULT_TAX_SLAB, setInflation, setTaxSlab } from "@/lib/savings";
+import { CATEGORIES, ME, categoryOf, deleteAllMoney, exportMoney, exportMoneyCsv, kindLabel, peopleOf, removePerson, removeRule, restoreMoney, savePerson, setValue, valueOf, type CategoryId, type Person } from "@/lib/money/money";
+import type { MoneyData } from "@/lib/money/moneyNow";
+import { enablePush, loadMoneyAsks, loadReminderLead, saveMoneyAsks, stopPush } from "@/lib/todos/push";
+import { monthPlan } from "@/lib/money/moneyPlan";
+import { monthOf } from "@/lib/money/savingsMath";
+import { NO_MONEY_ASKS, type MoneyAsks } from "@/lib/todos/reminders";
+import { MAX_BACKUP_CHARS } from "@/lib/money/savingsLimits";
+import { DEFAULT_TAX_SLAB, setInflation, setTaxSlab } from "@/lib/money/savings";
 import { logout } from "@/components/LogoutButton";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { AmountField, Btn, Card, Confirm, Field, LOOK, Muted, Row, Rows, SelectField, Switch } from "../ui";

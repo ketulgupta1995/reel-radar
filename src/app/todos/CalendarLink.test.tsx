@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CALENDAR_TTL, CalendarLink, CalendarSync, clearCalendarCache, useCalendarEvents } from "./CalendarLink";
 import { Timeline } from "./Schedule";
-import type { DayLog } from "@/lib/todos";
-import type { CalEvent } from "@/lib/calendarIcs";
+import type { DayLog } from "@/lib/todos/todos";
+import type { CalEvent } from "@/lib/todos/calendarIcs";
 import type { ScheduleActions } from "./Schedule";
 import { jsonResponse } from "@/test/fixtures";
 

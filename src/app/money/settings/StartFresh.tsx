@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { exportMoney, peopleOf, type Txn } from "@/lib/money";
-import { freshSplit, loadMoneyData, readyForFresh, startFresh, typeBalance } from "@/lib/moneyActions";
-import { dateOf, spendAccount, type MoneyData } from "@/lib/moneyNow";
+import { exportMoney, peopleOf, type Txn } from "@/lib/money/money";
+import { freshSplit, loadMoneyData, readyForFresh, startFresh, typeBalance } from "@/lib/money/moneyActions";
+import { dateOf, spendAccount, type MoneyData } from "@/lib/money/moneyNow";
 import { parseAmount } from "../savings/amount";
 import { MoneyIcon } from "../MoneyIcon";
 import { Sheet } from "../Sheet";

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ReactNode } from "react";
-import { Summary } from "@/lib/pianoDrill";
-import { KeySpeed, NoteSpeed, SpeedBand } from "@/lib/pianoNoteSpeed";
-import { RhythmSummary } from "@/lib/pianoRhythm";
-import { TouchStats, touchLine } from "@/lib/pianoTouch";
+import { Summary } from "@/lib/piano/pianoDrill";
+import { KeySpeed, NoteSpeed, SpeedBand } from "@/lib/piano/pianoNoteSpeed";
+import { RhythmSummary } from "@/lib/piano/pianoRhythm";
+import { TouchStats, touchLine } from "@/lib/piano/pianoTouch";
 import type { SongResult } from "./songs/SongPlayer";
 
 // The results screen: one card per finished step and, for sessions that included the note drill, the note-speed

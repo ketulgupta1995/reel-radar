@@ -1,6 +1,6 @@
 import { credentialsMatch } from "@/lib/auth";
 import { flushUsage } from "@/lib/docStore";
-import { sendDueReminders } from "@/lib/pushReminders";
+import { sendDueReminders } from "@/lib/todos/pushReminders";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { jsonResponse } from "@/test/fixtures";
 import { routeFetch, requests } from "@/test/pages";
-import { Todo, getTodayDate, loadTodos, saveTodos, shiftDate, updateDayLog, weekday } from "@/lib/todos";
+import { Todo, getTodayDate, loadTodos, saveTodos, shiftDate, updateDayLog, weekday } from "@/lib/todos/todos";
 import { formatShortDate } from "./planner";
 
-import { removeLogItem, setLogTarget } from "@/lib/plannerSettings";
-import { setLogCount, setLogTick } from "@/lib/todos";
+import { removeLogItem, setLogTarget } from "@/lib/todos/plannerSettings";
+import { setLogCount, setLogTick } from "@/lib/todos/todos";
 import { Stats } from "./Stats";
 
 const onOpenReview = vi.fn();

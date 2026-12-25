@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
-import { addList, loadItems, loadLists } from "@/lib/lists";
-import { addGoal, loadGoals, setGoalDone } from "@/lib/plannerSettings";
-import { type Todo, addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
+import { addList, loadItems, loadLists } from "@/lib/todos/lists";
+import { addGoal, loadGoals, setGoalDone } from "@/lib/todos/plannerSettings";
+import { type Todo, addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos/todos";
 
 import { Review } from "./Review";
 

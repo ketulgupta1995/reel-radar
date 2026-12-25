@@ -6,7 +6,7 @@ import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react
 import Link from "next/link";
 import { MoneyIcon, type MoneyIconName } from "./MoneyIcon";
 import { rs } from "./format";
-import type { CategoryId } from "@/lib/money";
+import type { CategoryId } from "@/lib/money/money";
 import { parseAmount } from "./savings/amount";
 
 export type Tone = "ink" | "muted" | "soft" | "gold" | "good" | "late";

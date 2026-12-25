@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { exportData, importData, reset } from "@/lib/storage";
-import { restore, restoreAll } from "@/lib/library";
-import { genreName } from "@/lib/genres";
-import { buildProfile, matchesFormat, matchesRegion, reasonFor, scoreTitle } from "@/lib/taste";
+import { exportData, importData, reset } from "@/lib/reel-radar/storage";
+import { restore, restoreAll } from "@/lib/reel-radar/library";
+import { genreName } from "@/lib/reel-radar/genres";
+import { buildProfile, matchesFormat, matchesRegion, reasonFor, scoreTitle } from "@/lib/reel-radar/taste";
 import { Title, keyOf } from "@/types/title";
 import { Icon } from "../Icon";
 import { Poster } from "../Poster";

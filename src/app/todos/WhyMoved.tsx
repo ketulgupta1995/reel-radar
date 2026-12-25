@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { WHYS, whyOf, type WhyId } from "@/lib/postpone";
-import { addSubtask, answerWhy, binTodo, DEFAULT_DURATION, deleteTodo, getAskWhy, loadTodos, postponeCount, POSTPONED_EVENT, restoreTodo, scheduleTodo, SLIPPING_AFTER, type Moved } from "@/lib/todos";
+import { WHYS, whyOf, type WhyId } from "@/lib/todos/postpone";
+import { addSubtask, answerWhy, binTodo, DEFAULT_DURATION, deleteTodo, getAskWhy, loadTodos, postponeCount, POSTPONED_EVENT, restoreTodo, scheduleTodo, SLIPPING_AFTER, type Moved } from "@/lib/todos/todos";
 import { Icon } from "./Icon";
 import { clampStart, formatShortDate, fromInputTime } from "./planner";
 import { BTN, FIELD, PRIMARY } from "./TaskDetails";

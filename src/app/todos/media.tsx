@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MAX_VOICE_SECONDS, fmtBytes, isText, mediaUrl, type MediaRef } from "@/lib/media";
+import { MAX_VOICE_SECONDS, fmtBytes, isText, mediaUrl, type MediaRef } from "@/lib/todos/media";
 
 // Recording voice notes, and showing an item's or task's photos, voice notes and files.
 

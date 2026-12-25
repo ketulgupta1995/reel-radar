@@ -1,6 +1,6 @@
 "use client";
 
-import { NOTE_DRILL } from "@/lib/pianoNoteDrill";
+import { NOTE_DRILL } from "@/lib/piano/pianoNoteDrill";
 import { BLURBS } from "../blurbs";
 import { DrillRunner } from "../DrillRunner";
 

@@ -1,22 +1,22 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, loadVoicePrefs, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books";
-import { Feed, ShelfBook, loadFeeds, loadPauseMarks, loadShelf, syncBooks, unfollowFeed, useBooksSync } from "@/lib/booksDoc";
-import { coverOf } from "@/lib/bookCovers";
+import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, loadVoicePrefs, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books/books";
+import { Feed, ShelfBook, loadFeeds, loadPauseMarks, loadShelf, syncBooks, unfollowFeed, useBooksSync } from "@/lib/books/booksDoc";
+import { coverOf } from "@/lib/books/bookCovers";
 import { Articles } from "./Articles";
 import { BookCover } from "./BookCover";
 import { CloudIcon, MissingIcon, Shelf, Whereabouts, statusOf } from "./Shelf";
-import { addArticle, addText } from "@/lib/articles";
+import { addArticle, addText } from "@/lib/books/articles";
 import { PhotoButtons, PhotoPages } from "./PhotoPages";
-import { SHARED_TEXT_KEY, SharedText } from "@/lib/articleUrl";
-import { NewPost, checkFeeds, feedProblem, follow, letGo, newPosts } from "@/lib/feeds";
+import { SHARED_TEXT_KEY, SharedText } from "@/lib/books/articleUrl";
+import { NewPost, checkFeeds, feedProblem, follow, letGo, newPosts } from "@/lib/books/feeds";
 import { FIELD, Following, NewPosts, SECONDARY } from "./Feeds";
-import { articleQueue, moveInQueue } from "@/lib/articleQueue";
-import { voiceOnDevice } from "@/lib/neuralVoices";
-import { sizesTimeLeft } from "@/lib/timeLeft";
-import { NothingFound, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/catalogue";
-import type { Found } from "@/lib/sources";
+import { articleQueue, moveInQueue } from "@/lib/books/articleQueue";
+import { voiceOnDevice } from "@/lib/books/neuralVoices";
+import { sizesTimeLeft } from "@/lib/books/timeLeft";
+import { NothingFound, downloadFound, explainNothingFound, foundFromEntry, matchesQuery, searchCatalogue, sourceName } from "@/lib/books/catalogue";
+import type { Found } from "@/lib/books/sources";
 
 const added = (r: AddResult, expectedId?: string) => {
   const title = `“${r.entry.title}”`;

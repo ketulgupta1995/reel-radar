@@ -1,7 +1,7 @@
 // Shared by the planner page tests (todos/page*.test.tsx), split across files so they run in parallel.
 import { vi } from "vitest";
 import { createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import type { Todo } from "@/lib/todos";
+import type { Todo } from "@/lib/todos/todos";
 import PlannerPage from "@/app/todos/page";
 
 // Sunday 8 November 2026, 9:40 am.

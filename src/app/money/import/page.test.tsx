@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { VALUES, button, card, endPage, goTo, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { bank, pay, upi } from "@/test/money";
 import { firstPageHeader, gpayPdf, makePdf, paytmPdf, rowText, type FakeRow } from "@/test/gpayPdf";
-import { ME } from "@/lib/money";
+import { ME } from "@/lib/money/money";
 import ImportPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/import" }));

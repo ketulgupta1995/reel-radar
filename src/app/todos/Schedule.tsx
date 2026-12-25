@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { goalArea } from "@/lib/goals";
-import type { PlacedNudge } from "@/lib/goalWork";
-import { DEFAULT_DURATION, type Todo } from "@/lib/todos";
-import type { HabitDone } from "@/lib/plannerHabits";
-import { hhmm, laneMarks, timelineFrom, type DayMark } from "@/lib/plannerToday";
-import { tagColor } from "@/lib/plannerSettings";
-import type { CalEvent } from "@/lib/calendarIcs";
-import type { DayLog } from "@/lib/todos";
+import { goalArea } from "@/lib/todos/goals";
+import type { PlacedNudge } from "@/lib/todos/goalWork";
+import { DEFAULT_DURATION, type Todo } from "@/lib/todos/todos";
+import type { HabitDone } from "@/lib/todos/plannerHabits";
+import { hhmm, laneMarks, timelineFrom, type DayMark } from "@/lib/todos/plannerToday";
+import { tagColor } from "@/lib/todos/plannerSettings";
+import type { CalEvent } from "@/lib/todos/calendarIcs";
+import type { DayLog } from "@/lib/todos/todos";
 import { HOUR_PX, LAPTOP_HOUR_PX, SNAP, fmtDuration, fmtTime, layoutBlocks, snap, useBlockResize, useLaptop } from "./planner";
 
 export type ScheduleActions = {

@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { routeFetch } from "@/test/pages";
-import { addGoal, loadGoals } from "@/lib/plannerSettings";
-import { loadBin, loadTodos, moveTodoToDate, saveTodos } from "@/lib/todos";
-import { saveChecks } from "@/lib/push";
+import { addGoal, loadGoals } from "@/lib/todos/plannerSettings";
+import { loadBin, loadTodos, moveTodoToDate, saveTodos } from "@/lib/todos/todos";
+import { saveChecks } from "@/lib/todos/push";
 import { T, Y, todo, at, open, heading } from "@/test/planner";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));

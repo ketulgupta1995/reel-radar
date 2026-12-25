@@ -1,8 +1,8 @@
 "use client";
 
 import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import { errorText } from "@/lib/books";
-import { Crop, ReadPage, WHOLE, inOrder, isHard, joinTexts, markDoubts, pageTexts, previewOf, readPages, turnCrop } from "@/lib/pagePhotos";
+import { errorText } from "@/lib/books/books";
+import { Crop, ReadPage, WHOLE, inOrder, isHard, joinTexts, markDoubts, pageTexts, previewOf, readPages, turnCrop } from "@/lib/books/pagePhotos";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { FIELD, SECONDARY } from "./Feeds";
 

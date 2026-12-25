@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { addSubtask, addTodo, DEFAULT_DURATION, loadTodos, normalizeRepeat, repeatsOn, setTodoMedia, syncPlanner, type Priority, type RepeatRule } from "@/lib/todos";
-import { activeLists, addTodoToList, useListsSync, type RememberList } from "@/lib/lists";
-import { deleteMedia, type MediaRef } from "@/lib/media";
-import { activeGoals, useGoals, useTags } from "@/lib/plannerSettings";
-import { parseQuickAdd } from "@/lib/quickAdd";
+import { addSubtask, addTodo, DEFAULT_DURATION, loadTodos, normalizeRepeat, repeatsOn, setTodoMedia, syncPlanner, type Priority, type RepeatRule } from "@/lib/todos/todos";
+import { activeLists, addTodoToList, useListsSync, type RememberList } from "@/lib/todos/lists";
+import { deleteMedia, type MediaRef } from "@/lib/todos/media";
+import { activeGoals, useGoals, useTags } from "@/lib/todos/plannerSettings";
+import { parseQuickAdd } from "@/lib/todos/quickAdd";
 import { quickAddChips } from "./AddBox";
 import { ClockTimePicker } from "./ClockTimePicker";
 import { Icon } from "./Icon";

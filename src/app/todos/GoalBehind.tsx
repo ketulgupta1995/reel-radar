@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { goalArea } from "@/lib/goals";
-import { targetLabel, type Stuck } from "@/lib/goalWork";
-import { patchGoal, setGoalArchived, type Goal } from "@/lib/plannerSettings";
-import { whyOf } from "@/lib/postpone";
-import { getTodayDate, shiftDate } from "@/lib/todos";
+import { goalArea } from "@/lib/todos/goals";
+import { targetLabel, type Stuck } from "@/lib/todos/goalWork";
+import { patchGoal, setGoalArchived, type Goal } from "@/lib/todos/plannerSettings";
+import { whyOf } from "@/lib/todos/postpone";
+import { getTodayDate, shiftDate } from "@/lib/todos/todos";
 import { Choice } from "./GoalSource";
 import { Icon } from "./Icon";
 import { fmtDuration, formatShortDate } from "./planner";

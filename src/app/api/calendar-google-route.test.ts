@@ -22,7 +22,7 @@ async function load() {
     connect: await import("./calendar/google/connect/route"),
     callback: await import("./calendar/google/callback/route"),
     day: await import("./calendar/route"),
-    store: await import("@/lib/googleCalendarDoc"),
+    store: await import("@/lib/todos/googleCalendarDoc"),
   };
 }
 const req = (pathAndQuery: string, init: Omit<RequestInit, "body"> & { body?: unknown } = {}) =>

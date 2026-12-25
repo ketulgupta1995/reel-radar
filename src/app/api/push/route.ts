@@ -1,6 +1,6 @@
 import { flushUsage } from "@/lib/docStore";
-import { parseSubscription, removeSubscription, saveSubscription } from "@/lib/pushReminders";
-import { vapidConfig } from "@/lib/webPush";
+import { parseSubscription, removeSubscription, saveSubscription } from "@/lib/todos/pushReminders";
+import { vapidConfig } from "@/lib/todos/webPush";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

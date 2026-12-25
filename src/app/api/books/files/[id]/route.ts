@@ -1,5 +1,5 @@
 import { deleteDocs, flushUsage } from "@/lib/docStore";
-import { BOOK_FILE_ID, MAX_PARTS, partKey } from "@/lib/bookParts";
+import { BOOK_FILE_ID, MAX_PARTS, partKey } from "@/lib/books/bookParts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

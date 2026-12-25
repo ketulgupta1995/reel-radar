@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MAX_BPM, MIN_BPM, Beat, DEFAULT_WINDOW_MS, Scheduler, clampBpm, createScheduler, describeOffset, offsetStats, scoreHit } from "@/lib/pianoTiming";
-import { loadTiming, saveTiming } from "@/lib/pianoTimingSettings";
+import { MAX_BPM, MIN_BPM, Beat, DEFAULT_WINDOW_MS, Scheduler, clampBpm, createScheduler, describeOffset, offsetStats, scoreHit } from "@/lib/piano/pianoTiming";
+import { loadTiming, saveTiming } from "@/lib/piano/pianoTimingSettings";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { usePiano } from "./PianoProvider";
 

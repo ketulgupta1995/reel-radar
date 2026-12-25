@@ -2,9 +2,9 @@
 // A laptop's task details (in the timeline, or the large window) and its New task window.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { loadBin, loadDailyTasks, loadTodos, saveTodos } from "@/lib/todos";
-import { activeLists, addList, loadItems } from "@/lib/lists";
-import { addGoal, loadGoals } from "@/lib/plannerSettings";
+import { loadBin, loadDailyTasks, loadTodos, saveTodos } from "@/lib/todos/todos";
+import { activeLists, addList, loadItems } from "@/lib/todos/lists";
+import { addGoal, loadGoals } from "@/lib/todos/plannerSettings";
 import { routeFetch } from "@/test/pages";
 import { T, at, flashed, line, open, tasks, todo } from "@/test/planner";
 

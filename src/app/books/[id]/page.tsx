@@ -3,8 +3,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { RecordingPlayer } from "./RecordingPlayer";
-import { BookFileError, loadPosition, openBook, placeNow, saveMode, savePosition, savedMode, updatePlaces } from "@/lib/books";
-import { sendToPlanner } from "@/lib/booksPlanner";
+import { BookFileError, loadPosition, openBook, placeNow, saveMode, savePosition, savedMode, updatePlaces } from "@/lib/books/books";
+import { sendToPlanner } from "@/lib/books/booksPlanner";
 import {
   Mark,
   MarkKind,
@@ -29,18 +29,18 @@ import {
   setRecording,
   syncBooks,
   useBooksSync,
-} from "@/lib/booksDoc";
-import { exportName, marksMarkdown } from "@/lib/bookMarks";
-import { Recording, searchRecordings } from "@/lib/librivox";
-import type { ParsedBook } from "@/lib/epub";
-import { paragraphsOf, pausesOf } from "@/lib/paragraphs";
-import { usePlayer } from "@/lib/usePlayer";
-import { RATES, skipPlace } from "@/lib/player";
-import { articleQueue, nextInQueue } from "@/lib/articleQueue";
-import { artworkOf, coverOf } from "@/lib/bookCovers";
-import type { Saying } from "@/lib/sayings";
-import { bookTimeLeft, formatLeft } from "@/lib/timeLeft";
-import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/readingPrefs";
+} from "@/lib/books/booksDoc";
+import { exportName, marksMarkdown } from "@/lib/books/bookMarks";
+import { Recording, searchRecordings } from "@/lib/books/librivox";
+import type { ParsedBook } from "@/lib/books/epub";
+import { paragraphsOf, pausesOf } from "@/lib/books/paragraphs";
+import { usePlayer } from "@/lib/books/usePlayer";
+import { RATES, skipPlace } from "@/lib/books/player";
+import { articleQueue, nextInQueue } from "@/lib/books/articleQueue";
+import { artworkOf, coverOf } from "@/lib/books/bookCovers";
+import type { Saying } from "@/lib/books/sayings";
+import { bookTimeLeft, formatLeft } from "@/lib/books/timeLeft";
+import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/books/readingPrefs";
 import { Plank } from "../Shelf";
 import { useMinWidth } from "../useMinWidth";
 import { ChapterRail } from "./ChapterRail";
@@ -63,7 +63,7 @@ export const CONTEXT_BACK = 3;
 const FADE_MS = 10_000; // the sleep timer fades the voice out over its last seconds
 const HINT_KEY = "books-keys-hint-v1"; // "0" once the laptop's key hint is dismissed
 import { useWakeLock } from "@/lib/useWakeLock";
-import { useMediaControls } from "@/lib/useMediaControls";
+import { useMediaControls } from "@/lib/books/useMediaControls";
 import { FrameIconSvg } from "@/components/AppFrame";
 
 // "2 days ago", "an hour ago", "25 minutes ago".

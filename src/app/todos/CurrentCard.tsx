@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULT_DURATION, loadTodos, postponeCount, SLIPPING_AFTER, sortTodos, type FocusSession, type Todo } from "@/lib/todos";
-import { dayProgress } from "@/lib/plannerToday";
-import { tagColor, tagLabel } from "@/lib/plannerSettings";
+import { DEFAULT_DURATION, loadTodos, postponeCount, SLIPPING_AFTER, sortTodos, type FocusSession, type Todo } from "@/lib/todos/todos";
+import { dayProgress } from "@/lib/todos/plannerToday";
+import { tagColor, tagLabel } from "@/lib/todos/plannerSettings";
 import { Icon } from "./Icon";
 import { clock12, fmtDuration, fmtTime } from "./planner";
 

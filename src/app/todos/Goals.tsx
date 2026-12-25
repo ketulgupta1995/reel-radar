@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { fmtCount, goalStart, hasStarted, lateStages, stagesAhead, wantsStep, type GoalStatus, type GoalVerdict } from "@/lib/goalProgress";
-import { timesLabel } from "@/lib/goalCoach";
-import { isBookEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "@/lib/goalLinks";
-import { addGoalTask, goalContext, settleStages, stuckBehind, weekSessions } from "@/lib/goalSteps";
-import { habitsThisWeek, verdictOf, type HabitWeek, type Stuck } from "@/lib/goalWork";
-import { BOOKS_SOURCE, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE } from "@/lib/goals";
-import { computeGoalProgress } from "@/lib/plannerInsights";
-import { addGoalEntries, allLogItems, deleteGoal, logGoal, patchGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, skipGoalEntry, tagColor, tagLabel, useGoals, type Goal } from "@/lib/plannerSettings";
-import { weekStart } from "@/lib/plannerStats";
-import { getTodayDate, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos";
+import { fmtCount, goalStart, hasStarted, lateStages, stagesAhead, wantsStep, type GoalStatus, type GoalVerdict } from "@/lib/todos/goalProgress";
+import { timesLabel } from "@/lib/todos/goalCoach";
+import { isBookEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "@/lib/todos/goalLinks";
+import { addGoalTask, goalContext, settleStages, stuckBehind, weekSessions } from "@/lib/todos/goalSteps";
+import { habitsThisWeek, verdictOf, type HabitWeek, type Stuck } from "@/lib/todos/goalWork";
+import { BOOKS_SOURCE, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE } from "@/lib/todos/goals";
+import { computeGoalProgress } from "@/lib/todos/plannerInsights";
+import { addGoalEntries, allLogItems, deleteGoal, logGoal, patchGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, skipGoalEntry, tagColor, tagLabel, useGoals, type Goal } from "@/lib/todos/plannerSettings";
+import { weekStart } from "@/lib/todos/plannerStats";
+import { getTodayDate, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos/todos";
 import { Arrange } from "./Arrange";
 import { daysUntil } from "./Deadlines";
 import { GoalBehind } from "./GoalBehind";

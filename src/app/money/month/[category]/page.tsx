@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { CATEGORIES, monthOf, peopleOf, setValue, valueOf, type CategoryId, type Txn } from "@/lib/money";
-import { monthFlow, monthGaps, payeesIn, usualBy } from "@/lib/moneyNow";
-import { shiftMonth } from "@/lib/savingsMath";
+import { CATEGORIES, monthOf, peopleOf, setValue, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { monthFlow, monthGaps, payeesIn, usualBy } from "@/lib/money/moneyNow";
+import { shiftMonth } from "@/lib/money/savingsMath";
 import { EditPayment } from "../../EditPayment";
 import { MoneyShell, Sheet } from "../../shared";
 import { AmountField, Big, Btn, Card, Muted, Rows } from "../../ui";

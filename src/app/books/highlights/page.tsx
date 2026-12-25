@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadVoicePrefs } from "@/lib/books";
-import { Mark, ShelfBook, isOldMark, loadMarks, loadSayings, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
-import { exportName, highlightsMarkdown } from "@/lib/bookMarks";
-import { loadModelFiles, loadPhonon } from "@/lib/neuralVoices";
-import { applySayings } from "@/lib/sayings";
+import { loadVoicePrefs } from "@/lib/books/books";
+import { Mark, ShelfBook, isOldMark, loadMarks, loadSayings, loadShelf, syncBooks, useBooksSync } from "@/lib/books/booksDoc";
+import { exportName, highlightsMarkdown } from "@/lib/books/bookMarks";
+import { loadModelFiles, loadPhonon } from "@/lib/books/neuralVoices";
+import { applySayings } from "@/lib/books/sayings";
 import { agoLabel, pick } from "../[id]/ui";
 
 const LABEL = "font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-ink/45";

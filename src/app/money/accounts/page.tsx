@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ME, peopleOf } from "@/lib/money";
-import { balanceOf, lastPaid, owedTo, spendAccount, type Balance, type MoneyData } from "@/lib/moneyNow";
-import type { Holding, SavingsCategory } from "@/lib/savings";
-import { categoryOf, fdRate, holdingValue, monthOf, termEnd } from "@/lib/savingsMath";
+import { ME, peopleOf } from "@/lib/money/money";
+import { balanceOf, lastPaid, owedTo, spendAccount, type Balance, type MoneyData } from "@/lib/money/moneyNow";
+import type { Holding, SavingsCategory } from "@/lib/money/savings";
+import { categoryOf, fdRate, holdingValue, monthOf, termEnd } from "@/lib/money/savingsMath";
 import { AccountForm } from "../AccountForm";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";

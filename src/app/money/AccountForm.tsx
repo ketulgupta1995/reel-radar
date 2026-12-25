@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { MAX_NAME, MAX_TERM_MONTHS } from "@/lib/savingsLimits";
-import { BUILT_IN_CATEGORIES, saveBalance, saveCategory, saveHolding, saveSnapshots, setSpendAccount, type FdTerms, type Holding, type SavingsCategory } from "@/lib/savings";
-import { isLocked } from "@/lib/moneyWealth";
-import { monthOf } from "@/lib/savingsMath";
+import { MAX_NAME, MAX_TERM_MONTHS } from "@/lib/money/savingsLimits";
+import { BUILT_IN_CATEGORIES, saveBalance, saveCategory, saveHolding, saveSnapshots, setSpendAccount, type FdTerms, type Holding, type SavingsCategory } from "@/lib/money/savings";
+import { isLocked } from "@/lib/money/moneyWealth";
+import { monthOf } from "@/lib/money/savingsMath";
 import { formatAmount, parseAmount, parseRate } from "./savings/amount";
 import { Btn, Chips, Field, SelectField, Switch } from "./ui";
 

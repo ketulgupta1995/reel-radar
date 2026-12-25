@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { moveTodoToDate, toggleTodo, type OverdueTodo, type Todo } from "@/lib/todos";
-import { forToday } from "@/lib/plannerEvents";
-import { useEvents, type Goal } from "@/lib/plannerSettings";
+import { moveTodoToDate, toggleTodo, type OverdueTodo, type Todo } from "@/lib/todos/todos";
+import { forToday } from "@/lib/todos/plannerEvents";
+import { useEvents, type Goal } from "@/lib/todos/plannerSettings";
 import { daysUntil, dueLabel } from "./Deadlines";
 import { Icon } from "./Icon";
 import { formatShortDate } from "./planner";

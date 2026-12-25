@@ -2,9 +2,9 @@
 
 import { ReactNode, createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { AppFrame, FrameTab } from "@/components/AppFrame";
-import { onSessionChange, syncPiano, usePianoSync } from "@/lib/pianoData";
-import { queuePianoDay } from "@/lib/pianoPlanner";
-import { INITIAL, MidiSnapshot, PianoMidi, createPianoMidi } from "@/lib/pianoMidi";
+import { onSessionChange, syncPiano, usePianoSync } from "@/lib/piano/pianoData";
+import { queuePianoDay } from "@/lib/piano/pianoPlanner";
+import { INITIAL, MidiSnapshot, PianoMidi, createPianoMidi } from "@/lib/piano/pianoMidi";
 
 const TABS: FrameTab[] = [
   { href: "/piano", label: "Today", icon: "today", match: (p) => p === "/piano" || p.startsWith("/piano/practice") },

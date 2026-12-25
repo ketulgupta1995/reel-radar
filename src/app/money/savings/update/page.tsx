@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { savingAccounts, spendAccount } from "@/lib/moneyNow";
-import { saveSnapshots, type Holding } from "@/lib/savings";
-import { categoryOf, holdingValue, monthOf, renewalPrompts, shiftMonth } from "@/lib/savingsMath";
+import { savingAccounts, spendAccount } from "@/lib/money/moneyNow";
+import { saveSnapshots, type Holding } from "@/lib/money/savings";
+import { categoryOf, holdingValue, monthOf, renewalPrompts, shiftMonth } from "@/lib/money/savingsMath";
 import { MoneyShell } from "../../shared";
 import { Btn, Card, Muted } from "../../ui";
 import { useMoney } from "../../useMoney";

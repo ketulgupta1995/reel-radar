@@ -1,16 +1,16 @@
 "use client";
 
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { loadSongProgress, newSessionId, saveSession, saveSongProgress, usePianoSync } from "@/lib/pianoData";
-import { HANDS_LADDER, LAST_STEP, RunOutcome, RunResult, SongMode, SongProgress, applyRun, ladderTempo, stepIndex } from "@/lib/pianoSongLadder";
-import { RUSH_DRAG_MS } from "@/lib/pianoSongPlay";
-import { BOTH_UNLOCK_PCT, bothUnlocked } from "@/lib/pianoScales";
-import { HandChoice, Song, beatMs, chordAt, chordLabel, handOf, songBeats } from "@/lib/pianoSongs";
-import { BarRange, LoopLadder, barCount, clampRange, loadLoop, loopAfterPlay, loopAfterWait, rangeText, saveLoop, sliceSong } from "@/lib/pianoLoop";
-import { RecNote, Recorder, finishRecorder, loadRecording, recordEvent, saveRecording, startRecorder } from "@/lib/pianoRecording";
-import { TouchSample, TouchStats, touchStats } from "@/lib/pianoTouch";
-import { offsetStats } from "@/lib/pianoTiming";
-import { WaitState, advance, autoNotes, expectedNotes, press, startWait, stepsPlayed } from "@/lib/pianoSongWait";
+import { loadSongProgress, newSessionId, saveSession, saveSongProgress, usePianoSync } from "@/lib/piano/pianoData";
+import { HANDS_LADDER, LAST_STEP, RunOutcome, RunResult, SongMode, SongProgress, applyRun, ladderTempo, stepIndex } from "@/lib/piano/pianoSongLadder";
+import { RUSH_DRAG_MS } from "@/lib/piano/pianoSongPlay";
+import { BOTH_UNLOCK_PCT, bothUnlocked } from "@/lib/piano/pianoScales";
+import { HandChoice, Song, beatMs, chordAt, chordLabel, handOf, songBeats } from "@/lib/piano/pianoSongs";
+import { BarRange, LoopLadder, barCount, clampRange, loadLoop, loopAfterPlay, loopAfterWait, rangeText, saveLoop, sliceSong } from "@/lib/piano/pianoLoop";
+import { RecNote, Recorder, finishRecorder, loadRecording, recordEvent, saveRecording, startRecorder } from "@/lib/piano/pianoRecording";
+import { TouchSample, TouchStats, touchStats } from "@/lib/piano/pianoTouch";
+import { offsetStats } from "@/lib/piano/pianoTiming";
+import { WaitState, advance, autoNotes, expectedNotes, press, startWait, stepsPlayed } from "@/lib/piano/pianoSongWait";
 import { KeyboardStatus } from "../KeyboardStatus";
 import { Results, TouchBlock, songTag } from "../Results";
 import { usePiano } from "../PianoProvider";

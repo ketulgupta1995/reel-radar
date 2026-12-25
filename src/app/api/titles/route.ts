@@ -1,4 +1,4 @@
-import { detail } from "@/lib/tmdb";
+import { detail } from "@/lib/reel-radar/tmdb";
 import { MediaType, Title } from "@/types/title";
 
 // Details for up to MAX_KEYS titles at once, for filling in saved titles (genres, people,

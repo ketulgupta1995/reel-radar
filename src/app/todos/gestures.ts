@@ -3,7 +3,7 @@
 // The task gestures shared by the Any time list and the day's timeline: swipe a row sideways, or hold it and drag it.
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { Todo } from "@/lib/todos";
+import type { Todo } from "@/lib/todos/todos";
 
 export const SWIPE = 90; // px a row must travel to count as a swipe
 const AFTER_MOVE_MS = 400;

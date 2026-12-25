@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { KEY_W, keyLayout } from "@/components/PianoKeyboard";
-import { noteName } from "@/lib/pianoMidi";
-import { CROSS_LABEL } from "@/lib/pianoScales";
-import { Hand, HandChoice, SongNote, Step } from "@/lib/pianoSongs";
-import { Grade } from "@/lib/pianoTiming";
+import { noteName } from "@/lib/piano/pianoMidi";
+import { CROSS_LABEL } from "@/lib/piano/pianoScales";
+import { Hand, HandChoice, SongNote, Step } from "@/lib/piano/pianoSongs";
+import { Grade } from "@/lib/piano/pianoTiming";
 
 // Hand colours (Tailwind classes, so the scanner sees them whole): right hand amber, left hand sky.
 // Bars are the stronger shade, a lit key the lighter one; the keyboard's "pressed" gold and the drills'

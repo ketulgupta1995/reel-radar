@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FrameIconSvg } from "@/components/AppFrame";
-import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/booksDoc";
-import { bookProgress, progressLabel } from "@/lib/bookProgress";
+import { ShelfBook, loadShelf, syncBooks, useBooksSync } from "@/lib/books/booksDoc";
+import { bookProgress, progressLabel } from "@/lib/books/bookProgress";
 
 /** The book to pick up again: the most recently read one that has a place and isn't finished. */
 export const lastBook = (reading: ShelfBook[]): ShelfBook | undefined => reading.find((b) => b.position);

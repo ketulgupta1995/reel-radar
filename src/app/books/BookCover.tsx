@@ -1,4 +1,4 @@
-import { tileHue } from "@/lib/bookCovers";
+import { tileHue } from "@/lib/books/bookCovers";
 
 /** A book's cover on the shelf: the EPUB's own picture from this device, else a tile drawn from the title. `small` is for a cover about 50 px wide. */
 export function BookCover({ title, src, small }: { title: string; src?: string; small?: boolean }) {

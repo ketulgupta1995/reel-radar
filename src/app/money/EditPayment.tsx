@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ME, addAlias, deleteTxn, loadSettings, normalizeName, putValues, setRule, updateTxn, type CategoryId, type Person, type Txn } from "@/lib/money";
-import { homeKey, homeOf } from "@/lib/moneyPlan";
+import { ME, addAlias, deleteTxn, loadSettings, normalizeName, putValues, setRule, updateTxn, type CategoryId, type Person, type Txn } from "@/lib/money/money";
+import { homeKey, homeOf } from "@/lib/money/moneyPlan";
 import { parseAmount } from "./savings/amount";
 import { Btn, Chips, Confirm, Field, Switch, TONE } from "./ui";
 import { clock, inr, monthName, weekday } from "./format";

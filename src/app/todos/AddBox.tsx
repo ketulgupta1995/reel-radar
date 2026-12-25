@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { fromSpeech, parseQuickAdd, type QuickAdd } from "@/lib/quickAdd";
-import { SHARED_TEXT_KEY, articleUrlIn, type SharedText } from "@/lib/articleUrl";
-import { addTodo, DEFAULT_DURATION, getTodayDate, normalizeRepeat, repeatsOn, shiftDate, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos";
-import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/lists";
-import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/plannerSettings";
+import { fromSpeech, parseQuickAdd, type QuickAdd } from "@/lib/todos/quickAdd";
+import { SHARED_TEXT_KEY, articleUrlIn, type SharedText } from "@/lib/books/articleUrl";
+import { addTodo, DEFAULT_DURATION, getTodayDate, normalizeRepeat, repeatsOn, shiftDate, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos/todos";
+import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/todos/lists";
+import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/todos/plannerSettings";
 import { Icon } from "./Icon";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
 import { DAY_NAMES, LengthSelect, fmtDuration, fmtTime, formatShortDate, fromInputTime, getRelativeDateLabel } from "./planner";

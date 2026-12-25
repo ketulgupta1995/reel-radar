@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { loadSettings, usePianoSync } from "@/lib/pianoData";
-import { SongProgress } from "@/lib/pianoSongLadder";
-import { SCALES, bothUnlocked, scaleUnlocked } from "@/lib/pianoScales";
+import { loadSettings, usePianoSync } from "@/lib/piano/pianoData";
+import { SongProgress } from "@/lib/piano/pianoSongLadder";
+import { SCALES, bothUnlocked, scaleUnlocked } from "@/lib/piano/pianoScales";
 import { KeyboardStatus } from "../KeyboardStatus";
 import { BackLink } from "@/components/AppFrame";
 

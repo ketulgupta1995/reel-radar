@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { Feed } from "@/lib/booksDoc";
-import type { NewPost } from "@/lib/feeds";
+import type { Feed } from "@/lib/books/booksDoc";
+import type { NewPost } from "@/lib/books/feeds";
 
 export const FIELD =
   "min-w-0 flex-1 rounded-xl border border-bf-line/60 bg-bf-ink/[.06] px-3 py-2 text-sm text-bf-ink outline-none placeholder:text-bf-ink/35 focus:border-gold/50";

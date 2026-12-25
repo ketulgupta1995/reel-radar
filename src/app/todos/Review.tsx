@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { activeLists, addList, moveTodoToList, syncLists, STARTER_LISTS, type RememberList } from "@/lib/lists";
-import { computePlannerStats } from "@/lib/plannerStats";
-import { computeGoalProgress, reviewWeek } from "@/lib/plannerInsights";
-import { wantsStep } from "@/lib/goalProgress";
-import { activeGoals, useGoals } from "@/lib/plannerSettings";
-import { parseQuickAdd } from "@/lib/quickAdd";
-import { missingDailyTasks } from "@/lib/reminders";
+import { activeLists, addList, moveTodoToList, syncLists, STARTER_LISTS, type RememberList } from "@/lib/todos/lists";
+import { computePlannerStats } from "@/lib/todos/plannerStats";
+import { computeGoalProgress, reviewWeek } from "@/lib/todos/plannerInsights";
+import { wantsStep } from "@/lib/todos/goalProgress";
+import { activeGoals, useGoals } from "@/lib/todos/plannerSettings";
+import { parseQuickAdd } from "@/lib/todos/quickAdd";
+import { missingDailyTasks } from "@/lib/todos/reminders";
 import {
   DEFAULT_DURATION,
   addSubtask,
@@ -29,7 +29,7 @@ import {
   updateDayLog,
   type OverdueTodo,
   type Todo,
-} from "@/lib/todos";
+} from "@/lib/todos/todos";
 import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
 import { SlippingHint } from "./Slipping";
 import { daysUntil, dueLabel } from "./Deadlines";

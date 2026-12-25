@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { ShelfBook } from "@/lib/booksDoc";
-import { bookProgress } from "@/lib/bookProgress";
-import { formatLeft } from "@/lib/timeLeft";
+import type { ShelfBook } from "@/lib/books/booksDoc";
+import { bookProgress } from "@/lib/books/bookProgress";
+import { formatLeft } from "@/lib/books/timeLeft";
 import { Plank } from "./Shelf";
 
 // Sheets of paper in a pile: three shades, each a little out of line with the one above.

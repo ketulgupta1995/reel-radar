@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import { VALUES, button, card, endPage, openPage, savedSavings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { at, bank, pay, upi, val } from "@/test/money";
-import type { Holding, Snapshot } from "@/lib/savings";
+import type { Holding, Snapshot } from "@/lib/money/savings";
 import CheckInPage from "./page";
 
 const push = vi.fn();

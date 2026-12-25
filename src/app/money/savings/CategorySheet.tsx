@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MAX_NAME } from "@/lib/savingsLimits";
-import { removeCategory, saveCategory, type Holding, type SavingsCategory } from "@/lib/savings";
+import { MAX_NAME } from "@/lib/money/savingsLimits";
+import { removeCategory, saveCategory, type Holding, type SavingsCategory } from "@/lib/money/savings";
 import { FIELD, Sheet } from "../shared";
 import { MoneyIcon } from "../MoneyIcon";
 

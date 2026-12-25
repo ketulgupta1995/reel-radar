@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ME, categoryOf, fileUnder, isImported, normalizeName, payeeVaries, peopleOf, reviewQueue, unsort, type CategoryId, type ReviewItem } from "@/lib/money";
+import { ME, categoryOf, fileUnder, isImported, normalizeName, payeeVaries, peopleOf, reviewQueue, unsort, type CategoryId, type ReviewItem } from "@/lib/money/money";
 import { MoneyIcon } from "../MoneyIcon";
 import { Btn, Muted } from "../ui";
 import { useMoney } from "../useMoney";

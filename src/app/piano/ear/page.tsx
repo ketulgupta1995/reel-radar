@@ -1,6 +1,6 @@
 "use client";
 
-import { EAR_DRILL } from "@/lib/pianoEarDrill";
+import { EAR_DRILL } from "@/lib/piano/pianoEarDrill";
 import { BLURBS } from "../blurbs";
 import { DrillRunner } from "../DrillRunner";
 

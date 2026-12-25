@@ -1,5 +1,5 @@
 // Money's inline SVG icons (stroke icons, the shared look's style): one per spending category, plus a few for the pages.
-import type { CategoryId } from "@/lib/money";
+import type { CategoryId } from "@/lib/money/money";
 
 const PATHS = {
   food: ["M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2", "M7 2v20", "M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"],

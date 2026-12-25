@@ -1,4 +1,4 @@
-import { personCredits } from "@/lib/tmdb";
+import { personCredits } from "@/lib/reel-radar/tmdb";
 import { DETAIL_MAX_AGE, cachedJson } from "@/lib/http";
 
 export const maxDuration = 10;

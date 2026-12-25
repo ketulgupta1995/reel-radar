@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { addEntry, saveMark, saveSaying } from "@/lib/booksDoc";
+import { addEntry, saveMark, saveSaying } from "@/lib/books/booksDoc";
 import { routeFetch } from "@/test/pages";
 import { FakeAudio, resetVoice, voice } from "@/test/bookPlayer";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/books/highlights" }));
-vi.mock("@/lib/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
+vi.mock("@/lib/books/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
 
 import HighlightsPage from "./page";
 import BooksLayout from "../layout";

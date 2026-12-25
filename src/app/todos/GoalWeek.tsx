@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { dayWindow } from "@/lib/autoSchedule";
-import type { CalEvent } from "@/lib/calendarIcs";
-import { goalArea, type GoalWork } from "@/lib/goals";
-import { addGoalTask, answerWeek, goalContext, weekSessions } from "@/lib/goalSteps";
-import { busyOf, firstFree, planWeek, usualStart, type PlacedSession, type PlanDay, type Session } from "@/lib/goalWork";
-import { activeGoals, type Goal } from "@/lib/plannerSettings";
-import { DEFAULT_DURATION, weekOf } from "@/lib/reminders";
-import { loadAllDayLogs, previewTodosWithDaily, syncPlanner } from "@/lib/todos";
+import { dayWindow } from "@/lib/todos/autoSchedule";
+import type { CalEvent } from "@/lib/todos/calendarIcs";
+import { goalArea, type GoalWork } from "@/lib/todos/goals";
+import { addGoalTask, answerWeek, goalContext, weekSessions } from "@/lib/todos/goalSteps";
+import { busyOf, firstFree, planWeek, usualStart, type PlacedSession, type PlanDay, type Session } from "@/lib/todos/goalWork";
+import { activeGoals, type Goal } from "@/lib/todos/plannerSettings";
+import { DEFAULT_DURATION, weekOf } from "@/lib/todos/reminders";
+import { loadAllDayLogs, previewTodosWithDaily, syncPlanner } from "@/lib/todos/todos";
 import { eventsOnDays } from "./CalendarLink";
 import { Icon } from "./Icon";
 import { clampStart, DAY_NAMES, fmtDuration, fmtTime, fromInputTime, toInputTime, useLaptop } from "./planner";

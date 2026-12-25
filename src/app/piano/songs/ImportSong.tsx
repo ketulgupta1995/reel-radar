@@ -1,10 +1,10 @@
 "use client";
 
 import { ChangeEvent, useRef, useState } from "react";
-import { saveImportedSong, ImportError } from "@/lib/pianoData";
-import { MAX_MIDI_BYTES, MidiFileError, ParsedMidi, parseMidiFile } from "@/lib/pianoMidiFile";
-import { noteName } from "@/lib/pianoMidi";
-import { DEFAULT_SPLIT, MAX_TITLE, barsOf, buildImportedSong, handCounts, planHands } from "@/lib/pianoSongImport";
+import { saveImportedSong, ImportError } from "@/lib/piano/pianoData";
+import { MAX_MIDI_BYTES, MidiFileError, ParsedMidi, parseMidiFile } from "@/lib/piano/pianoMidiFile";
+import { noteName } from "@/lib/piano/pianoMidi";
+import { DEFAULT_SPLIT, MAX_TITLE, barsOf, buildImportedSong, handCounts, planHands } from "@/lib/piano/pianoSongImport";
 
 export const SAVE_ERRORS: Record<ImportError, string> = {
   "too-many": "You have 50 imported songs. Delete one to add another.",

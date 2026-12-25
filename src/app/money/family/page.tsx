@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ME, balances, lastPayments, monthOf, peopleOf, spentOf, type Txn } from "@/lib/money";
-import { payFamily } from "@/lib/moneyActions";
+import { ME, balances, lastPayments, monthOf, peopleOf, spentOf, type Txn } from "@/lib/money/money";
+import { payFamily } from "@/lib/money/moneyActions";
 import { EditPayment } from "../EditPayment";
 import { parseAmount } from "../savings/amount";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";

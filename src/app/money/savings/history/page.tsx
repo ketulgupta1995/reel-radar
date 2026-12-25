@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { savingAccounts, type MoneyData } from "@/lib/moneyNow";
-import { editSnapshots, type Holding, type Snapshot } from "@/lib/savings";
-import { categoryOf, holdingValue, monthOf, shareTotal, shiftMonth, withFdValues } from "@/lib/savingsMath";
+import { savingAccounts, type MoneyData } from "@/lib/money/moneyNow";
+import { editSnapshots, type Holding, type Snapshot } from "@/lib/money/savings";
+import { categoryOf, holdingValue, monthOf, shareTotal, shiftMonth, withFdValues } from "@/lib/money/savingsMath";
 import { MoneyShell } from "../../shared";
 import { Btn, Card, Muted } from "../../ui";
 import { useLaptop, useMoney } from "../../useMoney";

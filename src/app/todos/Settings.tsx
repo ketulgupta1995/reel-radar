@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { logout } from "@/components/LogoutButton";
-import { exportPlanner, importPlanner } from "@/lib/plannerBackup";
-import { DEFAULT_CHECKS, REMINDER_LEADS, validChecks } from "@/lib/reminders";
-import { BIN_DAYS, loadBin, restoreFromBin, syncBin, type BinItem } from "@/lib/todos";
+import { exportPlanner, importPlanner } from "@/lib/todos/plannerBackup";
+import { DEFAULT_CHECKS, REMINDER_LEADS, validChecks } from "@/lib/todos/reminders";
+import { BIN_DAYS, loadBin, restoreFromBin, syncBin, type BinItem } from "@/lib/todos/todos";
 import {
   MAX_LOG_ITEMS,
   MAX_TAGS,
@@ -27,8 +27,8 @@ import {
   type LogItemDef,
   type LogTarget,
   type TagDef,
-} from "@/lib/plannerSettings";
-import { WEEK_ORDER, dayList, targetLabel } from "@/lib/plannerHabits";
+} from "@/lib/todos/plannerSettings";
+import { WEEK_ORDER, dayList, targetLabel } from "@/lib/todos/plannerHabits";
 import { fmtTime, formatDate, fromInputTime, toInputTime } from "./planner";
 import { Templates, type Reminders } from "./Tools";
 import type { ThemeChoice } from "./theme";

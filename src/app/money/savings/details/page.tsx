@@ -1,8 +1,8 @@
 "use client";
 
-import { inflationOf, savingAccounts, slabTax } from "@/lib/moneyNow";
-import { liquidity, placesOf, type Place } from "@/lib/savingsAnalytics";
-import { changeByAmount, fyInterest, growthTable, monthOf, rateBars, realRate, taxDue, tdsEstimate } from "@/lib/savingsMath";
+import { inflationOf, savingAccounts, slabTax } from "@/lib/money/moneyNow";
+import { liquidity, placesOf, type Place } from "@/lib/money/savingsAnalytics";
+import { changeByAmount, fyInterest, growthTable, monthOf, rateBars, realRate, taxDue, tdsEstimate } from "@/lib/money/savingsMath";
 import { MoneyShell } from "../../shared";
 import { Bar, Btn, COLORS, Card, Muted, Row, Rows } from "../../ui";
 import { useLaptop, useMoney } from "../../useMoney";

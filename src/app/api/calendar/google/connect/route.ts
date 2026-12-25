@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import { flushUsage } from "@/lib/docStore";
-import { authUrl, CALLBACK_PATH, STATE_COOKIE } from "@/lib/googleCalendar";
-import { readGoogleDoc } from "@/lib/googleCalendarDoc";
+import { authUrl, CALLBACK_PATH, STATE_COOKIE } from "@/lib/todos/googleCalendar";
+import { readGoogleDoc } from "@/lib/todos/googleCalendarDoc";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

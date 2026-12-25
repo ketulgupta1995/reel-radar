@@ -1,11 +1,11 @@
 import { flushUsage, readDoc, writeDoc } from "@/lib/docStore";
-import { BOOK_FILE_ID, MAX_PARTS, PART_BYTES, partKey } from "@/lib/bookParts";
+import { BOOK_FILE_ID, MAX_PARTS, PART_BYTES, partKey } from "@/lib/books/bookParts";
 
 export const dynamic = "force-dynamic";
 // A 1.5 MB piece can take a while to arrive on a slow phone connection.
 export const maxDuration = 30;
 
-// One piece of a book file stored online (see lib/bookParts.ts): the doc "bookfile-<id>-<n>" holding
+// One piece of a book file stored online (see lib/books/bookParts.ts): the doc "bookfile-<id>-<n>" holding
 // { data (base64), of (pieces in the whole file), at }. Pieces never change, so a device caches each for good.
 
 type Stored = { data: string; of: number; at: number };

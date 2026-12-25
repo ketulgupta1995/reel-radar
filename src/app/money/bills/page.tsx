@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { valueOf } from "@/lib/money";
-import { notABill } from "@/lib/moneyActions";
-import { billGuess, billIdeas, priceChanges, salaryDay, type BillIdea } from "@/lib/moneyNow";
-import { clearTick, setTick, type Recurring } from "@/lib/savings";
-import { monthOf, monthlyPlan, paidState, recurringChecklist, type RecurringRow } from "@/lib/savingsMath";
+import { valueOf } from "@/lib/money/money";
+import { notABill } from "@/lib/money/moneyActions";
+import { billGuess, billIdeas, priceChanges, salaryDay, type BillIdea } from "@/lib/money/moneyNow";
+import { clearTick, setTick, type Recurring } from "@/lib/money/savings";
+import { monthOf, monthlyPlan, paidState, recurringChecklist, type RecurringRow } from "@/lib/money/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { Btn, Card, Muted, Row, Rows } from "../ui";

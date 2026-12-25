@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { MovieStats, Period, PersonRow, computeStats, yearsOf } from "@/lib/movieStats";
-import { Format, Region } from "@/lib/taste";
+import { MovieStats, Period, PersonRow, computeStats, yearsOf } from "@/lib/reel-radar/movieStats";
+import { Format, Region } from "@/lib/reel-radar/taste";
 import { Segment, chipClass } from "../ui";
 import { useLaptop, useMovies } from "../movies";
 

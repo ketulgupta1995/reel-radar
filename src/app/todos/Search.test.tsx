@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
-import { addItem, addList } from "@/lib/lists";
-import { MAX_TASK_HITS } from "@/lib/plannerSearch";
-import { addGoal, setGoalDone, loadGoals } from "@/lib/plannerSettings";
-import { saveDailyTasks, saveTodos, updateDayLog, type Todo } from "@/lib/todos";
+import { addItem, addList } from "@/lib/todos/lists";
+import { MAX_TASK_HITS } from "@/lib/todos/plannerSearch";
+import { addGoal, setGoalDone, loadGoals } from "@/lib/todos/plannerSettings";
+import { saveDailyTasks, saveTodos, updateDayLog, type Todo } from "@/lib/todos/todos";
 
 import { Search } from "./Search";
 

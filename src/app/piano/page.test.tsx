@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { installFakeAudio } from "@/test/audio";
 import { fakeMidi, uninstallMidi } from "@/test/midi";
-import { saveDrillSettings, saveSession } from "@/lib/pianoData";
-import { DrillRecord } from "@/lib/pianoDrill";
-import { SessionState, completeStep, finish, loadToday, newState, saveToday } from "@/lib/pianoSessionState";
-import { plan } from "@/lib/pianoSession";
-import { loadSettings } from "@/lib/pianoData";
+import { saveDrillSettings, saveSession } from "@/lib/piano/pianoData";
+import { DrillRecord } from "@/lib/piano/pianoDrill";
+import { SessionState, completeStep, finish, loadToday, newState, saveToday } from "@/lib/piano/pianoSessionState";
+import { plan } from "@/lib/piano/pianoSession";
+import { loadSettings } from "@/lib/piano/pianoData";
 import PianoLayout from "./layout";
 import PianoHome from "./page";
 

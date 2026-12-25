@@ -1,8 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { disablePush } from "@/lib/push";
-import { forgetShared } from "@/lib/sharedFiles";
+import { disablePush } from "@/lib/todos/push";
+import { forgetShared } from "@/lib/money/sharedFiles";
 
 export async function logout() {
   await disablePush(); // needs the session; a signed-out device shouldn't get task names

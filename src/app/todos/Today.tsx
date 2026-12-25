@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, keepFocusing, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, startFocus, startWithHelp, stopFocus, toggleTodo, type Todo } from "@/lib/todos";
-import { checkInLeft, checkInOpen, dayLine, leftFromEarlier, leftoverHidden, todayCard, withOffers, type LineItem } from "@/lib/plannerToday";
-import { habitsDone } from "@/lib/plannerHabits";
-import { canAutoSchedule, dayWindow } from "@/lib/autoSchedule";
-import { addGoalTask, goalRowState, removeGoalTasks, setGoalRowState } from "@/lib/goalSteps";
-import { busyOf, placeNudges, type PlacedNudge } from "@/lib/goalWork";
-import { useLogItems, type Goal } from "@/lib/plannerSettings";
+import { addTodo, clearCompletedTodos, DEFAULT_DURATION, deleteTodo, importCalendarEvents, keepFocusing, loadTodos, scheduleTodo, moveTodoToDate, reorderTodo, restoreTodo, shiftDate, startFocus, startWithHelp, stopFocus, toggleTodo, type Todo } from "@/lib/todos/todos";
+import { checkInLeft, checkInOpen, dayLine, leftFromEarlier, leftoverHidden, todayCard, withOffers, type LineItem } from "@/lib/todos/plannerToday";
+import { habitsDone } from "@/lib/todos/plannerHabits";
+import { canAutoSchedule, dayWindow } from "@/lib/todos/autoSchedule";
+import { addGoalTask, goalRowState, removeGoalTasks, setGoalRowState } from "@/lib/todos/goalSteps";
+import { busyOf, placeNudges, type PlacedNudge } from "@/lib/todos/goalWork";
+import { useLogItems, type Goal } from "@/lib/todos/plannerSettings";
 import { clampStart, clock12, fmtDuration, fmtTime, fromInputTime, getRelativeDateLabel, useLaptop, useMedia } from "./planner";
 import { AddBox, type Destination, type Shared } from "./AddBox";
 import type { NewTaskStart } from "./NewTask";

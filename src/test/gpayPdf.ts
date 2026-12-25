@@ -2,7 +2,7 @@ import { deflateSync } from "zlib";
 
 // Builds small PDFs laid out like a Google Pay transaction statement (Flate-compressed pages, a
 // Type0 font with a ToUnicode map, one hex string per word) or a Paytm statement (the same, with
-// literal strings), for tests of lib/gpayStatement.ts and lib/paytmStatement.ts.
+// literal strings), for tests of lib/money/gpayStatement.ts and lib/money/paytmStatement.ts.
 
 export type FakeRow = {
   day: string; // "01 Oct, 2026"

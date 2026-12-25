@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import { SALARY_BANK, button, card, endPage, openPage, savedSavings, seedMoney } from "@/test/moneyPage";
-import type { Holding, Snapshot } from "@/lib/savings";
+import type { Holding, Snapshot } from "@/lib/money/savings";
 import RecordPage from "./page";
 
 const push = vi.hoisted(() => vi.fn());

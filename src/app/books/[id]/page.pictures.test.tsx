@@ -3,14 +3,14 @@
 import { IDBFactory } from "fake-indexeddb";
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { addUpload, savePosition } from "@/lib/books";
+import { addUpload, savePosition } from "@/lib/books/books";
 import { epubFile } from "@/test/epub";
 import { routeFetch } from "@/test/pages";
 import { FakeAudio, resetVoice, voice } from "@/test/bookPlayer";
 
 const nav = vi.hoisted(() => ({ params: { id: "" } as Record<string, string> }));
 vi.mock("next/navigation", () => ({ useParams: () => nav.params }));
-vi.mock("@/lib/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
+vi.mock("@/lib/books/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
 
 import BookPage from "./page";
 

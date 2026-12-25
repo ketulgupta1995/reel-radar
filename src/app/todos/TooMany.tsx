@@ -1,9 +1,9 @@
 "use client";
 
-import { goalArea } from "@/lib/goals";
-import { smaller, targetLabel, weeklyNeed, type Load } from "@/lib/goalWork";
-import type { Goal } from "@/lib/plannerSettings";
-import { getTodayDate } from "@/lib/todos";
+import { goalArea } from "@/lib/todos/goals";
+import { smaller, targetLabel, weeklyNeed, type Load } from "@/lib/todos/goalWork";
+import type { Goal } from "@/lib/todos/plannerSettings";
+import { getTodayDate } from "@/lib/todos/todos";
 import { Choice } from "./GoalSource";
 import { fmtDuration, formatShortDate } from "./planner";
 

@@ -21,13 +21,13 @@ import {
   type FocusSession,
   type OverdueTodo,
   type Todo,
-} from "@/lib/todos";
-import { LINKS_EVENT, refreshGoalLinks } from "@/lib/goalLinks";
-import { goalAsks, NO_GOAL_ASKS, settleStages, type GoalAsks } from "@/lib/goalSteps";
-import { computeGoalProgress } from "@/lib/plannerInsights";
-import { wantsStep } from "@/lib/goalProgress";
-import { weekStart } from "@/lib/plannerStats";
-import { activeGoals, setGoalStage, useGoals, useTags, type Goal } from "@/lib/plannerSettings";
+} from "@/lib/todos/todos";
+import { LINKS_EVENT, refreshGoalLinks } from "@/lib/todos/goalLinks";
+import { goalAsks, NO_GOAL_ASKS, settleStages, type GoalAsks } from "@/lib/todos/goalSteps";
+import { computeGoalProgress } from "@/lib/todos/plannerInsights";
+import { wantsStep } from "@/lib/todos/goalProgress";
+import { weekStart } from "@/lib/todos/plannerStats";
+import { activeGoals, setGoalStage, useGoals, useTags, type Goal } from "@/lib/todos/plannerSettings";
 
 export type Attention = { due: OverdueTodo[]; overdue: OverdueTodo[]; yesterday: Todo[]; stuck: Goal[]; goals: GoalAsks };
 const NO_ATTENTION: Attention = { due: [], overdue: [], yesterday: [], stuck: [], goals: NO_GOAL_ASKS };

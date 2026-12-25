@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { PianoKeyboard, keyLayout } from "@/components/PianoKeyboard";
-import { KeyboardRange, keyboardRange } from "@/lib/pianoKeyboardRange";
+import { KeyboardRange, keyboardRange } from "@/lib/piano/pianoKeyboardRange";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { usePiano } from "./PianoProvider";
 

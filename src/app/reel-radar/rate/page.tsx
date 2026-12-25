@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { setReaction } from "@/lib/library";
-import { genreName } from "@/lib/genres";
-import { matchesRegion } from "@/lib/taste";
+import { setReaction } from "@/lib/reel-radar/library";
+import { genreName } from "@/lib/reel-radar/genres";
+import { matchesRegion } from "@/lib/reel-radar/taste";
 import { Reaction, Title, keyOf } from "@/types/title";
 import { Icon } from "../Icon";
 import { Poster } from "../Poster";

@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { recentRecords, recentSessions } from "@/lib/pianoData";
-import { STREAK_MIN_MS, minutesOf, streak, todayMs } from "@/lib/pianoLog";
-import { todayNoteSpeed } from "@/lib/pianoNoteSpeed";
-import { swap } from "@/lib/pianoSession";
-import { SessionState, allCards, completeStep, finish, isDone, roundDone, withSwap } from "@/lib/pianoSessionState";
+import { recentRecords, recentSessions } from "@/lib/piano/pianoData";
+import { STREAK_MIN_MS, minutesOf, streak, todayMs } from "@/lib/piano/pianoLog";
+import { todayNoteSpeed } from "@/lib/piano/pianoNoteSpeed";
+import { swap } from "@/lib/piano/pianoSession";
+import { SessionState, allCards, completeStep, finish, isDone, roundDone, withSwap } from "@/lib/piano/pianoSessionState";
 import { Results } from "../Results";
 import { StepRunner } from "./StepRunner";
 import { TodayCard, useTodaySession } from "./TodayCard";
@@ -14,7 +14,7 @@ import { BackLink } from "@/components/AppFrame";
 
 // Today's practice: the plan with Swap and Start (or Resume) on a plain page (the home's Start opens it already running); each step then runs on its own stage.
 // A round ends on "Practice more?" with its results: Practice more plans and runs another 10-minute round, Finish ends
-// the session on the combined results of every round. State lives in localStorage for the day (lib/pianoSessionState.ts).
+// the session on the combined results of every round. State lives in localStorage for the day (lib/piano/pianoSessionState.ts).
 export default function PracticePage() {
   const { state, update, more } = useTodaySession();
   const [running, setRunning] = useState(false);

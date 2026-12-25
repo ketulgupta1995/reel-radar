@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import { SHARED_TEXT_KEY } from "@/lib/articleUrl";
+import { SHARED_TEXT_KEY } from "@/lib/books/articleUrl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { jsonResponse } from "@/test/fixtures";
 import { requests, routeFetch } from "@/test/pages";
-import { loadChecks } from "@/lib/push";
-import { addItem, addList, loadItems } from "@/lib/lists";
-import { addGoal, allLogItems, loadGoals, saveEvent, setGoalArchived, setLogRemind, waterGoal } from "@/lib/plannerSettings";
-import { addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
+import { loadChecks } from "@/lib/todos/push";
+import { addItem, addList, loadItems } from "@/lib/todos/lists";
+import { addGoal, allLogItems, loadGoals, saveEvent, setGoalArchived, setLogRemind, waterGoal } from "@/lib/todos/plannerSettings";
+import { addTodo, loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos/todos";
 import { T, Y, todo, at, open, tasks, line, heading, showTools, flashed, FakeNotification, resetNotifications, weekDrag } from "@/test/planner";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));

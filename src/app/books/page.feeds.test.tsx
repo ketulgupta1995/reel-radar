@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { jsonResponse } from "@/test/fixtures";
 import { routeFetch } from "@/test/pages";
-import { loadLibrary } from "@/lib/books";
-import { followFeed, loadFeeds } from "@/lib/booksDoc";
-import { SHARED_TEXT_KEY } from "@/lib/articleUrl";
+import { loadLibrary } from "@/lib/books/books";
+import { followFeed, loadFeeds } from "@/lib/books/booksDoc";
+import { SHARED_TEXT_KEY } from "@/lib/books/articleUrl";
 import BooksPage from "./page";
 
 configure({ asyncUtilTimeout: 5000 });

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadLists, searchItems, syncLists } from "@/lib/lists";
-import { loadGoals } from "@/lib/plannerSettings";
-import { MAX_TASK_HITS, searchNotes, searchTasks } from "@/lib/plannerSearch";
-import { loadAllDayLogs, loadAllTodos, loadDailyTasks, syncAllPlanner } from "@/lib/todos";
+import { loadLists, searchItems, syncLists } from "@/lib/todos/lists";
+import { loadGoals } from "@/lib/todos/plannerSettings";
+import { MAX_TASK_HITS, searchNotes, searchTasks } from "@/lib/todos/plannerSearch";
+import { loadAllDayLogs, loadAllTodos, loadDailyTasks, syncAllPlanner } from "@/lib/todos/todos";
 import { formatDate, formatShortDate } from "./planner";
 
 const ROW = "block w-full rounded-[12px] bg-bf-s1 px-3 py-2.5 text-left text-sm hover:ring-2 hover:ring-bf-ink";

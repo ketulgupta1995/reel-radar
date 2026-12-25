@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { flushUsage } from "@/lib/docStore";
-import { CALLBACK_PATH, exchangeCode, listCalendars, STATE_COOKIE } from "@/lib/googleCalendar";
-import { readGoogleDoc, writeGoogleDoc } from "@/lib/googleCalendarDoc";
+import { CALLBACK_PATH, exchangeCode, listCalendars, STATE_COOKIE } from "@/lib/todos/googleCalendar";
+import { readGoogleDoc, writeGoogleDoc } from "@/lib/todos/googleCalendarDoc";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

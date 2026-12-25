@@ -1,4 +1,4 @@
-import { MAX_AMOUNT } from "@/lib/savingsLimits";
+import { MAX_AMOUNT } from "@/lib/money/savingsLimits";
 // Amounts typed or shown in Indian format ("3,21,560").
 
 /** Read typed text as a non-negative amount: commas, spaces and ₹ are ignored; anything else is null. */

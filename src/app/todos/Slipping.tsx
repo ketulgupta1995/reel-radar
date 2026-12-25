@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SLIPPING_AFTER, postponeCount, type Todo } from "@/lib/todos";
+import { SLIPPING_AFTER, postponeCount, type Todo } from "@/lib/todos/todos";
 
 // Shown on a task that keeps getting pushed back: stop carrying it, or make it smaller.
 export function SlippingHint({ todo, onDrop, onAddStep }: { todo: Todo; onDrop: () => void; onAddStep: (text: string) => void }) {

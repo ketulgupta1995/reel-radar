@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { inflationOf, slabTax } from "@/lib/moneyNow";
-import { archiveHolding, deleteHolding, setFdEnding, unarchiveHolding } from "@/lib/savings";
-import { TDS_LIMIT, afterTax, fdReport, holdingHistory, monthOf, rateHistory, realRate, renewalPrompts, tdsNote } from "@/lib/savingsMath";
+import { inflationOf, slabTax } from "@/lib/money/moneyNow";
+import { archiveHolding, deleteHolding, setFdEnding, unarchiveHolding } from "@/lib/money/savings";
+import { TDS_LIMIT, afterTax, fdReport, holdingHistory, monthOf, rateHistory, realRate, renewalPrompts, tdsNote } from "@/lib/money/savingsMath";
 import { AccountForm } from "../../../AccountForm";
 import { MoneyShell, Sheet } from "../../../shared";
 import { Big, Btn, Card, Confirm, Kicker, Muted, Switch, TextLink, Tile } from "../../../ui";

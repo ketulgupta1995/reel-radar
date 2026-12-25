@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { valueOf, type CategoryId } from "@/lib/money";
-import { usualBy, type MoneyData } from "@/lib/moneyNow";
-import { MAX_NAME } from "@/lib/savingsLimits";
-import { deleteRecurring, saveRecurring, type Recurring } from "@/lib/savings";
-import { leftOverWith, monthOf } from "@/lib/savingsMath";
+import { valueOf, type CategoryId } from "@/lib/money/money";
+import { usualBy, type MoneyData } from "@/lib/money/moneyNow";
+import { MAX_NAME } from "@/lib/money/savingsLimits";
+import { deleteRecurring, saveRecurring, type Recurring } from "@/lib/money/savings";
+import { leftOverWith, monthOf } from "@/lib/money/savingsMath";
 import { formatAmount, parseAmount } from "../savings/amount";
 import { Btn, Chips, Confirm, Field, SelectField } from "../ui";
 import { rs } from "../format";

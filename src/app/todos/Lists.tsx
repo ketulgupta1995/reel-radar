@@ -30,10 +30,10 @@ import {
   useListsSync,
   type ListItem,
   type RememberList,
-} from "@/lib/lists";
-import { getTodayDate, syncPlanner } from "@/lib/todos";
+} from "@/lib/todos/lists";
+import { getTodayDate, syncPlanner } from "@/lib/todos/todos";
 import { getRelativeDateLabel } from "./planner";
-import { MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, isPhoto, shrinkImage, uploadMedia, type MediaRef } from "@/lib/media";
+import { MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, isPhoto, shrinkImage, uploadMedia, type MediaRef } from "@/lib/todos/media";
 import { MediaStrip, VoiceButton } from "./media";
 import { Arrange, DropLine, OrderHandle } from "./Arrange";
 import { moveBefore, moveBy, useListReorder, type ListReorder } from "./useListReorder";

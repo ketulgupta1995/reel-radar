@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { MoneyIcon } from "./MoneyIcon";
-import type { CategoryId } from "@/lib/money";
+import type { CategoryId } from "@/lib/money/money";
 
 describe("MoneyIcon", () => {
   it("draws a category's icon, and the box for an id it doesn't know", () => {

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ME, monthOf, peopleOf, type CategoryId, type Txn } from "@/lib/money";
-import { monthFlow, priceChanges, type MoneyData, type MonthFlow } from "@/lib/moneyNow";
-import { monthPlan } from "@/lib/moneyPlan";
+import { ME, monthOf, peopleOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { monthFlow, priceChanges, type MoneyData, type MonthFlow } from "@/lib/money/moneyNow";
+import { monthPlan } from "@/lib/money/moneyPlan";
 import { EditPayment } from "../../EditPayment";
 import { MoneyShell, Sheet } from "../../shared";
 import { Bar, COLORS, Card, Muted, Rows, SplitBar, TextLink } from "../../ui";

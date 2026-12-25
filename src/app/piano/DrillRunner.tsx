@@ -1,11 +1,11 @@
 "use client";
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { DrillDef, DrillItem, DrillRecord, DrillRound, HINT_AFTER_MS, ROUND_MS, Summary, lastRoundAvgMs, statsFrom } from "@/lib/pianoDrill";
-import { NoteSpeed, todayNoteSpeed } from "@/lib/pianoNoteSpeed";
-import { drillSettings, loadSettings, newSessionId, recentSessions, saveDrillSettings, saveSession } from "@/lib/pianoData";
-import { noteName, noteOctave } from "@/lib/pianoMidi";
-import { TouchSample, TouchStats, touchStats } from "@/lib/pianoTouch";
+import { DrillDef, DrillItem, DrillRecord, DrillRound, HINT_AFTER_MS, ROUND_MS, Summary, lastRoundAvgMs, statsFrom } from "@/lib/piano/pianoDrill";
+import { NoteSpeed, todayNoteSpeed } from "@/lib/piano/pianoNoteSpeed";
+import { drillSettings, loadSettings, newSessionId, recentSessions, saveDrillSettings, saveSession } from "@/lib/piano/pianoData";
+import { noteName, noteOctave } from "@/lib/piano/pianoMidi";
+import { TouchSample, TouchStats, touchStats } from "@/lib/piano/pianoTouch";
 import { KeyboardStatus } from "./KeyboardStatus";
 import { Results } from "./Results";
 import { usePiano } from "./PianoProvider";

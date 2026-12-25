@@ -3,9 +3,9 @@
 // Pieces the Your money screens share.
 
 import { useState, type ReactNode } from "react";
-import { inflationOf, slabTax, type KeptRow, type MoneyData } from "@/lib/moneyNow";
-import { archiveHolding, confirmFdRate, renewHolding, setFdEnding, type Holding } from "@/lib/savings";
-import { afterTax, fdMatured, fdRate, termEnd, type RenewalPrompt } from "@/lib/savingsMath";
+import { inflationOf, slabTax, type KeptRow, type MoneyData } from "@/lib/money/moneyNow";
+import { archiveHolding, confirmFdRate, renewHolding, setFdEnding, type Holding } from "@/lib/money/savings";
+import { afterTax, fdMatured, fdRate, termEnd, type RenewalPrompt } from "@/lib/money/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
 import { Bar, Btn, COLORS, Card, Field } from "../ui";
 import { day, dayYear, rs } from "../format";

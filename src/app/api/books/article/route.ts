@@ -1,6 +1,6 @@
 import { lookup } from "dns/promises";
 import { isIP } from "net";
-import { cleanArticleUrl, isPrivateAddress } from "@/lib/articleUrl";
+import { cleanArticleUrl, isPrivateAddress } from "@/lib/books/articleUrl";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -10,7 +10,7 @@ export const maxDuration = 15;
 // given, so: http(s) only, never to private, local or link-local addresses (checked on every redirect,
 // after resolving the name), at most MAX_HOPS redirects, a time limit and a size limit, HTML only.
 // The HTML goes back as a JSON string and is never served as a page. With &feed=1 (a site to follow,
-// lib/feeds.ts) XML and plain text are let through too, since that is how feeds are sent.
+// lib/books/feeds.ts) XML and plain text are let through too, since that is how feeds are sent.
 
 const MAX_HOPS = 4;
 const MAX_BYTES = 3_000_000;

@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CALLBACK_PATH } from "@/lib/googleCalendar";
-import { tagLabel, useTags } from "@/lib/plannerSettings";
+import { CALLBACK_PATH } from "@/lib/todos/googleCalendar";
+import { tagLabel, useTags } from "@/lib/todos/plannerSettings";
 import { CalendarSync, clearCalendarCache } from "./CalendarLink";
 
 // Settings › Google Calendar, the sign-in: paste the OAuth client's ID and secret (kept encrypted on the server),

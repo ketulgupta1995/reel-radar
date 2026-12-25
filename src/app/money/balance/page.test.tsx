@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { SALARY_BANK, TODAY, button, card, endPage, goTo, openPage, savedSavings, savedTxns, seedMoney } from "@/test/moneyPage";
 import { at, bank, upi } from "@/test/money";
-import { CASH_ID } from "@/lib/savings";
+import { CASH_ID } from "@/lib/money/savings";
 import BalancePage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/balance" }));

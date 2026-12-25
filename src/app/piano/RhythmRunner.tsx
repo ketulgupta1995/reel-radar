@@ -1,8 +1,8 @@
 "use client";
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { drillSettings, loadSettings, newSessionId, recentSessions, saveDrillSettings, saveSession } from "@/lib/pianoData";
-import { DrillRecord, ROUND_MS, statsFrom } from "@/lib/pianoDrill";
+import { drillSettings, loadSettings, newSessionId, recentSessions, saveDrillSettings, saveSession } from "@/lib/piano/pianoData";
+import { DrillRecord, ROUND_MS, statsFrom } from "@/lib/piano/pianoDrill";
 import {
   BEATS_PER_BAR,
   DEFAULT_BPM,
@@ -15,9 +15,9 @@ import {
   RunResult,
   WINDOW_STEPS,
   barMs,
-} from "@/lib/pianoRhythm";
-import { Beat, MAX_BPM, MIN_BPM, Scheduler, clampBpm, createScheduler } from "@/lib/pianoTiming";
-import { loadLatencyMs } from "@/lib/pianoTimingSettings";
+} from "@/lib/piano/pianoRhythm";
+import { Beat, MAX_BPM, MIN_BPM, Scheduler, clampBpm, createScheduler } from "@/lib/piano/pianoTiming";
+import { loadLatencyMs } from "@/lib/piano/pianoTimingSettings";
 import { KeyboardStatus } from "./KeyboardStatus";
 import { Results } from "./Results";
 import { usePiano } from "./PianoProvider";

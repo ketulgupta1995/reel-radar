@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { trackListening } from "@/lib/listenClock";
-import { commitPosition } from "@/lib/booksDoc";
-import { sendToPlanner } from "@/lib/booksPlanner";
-import { Section, formatDuration, loadSections } from "@/lib/librivox";
+import { trackListening } from "@/lib/books/listenClock";
+import { commitPosition } from "@/lib/books/booksDoc";
+import { sendToPlanner } from "@/lib/books/booksPlanner";
+import { Section, formatDuration, loadSections } from "@/lib/books/librivox";
 import { useWakeLock } from "@/lib/useWakeLock";
-import { RATES } from "@/lib/player";
+import { RATES } from "@/lib/books/player";
 
 // Plays a LibriVox recording one section at a time, straight from archive.org. Sections don't line up with
 // the book's chapters, and the recording has no sentence timings, so only the section is tracked.

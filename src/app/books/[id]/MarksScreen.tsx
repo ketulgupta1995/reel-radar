@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Mark } from "@/lib/booksDoc";
-import type { ParsedBook } from "@/lib/epub";
+import type { Mark } from "@/lib/books/booksDoc";
+import type { ParsedBook } from "@/lib/books/epub";
 import { useMinWidth } from "../useMinWidth";
 import { agoLabel, chip, label } from "./ui";
 

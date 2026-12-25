@@ -1,5 +1,5 @@
 import { deleteDocs, flushUsage, listMedia } from "@/lib/docStore";
-import { MAX_DELETE, MEDIA_ID } from "@/lib/media";
+import { MAX_DELETE, MEDIA_ID } from "@/lib/todos/media";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 10;

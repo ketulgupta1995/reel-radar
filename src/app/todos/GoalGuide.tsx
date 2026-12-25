@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { spreadStages, suggestStages } from "@/lib/goalCoach";
-import { goalContext } from "@/lib/goalSteps";
-import { loadWith, smaller, type Load } from "@/lib/goalWork";
-import { BOOKS_SOURCE, cleanPlan, GOAL_AREAS, GOAL_KINDS, goalArea, goalYear, planProblem, quarterEnd, SAVINGS_SOURCE, SPENDING_SOURCE, WEIGHT_SOURCE, type GoalExample, type GoalKind, type GoalPlan, type GoalStage, type GoalWork } from "@/lib/goals";
-import { activeGoals, addGoal, updateGoal, useLogItems, type Goal } from "@/lib/plannerSettings";
-import { parseQuickAdd } from "@/lib/quickAdd";
-import { addTodo, getTodayDate, shiftDate, syncPlanner } from "@/lib/todos";
+import { spreadStages, suggestStages } from "@/lib/todos/goalCoach";
+import { goalContext } from "@/lib/todos/goalSteps";
+import { loadWith, smaller, type Load } from "@/lib/todos/goalWork";
+import { BOOKS_SOURCE, cleanPlan, GOAL_AREAS, GOAL_KINDS, goalArea, goalYear, planProblem, quarterEnd, SAVINGS_SOURCE, SPENDING_SOURCE, WEIGHT_SOURCE, type GoalExample, type GoalKind, type GoalPlan, type GoalStage, type GoalWork } from "@/lib/todos/goals";
+import { activeGoals, addGoal, updateGoal, useLogItems, type Goal } from "@/lib/todos/plannerSettings";
+import { parseQuickAdd } from "@/lib/todos/quickAdd";
+import { addTodo, getTodayDate, shiftDate, syncPlanner } from "@/lib/todos/todos";
 import { GoalSource, type SourceDraft } from "./GoalSource";
 import { firstSteps, StepIdeas } from "./GoalSteps";
 import { Icon } from "./Icon";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { isBlack, noteName, noteOctave } from "@/lib/pianoMidi";
+import { isBlack, noteName, noteOctave } from "@/lib/piano/pianoMidi";
 
 const W = 24; // white key width in viewBox units
 const H = 100;

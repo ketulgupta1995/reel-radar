@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { loadSettings, recentRecords, saveMilestones, usePianoSync } from "@/lib/pianoData";
-import { MILESTONES, newlyMet } from "@/lib/pianoMilestones";
-import { LibraryRow, libraryRows } from "@/lib/pianoLibrary";
-import { minutesOf, streak, todayMs } from "@/lib/pianoLog";
-import { swap } from "@/lib/pianoSession";
-import { isDone, withSwap } from "@/lib/pianoSessionState";
+import { loadSettings, recentRecords, saveMilestones, usePianoSync } from "@/lib/piano/pianoData";
+import { MILESTONES, newlyMet } from "@/lib/piano/pianoMilestones";
+import { LibraryRow, libraryRows } from "@/lib/piano/pianoLibrary";
+import { minutesOf, streak, todayMs } from "@/lib/piano/pianoLog";
+import { swap } from "@/lib/piano/pianoSession";
+import { isDone, withSwap } from "@/lib/piano/pianoSessionState";
 import { KeyboardStatus } from "./KeyboardStatus";
 import { TodayCard, useTodaySession } from "./practice/TodayCard";
 
-const GOAL = 10; // minutes a day that count toward the streak (lib/pianoLog.ts)
+const GOAL = 10; // minutes a day that count toward the streak (lib/piano/pianoLog.ts)
 const TOOLS = [
   { href: "/piano/play", title: "Free play", text: "Press keys and see their names" },
   { href: "/piano/metronome", title: "Metronome", text: "Click, count-in, tap-along" },

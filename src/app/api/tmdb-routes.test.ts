@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mk } from "@/test/fixtures";
 
-vi.mock("@/lib/tmdb", () => ({
+vi.mock("@/lib/reel-radar/tmdb", () => ({
   discover: vi.fn(),
   search: vi.fn(),
   searchPeople: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock("@/lib/tmdb", () => ({
   genreList: (type: string) => [{ id: type === "movie" ? 28 : 10759, name: "Action" }],
 }));
 
-import * as tmdb from "@/lib/tmdb";
+import * as tmdb from "@/lib/reel-radar/tmdb";
 import { GET as discoverRoute } from "./discover/route";
 import { GET as searchRoute } from "./search/route";
 import { GET as titleRoute } from "./title/route";

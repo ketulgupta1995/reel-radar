@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState } from "react";
-import type { Saying } from "@/lib/sayings";
-import { deleteModels, forgetOwnModel, saveModelFiles } from "@/lib/neuralVoices";
-import { sortModelFiles } from "@/lib/voiceTest";
-import type { RecordingChoice } from "@/lib/booksDoc";
-import { Recording, formatDuration } from "@/lib/librivox";
-import { ReadingPrefs, SPACINGS, Spacing, TEXT_SIZES, THEMES, Theme, WIDTHS, Width } from "@/lib/readingPrefs";
-import type { usePlayer } from "@/lib/usePlayer";
+import type { Saying } from "@/lib/books/sayings";
+import { deleteModels, forgetOwnModel, saveModelFiles } from "@/lib/books/neuralVoices";
+import { sortModelFiles } from "@/lib/books/voiceTest";
+import type { RecordingChoice } from "@/lib/books/booksDoc";
+import { Recording, formatDuration } from "@/lib/books/librivox";
+import { ReadingPrefs, SPACINGS, Spacing, TEXT_SIZES, THEMES, Theme, WIDTHS, Width } from "@/lib/books/readingPrefs";
+import type { usePlayer } from "@/lib/books/usePlayer";
 import { chip, label, select } from "./ui";
 
 const WIDTH_NAMES: Record<Width, string> = { narrow: "Narrow", medium: "Medium", wide: "Wide" };

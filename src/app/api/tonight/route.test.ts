@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mk } from "@/test/fixtures";
 
-vi.mock("@/lib/tmdb", () => ({ detail: vi.fn(), discover: vi.fn(), getRecommendations: vi.fn() }));
+vi.mock("@/lib/reel-radar/tmdb", () => ({ detail: vi.fn(), discover: vi.fn(), getRecommendations: vi.fn() }));
 
-import * as tmdb from "@/lib/tmdb";
-import { buildProfile } from "@/lib/taste";
+import * as tmdb from "@/lib/reel-radar/tmdb";
+import { buildProfile } from "@/lib/reel-radar/taste";
 import { POST } from "./route";
 import { Title } from "@/types/title";
 

@@ -7,7 +7,7 @@ import { epubFile, makeEpub } from "@/test/epub";
 import { opdsFeed } from "@/test/gutenberg";
 import { jsonResponse } from "@/test/fixtures";
 import { bytesResponse, resultsPage, textResponse } from "@/test/standardEbooks";
-import { addUpload, loadLibrary } from "@/lib/books";
+import { addUpload, loadLibrary } from "@/lib/books/books";
 import BooksPage from "./page";
 
 configure({ asyncUtilTimeout: 5000 });

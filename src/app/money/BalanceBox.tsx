@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { typeBalance } from "@/lib/moneyActions";
+import { typeBalance } from "@/lib/money/moneyActions";
 import { parseAmount } from "./savings/amount";
 import { Btn, Field } from "./ui";
 

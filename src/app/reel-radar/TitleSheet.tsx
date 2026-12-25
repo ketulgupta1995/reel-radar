@@ -14,8 +14,8 @@ import {
   setWatchedDate,
   statusOf,
   unwatch,
-} from "@/lib/library";
-import { genreName, languageName } from "@/lib/genres";
+} from "@/lib/reel-radar/library";
+import { genreName, languageName } from "@/lib/reel-radar/genres";
 import { Reaction, Title, keyOf } from "@/types/title";
 import { Icon } from "./Icon";
 import { Poster } from "./Poster";

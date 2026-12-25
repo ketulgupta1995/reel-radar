@@ -20,10 +20,10 @@ import {
   type DailyTask,
   type DayLog,
   type Todo,
-} from "@/lib/todos";
-import { computeMonth, heatLevel } from "@/lib/plannerInsights";
-import { weekStart } from "@/lib/plannerStats";
-import { activeLogItems, tagColor } from "@/lib/plannerSettings";
+} from "@/lib/todos/todos";
+import { computeMonth, heatLevel } from "@/lib/todos/plannerInsights";
+import { weekStart } from "@/lib/todos/plannerStats";
+import { activeLogItems, tagColor } from "@/lib/todos/plannerSettings";
 import { DAY_NAMES, HOUR_PX, SNAP, clampStart, fmtDuration, fmtTime, formatShortDate, getRelativeDateLabel, layoutBlocks, shiftMonth, snap, useBlockResize } from "./planner";
 
 export type CalendarView = "week" | "month";
