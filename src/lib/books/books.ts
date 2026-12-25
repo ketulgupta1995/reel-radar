@@ -261,11 +261,12 @@ export const errorText = (err: unknown) => (err instanceof EpubError || err inst
 // picked on this phone ("own"). `dialogue` reads quoted speech in a second voice (null = the same voice).
 // Older copies held a phone voice (`voiceURI`), which is ignored now, and no `dialogue`, which gets the
 // default. `skipClutter`: leave links and citations unread (on unless switched off).
+// `loud`: make the voice louder (off unless switched on). `rate` is for books without a speed of their own (bookRate).
 export type VoiceModel = "31m" | "own";
-export type VoicePrefs = { model: VoiceModel; voice: string; dialogue: string | null; rate: number; skipClutter: boolean };
+export type VoicePrefs = { model: VoiceModel; voice: string; dialogue: string | null; rate: number; skipClutter: boolean; loud: boolean };
 export const DEFAULT_VOICE = PHONON_VOICES[1].id; // Everly
 export const DEFAULT_DIALOGUE = PHONON_VOICES[6].id; // Hugh
-const defaultPrefs = (): VoicePrefs => ({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1, skipClutter: true });
+const defaultPrefs = (): VoicePrefs => ({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1, skipClutter: true, loud: false });
 const isVoice = (id: unknown): id is string => PHONON_VOICES.some((v) => v.id === id);
 
 export function loadVoicePrefs(): VoicePrefs {
@@ -277,6 +278,7 @@ export function loadVoicePrefs(): VoicePrefs {
       dialogue: p?.dialogue === null ? null : isVoice(p?.dialogue) ? p.dialogue : DEFAULT_DIALOGUE,
       rate: typeof p?.rate === "number" ? p.rate : 1,
       skipClutter: p?.skipClutter !== false,
+      loud: p?.loud === true,
     };
   } catch {
     return defaultPrefs();

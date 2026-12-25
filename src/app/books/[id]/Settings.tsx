@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react";
-import type { Saying } from "@/lib/books/sayings";
+import type { ScopedSaying } from "@/lib/books/sayings";
 import { deleteModels, forgetOwnModel, saveModelFiles } from "@/lib/books/neuralVoices";
 import { sortModelFiles } from "@/lib/books/voiceTest";
 import type { RecordingChoice } from "@/lib/books/booksDoc";
 import { Recording, formatDuration } from "@/lib/books/librivox";
 import { ReadingPrefs, SPACINGS, Spacing, TEXT_SIZES, THEMES, Theme, WIDTHS, Width } from "@/lib/books/readingPrefs";
 import type { usePlayer } from "@/lib/books/usePlayer";
-import { chip, label, select } from "./ui";
+import { chip, label, pick, select } from "./ui";
 
 const WIDTH_NAMES: Record<Width, string> = { narrow: "Narrow", medium: "Medium", wide: "Wide" };
 const THEME_NAMES: Record<Theme, string> = { app: "Default", sepia: "Sepia", paper: "Paper", night: "Night" };
@@ -230,27 +230,28 @@ function ModelFiles({ player }: { player: ReturnType<typeof usePlayer> }) {
 }
 
 /**
- * "Say it like" for one book: words the voice says your way (a name it gets wrong), each with a button to
- * hear it, and a form to add one. `draft` fills the form (from a word chip's "Say it differently").
+ * "Say it like": words the voice says your way (a name it gets wrong) in this book or in all books, each with
+ * a button to hear it, and a form to add one. `draft` fills the form (from a word chip's "Say it differently").
  */
 export function SayItLike(props: {
   title: string;
-  sayings: Saying[];
+  sayings: ScopedSaying[];
   draft: string;
-  onAdd: (word: string, say: string) => boolean;
-  onRemove: (word: string) => void;
+  onAdd: (word: string, say: string, all: boolean) => boolean;
+  onRemove: (saying: ScopedSaying) => void;
   onHear: (text: string) => void;
 }) {
   const { sayings, onAdd, onRemove, onHear } = props;
   const [word, setWord] = useState(props.draft);
   const [say, setSay] = useState("");
+  const [all, setAll] = useState(false); // the next word is for all books
   const [note, setNote] = useState("");
   useEffect(() => {
     if (props.draft) setWord(props.draft);
   }, [props.draft]);
   const add = () => {
-    if (!onAdd(word, say)) return setNote(word.trim() && say.trim() ? "That list is full." : "Fill in both: the word and how to say it.");
-    setNote(`The voice now says “${word.trim()}” as “${say.trim()}”.`);
+    if (!onAdd(word, say, all)) return setNote(word.trim() && say.trim() ? "That list is full." : "Fill in both: the word and how to say it.");
+    setNote(`The voice now says “${word.trim()}” as “${say.trim()}”${all ? " in all books" : ""}.`);
     setWord("");
     setSay("");
   };
@@ -264,20 +265,26 @@ export function SayItLike(props: {
   return (
     <section aria-label="Say it like" className="space-y-3 rounded-2xl bg-bf-s1 p-3">
       <div>
-        <span className={label}>Say it like · this book</span>
-        <p className="mt-1 text-[13px] text-bf-ink/65">The voice reads these words your way in {props.title}.</p>
+        <span className={label}>Say it like</span>
+        <p className="mt-1 text-[13px] text-bf-ink/65">The voice reads these words your way in {props.title}. Words marked “All” are said so in every book.</p>
       </div>
       {sayings.length > 0 && (
         <ul className="divide-y divide-bf-line/60 rounded-xl bg-bf-s2 px-3" aria-label="Words said your way">
           {sayings.map((s) => (
             <li key={s.word} className="flex min-h-14 items-center gap-2.5">
-              <span className="w-24 truncate text-[15px] font-extrabold">{s.word}</span>
-              <span aria-hidden className="text-bf-ink/55">→</span>
-              <span className="min-w-0 flex-1 truncate font-bfm text-sm text-gold">{s.say}</span>
+              {/* Two lines, so a phone has room for the word, how it is said and the tag. */}
+              <div className="min-w-0 flex-1 py-1.5">
+                <p className="truncate text-[15px] font-extrabold">{s.word}</p>
+                <p className="flex items-center gap-1.5 text-sm">
+                  <span aria-hidden className="text-bf-ink/55">→</span>
+                  <span className="min-w-0 truncate font-bfm text-gold">{s.say}</span>
+                  {s.all && <span className="shrink-0 rounded border border-bf-ink/20 px-1 text-[11px] font-semibold text-bf-ink/60">All</span>}
+                </p>
+              </div>
               <button onClick={() => onHear(s.say)} aria-label={`Hear ${s.word}`} className="flex h-10 w-10 items-center justify-center rounded-lg bg-bf-s1">
                 <Speaker />
               </button>
-              <button onClick={() => onRemove(s.word)} aria-label={`Stop saying ${s.word} differently`} className="h-10 rounded-lg px-2 text-[13px] font-bold text-bf-ink/65">
+              <button onClick={() => onRemove(s)} aria-label={`Stop saying ${s.word} differently`} className="h-10 rounded-lg px-2 text-[13px] font-bold text-bf-ink/65">
                 Remove
               </button>
             </li>
@@ -293,6 +300,13 @@ export function SayItLike(props: {
           <span className="block text-xs font-bold text-bf-ink/65">Say it as</span>
           <input value={say} onChange={(e) => setSay(e.target.value)} placeholder="e.g. BING-lee" className={field} />
         </label>
+      </div>
+      <div role="group" aria-label="Say it so in" className="grid grid-cols-2 gap-1.5">
+        {[false, true].map((v) => (
+          <button key={String(v)} onClick={() => setAll(v)} aria-pressed={all === v} className={pick(all === v)}>
+            {v ? "All books" : "This book"}
+          </button>
+        ))}
       </div>
       <div className="flex gap-2">
         <button onClick={() => say.trim() && onHear(say.trim())} disabled={!say.trim()} className="h-11 rounded-lg bg-bf-s2 px-3.5 text-sm font-extrabold disabled:opacity-50">

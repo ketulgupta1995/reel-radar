@@ -4,12 +4,12 @@ import type { RecentPlace } from "@/lib/books/recentPlaces";
 import { TRACK_ACTIONS, type TrackAction, type TrackButtons } from "@/lib/books/trackButtons";
 import { agoLabel, label, pick } from "./ui";
 
-/** The speed: − and + in small steps around the speed now, and the usual speeds to pick at once. */
-export function SpeedPicker({ rate, onRate, name }: { rate: number; onRate: (rate: number) => void; name: string }) {
+/** This book's speed: − and + in small steps, and common speeds to pick at once. When it isn't the usual speed, one button makes it so. */
+export function SpeedPicker({ rate, onRate, name, usual, onUsual }: { rate: number; onRate: (rate: number) => void; name: string; usual: number; onUsual: () => void }) {
   const small = "h-11 rounded-lg bg-bf-s2 text-lg font-black disabled:opacity-40";
   return (
     <div>
-      <span className={label}>Speed</span>
+      <span className={label}>Speed · this book</span>
       <div role="group" aria-label={name} className="mt-2 space-y-1.5">
         <div className="grid grid-cols-[56px_minmax(0,1fr)_56px] items-center gap-1.5">
           <button onClick={() => onRate(stepRate(rate, -1))} disabled={rate <= MIN_RATE} aria-label="A little slower" className={small}>
@@ -30,6 +30,14 @@ export function SpeedPicker({ rate, onRate, name }: { rate: number; onRate: (rat
           ))}
         </div>
       </div>
+      {rate !== usual && (
+        <p className="mt-1.5 text-[13px] text-bf-ink/65">
+          Books without their own speed play at {usual}×.{" "}
+          <button onClick={onUsual} className="min-h-11 font-bold text-gold">
+            Use {rate}× for them too
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -59,7 +67,7 @@ export function TrackButtonSettings({ buttons, step, onChange }: { buttons: Trac
     <div className="space-y-3">
       <p className="text-[13px] text-bf-ink/65">
         For the Previous and Next buttons in the car, on headphones and on the lock screen. Skip moves {step} sentence{step === 1 ? "" : "s"}, Mark
-        marks the sentence for later and keeps playing, Chapter goes to the previous or next chapter.
+        marks the sentence for later with a beep and keeps playing, Chapter goes to the previous or next chapter.
       </p>
       {(["previous", "next"] as const).map((which) => {
         const name = which === "previous" ? "Previous button" : "Next button";

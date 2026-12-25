@@ -9,7 +9,7 @@
 import { useEffect, useRef } from "react";
 import { SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "@/lib/sync";
 import { merge3 } from "@/lib/syncDocs";
-import { MAX_SAYINGS, Saying, cleanSaying } from "./sayings";
+import { MAX_SAYINGS, Saying, ScopedSaying, cleanSaying } from "./sayings";
 
 export type BookSource = "upload" | "standard-ebooks" | "gutenberg" | "article"; // article: a web page, sourceId "article:<address>", or pasted text, without a sourceId
 export type BookEntry = {
@@ -58,6 +58,8 @@ type Item = {
   // Whether quoted speech is read in the dialogue voice for this book, and when that was chosen (the later
   // choice wins, apart from `updatedAt`). Absent: on for books, off for articles (dialogueOn).
   dialogue?: { on: boolean; at: number };
+  // The speed this book is heard at, and when it was chosen (the later choice wins). Absent: the usual speed.
+  rate?: { value: number; at: number };
   marks?: Mark[]; // merged mark by mark, apart from `updatedAt`
   // "Say it like" words for this book, merged word by word (lower case) like marks: the later `at` wins,
   // and a removal is a `deleted` marker.
@@ -71,7 +73,8 @@ export type Listening = Record<string, Record<string, number>>;
 // A site you follow (lib/books/feeds.ts): its feed's address and name. `gone` holds short keys of posts already added
 // or let go. Unfollowing keeps a marker (`deleted`), and the later `at` wins a merge.
 export type Feed = { url: string; title: string; at: number; gone: string[]; deleted?: true };
-export type BooksDoc = { items: Item[]; listening?: Listening; feeds?: Feed[] };
+// `sayings` on the doc itself are for all books; a book's own saying for a word comes before them.
+export type BooksDoc = { items: Item[]; listening?: Listening; feeds?: Feed[]; sayings?: StoredSaying[] };
 
 export const BOOKS_DOC = "books";
 const STORAGE_KEY = "reel-radar-books";
@@ -118,7 +121,7 @@ function readDoc(): BooksDoc {
   }
   const doc = parse<Partial<BooksDoc>>(raw, {});
   const listening = doc.listening && typeof doc.listening === "object" ? doc.listening : undefined;
-  return { items: Array.isArray(doc.items) ? doc.items : [], ...(listening && { listening }), ...(Array.isArray(doc.feeds) && { feeds: doc.feeds }) };
+  return { items: Array.isArray(doc.items) ? doc.items : [], ...(listening && { listening }), ...(Array.isArray(doc.feeds) && { feeds: doc.feeds }), ...(Array.isArray(doc.sayings) && { sayings: doc.sayings }) };
 }
 
 const writeDoc = (doc: BooksDoc) => localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
@@ -141,7 +144,9 @@ const withParts = (item: Item, other: Item): Item => {
   const out = withSizes === item.entry ? item : { ...item, entry: withSizes };
   const withFinish = finished === item.finished ? out : { ...out, finished };
   const dialogue = (other.dialogue?.at ?? 0) > (item.dialogue?.at ?? 0) ? other.dialogue : item.dialogue;
-  return dialogue === item.dialogue ? withFinish : { ...withFinish, dialogue };
+  const withDialogue = dialogue === item.dialogue ? withFinish : { ...withFinish, dialogue };
+  const rate = (other.rate?.at ?? 0) > (item.rate?.at ?? 0) ? other.rate : item.rate;
+  return rate === item.rate ? withDialogue : { ...withDialogue, rate };
 };
 
 export const PAUSE_KEEP_MS = 7 * 24 * 3600_000;
@@ -215,7 +220,8 @@ export const mergeBooks = (local: BooksDoc, server: BooksDoc, base?: BooksDoc): 
   const items = merge3(local.items || [], server.items || [], base?.items, (i) => i.entry.id, both);
   const listening = mergeListening(local.listening, server.listening);
   const feeds = mergeFeeds(local.feeds, server.feeds);
-  return { items, ...(Object.keys(listening).length && { listening }), ...(feeds.length && { feeds }) };
+  const sayings = mergeSayings(local.sayings, server.sayings);
+  return { items, ...(Object.keys(listening).length && { listening }), ...(feeds.length && { feeds }), ...(sayings.length && { sayings }) };
 };
 
 registerDocs((key) => (key === BOOKS_DOC ? { read: readDoc, write: writeDoc, merge: mergeBooks, empty: emptyDoc, flushDelay: 5000 } : undefined));
@@ -330,13 +336,26 @@ export function setDialogue(id: string, on: boolean): void {
   markDirty(BOOKS_DOC);
 }
 
-export type ShelfBook = { entry: BookEntry; position?: { chapter: number; sentence: number }; finishedAt?: number; updatedAt: number };
+const rateOf = (item: Item | undefined) => (typeof item?.rate?.value === "number" && item.rate.value > 0 ? item.rate.value : undefined);
+
+/** The speed chosen for this book, if any. */
+export const bookRate = (id: string): number | undefined => rateOf(readDoc().items.find((i) => i.entry.id === id));
+
+export function setBookRate(id: string, value: number): void {
+  const doc = readDoc();
+  const item = doc.items.find((i) => i.entry.id === id);
+  if (!item || item.removed || rateOf(item) === value) return;
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, rate: { value, at: Date.now() } } : i)) });
+  markDirty(BOOKS_DOC);
+}
+
+export type ShelfBook = { rate?: number; entry: BookEntry; position?: { chapter: number; sentence: number }; finishedAt?: number; updatedAt: number };
 
 /** The library with each book's place and finish: books being read, most recent first, then finished ones, last finished first. */
 export function loadShelf(): { reading: ShelfBook[]; finished: ShelfBook[] } {
   const books = readDoc()
     .items.filter((i) => !i.removed)
-    .map((i) => ({ entry: i.entry, position: i.position, finishedAt: i.finished?.done ? i.finished.at : undefined, updatedAt: i.updatedAt }));
+    .map((i) => ({ entry: i.entry, position: i.position, finishedAt: i.finished?.done ? i.finished.at : undefined, updatedAt: i.updatedAt, ...(rateOf(i) && { rate: rateOf(i) }) }));
   return {
     reading: books.filter((b) => b.finishedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt),
     finished: books.filter((b) => b.finishedAt !== undefined).sort((a, b) => b.finishedAt! - a.finishedAt!),
@@ -433,19 +452,34 @@ export function keepPauseMark(id: string, pause: Mark, kind: "bookmark" | "highl
 
 // ---------------- Say it like ----------------
 
-/** A book's "say it like" words, in the order they were added. */
+const live = (sayings: StoredSaying[] = []): Saying[] => sayings.filter((s) => !s.deleted).sort((a, b) => a.at - b.at).map(({ word, say }) => ({ word, say }));
+
+/** A book's own "say it like" words, in the order they were added. */
 export const loadSayings = (id: string): Saying[] => {
   const item = readDoc().items.find((i) => i.entry.id === id);
-  return (item && !item.removed ? (item.sayings ?? []) : []).filter((s) => !s.deleted).sort((a, b) => a.at - b.at).map(({ word, say }) => ({ word, say }));
+  return item && !item.removed ? live(item.sayings) : [];
 };
+
+/** Every saying that counts in a book: its own, then those for all books (`all`) whose word it doesn't say its own way. */
+export function sayingsFor(id: string): ScopedSaying[] {
+  const own = loadSayings(id);
+  const words = new Set(own.map((s) => s.word.toLowerCase()));
+  return [...own, ...live(readDoc().sayings).filter((s) => !words.has(s.word.toLowerCase())).map((s) => ({ ...s, all: true as const }))];
+}
+
+/** `list` with this saying in it, or null when there's no room for another. */
+function withSaying(list: StoredSaying[] = [], saying: StoredSaying): StoredSaying[] | null {
+  const others = list.filter((s) => s.word.toLowerCase() !== saying.word.toLowerCase());
+  return !saying.deleted && others.filter((s) => !s.deleted).length >= MAX_SAYINGS ? null : [...others, saying];
+}
 
 function putSaying(id: string, saying: StoredSaying): boolean {
   const doc = readDoc();
   const item = doc.items.find((i) => i.entry.id === id);
   if (!item || item.removed) return false;
-  const others = (item.sayings ?? []).filter((s) => s.word.toLowerCase() !== saying.word.toLowerCase());
-  if (!saying.deleted && others.filter((s) => !s.deleted).length >= MAX_SAYINGS) return false;
-  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, sayings: [...others, saying] } : i)) });
+  const sayings = withSaying(item.sayings, saying);
+  if (!sayings) return false;
+  writeDoc({ ...doc, items: doc.items.map((i) => (i === item ? { ...i, sayings } : i)) });
   markDirty(BOOKS_DOC);
   return true;
 }
@@ -458,6 +492,25 @@ export function saveSaying(id: string, word: string, say: string): boolean {
 
 export function removeSaying(id: string, word: string): void {
   putSaying(id, { word: word.trim(), say: "", at: Date.now(), deleted: true });
+}
+
+function putSharedSaying(saying: StoredSaying): boolean {
+  const doc = readDoc();
+  const sayings = withSaying(doc.sayings, saying);
+  if (!sayings) return false;
+  writeDoc({ ...doc, sayings });
+  markDirty(BOOKS_DOC);
+  return true;
+}
+
+/** Add or change how the voice says a word in all books. False when the word or saying is empty, or the list is full. */
+export function saveSharedSaying(word: string, say: string): boolean {
+  const clean = cleanSaying(word, say);
+  return !!clean && putSharedSaying({ ...clean, at: Date.now() });
+}
+
+export function removeSharedSaying(word: string): void {
+  putSharedSaying({ word: word.trim(), say: "", at: Date.now(), deleted: true });
 }
 
 const same = (a: Place | undefined, b: Place) => a?.chapter === b.chapter && a.sentence === b.sentence && a.v === b.v;

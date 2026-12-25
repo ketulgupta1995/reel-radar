@@ -16,12 +16,16 @@ export function RecordingPlayer({
   onSection,
   rate,
   onRate,
+  usualRate,
+  onUsualRate,
 }: {
   recordingId: string;
   section: number;
   onSection: (index: number) => void;
   rate: number;
   onRate: (rate: number) => void;
+  usualRate: number;
+  onUsualRate: () => void;
 }) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [error, setError] = useState("");
@@ -144,7 +148,7 @@ export function RecordingPlayer({
           Next section
         </button>
       </div>
-      <SpeedPicker rate={rate} onRate={onRate} name="Recording speed" />
+      <SpeedPicker rate={rate} onRate={onRate} name="Recording speed" usual={usualRate} onUsual={onUsualRate} />
     </div>
   );
 }

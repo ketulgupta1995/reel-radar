@@ -78,7 +78,8 @@ function Spine({ book, where, onSelect }: { book: ShelfBook; where: Whereabouts;
 /** The card of the book facing out: where you are, Play and Open (when it can be opened here), and its ⋯ menu. */
 function Card({ book, where, rate, offline, current, menu }: { book: ShelfBook; where: Whereabouts; rate: number; offline: boolean; current: boolean; menu: ReactNode }) {
   const { entry: b, position, finishedAt } = book;
-  const left = position && finishedAt === undefined ? sizesTimeLeft(b.sizes, position, rate) : null;
+  const speed = book.rate ?? rate;
+  const left = position && finishedAt === undefined ? sizesTimeLeft(b.sizes, position, speed) : null;
   const canOpen = where !== "missing";
   return (
     <section aria-label={current ? "Continue" : `About ${b.title}`} className="space-y-3">
@@ -91,7 +92,7 @@ function Card({ book, where, rate, offline, current, menu }: { book: ShelfBook; 
         <p className="text-[13px] text-bf-ink/65">{statusOf(book)}</p>
         {left && (
           <p className="font-bfm text-xs text-bf-ink/65">
-            About {formatLeft(left.book)} left at {rate}×
+            About {formatLeft(left.book)} left at {speed}×
           </p>
         )}
         {offline && (

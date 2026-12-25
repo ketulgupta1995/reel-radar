@@ -69,7 +69,7 @@ export default function BooksPage() {
   const searchBox = useRef<HTMLInputElement>(null);
   const [covers, setCovers] = useState<Record<string, string>>({}); // blob URLs of covers read on this device
   const asked = useRef(new Set<string>());
-  const [rate, setRate] = useState(1); // the voice's speed, for times left (read in an effect)
+  const [rate, setRate] = useState(1); // the voice's speed, for times left of books without a speed of their own (read in an effect)
   const [voiceHere, setVoiceHere] = useState(false); // the voice is downloaded on this device
   const [, setQueueOrder] = useState(0); // bumped when the article queue is rearranged
   useEffect(() => {
@@ -453,7 +453,7 @@ export default function BooksPage() {
   // Unfinished articles in queue order (Play all reads them back to back), then finished ones.
   const queue = articleQueue(articles); // queueOrder re-renders after a move
   const doneArticles = articles.filter((a) => a.finishedAt !== undefined);
-  const articleLeft = (a: ShelfBook) => sizesTimeLeft(a.entry.sizes, a.position ?? { chapter: 0, sentence: 0 }, rate)?.book ?? null;
+  const articleLeft = (a: ShelfBook) => sizesTimeLeft(a.entry.sizes, a.position ?? { chapter: 0, sentence: 0 }, a.rate ?? rate)?.book ?? null;
   const readingBooks = shelf.reading.filter(isBook);
   const finishedBooks = shelf.finished.filter(isBook);
   const facing = readingBooks.find((b) => b.entry.id === picked.reading) ?? continueBook ?? readingBooks[0];

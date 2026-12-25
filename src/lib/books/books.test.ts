@@ -173,15 +173,15 @@ describe("removing books", () => {
 
 describe("voice choice", () => {
   it("defaults to Phonon 31M with Everly, Hugh for dialogue, at normal speed, and remembers what you pick", () => {
-    expect(loadVoicePrefs()).toEqual({ model: "31m", voice: "vjFyp2BcCyTlUmYb", dialogue: "YyKcxPG7iIgS3jsK", rate: 1, skipClutter: true });
-    saveVoicePrefs({ model: "own", voice: "", dialogue: null, rate: 1.5, skipClutter: true });
-    expect(loadVoicePrefs()).toEqual({ model: "own", voice: "", dialogue: null, rate: 1.5, skipClutter: true });
-    saveVoicePrefs({ model: "31m", voice: "", dialogue: "6PWnV0Nq4wu7RVBT", rate: 1, skipClutter: true });
+    expect(loadVoicePrefs()).toEqual({ model: "31m", voice: "vjFyp2BcCyTlUmYb", dialogue: "YyKcxPG7iIgS3jsK", rate: 1, skipClutter: true, loud: false });
+    saveVoicePrefs({ model: "own", voice: "", dialogue: null, rate: 1.5, skipClutter: true, loud: false });
+    expect(loadVoicePrefs()).toEqual({ model: "own", voice: "", dialogue: null, rate: 1.5, skipClutter: true, loud: false });
+    saveVoicePrefs({ model: "31m", voice: "", dialogue: "6PWnV0Nq4wu7RVBT", rate: 1, skipClutter: true, loud: false });
     expect(loadVoicePrefs().dialogue).toBe("6PWnV0Nq4wu7RVBT");
   });
 
   it("ignores damaged saved choices, unknown voices and an old phone voice", () => {
-    const fallback = { model: "31m", voice: "vjFyp2BcCyTlUmYb", dialogue: "YyKcxPG7iIgS3jsK", rate: 1, skipClutter: true };
+    const fallback = { model: "31m", voice: "vjFyp2BcCyTlUmYb", dialogue: "YyKcxPG7iIgS3jsK", rate: 1, skipClutter: true, loud: false };
     localStorage.setItem("books-voice-v1", "{oops");
     expect(loadVoicePrefs()).toEqual(fallback);
     localStorage.setItem("books-voice-v1", '{"model":"cloud","voice":"nobody","dialogue":"ghost","rate":"fast"}');

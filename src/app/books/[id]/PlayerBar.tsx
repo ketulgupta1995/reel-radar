@@ -132,10 +132,14 @@ export function PlayerBar(props: {
 /** The sleep timer's choice as a chip value: "" (off), minutes, or "chapter". */
 export const sleepValue = (sleep: Sleep) => (!sleep ? "" : "chapterEnd" in sleep ? "chapter" : String(sleep.minutes));
 
-/** The ⋯ panel's listening controls, flat: speed, skip step, dialogue voice, sleep timer, then the chapter. */
+/** The ⋯ panel's listening controls, flat: speed, louder voice, skip step, dialogue voice, sleep timer, then the chapter. */
 export function MoreControls(props: {
   rate: number;
   onRate: (rate: number) => void;
+  usualRate: number; // for books without a speed of their own
+  onUsualRate: () => void; // make this book's speed the usual one
+  loud: boolean;
+  onLoud: (on: boolean) => void;
   step: number;
   onStep: (step: number) => void;
   dialogue: boolean;
@@ -153,7 +157,10 @@ export function MoreControls(props: {
   const small = "h-11 rounded-lg bg-bf-s2 text-lg font-black disabled:opacity-40";
   return (
     <div className="space-y-3.5">
-      <SpeedPicker rate={props.rate} onRate={props.onRate} name="Playback speed" />
+      <SpeedPicker rate={props.rate} onRate={props.onRate} name="Playback speed" usual={props.usualRate} onUsual={props.onUsualRate} />
+      <button onClick={() => props.onLoud(!props.loud)} aria-pressed={props.loud} className={`${pick(props.loud)} w-full`}>
+        Louder voice: {props.loud ? "on" : "off"}
+      </button>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <span className={label}>Skip step</span>

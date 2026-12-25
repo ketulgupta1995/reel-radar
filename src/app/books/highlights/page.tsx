@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadVoicePrefs } from "@/lib/books/books";
-import { Mark, ShelfBook, isOldMark, loadMarks, loadSayings, loadShelf, syncBooks, useBooksSync } from "@/lib/books/booksDoc";
+import { louder } from "@/lib/books/loudness";
+import { Mark, ShelfBook, isOldMark, loadMarks, sayingsFor, loadShelf, syncBooks, useBooksSync } from "@/lib/books/booksDoc";
 import { exportName, highlightsMarkdown } from "@/lib/books/bookMarks";
 import { loadModelFiles, loadPhonon } from "@/lib/books/neuralVoices";
 import { applySayings } from "@/lib/books/sayings";
@@ -66,7 +67,7 @@ export default function HighlightsPage() {
       const prefs = loadVoicePrefs();
       const files = prefs.model === "own" ? await loadModelFiles() : null;
       const speaker = await loadPhonon("cpu", prefs.voice, () => {}, files);
-      const say = (f: Found) => speaker.make(applySayings(f.mark.text, loadSayings(f.book.entry.id)));
+      const say = (f: Found) => speaker.make(applySayings(f.mark.text, sayingsFor(f.book.entry.id))).then((clip) => (prefs.loud ? louder(clip) : clip));
       const el = (audio.current ??= new Audio());
       let next = say(list[0]);
       for (let i = 0; i < list.length; i++) {

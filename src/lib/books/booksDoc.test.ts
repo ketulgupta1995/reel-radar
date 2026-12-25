@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse } from "@/test/fixtures";
-import { BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue, loadSayings, saveSaying, removeSaying, mergeSayings, hasOldPlaces, movePlaces, isOldMark, Feed, loadFeeds, followFeed, unfollowFeed, dropPosts, mergeFeeds } from "./booksDoc";
+import { bookRate, setBookRate, sayingsFor, saveSharedSaying, removeSharedSaying, BOOKS_DOC, BookEntry, addEntry, commitPosition, loadLibrary, loadPosition, loadRecording, mergeBooks, pushPosition, removeEntry, removedIds, savePosition, setBookSizes, setFileParts, setFinished, setRecording, syncBooks, loadShelf, addListening, loadListening, mergeListening, dayKey, loadMarks, saveMark, removeMark, markId, mergeMarks, loadPauseMarks, keepPauseMark, PAUSE_KEEP_MS, dialogueOn, setDialogue, loadSayings, saveSaying, removeSaying, mergeSayings, hasOldPlaces, movePlaces, isOldMark, Feed, loadFeeds, followFeed, unfollowFeed, dropPosts, mergeFeeds } from "./booksDoc";
 import { MAX_SAYINGS } from "./sayings";
 
 const entry = (id: string, extra: Partial<BookEntry> = {}): BookEntry => ({ id, title: `Book ${id}`, author: "A. Writer", source: "upload", hash: id.repeat(4), addedAt: 100, ...extra });
@@ -394,6 +394,40 @@ describe("dialogue voice per book", () => {
     const merged = mergeBooks({ items: [item("x", 50, { dialogue: { on: false, at: 30 } })] }, { items: [item("x", 60, { dialogue: { on: true, at: 20 } })] });
     expect(merged.items[0].dialogue).toEqual({ on: false, at: 30 });
     expect(mergeBooks({ items: [item("x", 50)] }, { items: [item("x", 40, { dialogue: { on: false, at: 5 } })] }).items[0].dialogue).toEqual({ on: false, at: 5 });
+  });
+});
+
+describe("speed per book", () => {
+  it("is kept with the book and shown on the shelf, and the later choice wins a merge", () => {
+    addEntry(entry("b"));
+    expect(bookRate("b")).toBeUndefined();
+    setBookRate("b", 1.4);
+    setBookRate("missing", 2);
+    expect([bookRate("b"), bookRate("missing")]).toEqual([1.4, undefined]);
+    expect(loadShelf().reading[0].rate).toBe(1.4);
+    const merged = mergeBooks({ items: [item("x", 50, { rate: { value: 1.4, at: 30 } })] }, { items: [item("x", 60, { rate: { value: 1, at: 20 } })] });
+    expect(merged.items[0].rate).toEqual({ value: 1.4, at: 30 });
+    expect(mergeBooks({ items: [item("x", 50)] }, { items: [item("x", 40, { rate: { value: 2, at: 5 } })] }).items[0].rate).toEqual({ value: 2, at: 5 });
+  });
+});
+
+describe("say it like for all books", () => {
+  it("counts in every book unless the book has its own, and survives other changes", () => {
+    addEntry(entry("a"));
+    expect(saveSharedSaying("Rao", "Rau")).toBe(true);
+    expect(saveSharedSaying("", "x")).toBe(false);
+    saveSaying("a", "rao", "Rah");
+    setBookRate("a", 2);
+    expect(sayingsFor("a")).toEqual([{ word: "rao", say: "Rah" }]);
+    expect(sayingsFor("b")).toEqual([{ word: "Rao", say: "Rau", all: true }]);
+    removeSharedSaying("RAO");
+    expect(sayingsFor("b")).toEqual([]);
+  });
+  it("merges word by word, and a copy without any drops nothing", () => {
+    const sayings = [{ word: "Rao", say: "Rau", at: 10 }];
+    expect(mergeBooks({ items: [], sayings }, { items: [] }).sayings).toEqual(sayings);
+    expect(mergeBooks({ items: [], sayings }, { items: [], sayings: [{ word: "rao", say: "", at: 20, deleted: true }] }).sayings).toEqual([{ word: "rao", say: "", at: 20, deleted: true }]);
+    expect(mergeBooks({ items: [] }, { items: [] })).not.toHaveProperty("sayings");
   });
 });
 

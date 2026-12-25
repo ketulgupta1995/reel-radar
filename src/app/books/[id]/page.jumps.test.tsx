@@ -1,18 +1,22 @@
 // @vitest-environment jsdom
-// The book page: recent places, what Previous and Next do, leaving links and citations unread, and fine speeds.
+// The book page: recent places, what Previous and Next do (and the beep), leaving links and citations unread,
+// a speed for each book, the louder voice, and Say it like for all books.
 import { IDBFactory } from "fake-indexeddb";
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload, loadVoicePrefs } from "@/lib/books/books";
-import { loadPauseMarks } from "@/lib/books/booksDoc";
+import { bookRate, loadPauseMarks, sayingsFor } from "@/lib/books/booksDoc";
 import { loadRecent } from "@/lib/books/recentPlaces";
 import { epubFile } from "@/test/epub";
 import { routeFetch } from "@/test/pages";
-import { FakeAudio, resetVoice } from "@/test/bookPlayer";
+import { FakeAudio, resetVoice, voice } from "@/test/bookPlayer";
+import { beep, louder } from "@/lib/books/loudness";
 
 const nav = vi.hoisted(() => ({ params: { id: "" } as Record<string, string> }));
 vi.mock("next/navigation", () => ({ useParams: () => nav.params }));
 vi.mock("@/lib/books/neuralVoices", async () => (await import("@/test/bookPlayer")).fakeNeuralVoices());
+
+vi.mock("@/lib/books/loudness", () => ({ beep: vi.fn(), louder: vi.fn(async (b: Blob & { said: string }) => Object.assign(new Blob(["x"]), { said: `LOUD ${b.said}` })) }));
 
 import BookPage from "./page";
 
@@ -37,6 +41,8 @@ beforeEach(() => {
   localStorage.clear();
   routeFetch();
   resetVoice();
+  vi.mocked(beep).mockClear();
+  vi.mocked(louder).mockClear();
   handlers.clear();
   vi.stubGlobal("Audio", FakeAudio);
   vi.stubGlobal("scrollTo", vi.fn());
@@ -95,6 +101,7 @@ describe("Car and headphone buttons", () => {
     await press("Play");
     await lockScreen("previoustrack");
     expect(loadPauseMarks(id)).toHaveLength(1);
+    expect(beep).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     expect(current()).toBe("Part One");
     await lockScreen("seekforward");
@@ -111,6 +118,49 @@ describe("Car and headphone buttons", () => {
     expect(current()).toBe("Part Two");
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   });
+});
+
+it("beeps for Car mode's Mark for later too", async () => {
+  const id = await open();
+  await press("Car mode");
+  await press(/^Mark for later/);
+  expect(loadPauseMarks(id)).toHaveLength(1);
+  expect(beep).toHaveBeenCalledTimes(1);
+});
+
+it("makes the voice louder only when switched on, from the next sentence and without making it again", async () => {
+  await open();
+  await press("Play");
+  expect(said()).toEqual(["Part One"]);
+  await press("Louder voice: off");
+  expect(loadVoicePrefs().loud).toBe(true);
+  await doing(() => FakeAudio.last.onended?.());
+  await waitFor(() => expect(said().at(-1)).toBe("LOUD Alpha came first."));
+  expect(voice.made.filter((m) => m.text === "Alpha came first.")).toHaveLength(1);
+  await press("Louder voice: on");
+  await doing(() => FakeAudio.last.onended?.());
+  await waitFor(() => expect(said().at(-1)).toBe("Bravo came next."));
+});
+
+it("says a word your way in all books, taking over from this book's own, and removes it everywhere", async () => {
+  const id = await open();
+  const box = screen.getByRole("region", { name: "Say it like" });
+  const add = async (say: string) => {
+    fireEvent.change(within(box).getByLabelText("Word in the book"), { target: { value: "Alpha" } });
+    fireEvent.change(within(box).getByLabelText("Say it as"), { target: { value: say } });
+    await doing(() => fireEvent.click(within(box).getByRole("button", { name: "Add" })));
+  };
+  await add("Al-fa");
+  await doing(() => fireEvent.click(within(box).getByRole("button", { name: "All books" })));
+  await add("Alfa");
+  expect(box.textContent).toContain("as “Alfa” in all books.");
+  expect(sayingsFor(id)).toEqual([{ word: "Alpha", say: "Alfa", all: true }]);
+  expect(sayingsFor("another")).toEqual([{ word: "Alpha", say: "Alfa", all: true }]);
+  await press("Alpha came first.");
+  await press("Play");
+  await waitFor(() => expect(said().at(-1)).toBe("Alfa came first."));
+  await press("Stop saying Alpha differently");
+  expect(sayingsFor("another")).toEqual([]);
 });
 
 describe("Links and citations", () => {
@@ -133,12 +183,16 @@ describe("Links and citations", () => {
   });
 });
 
-it("changes the speed in small steps", async () => {
-  await open();
+it("changes this book's speed in small steps, and can make it the usual one", async () => {
+  const id = await open();
   await press("A little faster");
   await press("A little faster");
-  expect(loadVoicePrefs().rate).toBe(1.1);
+  expect(bookRate(id)).toBe(1.1);
+  expect(loadVoicePrefs().rate).toBe(1); // other books keep theirs
   expect(FakeAudio.last.playbackRate).toBe(1.1);
+  await press("Use 1.1× for them too");
+  expect(loadVoicePrefs().rate).toBe(1.1);
+  expect(screen.queryByText(/without their own speed/)).toBeNull();
   await press("A little slower");
   expect(screen.getByRole("group", { name: "Playback speed" }).textContent).toContain("1.05×");
 });

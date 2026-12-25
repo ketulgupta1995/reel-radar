@@ -4,8 +4,8 @@
 import { IDBFactory } from "fake-indexeddb";
 import { act, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addBook, addUpload, loadVoicePrefs, savePosition } from "@/lib/books/books";
-import { loadPauseMarks, loadSayings, loadShelf } from "@/lib/books/booksDoc";
+import { addBook, addUpload, savePosition } from "@/lib/books/books";
+import { bookRate, loadPauseMarks, loadSayings, loadShelf } from "@/lib/books/booksDoc";
 import { articleEpub } from "@/lib/books/articles";
 import { epubFile } from "@/test/epub";
 import { routeFetch } from "@/test/pages";
@@ -137,11 +137,11 @@ describe("Keys and the key hint", () => {
     expect(loadPauseMarks(id)).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Marks, 1 to sort" })).toBeTruthy();
     await key("]");
-    expect(loadVoicePrefs().rate).toBe(1.25);
+    expect(bookRate(id)).toBe(1.25);
     await key("[");
     await key("[");
     await key("[");
-    expect(loadVoicePrefs().rate).toBe(0.75); // stops at the slowest
+    expect(bookRate(id)).toBe(0.75); // stops at the slowest
     await key("p"); // no mini player in this browser: nothing happens
     const hint = screen.getByLabelText("Keyboard shortcuts");
     expect(hint.textContent).toContain("mark for later");

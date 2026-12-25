@@ -3,7 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { act, cleanup, fireEvent, render, screen, waitFor, configure, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUpload, loadPosition, loadVoicePrefs, savePosition, uploadBookFile } from "@/lib/books/books";
-import { dayKey, dialogueOn, loadListening, loadMarks, loadRecording, loadShelf, saveMark, setRecording } from "@/lib/books/booksDoc";
+import { bookRate, dayKey, dialogueOn, loadListening, loadMarks, loadRecording, loadShelf, saveMark, setRecording } from "@/lib/books/booksDoc";
 import { loadDayLog } from "@/lib/todos/todos";
 import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
@@ -321,7 +321,7 @@ describe("Player", () => {
     const time = () => screen.getByLabelText("Time left").textContent;
     expect(time()).toBe("under a minute left in chapter · book under a minute");
     fireEvent.click(within(screen.getByRole("group", { name: "Playback speed" })).getByRole("button", { name: "1.5×" }));
-    expect(loadVoicePrefs().rate).toBe(1.5);
+    expect(bookRate(nav.params.id)).toBe(1.5);
     expect(within(screen.getByRole("group", { name: "Playback speed" })).getByRole("button", { name: "1.5×" }).getAttribute("aria-pressed")).toBe("true");
     // The speed sits beside the time left; there is no speed control in the bar itself.
     expect(screen.getByLabelText("Time left").parentElement!.textContent).toContain("1.5×");
@@ -1267,7 +1267,7 @@ describe("LibriVox recordings", () => {
     fireEvent.click(screen.getByRole("button", { name: "1.5×" }));
     expect(audio().playbackRate).toBe(1.5);
     expect(screen.getByRole("button", { name: "1.5×" }).getAttribute("aria-pressed")).toBe("true");
-    expect(loadVoicePrefs().rate).toBe(1.5);
+    expect(bookRate(nav.params.id)).toBe(1.5);
     fireEvent.click(screen.getByRole("button", { name: "Next section" }));
     expect(audio().playbackRate).toBe(1.5);
   });

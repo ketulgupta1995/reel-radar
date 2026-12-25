@@ -5,6 +5,7 @@ import { DEFAULT_DIALOGUE, DEFAULT_VOICE, loadVoicePrefs, saveVoicePrefs, VoiceP
 import { withoutClutter } from "./clutter";
 import { quoteStarts, splitDialogue } from "./dialogue";
 import { trackListening } from "./listenClock";
+import { louder } from "./loudness";
 import { loadModelFiles, loadPhonon, Progress } from "./neuralVoices";
 import { chunkSentence, initialPlayer, playerReducer } from "./player";
 import { withSilence } from "./wavSilence";
@@ -26,12 +27,16 @@ const AHEAD = 3;
 // onOutsidePause: called when something outside the page paused playing (lock screen, headset, car, Bluetooth).
 // dialogueOn: this book's dialogue-voice switch; off reads every sentence in the narrator's voice.
 // pauses: the silence to leave after each sentence, in ms (lib/books/paragraphs.ts), added to its last clip.
-// sayings: this book's "say it like" words, applied to the text before it is made into audio.
-export function usePlayer(sentences: string[], onOutsidePause?: () => void, dialogueOn = true, sayings: Saying[] = [], pauses: number[] = []) {
+// sayings: the "say it like" words for this book, applied to the text before it is made into audio.
+// ownRate: the speed chosen for this book; without one, the usual speed (prefs.rate).
+export function usePlayer(sentences: string[], onOutsidePause?: () => void, dialogueOn = true, sayings: Saying[] = [], pauses: number[] = [], ownRate?: number) {
   const [state, dispatch] = useReducer(playerReducer, undefined, initialPlayer);
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState("");
-  const [prefs, setPrefs] = useState<VoicePrefs>({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1, skipClutter: true });
+  const [prefs, setPrefs] = useState<VoicePrefs>({ model: "31m", voice: DEFAULT_VOICE, dialogue: DEFAULT_DIALOGUE, rate: 1, skipClutter: true, loud: false });
+  const rate = ownRate ?? prefs.rate;
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
   const [own, setOwn] = useState<ModelFiles<Blob> | null>(null); // model files picked on this phone
   const [loading, setLoading] = useState<Progress | null>(null); // while the model downloads
   const [waiting, setWaiting] = useState(false); // playing, but this sentence's clip isn't made yet
@@ -108,8 +113,8 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
 
   // A speed change applies to the sentence being read.
   useEffect(() => {
-    if (audioRef.current) audioRef.current.playbackRate = prefs.rate;
-  }, [prefs.rate]);
+    if (audioRef.current) audioRef.current.playbackRate = rate;
+  }, [rate]);
 
   // The pieces of sentence `index` with the voice for each: narration in the main voice, quoted speech
   // in the dialogue voice (when one is chosen and differs). None when the sentence was only a link or a citation.
@@ -198,13 +203,14 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
     const playPart = async () => {
       try {
         setWaiting(true);
-        const blob = await clip(index, part);
+        const made = await clip(index, part);
+        const blob = prefsRef.current.loud ? await louder(made) : made; // here, so the button works from the next sentence
         if (!current()) return;
         setWaiting(false);
         if (urlRef.current) URL.revokeObjectURL(urlRef.current);
         urlRef.current = URL.createObjectURL(blob);
         audio.src = urlRef.current;
-        audio.playbackRate = prefsRef.current.rate;
+        audio.playbackRate = rateRef.current;
         audio.volume = volume.current;
         audio.onended = () => {
           if (!current()) return;
@@ -247,7 +253,7 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
     setLoading(null);
     const blob = await speaker.make(text);
     const a = new Audio(URL.createObjectURL(blob));
-    a.playbackRate = prefsRef.current.rate;
+    a.playbackRate = rateRef.current;
     await a.play();
   }, []);
   const pause = useCallback(() => dispatch({ type: "PAUSE" }), []);
@@ -265,5 +271,5 @@ export function usePlayer(sentences: string[], onOutsidePause?: () => void, dial
   // After model files are picked or deleted in Voice settings.
   const reloadOwn = useCallback(async () => setOwn(await loadModelFiles()), []);
 
-  return { state, supported, error, loading, waiting: waiting && state.status === "playing", prefs, model, hasOwn: !!own, voices: PHONON_VOICES, choose, play, pause, jump, load, reloadOwn, setVolume, preview };
+  return { state, supported, error, loading, waiting: waiting && state.status === "playing", prefs, rate, model, hasOwn: !!own, voices: PHONON_VOICES, choose, play, pause, jump, load, reloadOwn, setVolume, preview };
 }

@@ -1,6 +1,7 @@
-// "Say it like": words the voice says your way in one book (a name it gets wrong, read as you spell it
+// "Say it like": words the voice says your way in one book or in all of them (a name it gets wrong, read as you spell it
 // out). Applied to each sentence before it is turned into audio; the text on screen is not changed.
 export type Saying = { word: string; say: string };
+export type ScopedSaying = Saying & { all?: true }; // all: for every book, not only this one
 
 export const MAX_SAYINGS = 100;
 export const MAX_SAYING = 60;

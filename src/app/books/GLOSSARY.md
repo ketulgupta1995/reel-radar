@@ -93,12 +93,16 @@ A small window that stays on top of other windows on a laptop, with the sentence
 _Avoid_: Picture-in-picture, popup
 
 **Say it like**:
-Words the voice says your way in one book (a name it gets wrong, spelt as it should sound); the text on screen stays as written.
+Words the voice says your way in one book or in all books (a name it gets wrong, spelt as it should sound); the text on screen stays as written.
 _Avoid_: Pronunciation dictionary, lexicon
 
 **Clutter**:
 Links, note numbers and citations the voice leaves out; they stay on the page.
 _Avoid_: Noise, junk
+
+**Usual speed**:
+The speed of every book and article that has none of its own.
+_Avoid_: Default rate, global speed
 
 **Article queue**:
 Your unfinished articles in the order Play all reads them, one after another.

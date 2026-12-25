@@ -17,7 +17,12 @@ import {
   loadMarks,
   loadPauseMarks,
   loadRecording,
+  bookRate,
   loadSayings,
+  removeSharedSaying,
+  saveSharedSaying,
+  sayingsFor,
+  setBookRate,
   loadShelf,
   pushPosition,
   removeMark,
@@ -40,7 +45,8 @@ import { type RecentPlace, addRecent, isNear, loadRecent, saveRecent } from "@/l
 import { DEFAULT_TRACK, type TrackAction, type TrackButtons, loadTrackButtons, saveTrackButtons } from "@/lib/books/trackButtons";
 import { articleQueue, nextInQueue } from "@/lib/books/articleQueue";
 import { artworkOf, coverOf } from "@/lib/books/bookCovers";
-import type { Saying } from "@/lib/books/sayings";
+import type { ScopedSaying } from "@/lib/books/sayings";
+import { beep } from "@/lib/books/loudness";
 import { bookTimeLeft, formatLeft } from "@/lib/books/timeLeft";
 import { DEFAULT_READING, ReadingPrefs, loadReadingPrefs, pageClass, readingClass, saveReadingPrefs } from "@/lib/books/readingPrefs";
 import { Plank } from "../Shelf";
@@ -94,12 +100,13 @@ export default function BookPage() {
   // A pause from outside the app leaves a pause mark on the sentence being read.
   const markPause = useRef(() => {});
   const [dialogue, setDialogueState] = useState(true); // this book's dialogue-voice switch (read in an effect)
-  const [sayings, setSayings] = useState<Saying[]>([]); // this book's "say it like" words (read in an effect)
+  const [sayings, setSayings] = useState<ScopedSaying[]>([]); // the "say it like" words that count here (read in an effect)
+  const [ownRate, setOwnRate] = useState<number | undefined>(undefined); // this book's speed (read in an effect)
   const notes = book?.chapters[chapter]?.notes; // the author's notes, shown when their sentence is tapped
   const paragraphs = useMemo(() => paragraphsOf(book?.chapters[chapter]), [book, chapter]);
   const { pictures, enlarged, enlarge, closePicture } = usePictures(id, book, chapter);
   const pausesAfter = useMemo(() => pausesOf(book?.chapters[chapter]), [book, chapter]);
-  const player = usePlayer(sentences, () => markPause.current(), dialogue, sayings, pausesAfter);
+  const player = usePlayer(sentences, () => markPause.current(), dialogue, sayings, pausesAfter, ownRate);
   const { state } = player;
   // Where to start the chapter that is about to load, and whether to start speaking at once.
   const start = useRef({ index: 0, play: false });
@@ -165,7 +172,8 @@ export default function BookPage() {
     lastJump.current = 0;
     setDone(null);
     setDialogueState(dialogueOn(id));
-    setSayings(loadSayings(id));
+    setSayings(sayingsFor(id));
+    setOwnRate(bookRate(id));
     setPanelShown(localStorage.getItem(PANEL_KEY) === "1");
     setHint(localStorage.getItem(HINT_KEY) !== "0");
     setMarks(loadMarks(id));
@@ -288,7 +296,8 @@ export default function BookPage() {
     setMarks(loadMarks(id));
     setPauses(loadPauseMarks(id));
     setDialogueState(dialogueOn(id));
-    setSayings(loadSayings(id));
+    setSayings(sayingsFor(id));
+    setOwnRate(bookRate(id));
     const chosen = loadRecording(id);
     setChosen(chosen);
     if (!chosen) setMode("speech");
@@ -582,7 +591,7 @@ export default function BookPage() {
   // Previous or Next pressed on a car, a headset or the lock screen.
   const pressTrack = (action: TrackAction, by: -1 | 1) => {
     if (action === "skip") return skip(by * step);
-    if (action === "mark") return markLater();
+    if (action === "mark") return markWithBeep();
     const to = { chapter: chapter + by, sentence: 0 };
     if (!book?.chapters[to.chapter]) return;
     keepPlace(to);
@@ -606,10 +615,20 @@ export default function BookPage() {
   // On a laptop: Space plays or pauses, ← and → move one skip step. Not while typing in a field, not
   // with a modifier (the browser's shortcuts), and Space on a button or link still presses it.
   // M leaves a pause mark without pausing, [ and ] change speed, P pops out the mini player.
-  const nudgeRate = (by: -1 | 1) => player.choose({ rate: nextRate(player.prefs.rate, by) });
+  const chooseRate = (rate: number) => {
+    setBookRate(id, rate);
+    setOwnRate(rate);
+  };
+  const makeUsual = () => player.choose({ rate: player.rate });
+  const nudgeRate = (by: -1 | 1) => chooseRate(nextRate(player.rate, by));
   const markLater = () => {
     markPause.current();
     setDone({ said: "Marked for later" });
+  };
+  // Marked without looking (a car or headset button, Car mode): a beep says it worked.
+  const markWithBeep = () => {
+    markLater();
+    beep();
   };
   const keys = useRef({ playing: false, play: startPlaying, pause: player.pause, skip, step, markNow: (_kind: "bookmark" | "highlight") => {}, markLater, nudgeRate, popOut: () => {} });
   keys.current = {
@@ -753,17 +772,20 @@ export default function BookPage() {
     if (sorting?.id === m.id) setSorting(null);
   };
   // Say it like: add, remove and hear a word said your way.
-  const addSaying = (word: string, say: string) => {
-    const ok = saveSaying(id, word, say);
+  const addSaying = (word: string, say: string, all: boolean) => {
+    const ok = all ? saveSharedSaying(word, say) : saveSaying(id, word, say);
     if (ok) {
-      setSayings(loadSayings(id));
+      // This book's own saying for the word would hide the one for all books.
+      if (all && loadSayings(id).some((s) => s.word.toLowerCase() === word.trim().toLowerCase())) removeSaying(id, word);
+      setSayings(sayingsFor(id));
       setSayDraft("");
     }
     return ok;
   };
-  const dropSaying = (word: string) => {
-    removeSaying(id, word);
-    setSayings(loadSayings(id));
+  const dropSaying = ({ word, all }: ScopedSaying) => {
+    if (all) removeSharedSaying(word);
+    else removeSaying(id, word);
+    setSayings(sayingsFor(id));
   };
   const hear = (text: string) => void player.preview(text).catch(() => {});
   const sayDifferently = (word: string) => {
@@ -808,7 +830,7 @@ export default function BookPage() {
         ? `0:${String(Math.ceil(sleepMs / 1000)).padStart(2, "0")} · fading`
         : `${sleepLeft} min`;
   // Time left at your speed, and how far through the chapter your place is.
-  const left = book ? bookTimeLeft(book.chapters, { chapter, sentence: state.index }, player.prefs.rate) : null;
+  const left = book ? bookTimeLeft(book.chapters, { chapter, sentence: state.index }, player.rate) : null;
   const percent = sentences.length ? Math.round((state.index / sentences.length) * 100) : 0;
   const rail = useMemo(() => book?.chapters.map((c) => ({ title: c.title, size: c.sentences.length })) ?? [], [book]);
   const where = book ? `Chapter ${chapter + 1} of ${book.chapters.length}` : "";
@@ -881,7 +903,7 @@ export default function BookPage() {
             onPause={player.pause}
             onBack={() => skip(-step)}
             onForward={() => skip(step)}
-            onMark={() => markPause.current()}
+            onMark={markWithBeep}
             onExit={() => setCarOpen(false)}
           />
         )}
@@ -939,7 +961,7 @@ export default function BookPage() {
               <div className="mx-auto max-w-3xl space-y-5 pt-3">
                 {recordingSection}
                 {recording && (
-                  <RecordingPlayer recordingId={recording.id} section={chapter} onSection={onSection} rate={player.prefs.rate} onRate={(rate) => player.choose({ rate })} />
+                  <RecordingPlayer recordingId={recording.id} section={chapter} onSection={onSection} rate={player.rate} onRate={chooseRate} usualRate={player.prefs.rate} onUsualRate={makeUsual} />
                 )}
               </div>
             )}
@@ -1065,8 +1087,12 @@ export default function BookPage() {
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-bf-line/60 bg-bf-s1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:px-8 lg:pb-0">
           <section aria-label="More" className={`mx-auto mb-3 max-h-[64vh] max-w-3xl space-y-3.5 overflow-y-auto border-b border-bf-line/60 pb-3 ${moreOpen ? "" : "hidden"}`}>
             <MoreControls
-              rate={player.prefs.rate}
-              onRate={(rate) => player.choose({ rate })}
+              rate={player.rate}
+              onRate={chooseRate}
+              usualRate={player.prefs.rate}
+              onUsualRate={makeUsual}
+              loud={player.prefs.loud}
+              onLoud={(loud) => player.choose({ loud })}
               step={step}
               onStep={chooseStep}
               dialogue={dialogue}
@@ -1209,7 +1235,7 @@ export default function BookPage() {
             onMore={() => setMoreOpen((o) => !o)}
             left={left ? { chapter: formatLeft(left.chapter), book: formatLeft(left.book) } : null}
             percent={percent}
-            rate={player.prefs.rate}
+            rate={player.rate}
             sleep={sleepLabel}
           />
           {hint && (
@@ -1252,7 +1278,7 @@ export default function BookPage() {
             <MiniPlayer
               win={mini.win}
               title={book.title}
-              detail={`${book.chapters[chapter]?.title ?? ""}${left ? ` · ${formatLeft(left.chapter)} left` : ""} · ${player.prefs.rate}×`}
+              detail={`${book.chapters[chapter]?.title ?? ""}${left ? ` · ${formatLeft(left.chapter)} left` : ""} · ${player.rate}×`}
               sentence={sentences[state.index] ?? ""}
               playing={playing}
               step={step}

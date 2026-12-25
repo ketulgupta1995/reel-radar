@@ -6,6 +6,8 @@
   Each piece (then `chunkSentence`, 1,000 characters) becomes a WAV clip from `loadPhonon(...).make()`, played by one `<audio>` element (works with the screen locked; speed is `playbackRate`, which keeps the pitch, and applies at once); clips for the current sentence and `AHEAD` (3) more are made while one plays, kept by chapter, index, piece, model, voice and dialogue voice, and dropped once behind or from another chapter.
   Links, note numbers and citations are left out of the spoken text (`withoutClutter`, before the sayings; `skipClutter` in `books-voice-v1`, on unless switched off); a sentence with nothing else in it has no pieces and is passed over.
   It must never change the sentences themselves, which places and marks are numbered by.
+  The speed is the book's own (`bookRate`, synced) or else the usual one (`rate` in `books-voice-v1`, per device); use `player.rate`, not `prefs.rate`, which is only the usual one.
+  Louder voice (`loud` in `books-voice-v1`, off at first) changes the clip's samples just before it plays (`loudness.ts`), not through Web Audio, which can fall silent with the screen locked; recordings are not made louder.
   A voice change applies from the next sentence that wasn't made yet.
   While a clip isn't ready the page shows "Getting the voice ready…" or the download's progress.
   Pause = `audio.pause()`, play repeats the sentence from its kept clip.
