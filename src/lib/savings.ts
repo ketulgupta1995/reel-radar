@@ -38,6 +38,8 @@ export type Holding = {
   // Additive (Dec 2026). The account you spend from is still one of your savings; cash is not (it gets no monthly values).
   spend?: "bank" | "cash";
   balances?: BalanceCheck[]; // balances you typed, oldest first
+  everyday?: number; // of the account you spend from: what stays in it, everything above sits in its sweep-in FD
+  locked?: boolean; // can't be used for years (PPF, NPS); without it, see isLocked (moneyWealth)
   updatedAt: number;
 };
 
@@ -453,6 +455,8 @@ export function cleanSavings(raw: unknown): { doc: SavingsDoc; count: number; sk
       ...(h.useAtEnd === true ? { useAtEnd: true as const } : {}),
       ...(h.spend === "bank" || h.spend === "cash" ? { spend: h.spend } : {}),
       ...(balances.length ? { balances } : {}),
+      ...(isNum(h.everyday, 0, MAX_AMOUNT) ? { everyday: h.everyday } : {}),
+      ...(typeof h.locked === "boolean" ? { locked: h.locked } : {}),
       updatedAt: stampOf(h.updatedAt),
     });
   }

@@ -410,8 +410,8 @@ describe("backup", () => {
 
   it("keeps only sound extra fields of a restored payment", async () => {
     routeFetch();
-    const good = { saved: true, cashOut: true, dir: "out", oneOff: true, offLimit: true, sorted: true, unknown: true, owedAfter: 5, batch: "gpay:me:1", typed: { id: "x", payee: "Y", source: "manual", category: "food" } };
-    const bad = { saved: 1, cashOut: "y", dir: "up", oneOff: 0, offLimit: "x", sorted: 1, unknown: null, owedAfter: -5, batch: "b".repeat(200), typed: { id: 1 } };
+    const good = { saved: true, cashOut: true, dir: "out", oneOff: true, offLimit: true, sorted: true, home: false, unknown: true, owedAfter: 5, batch: "gpay:me:1", typed: { id: "x", payee: "Y", source: "manual", category: "food" } };
+    const bad = { saved: 1, cashOut: "y", dir: "up", oneOff: 0, offLimit: "x", sorted: 1, home: "me", unknown: null, owedAfter: -5, batch: "b".repeat(200), typed: { id: 1 } };
     await restoreMoney(JSON.stringify({ app: "money", version: 2, settings: settingsWith({ people: [{ id: 1 }, null] as never, values: [{ key: "income", value: 5, updatedAt: 1 }, { key: "goal", value: "x" }] as never, rules: [{ payee: "a", category: "food", kind: "odd", updatedAt: 1 }] as never }), txns: [{ ...txn("good"), ...good }, { ...txn("bad"), ...bad }] }));
     const by = Object.fromEntries(loadAllTxns().map((t) => [t.id, t]));
     expect(by.good).toMatchObject(good);

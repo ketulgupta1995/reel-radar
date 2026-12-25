@@ -111,14 +111,16 @@ it("says where the money is, and how each bank stands against the cover", () => 
 
 it("takes only sound new fields from a backup", () => {
   const { doc } = cleanSavings({
-    holdings: [{ ...bank([["2026-12-01", 5]]), useAtEnd: "yes", balances: [{ at: at("2026-12-01"), value: 5 }, { at: "x", value: 5 }, { at: 1, value: -1 }, null] }, { id: "b", name: "B", categoryId: "fd", spend: "credit", useAtEnd: true, updatedAt: 1 }],
+    holdings: [{ ...bank([["2026-12-01", 5]]), useAtEnd: "yes", everyday: -5, locked: "no", balances: [{ at: at("2026-12-01"), value: 5 }, { at: "x", value: 5 }, { at: 1, value: -1 }, null] }, { id: "b", name: "B", categoryId: "fd", spend: "credit", useAtEnd: true, everyday: 25000, locked: false, updatedAt: 1 }],
     expenses: [big("A", 5, "2027-01", { kept: 3, keptMonth: "2026-12" }), big("B", 5, "2027-01", { kept: 3, keptMonth: "soon" })],
     recurring: [bill("Rent", 100, 1)],
     ticks: [{ id: "rent:2026-12", state: "paid", skip: true, updatedAt: 1 }],
   });
   expect(doc.holdings[0]).toMatchObject({ spend: "bank", balances: [{ at: at("2026-12-01"), value: 5 }] });
   expect(doc.holdings[0].useAtEnd).toBeUndefined();
-  expect(doc.holdings[1]).toMatchObject({ useAtEnd: true });
+  expect(doc.holdings[0]).not.toHaveProperty("everyday");
+  expect(doc.holdings[0]).not.toHaveProperty("locked");
+  expect(doc.holdings[1]).toMatchObject({ useAtEnd: true, everyday: 25000, locked: false });
   expect(doc.holdings[1].spend).toBeUndefined();
   expect(doc.expenses.map((e) => e.kept)).toEqual([3, undefined]);
   expect(doc.ticks[0].skip).toBe(true);

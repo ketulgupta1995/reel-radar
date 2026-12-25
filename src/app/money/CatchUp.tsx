@@ -14,9 +14,8 @@ import { APP, nameOf } from "./words";
 
 type Line = { icon: MoneyIconName; tone: string; title: ReactNode; sub: string; action: ReactNode };
 
-// The few things that keep the numbers right. On a laptop they are lines in one card on Now (`compact`), on a phone a
-// page of cards, where the balance is typed in place.
-export function CatchUpList({ data, compact = false, onChange }: { data: MoneyData; compact?: boolean; onChange: () => void }) {
+// The few things that keep the numbers right, a card each; the balance is typed in place.
+export function CatchUpList({ data, onChange }: { data: MoneyData; onChange: () => void }) {
   const [paid, setPaid] = useState<{ txn: Txn; words: string } | null>(null);
   const items = catchUp(data);
   const people = peopleOf(data.settings);
@@ -24,9 +23,9 @@ export function CatchUpList({ data, compact = false, onChange }: { data: MoneyDa
   const lineOf = (i: CatchUp): Line => {
     if (i.id === "balance") return { icon: "bank", tone: "text-gold", title: "Check your bank balance", sub: i.days === null ? "Not typed in yet" : `Last typed ${i.days} days ago`, action: <Btn href="/money/balance">Type it</Btn> };
     if (i.id === "gap") return { icon: "alert", tone: i.gap.missing > 0 ? "text-bf-late" : "text-gold", title: i.gap.missing > 0 ? `${rs(i.gap.missing)} isn’t recorded` : `${rs(-i.gap.missing)} more than expected`, sub: i.gap.missing > 0 ? "Your bank has less than expected" : "Money came in that isn’t recorded", action: <Btn href="/money/balance">{i.gap.missing > 0 ? "Find it" : "Look"}</Btn> };
-    if (i.id === "payday") return { icon: "cash", tone: "text-gold", title: "When does your salary come?", sub: "Then this counts to payday, not the month’s end", action: <Btn href="/money/settings">Set it</Btn> };
+    if (i.id === "payday") return { icon: "cash", tone: "text-gold", title: "When does your salary come?", sub: "Then a new balance shows whether it has come", action: <Btn href="/money/settings">Set it</Btn> };
     if (i.id === "sort") return { icon: "other", tone: "text-sky-300", title: `${i.payees} payee${i.payees === 1 ? "" : "s"} to sort`, sub: `${rs(i.total)} has no sure category`, action: <Btn href="/money/sort">Sort</Btn> };
-    if ("source" in i) return { icon: "file", tone: "text-gold", title: `${i.source.person === ME ? "" : `${nameOf(people, i.source.person)}’s `}${APP[i.source.app]}${compact ? ` stops at ${day(i.source.upTo)}` : ""}`, sub: `Stops at ${day(i.source.upTo)}, ${i.source.days} days missing`, action: <Btn href="/money/import">Import</Btn> };
+    if ("source" in i) return { icon: "file", tone: "text-gold", title: `${i.source.person === ME ? "" : `${nameOf(people, i.source.person)}’s `}${APP[i.source.app]}`, sub: `Stops at ${day(i.source.upTo)}, ${i.source.days} days missing`, action: <Btn href="/money/import">Import</Btn> };
     const name = i.person.name.split(" ")[0];
     return {
       icon: "family", tone: "text-pink-300",
@@ -42,24 +41,6 @@ export function CatchUpList({ data, compact = false, onChange }: { data: MoneyDa
       <button type="button" onClick={() => { deleteTxn(paid.txn); setPaid(null); onChange(); }} className="min-h-[44px] px-2 font-bold text-gold hover:underline">Undo</button>
     </p>
   );
-  if (compact)
-    return !items.length && !paid ? null : (
-      <Card title="Catch up" right={items.length > 0 && <span className="text-sm text-bf-muted">{things(items.length)}</span>}>
-        {undo}
-        <ul className="space-y-1">
-          {items.map((i) => {
-            const l = lineOf(i);
-            return (
-              <li key={i.id} className="flex min-h-[47px] items-center gap-3 text-[15px]">
-                <span className={l.tone}><MoneyIcon name={l.icon} /></span>
-                <b className="min-w-0 flex-1 break-words" title={l.sub}>{l.title}</b>
-                {l.action}
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
-    );
   return (
     <>
       {undo}
@@ -80,7 +61,7 @@ export function CatchUpList({ data, compact = false, onChange }: { data: MoneyDa
           </section>
         );
       })}
-      {items.length ? <p className="px-6 text-center text-sm text-bf-muted">Do these and Now, Month and Future are all correct.</p> : <Card label="All done"><p className="flex gap-3 text-[15px]"><span className="text-emerald-300"><MoneyIcon name="check" /></span><b>All caught up.</b></p><Muted>Now, Month and Future have everything they need.</Muted></Card>}
+      {items.length ? <p className="px-6 text-center text-sm text-bf-muted">Do these and Now, Spending and Money are all correct.</p> : <Card label="All done"><p className="flex gap-3 text-[15px]"><span className="text-emerald-300"><MoneyIcon name="check" /></span><b>All caught up.</b></p><Muted>Now, Spending and Money have everything they need.</Muted></Card>}
     </>
   );
 }

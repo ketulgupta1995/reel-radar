@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ME, addAlias, deleteTxn, normalizeName, setRule, updateTxn, type CategoryId, type Person, type Txn } from "@/lib/money";
+import { ME, addAlias, deleteTxn, loadSettings, normalizeName, putValues, setRule, updateTxn, type CategoryId, type Person, type Txn } from "@/lib/money";
+import { homeKey, homeOf } from "@/lib/moneyPlan";
 import { parseAmount } from "./savings/amount";
 import { Btn, Chips, Confirm, Field, Switch, TONE } from "./ui";
 import { clock, inr, monthName, weekday } from "./format";
-import { amountOf, categoryName, editable, firstName, howPaid, incoming, toneOf } from "./words";
+import { WhoFor, amountOf, categoryName, editable, firstName, howPaid, incoming, toneOf } from "./words";
 import { WHATS, asKind, whatOf } from "./kinds";
 
 const FIRST: CategoryId[] = ["food", "groceries", "shopping"];
@@ -20,7 +21,8 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
   const [what, setWhat] = useState(whatOf(txn));
   const [whose, setWhose] = useState(txn.personId);
   const [oneOff, setOneOff] = useState(!!txn.oneOff);
-  const [offLimit, setOffLimit] = useState(!!txn.offLimit);
+  const [forHome, setForHome] = useState(txn.home);
+  const [settings] = useState(loadSettings);
   const [note, setNote] = useState(txn.note ?? "");
   const [again, setAgain] = useState(!typed);
   const [amount, setAmount] = useState(String(txn.amount));
@@ -32,6 +34,7 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
   const money = typed ? parseAmount(amount) : txn.amount;
   const ready = !!money && !!payee.trim() && !(settling && to === ME);
   const spending = what === "spend" || what === "refund";
+  const home = homeOf({ settings }, { home: forHome, payee: txn.payee, personId: whose, category });
   const shown = more ? ALL : FIRST.includes(category) ? FIRST : [category, ...FIRST.slice(0, 2)];
   const teach = txn.source !== "cash" && !txn.unknown && normalizeName(txn.payee) !== "";
 
@@ -40,13 +43,14 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
     if (teach && again) {
       if (settling) addAlias(to, payee);
       else setRule(payee, kept, what === "saved" ? { kind: "transfer", saved: true } : what === "transfer" ? { kind: "transfer" } : {});
+      if (spending && forHome !== undefined && forHome !== txn.home) putValues([{ key: homeKey(payee), value: forHome ? 1 : 0 }]);
     }
     updateTxn(txn, {
       ...asKind(what, txn.dir ?? (incoming(txn) ? "in" : "out")),
       category: kept,
       personId: to,
       oneOff: oneOff && spending ? true : undefined,
-      offLimit: offLimit && spending ? true : undefined,
+      home: spending ? forHome : undefined,
       ...(category !== txn.category && !typed && { sorted: true as const }), // picked by hand: don't ask about it again
       note: note.trim() || undefined,
       ...(!settling && { owedAfter: undefined }),
@@ -75,6 +79,8 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
         </div>
       )}
 
+      {spending && <WhoFor home={home} onChange={setForHome} />}
+
       {!settling && (
         <div className="space-y-2.5">
           <h3 className="text-base font-extrabold">Category</h3>
@@ -91,12 +97,11 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
 
       {family.length > 0 && (
         <div className="space-y-2.5">
-          <h3 className="text-base font-extrabold">{settling ? "Paid to" : "Whose"}</h3>
-          <Chips label={settling ? "Paid to" : "Whose"} value={to} onChange={setWhose} options={(settling ? family : people).map((p) => ({ id: p.id, label: p.id === ME ? "Mine" : firstName(p) }))} />
+          <h3 className="text-base font-extrabold">{settling ? "Paid to" : "Paid by"}</h3>
+          <Chips label={settling ? "Paid to" : "Paid by"} value={to} onChange={setWhose} options={(settling ? family : people).map((p) => ({ id: p.id, label: firstName(p) }))} />
         </div>
       )}
       {spending && <Switch label="One-off" note={`Counts in ${monthName(txn.date.slice(0, 7))}, but leaves “usual” alone`} on={oneOff} onChange={setOneOff} />}
-      {spending && (oneOff || offLimit) && <Switch label="Leave out of my limit" note="Still spent, but your limit doesn’t count it" on={offLimit} onChange={setOffLimit} />}
       <Field label="Note" value={note} maxLength={300} onChange={setNote} />
       <Btn look="main" wide disabled={!ready} onClick={save}>Save</Btn>
       <Confirm question={`Delete this ${inr(txn.amount)} payment?${typed ? "" : " Importing the same statement again would bring it back."}`} yes="Delete it" onYes={() => { deleteTxn(txn); onDone(); }}>Delete</Confirm>

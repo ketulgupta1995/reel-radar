@@ -27,7 +27,7 @@ export default function BigExpensesPage() {
   const again = (e: BigExpense) => e.yearly && savings.expenses.find((x) => x.name === e.name && x.due === shiftMonth(e.due, 12));
 
   return (
-    <MoneyShell active="future" title="Big expenses" kicker={year ? `${rs(year)} in the next 12 months` : undefined} back={{ href: "/money/savings", label: "Future" }}>
+    <MoneyShell active="future" title="Big expenses" kicker={year ? `${rs(year)} in the next 12 months` : undefined} back={{ href: "/money/savings", label: "Money" }}>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-5">
         <div className="space-y-4 lg:space-y-5">
           <Card label="Kept">

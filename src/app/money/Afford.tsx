@@ -18,16 +18,15 @@ export function Afford({ data, amount, name, onChange, onSaved, onClose }: { dat
   const [what, setWhat] = useState(name);
   const [saved, setSaved] = useState("");
   const a = afford(data, amount);
-  const over = !!a.limit && a.limit.after < 0;
+  const over = !!a.plan && a.plan.after < 0;
   const short = !!a.bank && a.bank.after < 0;
-  const until = data.settings.values.some((v) => v.key === "salaryDay") ? "before payday" : "this month";
-  const why = !a.limit && !a.bank
-    ? "Type your bank balance or set a spending limit, and this can answer."
+  const why = !a.plan && !a.bank
+    ? "Type your bank balance or say what you want to save each month, and this can answer."
     : a.fits
       ? "It fits, with your bills, family and big expenses already taken off."
       : over && !short
-        ? a.bank ? "Your bank can pay for it, but your own limit can’t." : "It’s more than your own limit has left."
-        : over ? "Neither your limit nor your bank has room for it." : a.limit ? "Your limit has room, but the bank needs that money for something else." : "The bank needs that money for something else.";
+        ? a.bank ? "Your bank can pay for it, but then you’d save less than you want to." : "It’s more than this month has left."
+        : over ? "Neither this month’s plan nor your bank has room for it." : a.plan ? "This month has room, but the bank needs that money for something else." : "The bank needs that money for something else.";
   const keep = () => {
     saveExpense({ name: what.trim(), amount, due: a.save!.due, yearly: false });
     setSaved(`${what.trim()} is in your big expenses. ${rs(a.save!.each)} is kept for it from each salary.`);
@@ -46,11 +45,11 @@ export function Afford({ data, amount, name, onChange, onSaved, onClose }: { dat
           <Btn look="raised" onClick={onChange}>Change</Btn>
         </div>
         <div role="status">
-          <p className={`text-[34px] font-black leading-tight tracking-tight [font-stretch:112%] ${!a.limit && !a.bank ? "" : a.fits ? "text-emerald-300" : "text-bf-late"}`}>{!a.limit && !a.bank ? "Can’t say yet" : a.fits ? "Yes, you can" : `Not ${until}`}</p>
+          <p className={`text-[34px] font-black leading-tight tracking-tight [font-stretch:112%] ${!a.plan && !a.bank ? "" : a.fits ? "text-emerald-300" : "text-bf-late"}`}>{!a.plan && !a.bank ? "Can’t say yet" : a.fits ? "Yes, you can" : "Not this month"}</p>
           <p className="mt-1 text-[15px] text-bf-muted">{why}</p>
         </div>
         <ul className="divide-y divide-bf-line/60">
-          {a.limit && <Line icon="target" title="Your limit" sub={a.limit.after + amount >= 0 ? `${rs(a.limit.after + amount)} left before this` : "Used up already"} after={a.limit.after} bad="over" />}
+          {a.plan && <Line icon="target" title="This month’s plan" sub={a.plan.after + amount >= 0 ? `${rs(a.plan.after + amount)} left before this` : "Used up already"} after={a.plan.after} bad="over" />}
           {a.bank && <Line icon="bank" title="Your bank" sub="After bills, family and big expenses" after={a.bank.after} bad="short" />}
         </ul>
         {saved ? (

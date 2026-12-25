@@ -143,6 +143,42 @@ describe("adding an account", () => {
     fireEvent.click(s.getByRole("button", { name: "Add kind" }));
     expect(savedSavings().categories.filter((c) => c.name.toLowerCase() === "bonds")).toHaveLength(1); // the same one again
   });
+
+  it("takes the everyday part of a bank with a sweep-in FD", () => {
+    seedMoney({ savings: { holdings: [] } });
+    openPage(<AccountsPage />);
+    const s = open();
+    set(s, "Name", "Salary bank");
+    expect(s.queryByLabelText("Everyday part")).toBeNull();
+    fireEvent.click(s.getByRole("switch", { name: "I spend from this account" }));
+    set(s, "Worth now", "2,00,000");
+    set(s, "Everyday part", "some");
+    add(s);
+    expect(s.getByRole("alert").textContent).toMatch(/everyday part, like 25,000/);
+    set(s, "Everyday part", "25,000");
+    add(s);
+    expect(savedSavings().holdings).toMatchObject([{ spend: "bank", everyday: 25000 }]);
+  });
+
+  it("knows PPF and NPS are locked, until you say otherwise", () => {
+    seedMoney();
+    openPage(<AccountsPage />);
+    let s = open();
+    const locked = () => s.getByRole("switch", { name: "Locked until I’m older" });
+    set(s, "Name", "Shares");
+    fireEvent.click(s.getByRole("button", { name: "Shares" }));
+    expect(locked().getAttribute("aria-checked")).toBe("false");
+    set(s, "Name", "NPS Tier 2");
+    expect(locked().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(locked());
+    add(s);
+    expect(savedSavings().holdings.at(-1)).toMatchObject({ name: "NPS Tier 2", locked: false });
+    s = open();
+    set(s, "Name", "PPF");
+    fireEvent.click(s.getByRole("button", { name: "PF or PPF" }));
+    add(s);
+    expect(savedSavings().holdings.at(-1)).not.toHaveProperty("locked"); // nothing said, so the name and kind decide
+  });
 });
 
 it("changes the kinds: rename, order, add, remove", () => {

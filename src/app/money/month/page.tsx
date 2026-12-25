@@ -2,18 +2,19 @@
 
 import { monthOf, valueOf } from "@/lib/money";
 import { forecast, monthFlow, monthGaps, type MoneyData, type MonthFlow } from "@/lib/moneyNow";
-import { limitLeft, limitSpan, spendIn, whatChanged } from "@/lib/moneySpend";
-import { daysInMonth, shiftMonth } from "@/lib/savingsMath";
+import { categoriesOf, monthPlan, type MonthPlan } from "@/lib/moneyPlan";
+import { whatChanged } from "@/lib/moneySpend";
+import { shiftMonth } from "@/lib/savingsMath";
 import { AddButton } from "../AddPayment";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell } from "../shared";
-import { Big, Btn, COLORS, Card, Kicker, LOOK, Muted, Row, Rows, SplitBar, TextLink } from "../ui";
+import { Bar, Big, Btn, COLORS, Card, Kicker, LOOK, Muted, Row, Rows, SplitBar, TextLink } from "../ui";
 import { useLaptop, useMoney } from "../useMoney";
-import { rs } from "../format";
+import { dayMonth, listed, rs } from "../format";
 import { categoryName } from "../words";
 import { CategoryBars, DayChart, Incomplete, Summary, nameIn, usualIn, useMonthInAddress } from "./parts";
 
-// A month: what is spent and what is left, which days cost most, and what is different from usual.
+// Spending: a month's total and what is left of it, for the family home and for you, which days cost most, and what changed.
 export default function MonthPage() {
   const { data } = useMoney();
   const laptop = useLaptop();
@@ -28,6 +29,7 @@ export default function MonthPage() {
   };
   const past = month < now;
   const flow = monthFlow(data, month);
+  const plan = monthPlan(data, month);
   const name = nameIn(month, now);
   const count = data.txns.filter((t) => monthOf(t.date) === month).length;
   const arrow = (to: string, icon: "back" | "next", label: string) => (
@@ -42,16 +44,20 @@ export default function MonthPage() {
     <MoneyShell
       active="month"
       title={name}
-      kicker={past ? "Finished" : `${Number(data.today.slice(8))} of ${daysInMonth(month)} days`}
-      right={<>{arrow(shiftMonth(month, -1), "back", "Month before")}{arrow(shiftMonth(month, 1), "next", "Month after")}<AddButton /></>}
+      kicker={past ? "Finished" : data.today.endsWith("-01") ? dayMonth(data.today) : `1 to ${dayMonth(data.today)}`}
+      right={<>{arrow(shiftMonth(month, -1), "back", "Month before")}{arrow(shiftMonth(month, 1), "next", "Month after")}<Btn href="/money/import"><MoneyIcon name="import" size={18} /> Import</Btn><AddButton /></>}
     >
       {past && <Incomplete data={data} month={month} />}
-      {!count && !flow.spent ? (
+      {!count && !plan.spent ? (
         <Card label="Nothing recorded"><Muted>Nothing is recorded for {name}. Import that month’s Google Pay or Paytm statement to fill it in.</Muted><Btn href="/money/import">Import a statement</Btn></Card>
       ) : (
         <>
           {past && <Summary data={data} month={month} />}
-          <Spent data={data} flow={flow} laptop={laptop} />
+          <Spent data={data} plan={plan} laptop={laptop} />
+          <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+            <ByCategory data={data} plan={plan} side="home" title="Family home" all={all} />
+            <ByCategory data={data} plan={plan} side="me" title="You" all={all} />
+          </div>
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-5">
             <DayChart data={data} month={month} title={laptop ? "Everyday spending, day by day" : "Everyday spending"} />
             <Card title="What changed" right={<TextLink href={all}>{laptop ? "Limits and people" : "All categories"}</TextLink>}>
@@ -59,47 +65,72 @@ export default function MonthPage() {
               {laptop && <><CategoryBars data={data} flow={flow} /><Heading data={data} flow={flow} />{payments}</>}
             </Card>
           </div>
-          {!laptop && payments}
+          {!laptop && <><Heading data={data} flow={flow} />{payments}</>}
         </>
       )}
     </MoneyShell>
   );
 }
 
-function Spent({ data, flow, laptop }: { data: MoneyData; flow: MonthFlow; laptop: boolean }) {
-  const { month } = flow;
-  const past = month < monthOf(data.today);
-  const parts = [["Everyday", flow.daily, COLORS.free], ["Bills", flow.bills, COLORS.bills], ["One-offs", flow.oneOffs, COLORS.family]] as const;
-  const limit = valueOf(data.settings, "limit:total");
-  const span = limitSpan(data, month);
-  const left = !limit ? null : past ? limit - spendIn(data, span.from, span.until).total : limitLeft(data)!.left;
+const SIDES = [
+  { id: "home", label: "Family home", color: COLORS.bills },
+  { id: "me", label: "You", color: COLORS.free },
+] as const;
+
+// What is spent and what is left, and the same for the family home and for you.
+function Spent({ data, plan, laptop }: { data: MoneyData; plan: MonthPlan; laptop: boolean }) {
+  const past = plan.month < monthOf(data.today);
+  const { budget, left, goal } = plan;
+  const none = plan.notRecorded;
+  const top = Math.max(plan.home.spent, plan.me.spent, none, 1);
   return (
-    <Card label="Spent">
-      <div className="grid gap-3.5 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:gap-10 lg:p-2.5">
-        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-          <div>
-            <Kicker>{!past ? "Spent so far" : monthGaps(data, month).length ? "Spent, as far as recorded" : "Spent"}</Kicker>
-            <div className="mt-1.5 lg:[&>div]:text-6xl"><Big>{rs(flow.spent)}</Big></div>
-          </div>
-          {!laptop && left !== null && <Left left={left} past={past} />}
-        </div>
-        <div className="space-y-3">
-          <SplitBar parts={parts.map(([label, value, color]) => ({ label, value, color }))} label="Spent" />
-          <dl className="space-y-1.5 text-sm lg:flex lg:flex-wrap lg:gap-x-8 lg:space-y-0">
-            {parts.filter(([, v]) => v).map(([label, v, color]) => (
-              <div key={label} className="flex items-center gap-2.5"><span aria-hidden className={`h-2.5 w-2.5 rounded ${color}`} /><dt className="flex-1 text-bf-muted">{label}</dt><dd className="font-extrabold tabular-nums">{rs(v)}</dd></div>
-            ))}
-          </dl>
-        </div>
-        {laptop && left !== null && <Left left={left} past={past} />}
-        {!laptop && <Heading data={data} flow={flow} />}
-      </div>
+    <>
+      <Card label="Spent">
+        <Kicker>{!past ? "Spent so far" : monthGaps(data, plan.month).length ? "Spent, as far as recorded" : "Spent"}</Kicker>
+        <div className="lg:[&>div]:text-6xl"><Big>{rs(plan.spent)}</Big></div>
+        <SplitBar
+          label="Spent"
+          parts={[...SIDES.map((x) => ({ label: x.label, value: plan[x.id].spent, color: x.color })), { label: "Not recorded", value: none, color: COLORS.grey }, { label: "Bills to come", value: plan.toCome, color: COLORS.family }, { label: "Left", value: Math.max(0, left ?? 0), color: "bg-bf-s2" }]}
+        />
+        {left !== null && (
+          <p className="text-[15px] text-bf-muted">
+            {left >= 0 ? <><b className="text-gold">{rs(left)} left</b> {past ? "" : "if you want to save"} {past ? `of ${rs(budget!)}` : goal ? rs(goal) : `within ${rs(budget!)}`}.</> : <><b className="text-bf-late">{rs(-left)} over</b> the {rs(budget!)} this month could spend.</>}
+            {plan.toCome > 0 && ` ${rs(plan.toCome)} of bills still to come ${left >= 0 ? "is" : "is counted"} ${left >= 0 ? "already taken off" : "in"}.`}
+          </p>
+        )}
+      </Card>
+      <Card label="Who it was for">
+        <ul className={laptop ? `grid gap-8 ${none > 0 ? "grid-cols-3" : "grid-cols-2"}` : "space-y-4"}>
+          {SIDES.map(({ id, label, color }) => {
+            const { spent, budget: most } = plan[id];
+            const rest = most === undefined ? null : most - spent;
+            return <Side key={id} color={color} label={label} spent={spent} max={most ?? top} sub={rest === null ? "" : rest < 0 ? `${rs(-rest)} over ${rs(most!)}` : `${rs(rest)} left of ${rs(most!)}`} late={rest !== null && rest < 0} />;
+          })}
+          {none > 0 && <Side color={COLORS.grey} label="Not recorded" spent={none} max={top} sub="Left the bank, no details" />}
+        </ul>
+        {plan.home.budget === undefined && !past && <TextLink href="/money/settings">Set an amount for the family home</TextLink>}
+      </Card>
+    </>
+  );
+}
+const Side = ({ label, spent, max, color, sub, late = false }: { label: string; spent: number; max: number; color: string; sub: string; late?: boolean }) => (
+  <li className="space-y-2">
+    <div className="flex justify-between gap-3 text-[15px]"><b>{label}</b><b className="tabular-nums">{rs(spent)}</b></div>
+    <Bar value={spent} max={max} color={late ? COLORS.late : color} label={`${label}: ${rs(spent)}`} />
+    {sub && <div className={`text-[13px] ${late ? "text-bf-late" : "text-bf-muted"}`}>{sub}</div>}
+  </li>
+);
+
+// One side by category, with who got it.
+function ByCategory({ data, plan, side, title, all }: { data: MoneyData; plan: MonthPlan; side: "home" | "me"; title: string; all: string }) {
+  const rows = categoriesOf(data, plan, side).filter((r) => r.amount >= 1);
+  if (!rows.length) return null;
+  return (
+    <Card title={title} right={<TextLink href={all} label={`See all of ${title}`}>See all</TextLink>}>
+      <Rows>{rows.slice(0, 4).map((r) => <Row key={r.id} icon={r.id} title={categoryName(r.id)} sub={r.payees.length > 2 ? `${r.count} payments` : listed(r.payees)} value={rs(r.amount)} href={`/money/month/${r.id}?month=${plan.month}`} />)}</Rows>
     </Card>
   );
 }
-const Left = ({ left, past }: { left: number; past: boolean }) => (
-  <div className="text-right"><div className="text-sm text-bf-muted">{left < 0 ? "Over your limit" : past ? "Under your limit" : "Limit left"}</div><div className={`text-xl font-black tabular-nums [font-stretch:112%] lg:text-3xl ${left < 0 ? "text-bf-late" : "text-gold"}`}>{rs(Math.abs(left))}</div></div>
-);
 
 // Where this month ends at its pace so far, and what that leaves of the salary. A finished month has its summary.
 function Heading({ data, flow }: { data: MoneyData; flow: MonthFlow }) {

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ME, monthOf, peopleOf, valueOf, type CategoryId, type Txn } from "@/lib/money";
+import { ME, monthOf, peopleOf, type CategoryId, type Txn } from "@/lib/money";
 import { monthFlow, priceChanges, type MoneyData, type MonthFlow } from "@/lib/moneyNow";
-import { limitLeft, limitSpan, spendIn } from "@/lib/moneySpend";
+import { monthPlan } from "@/lib/moneyPlan";
 import { EditPayment } from "../../EditPayment";
 import { MoneyShell, Sheet } from "../../shared";
 import { Bar, COLORS, Card, Muted, Rows, SplitBar, TextLink } from "../../ui";
@@ -28,11 +28,11 @@ export default function WherePage() {
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <Card label="Categories"><CategoryBars data={data} flow={flow} /></Card>
         <div className="space-y-4 lg:space-y-5">
-          <Limits data={data} flow={flow} past={month < now} />
+          <Limits data={data} flow={flow} />
           <Whose data={data} flow={flow} />
           {flow.oneOffTxns.length > 0 && (
             <Card title="One-offs">
-              <Rows>{flow.oneOffTxns.map((t) => <TxnRow key={t.id} t={t} sub={`${about(t, people, day(t.date))}${t.offLimit ? ", not in your limit" : ""}`} onOpen={() => setEditing(t)} />)}</Rows>
+              <Rows>{flow.oneOffTxns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, people, day(t.date))} onOpen={() => setEditing(t)} />)}</Rows>
               <Muted>Counted here, but {flow.oneOffTxns.length === 1 ? "it doesn’t" : "they don’t"} make a normal month look expensive.</Muted>
             </Card>
           )}
@@ -48,12 +48,10 @@ export default function WherePage() {
   );
 }
 
-// A category's limit is for the calendar month; the one for everything runs from payday to payday, as on Now.
-function Limits({ data, flow, past }: { data: MoneyData; flow: MonthFlow; past: boolean }) {
-  const all = valueOf(data.settings, "limit:total");
+// The month's plan, and the limits set for single categories.
+function Limits({ data, flow }: { data: MoneyData; flow: MonthFlow }) {
   const limits = data.settings.values.filter((v) => v.key.startsWith("limit:") && v.key !== "limit:total" && v.value > 0).map((v) => ({ id: v.key.slice(6) as CategoryId, limit: v.value }));
-  const span = limitSpan(data, flow.month);
-  const left = !all ? 0 : past ? all - spendIn(data, span.from, span.until).total : limitLeft(data)!.left;
+  const { budget, left, toCome } = monthPlan(data, flow.month);
   const line = (label: string, of: number, rest: number) => (
     <div key={label} className="space-y-1.5">
       <div className="flex justify-between gap-3 text-sm"><b>{label}</b><span className={rest < 0 ? "text-bf-late" : "text-bf-muted"}>{rest < 0 ? `${rs(-rest)} over ${rs(of)}` : `${rs(rest)} left of ${rs(of)}`}</span></div>
@@ -62,10 +60,10 @@ function Limits({ data, flow, past }: { data: MoneyData; flow: MonthFlow; past: 
   );
   return (
     <Card title="Your limits" right={<TextLink href="/money/settings">Change</TextLink>}>
-      {!all && !limits.length && <Muted>No limits set. One for everything is a good start.</Muted>}
+      {budget === null && !limits.length && <Muted>No limits set. Say what you want to save each month, and the rest is what you can spend.</Muted>}
       {limits.map((l) => line(categoryName(l.id), l.limit, l.limit - (flow.all[l.id] ?? 0)))}
-      {all && line("Everything, with bills", all, left)}
-      {all && <Muted>This one counts {day(span.from)} to payday{past ? "" : ", bills still to come included"}.</Muted>}
+      {budget !== null && line("Everything, with bills", budget, left!)}
+      {budget !== null && toCome > 0 && <Muted>Bills still to come are counted in it.</Muted>}
     </Card>
   );
 }
@@ -77,8 +75,8 @@ function Whose({ data, flow }: { data: MoneyData; flow: MonthFlow }) {
   if (people.length < 2 || !rows.length) return null;
   const name = (id: string) => (id === ME ? "You" : nameOf(people, id));
   return (
-    <Card title="Whose spending">
-      <SplitBar label="Whose spending" parts={rows.map(([id, value], i) => ({ label: name(id), value, color: SHADES[i % SHADES.length] }))} />
+    <Card title="Who paid">
+      <SplitBar label="Who paid" parts={rows.map(([id, value], i) => ({ label: name(id), value, color: SHADES[i % SHADES.length] }))} />
       <dl className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-[15px]">{rows.map(([id, v], i) => <div key={id} className="flex items-center gap-2"><span aria-hidden className={`h-2.5 w-2.5 rounded ${SHADES[i % SHADES.length]}`} /><dt className="text-bf-muted">{name(id)}</dt><dd className="font-extrabold tabular-nums">{rs(v)}</dd></div>)}</dl>
     </Card>
   );

@@ -3,7 +3,7 @@ import { at, bank, big, bill, data, pay, upi, val } from "@/test/money";
 import type { Txn } from "./money";
 import {
   balanceOf, bankMove, billGuess, billIdeas, billsToCome, cashMove, forecast, freeToSpend, joinTyped, keptRows, monthFlow, monthGaps, payeesIn, period, priceChanges, salaryMonth,
-  roughFree, shareKept, sources, statementGaps, takeFromKept, typedTwins, unrecorded, usualBy, whyChanged, yearAhead,
+  gaps, notRecordedIn, shareKept, sources, statementGaps, sweepOf, typedTwins, unrecorded, usualBy, whyChanged, withBalance,
 } from "./moneyNow";
 
 const meera = { id: "meera", name: "Meera", aliases: [], updatedAt: 1 };
@@ -69,23 +69,67 @@ describe("freeToSpend", () => {
   };
   it("is what you have, minus bills, family and everything kept", () => {
     const f = freeToSpend(data("2026-12-24", parts));
-    expect(f).toMatchObject({ known: true, have: 82150, billsTotal: 12100, owedTotal: 4650, kept: 44000, free: 21400, perDay: 2675, stale: false });
+    expect(f).toMatchObject({ known: true, have: 82150, billsTotal: 12100, owedTotal: 4650, kept: 44000, free: 21400, sweep: 0 });
     expect(f.bills.map((b) => b.item.name)).toEqual(["Electricity", "Index fund"]);
   });
-  it("is marked old once the balance is more than a week behind", () => {
-    expect(freeToSpend(data("2027-01-01", { ...parts, savings: { ...parts.savings, holdings: [bank([["2026-12-24", 1]])] } })).stale).toBe(true);
+  it("never counts the sweep-in FD, which holds what is kept for big expenses first", () => {
+    const d = data("2026-12-24", { ...parts, savings: { ...parts.savings, holdings: [bank([["2026-12-24", 80300]], { everyday: 30300 })] } });
+    // 50,000 is in the FD and holds all 44,000 kept.
+    expect(freeToSpend(d)).toMatchObject({ have: 30300, sweep: 50000, kept: 0, free: 30300 - 12100 - 4650 });
+    const small = data("2026-12-24", { ...parts, savings: { ...parts.savings, holdings: [bank([["2026-12-24", 80300]], { everyday: 60300 })] } });
+    expect(freeToSpend(small)).toMatchObject({ sweep: 20000, kept: 24000 });
+    expect(sweepOf(bank([], { everyday: 500 }), 300)).toBe(0);
   });
-  it("before a late salary, leaves out what is due after payday", () => {
+  it("runs to the end of the month, and still counts last month's unpaid bills", () => {
     const f = freeToSpend(data("2027-01-01", parts));
-    expect(f.period.arrived).toBe(false);
-    expect(f.perDay).toBeNull();
-    expect(f.bills.map((b) => b.item.name)).toEqual(["Electricity", "Index fund"]); // December's, still unpaid
+    expect(f.bills.every((b) => b.date < "2027-02-01")).toBe(true);
+    expect(f.bills.map((b) => b.item.name)).toContain("January only");
+    expect(freeToSpend(data("2026-12-24")).known).toBe(false);
   });
-  it("has a rougher number that needs no balance", () => {
-    const r = roughFree(data("2026-12-24", parts))!;
-    expect(r).toMatchObject({ income: 120000, daily: 4800 });
-    expect(r.planned).toBeCloseTo(12100 + 8000 + 1500);
-    expect(roughFree(data("2026-12-24"))).toBeNull();
+});
+
+describe("between two typed balances", () => {
+  const settings = { values: [...salary, came("2026-12")] };
+  const held = (balances: [string, number][], extra = {}) => ({ holdings: [bank(balances)], ...extra });
+  it("says what is recorded and what is not, for each stretch", () => {
+    const d = data("2026-12-24", { settings, savings: held([["2026-12-06", 100000], ["2026-12-13", 92000], ["2026-12-20", 91000]]), txns: [upi("2026-12-08", "Shop", 5000), upi("2026-12-15", "Shop", 1500), upi("2026-12-16", "Refund", 200, { kind: "refund" })] });
+    expect(gaps(d)).toMatchObject([{ left: 5000, came: 0, missing: 3000 }, { left: 1500, came: 200, missing: -300 }]);
+    expect(notRecordedIn(d, "2026-12")).toBe(2700);
+    expect(notRecordedIn(d, "2026-11")).toBe(0);
+    expect(gaps(data("2026-12-24"))).toEqual([]);
+  });
+  it("shares a stretch over a month's end by its days", () => {
+    const d = data("2026-12-24", { settings, savings: held([["2026-11-26", 50000], ["2026-12-06", 160000]]) }); // 10 days, the salary came
+    const [nov, dec] = [notRecordedIn(d, "2026-11"), notRecordedIn(d, "2026-12")];
+    expect(nov + dec).toBeCloseTo(10000);
+    expect(nov / 10000).toBeCloseTo((5 - 9 / 24) / 10, 2);
+  });
+  it("takes a jump of half a salary nobody mentioned as the salary", () => {
+    const d = data("2026-12-24", { settings: { values: salary }, savings: held([["2026-11-26", 50000], ["2026-12-06", 160000]]) });
+    expect(gaps(d)[0]).toMatchObject({ came: 120000, missing: 10000 });
+  });
+  it("counts what you said you moved, less a SIP already recorded, and FDs opened or cashed in", () => {
+    const moved = (value: number) => ({ values: [...settings.values, val("moved:fund:2026-12", value, { at: at("2026-12-13", "08:59") })] });
+    const two: [string, number][] = [["2026-12-06", 100000], ["2026-12-13", 80000]];
+    const sip = upi("2026-12-10", "Fund House", 5000, { kind: "transfer", saved: true });
+    expect(gaps(data("2026-12-24", { settings: moved(20000), savings: held(two) }))[0]).toMatchObject({ left: 20000, missing: 0 });
+    expect(gaps(data("2026-12-24", { settings: moved(20000), savings: held(two), txns: [sip] }))[0]).toMatchObject({ left: 20000, missing: 0 });
+    expect(gaps(data("2026-12-24", { settings: moved(-3000), savings: held(two) }))[0]).toMatchObject({ came: 3000, missing: 23000 });
+    const fd = (start: string, extra = {}) => ({ id: "fd", name: "FD", categoryId: "fd", updatedAt: 1, fd: { deposit: 20000, start, termMonths: 12, compounding: "quarterly" as const, payout: "cumulative" as const, autoRenew: false, rates: [{ from: start, rate: 0, confirmed: true }] }, ...extra });
+    const withFd = (h: ReturnType<typeof fd>, txns: Txn[] = []) => gaps(data("2026-12-24", { settings, txns, savings: { holdings: [bank(two), h] } }))[0];
+    expect(withFd(fd("2026-12-08"))).toMatchObject({ left: 20000, missing: 0 });
+    expect(withFd(fd("2026-12-08"), [upi("2026-12-08", "FD booked", 20000, { kind: "transfer", saved: true })])).toMatchObject({ left: 20000, missing: 0 });
+    expect(withFd(fd("2025-12-08", { archivedMonth: "2026-12" }))).toMatchObject({ came: 20000, missing: 40000 });
+  });
+  it("shows what typing a balance now would say", () => {
+    const d = data("2027-01-03", { settings, savings: held([["2026-12-27", 40000], ["2027-01-03", 1]]) });
+    const next = withBalance(d, 150000); // the one typed this morning is replaced
+    expect(next.salary).toMatchObject({ key: "salary:2027-01", value: 120000 });
+    expect(next.data.savings.holdings[0].balances).toHaveLength(2);
+    expect(gaps(next.data)).toHaveLength(1);
+    expect(withBalance(d, 30000).salary).toBeNull();
+    const none = data("2026-12-24");
+    expect(withBalance(none, 5)).toEqual({ data: none, salary: null });
   });
 });
 
@@ -100,10 +144,6 @@ describe("big-expense money", () => {
   });
   it("keeps nothing for an expense nobody has said it about", () => {
     expect(keptRows(data("2026-12-24", { savings: { expenses: [big("Sofa", 24000, "2027-04")] } }))[0]).toMatchObject({ keptNow: 0, each: 6000 });
-  });
-  it("is taken from the furthest expense first", () => {
-    const rows = keptRows(data("2026-12-24", { savings: { expenses: [trip, big("Car", 18000, "2027-02", { kept: 15000, keptMonth: "2026-12" })] } }));
-    expect(takeFromKept(rows, 25000)).toEqual({ trip: 0, car: 10000 });
   });
   it("shares an amount out, never more than an expense costs", () => {
     const list = [big("Near", 10000, "2027-01"), big("Far", 50000, "2027-11"), big("Done", 5000, "2026-10", { paidOn: "2026-10-02" })];
@@ -217,28 +257,6 @@ describe("typed and imported", () => {
     expect([...twins]).toEqual([[a.id, typed]]);
     expect(joinTyped(a, typed)).toMatchObject({ id: a.id, payee: "Green Leaf", note: "with R", category: "personal", typed: { id: typed.id, payee: "Lunch" } });
     expect(joinTyped(a, pay("2026-12-18", "Lunch", 450)).note).toBe("Lunch");
-  });
-});
-
-describe("yearAhead", () => {
-  it("adds what the plan leaves and growth, and takes big expenses off in their month", () => {
-    const d = data("2026-12-24", {
-      settings: { values: salary },
-      savings: {
-        holdings: [{ id: "ppf", name: "PPF", categoryId: "pf-ppf", rate: 12, taxFree: true, updatedAt: 1 }], snapshots: [{ id: "ppf:2026-12", holdingId: "ppf", month: "2026-12", value: 100000, updatedAt: 1 }],
-        recurring: [bill("Rent", 60000, 1)], expenses: [big("Trip", 30000, "2027-01"), big("Far", 9, "2028-05")],
-      },
-      txns: ["2026-09", "2026-10", "2026-11"].flatMap((m) => [upi(`${m}-28`, "Cafe", 20000)]),
-    });
-    const y = yearAhead(d, 100000);
-    expect(y.monthly).toBe(40000);
-    expect(y.series).toHaveLength(13);
-    expect(y.series[1]).toBeCloseTo(100000 + 1000 + 40000 - 30000);
-    expect(yearAhead(d, 100000, 5000).series[1] - y.series[1]).toBe(5000);
-    expect(y.real).toBeCloseTo(y.end / 1.05);
-  });
-  it("uses the SIPs alone without a salary", () => {
-    expect(yearAhead(data("2026-12-24", { savings: { recurring: [bill("Fund", 1000, 1, { kind: "saving" })] } }), 0).end).toBe(12000);
   });
 });
 

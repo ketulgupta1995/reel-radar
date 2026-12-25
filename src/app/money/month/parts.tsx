@@ -6,7 +6,6 @@ import { ME, monthOf, peopleOf, type CategoryId } from "@/lib/money";
 import { monthGaps, usualBy, type MoneyData, type MonthFlow, type Usual } from "@/lib/moneyNow";
 import { dayBars, differs, monthEnd, type Watch } from "@/lib/moneySpend";
 import { MoneyIcon, type MoneyIconName } from "../MoneyIcon";
-import { SUMMARY_SEEN } from "../NowParts";
 import { Btn, COLORS, Card, Muted, Row, Rows } from "../ui";
 import { day, listed, longDay, monthName, monthYear, ordinal, rs } from "../format";
 import { APP, categoryName, nameOf } from "../words";
@@ -122,11 +121,8 @@ export function DayChart({ data, month, title }: { data: MoneyData; month: strin
   );
 }
 
-// A finished month in a few lines, and what the next one should look out for. Opening it takes its line off Now.
+// A finished month in a few lines, and what the next one should look out for.
 export function Summary({ data, month }: { data: MoneyData; month: string }) {
-  useEffect(() => {
-    if ((localStorage.getItem(SUMMARY_SEEN) ?? "") < month) localStorage.setItem(SUMMARY_SEEN, month);
-  }, [month]);
   const s = monthEnd(data, month);
   const { saved, goal } = s;
   const watch = (w: Watch) => {

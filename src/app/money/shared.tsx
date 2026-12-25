@@ -14,15 +14,16 @@ export const CARD = "rounded-2xl bg-bf-s1 p-4 sm:p-5";
 
 const TABS = [
   { id: "now", label: "Now", href: "/money", icon: "clock" },
-  { id: "month", label: "Month", href: "/money/month", icon: "calendar" },
-  { id: "future", label: "Future", href: "/money/savings", icon: "savings" },
+  { id: "month", label: "Spending", href: "/money/month", icon: "calendar" },
+  { id: "future", label: "Money", href: "/money/savings", icon: "wallet" },
   { id: "more", label: "More", href: "/money/more", icon: "more", phone: true },
 ] as const;
 const MORE = [
+  { id: "suggestions", label: "Suggestions", href: "/money/suggestions", icon: "target" },
   { id: "import", label: "Import", href: "/money/import", icon: "import" },
   { id: "payments", label: "Payments", href: "/money/payments", icon: "file" },
   { id: "bills", label: "Bills", href: "/money/bills", icon: "bills" },
-  { id: "accounts", label: "Accounts", href: "/money/accounts", icon: "wallet" },
+  { id: "accounts", label: "Accounts", href: "/money/accounts", icon: "savings" },
   { id: "settings", label: "Settings", href: "/money/settings", icon: "settings" },
 ] as const;
 export type Section = (typeof TABS)[number]["id"] | (typeof MORE)[number]["id"];

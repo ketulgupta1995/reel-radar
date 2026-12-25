@@ -280,7 +280,7 @@ describe("/api/push/send", () => {
       await seal("money-savings", { recurring: [due("rent", 2), due("net", 2), due("later", 9), due("done", 2)], ticks: [{ id: "done:2026-02", state: "paid", updatedAt: 1 }] });
       expect(await runCron()).toEqual({ sent: 3, failed: 0, removed: 0 });
       const got = pushedTo(device);
-      expect(got.map((m) => m.title).sort()).toEqual(["2 bills are due tomorrow", "Import last month’s statements", "Type your bank balance"]);
+      expect(got.map((m) => m.title).sort()).toEqual(["2 bills are due tomorrow", "Import last month’s statements", "Your weekly Money check-in"]);
       expect(got.every((m) => m.app === "money")).toBe(true);
       expect(JSON.stringify(got)).not.toMatch(/Secret|4321/);
       expect(await runCron()).toMatchObject({ sent: 0 });

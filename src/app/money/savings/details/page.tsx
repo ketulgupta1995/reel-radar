@@ -19,7 +19,7 @@ const covered: Record<Place["cover"], (p: Place) => string> = {
 const coverTone = { covered: "text-emerald-300", over: "text-bf-late", government: "text-bf-muted", none: "text-bf-muted" };
 const SOON = { now: { name: "Now", color: COLORS.kept }, days: { name: "In a few days", color: COLORS.bills }, locked: { name: "Locked", color: "bg-bf-muted" } };
 
-// Banks, tax and growth: the numbers behind Future.
+// Banks, tax and growth: the numbers behind Your money.
 export default function DetailsPage() {
   const { data } = useMoney();
   const laptop = useLaptop();
@@ -41,7 +41,7 @@ export default function DetailsPage() {
   const cell = "border-b border-bf-line/60 px-2 py-3";
 
   return (
-    <MoneyShell active="future" title="In detail" back={{ href: "/money/savings", label: "Future" }} right={<span className="hidden lg:block"><Btn href="/money/savings/history">Past months</Btn></span>}>
+    <MoneyShell active="future" title="In detail" back={{ href: "/money/savings", label: "Money" }} right={<span className="hidden lg:block"><Btn href="/money/savings/history">Past months</Btn></span>}>
       {!accounts.length && <Card label="Nothing yet"><Muted>Add your savings in Accounts, and this shows where they are and what they earn.</Muted><Btn href="/money/accounts">Open Accounts</Btn></Card>}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-5">
         <div className="space-y-4 lg:space-y-5">

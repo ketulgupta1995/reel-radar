@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { CATEGORIES, ME, categoryOf, deleteAllMoney, exportMoney, exportMoneyCsv, kindLabel, peopleOf, removePerson, removeRule, restoreMoney, savePerson, setValue, valueOf, type CategoryId, type Person } from "@/lib/money";
 import type { MoneyData } from "@/lib/moneyNow";
 import { enablePush, loadMoneyAsks, loadReminderLead, saveMoneyAsks, stopPush } from "@/lib/push";
+import { monthPlan } from "@/lib/moneyPlan";
+import { monthOf } from "@/lib/savingsMath";
 import { NO_MONEY_ASKS, type MoneyAsks } from "@/lib/reminders";
 import { MAX_BACKUP_CHARS } from "@/lib/savingsLimits";
 import { DEFAULT_TAX_SLAB, setInflation, setTaxSlab } from "@/lib/savings";
@@ -11,7 +13,7 @@ import { logout } from "@/components/LogoutButton";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { AmountField, Btn, Card, Confirm, Field, LOOK, Muted, Row, Rows, SelectField, Switch } from "../ui";
 import { chooseHide, hideChosen, useMoney } from "../useMoney";
-import { ordinal } from "../format";
+import { ordinal, rs, worded } from "../format";
 import { categoryName } from "../words";
 
 type Part = { data: MoneyData; reload: () => void };
@@ -40,19 +42,24 @@ export default function MoneySettingsPage() {
 }
 
 function Goals({ data, reload }: Part) {
-  const amount = (label: string, key: string) => <AmountField label={label} value={valueOf(data.settings, key)} onSave={(n) => { setValue(key, n); reload(); }} />;
+  const amount = (label: string, key: string, note?: string) => <AmountField label={label} note={note} value={valueOf(data.settings, key)} onSave={(n) => { setValue(key, n); reload(); }} />;
+  const { budget, home, me } = monthPlan(data, monthOf(data.today));
+  const goal = valueOf(data.settings, "goal");
   return (
-    <Card title="Salary and goals">
+    <Card title="Your plan">
       <div className="grid grid-cols-2 gap-2">
+        {amount("Total to reach", "target", valueOf(data.settings, "target") ? worded(valueOf(data.settings, "target")!) : undefined)}
+        {amount("Save each month", "goal")}
         {amount("Salary", "income")}
         <SelectField label="Comes on" value={String(valueOf(data.settings, "salaryDay") ?? "")} onChange={(v) => { setValue("salaryDay", v ? Number(v) : undefined); reload(); }}>
           <option value="">Not set</option>
           {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{ordinal(i + 1)}</option>)}
         </SelectField>
-        {amount("Spending limit", "limit:total")}
-        {amount("Savings goal", "goal")}
+        {amount("Family home each month", "budget:home")}
+        {!goal && amount("Spending limit", "limit:total")}
       </div>
-      <Muted>The limit runs from payday to payday, the goal is for a month.</Muted>
+      <Muted>{!budget ? "Salary less what you save is what a month can spend." : `That leaves ${rs(budget)} a month to spend${home.budget !== undefined && me.budget !== undefined ? `: ${rs(home.budget)} for the family home and ${rs(me.budget)} for you` : ""}.`}</Muted>
+      {budget !== null && home.budget !== undefined && me.budget === undefined && <p role="alert" className="text-[13px] text-bf-late">The family home’s amount is more than the month can spend.</p>}
     </Card>
   );
 }

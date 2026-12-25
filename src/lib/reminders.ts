@@ -233,6 +233,6 @@ export function dueMoneyAsks(date: string, minutes: number, asks: MoneyAsks): { 
   if (!moneyTime(minutes)) return [];
   return [
     ...(asks.statements && date.endsWith("-01") ? [{ key: `${date}:money-statements`, title: "Import last month’s statements", body: "Google Pay and Paytm, so the month is complete." }] : []),
-    ...(asks.balance && new Date(`${date}T00:00:00Z`).getUTCDay() === 0 ? [{ key: `${date}:money-balance`, title: "Type your bank balance", body: "It keeps “free to spend” right." }] : []),
+    ...(asks.balance && new Date(`${date}T00:00:00Z`).getUTCDay() === 0 ? [{ key: `${date}:money-balance`, title: "Your weekly Money check-in", body: "One number: what your main bank shows now." }] : []),
   ];
 }

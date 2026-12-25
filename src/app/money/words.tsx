@@ -32,8 +32,22 @@ export const TxnRow = ({ t, sub, onOpen }: { t: Txn; sub: string; onOpen?: () =>
 
 export const editable = (t: Txn) => !isImported(t); // a typed one can be corrected in full; a statement's own facts stay
 
+// Whom a payment was for: the family home everyone shares, or just you.
+export const WhoFor = ({ home, onChange }: { home: boolean; onChange: (home: boolean) => void }) => (
+  <div role="group" aria-label="Who is it for?" className="space-y-2">
+    <p className="text-[13px] text-bf-muted">Who is it for?</p>
+    <div className="grid grid-cols-2 gap-2">
+      {([[true, "Family home", "house"], [false, "Me", "me"]] as const).map(([id, label, icon]) => (
+        <button key={label} type="button" aria-pressed={home === id} onClick={() => onChange(id)} className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl text-sm font-extrabold ${home === id ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-ink hover:text-gold"}`}>
+          <MoneyIcon name={icon} size={18} /> {label}
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
 export function CategoryTiles({ value, onChange, all, onMore }: { value: CategoryId; onChange: (c: CategoryId) => void; all: boolean; onMore: () => void }) {
-  const first: CategoryId[] = ["food", "groceries", "transport", "shopping", "health", "entertainment", "bills"];
+  const first: CategoryId[] = ["groceries", "bills", "shopping", "education", "food", "health", "transport"];
   const shown = all ? CATEGORIES.map((c) => c.id) : first.includes(value) ? first : [value, ...first.slice(0, 6)];
   const look = (on: boolean) => `flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-bold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-ink hover:text-gold"}`;
   return (

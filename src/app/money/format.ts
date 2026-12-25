@@ -12,6 +12,9 @@ export const rs = (n: number) => inr(Math.round(n) || 0); // whole rupees
 // "₹18.6 L", "₹1.2 Cr"
 export const short = (n: number) => (hidden ? "₹•••" : Math.abs(n) >= 1e7 ? `₹${(n / 1e7).toFixed(1)} Cr` : Math.abs(n) >= 1e5 ? `₹${(n / 1e5).toFixed(1)} L` : inr(Math.round(n)));
 
+// "₹1.5 crore", "₹50 lakh": round amounts in a sentence
+export const worded = (n: number) => (hidden ? "₹•••" : n >= 1e7 ? `₹${+(n / 1e7).toFixed(2)} crore` : n >= 1e5 ? `₹${+(n / 1e5).toFixed(1)} lakh` : rs(n));
+
 // "1.8k" where there is no room for more
 export const tiny = (n: number) => (hidden ? "•••" : n >= 1e5 ? `${(n / 1e5).toFixed(1).replace(/\.0$/, "")}L` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(Math.round(n)));
 

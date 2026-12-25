@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { VALUES, asLaptop, card, endPage, goTo, meera, openPage, seedMoney } from "@/test/moneyPage";
-import { big, bill, pay, upi, val } from "@/test/money";
+import { bank, big, bill, pay, upi, val } from "@/test/money";
 import MonthPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/month" }));
@@ -19,15 +19,21 @@ const december = [
 
 describe("this month", () => {
   it("shows what is spent and left, the dearest day, and what changed", () => {
-    seedMoney({ people: [meera], txns: [...before, ...december, pay("2026-12-10", "Books", 500, { personId: "meera", category: "education" })], values: [...VALUES, val("limit:total", 90000), val("goal", 60000)], savings: { recurring: [bill("Rent", 21000, 2), bill("Internet", 1000, 27)] } });
+    seedMoney({ people: [meera], txns: [...before, ...december, pay("2026-12-10", "Books", 500, { personId: "meera", category: "education" })], values: [...VALUES, val("goal", 60000), val("budget:home", 20000)], savings: { recurring: [bill("Rent", 21000, 2), bill("Internet", 1000, 27)] } });
     openPage(<MonthPage />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("December");
-    expect(screen.getByText("24 of 31 days")).toBeTruthy();
+    expect(screen.getByText("1 to 24 December")).toBeTruthy();
     const spent = card("Spent");
     expect(spent.getByText("₹78,900")).toBeTruthy();
-    expect(spent.getByText("Limit left").parentElement!.textContent).toBe("Limit left₹10,100"); // the internet bill still to come
-    expect(spent.getByRole("img", { name: "Spent: Everyday ₹6,900, Bills ₹22,000, One-offs ₹50,000" })).toBeTruthy();
-    expect(spent.getByText(/^Heading for/).textContent).toMatch(/You’d save ₹[\d,]+, and your goal is ₹60,000\.$/);
+    expect(spent.getByRole("img", { name: "Spent: Family home ₹22,500, You ₹56,400, Bills to come ₹1,000" })).toBeTruthy();
+    expect(spent.getByText(/over/).closest("p")!.textContent).toBe("₹19,900 over the ₹60,000 this month could spend. ₹1,000 of bills still to come is counted in.");
+    const who = card("Who it was for");
+    expect(who.getByText("₹2,500 over ₹20,000")).toBeTruthy();
+    expect(who.getByText("₹16,400 over ₹40,000")).toBeTruthy();
+    expect(card("Family home").getAllByRole("listitem").map((x) => x.textContent)).toEqual(["BillsRent₹22,000", "EducationBooks₹500"]);
+    expect(card("You").getByRole("link", { name: "Shopping" }).getAttribute("href")).toBe("/money/month/shopping?month=2026-12");
+    expect(card("You").getByRole("link", { name: "See all of You" }).getAttribute("href")).toBe("/money/month/all");
+    expect(screen.getByText(/^Heading for/).textContent).toMatch(/You’d save ₹[\d,]+, and your goal is ₹60,000\.$/);
     const days = card("Everyday spending");
     expect(days.getByText("₹2,900 over usual")).toBeTruthy();
     expect(days.getByRole("status").textContent).toBe("Saturday 5 December₹6,000Cafe");
@@ -50,7 +56,8 @@ describe("this month", () => {
     asLaptop();
     seedMoney({ txns: [...before, ...december, pay("2026-12-07", "Cafe", 100)], values: [...VALUES, val("limit:total", 60000)] });
     openPage(<MonthPage />);
-    expect(card("Spent").getByText("Over your limit")).toBeTruthy();
+    expect(card("Spent").getByText("₹18,500 over")).toBeTruthy();
+    expect(card("Who it was for").getByRole("link", { name: "Set an amount for the family home" })).toBeTruthy();
     const changed = card("What changed");
     expect(changed.getByText(/Food is up/).parentElement!.textContent).toBe("Food is up ₹3,100. Cafe: 2 payments, usually 1. 1 more differs from usual.");
     expect(changed.getByRole("img", { name: "₹6,100, usually ₹3,000" })).toBeTruthy();
@@ -59,11 +66,21 @@ describe("this month", () => {
     expect(changed.getByText(/^Heading for/)).toBeTruthy();
   });
 
+  it("shows what nobody recorded, and what is left of the plan", () => {
+    asLaptop();
+    seedMoney({ values: [...VALUES, val("goal", 60000), val("budget:home", 40000)], savings: { holdings: [bank([["2026-12-13", 90000], ["2026-12-20", 85000]])], recurring: [bill("Internet", 1000, 27)] } });
+    openPage(<MonthPage />);
+    expect(card("Spent").getByText("₹54,000 left").closest("p")!.textContent).toBe("₹54,000 left if you want to save ₹60,000. ₹1,000 of bills still to come is already taken off.");
+    expect(card("Who it was for").getByText("Left the bank, no details")).toBeTruthy();
+    expect(card("Who it was for").getByText("₹20,000 left of ₹20,000")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Family home" })).toBeNull(); // nothing to list
+  });
+
   it("has nothing to compare with in the first month, and says when it is all as usual", () => {
     seedMoney({ txns: [pay("2026-12-05", "Cafe", 6000)], values: [val("setup:money", 1), val("income", 1000)] });
     const { unmount } = openPage(<MonthPage />);
     expect(card("What changed").getByText(/After one complete month/)).toBeTruthy();
-    expect(card("Spent").getByText(/more than your salary/)).toBeTruthy();
+    expect(screen.getByText(/more than your salary/)).toBeTruthy();
     unmount();
     seedMoney({ txns: [...before, pay("2026-12-05", "Cafe", 3000), pay("2026-12-08", "Metro", 1000, { category: "transport" })] });
     openPage(<MonthPage />);
@@ -89,7 +106,6 @@ describe("a past month", () => {
     expect(short.getByText("Food was up ₹700.")).toBeTruthy();
     expect(short.getByRole("heading", { name: "Watch in December" })).toBeTruthy();
     expect(short.getByRole("link", { name: /Trip/ }).getAttribute("href")).toBe("/money/savings/expenses");
-    expect(localStorage.getItem("reel-radar-money-summary-seen")).toBe("2026-11");
     expect(screen.queryByText(/^Heading for/)).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Month after" })[0]);
     expect(window.location.search).toBe("");

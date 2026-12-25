@@ -20,12 +20,14 @@ it("lists the other pages, each with where it stands", () => {
   openPage(<MorePage />);
   expect(links()).toEqual([
     ["/money/import", "Import a statementYours is up to 23 Dec, Meera’s to 14 Dec"],
+    ["/money/catch-up", "Catch upWhat keeps the numbers right2 quick things"],
+    ["/money/suggestions", "Suggestions1 worth doing"],
     ["/money/payments", "PaymentsSearch every month"],
     ["/money/bills", "Bills and SIPs1 of 2 paid in December"],
     ["/money/accounts", "AccountsBalances, FDs and funds"],
     ["/money/family", "FamilyYou owe Meera ₹950"],
     ["/money/savings/expenses", "Big expenses₹20,000 kept for one"],
-    ["/money/settings", "SettingsLimits, salary day, reminders, backup"],
+    ["/money/settings", "SettingsTarget, salary, reminders, backup"],
   ]);
   expect(screen.getAllByRole("link", { name: "More" }).some((a) => a.getAttribute("aria-current") === "page")).toBe(true);
 });

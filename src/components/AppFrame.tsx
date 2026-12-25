@@ -33,6 +33,7 @@ const PATHS = {
   file: ["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4", "M16 13H8", "M16 17H8"],
   more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
   import: ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"],
+  target: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8"],
   bills: ["M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4"],
   highlight: ["m9 11-6 6v3h9l3-3", "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"],
 } as const;
@@ -74,7 +75,7 @@ export function AppFrame({
   app: AppId;
   label: string;
   tabs: FrameTab[];
-  more?: FrameTab[]; // further pages, under a line in the laptop rail only (Money's Import, Payments, Bills, Accounts, Settings)
+  more?: FrameTab[]; // further pages, under a line in the laptop rail only (Money's Suggestions, Import, Payments, Bills, Accounts, Settings)
   action?: ReactNode; // a button in the middle of a phone's tab bar (Money's +)
   status?: ReactNode; // a small line at the end of the top row (on a laptop the row holds only it), rendered once
   hidden?: boolean; // the rail and tab bar step aside (a full-screen piano stage)

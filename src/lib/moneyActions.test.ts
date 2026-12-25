@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SALARY_BANK, TODAY, VALUES, endPage, meera, savedSavings, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { at, bank, big, pay, upi, val } from "@/test/money";
 import { CASH_ID } from "./savings";
-import { confirmSalary, explainMissing, finishSetup, loadMoneyData, pastImports, payFamily, saveImport, typeBalance, undoImport } from "./moneyActions";
-import { balanceOf, freeToSpend } from "./moneyNow";
+import { answerTip, explainMissing, finishSetup, loadMoneyData, pastImports, payFamily, placeMissing, saveAbout, saveImport, saveMonth, typeBalance, undoImport } from "./moneyActions";
+import { balanceOf, freeToSpend, gaps } from "./moneyNow";
+import { answerTo, aboutYou } from "./moneyTips";
 
 afterEach(endPage);
 const due = [val("income", 120000), val("salaryDay", 1), val("salary:2026-11", 120000)];
@@ -12,28 +13,6 @@ const held = () => balanceOf(loadMoneyData(), "bank")!.value;
 
 describe("the salary", () => {
   const seed = (balances: [string, number][], txns = [] as ReturnType<typeof upi>[]) => seedMoney({ today: "2026-12-03", values: due, txns, savings: { holdings: [bank(balances)] } });
-  it("is added to a balance that is too small to hold it", () => {
-    seed([["2026-12-02", 9000]]);
-    confirmSalary(120000);
-    expect(held()).toBe(129000);
-  });
-  it("is already in a balance typed since payday that is big enough, or that jumped", () => {
-    seed([["2026-12-02", 130000]]);
-    confirmSalary(120000);
-    expect(held()).toBe(130000);
-    seed([["2026-11-28", 100000], ["2026-12-02", 220000]]);
-    confirmSalary(120000);
-    expect(held()).toBe(220000);
-    seed([["2026-11-28", 100000], ["2026-12-02", 100000]]); // a big balance that didn't jump
-    confirmSalary(120000);
-    expect(held()).toBe(220000);
-  });
-  it("counts from the moment a statement shows it", () => {
-    seed([["2026-12-02", 129000]], [upi("2026-12-01", "Demo Works", 120000, { kind: "income", time: "08:00" })]);
-    confirmSalary(120000);
-    expect(savedSettings().values.find((v) => v.key === "salary:2026-12")!.at).toBe(at("2026-12-01", "08:00"));
-    expect(held()).toBe(129000);
-  });
   it("is taken as come when the balance you type jumps by about as much", () => {
     seed([["2026-12-02", 9000]]);
     typeBalance("bank", 125000);
@@ -116,4 +95,43 @@ describe("the first questions", () => {
     finishSetup({});
     expect(savedSettings().values.map((v) => v.key)).toEqual(["setup:money"]);
   });
+});
+
+describe("a check-in", () => {
+  const two = { holdings: [bank([["2026-12-20", 50000], [TODAY, 45000]])] };
+  it("places what left without a record, so nothing is missing any more", () => {
+    seedMoney({ savings: two });
+    placeMissing("home");
+    expect(savedTxns()).toMatchObject([{ payee: "Not recorded", amount: 5000, kind: "spend", unknown: true, home: true, date: TODAY }]);
+    expect(gaps(loadMoneyData())[0].missing).toBe(0);
+    placeMissing("me"); // nothing left to place
+    expect(savedTxns()).toHaveLength(1);
+    localStorage.clear();
+    seedMoney({ savings: two });
+    placeMissing("saved");
+    expect(savedTxns()).toMatchObject([{ payee: "Moved to savings", kind: "transfer", saved: true, dir: "out" }]);
+    expect(gaps(loadMoneyData())[0].missing).toBe(0);
+  });
+  it("saves every account, and what of it came from the bank", () => {
+    seedMoney({ savings: { holdings: [SALARY_BANK, { id: "fund", name: "Fund", categoryId: "mutual-funds", updatedAt: 1 }] }, values: [...VALUES, val("moved:old:2026-12", 5)] });
+    saveMonth({ fund: 91000 }, { fund: 3000, old: 0 });
+    expect(savedSavings().snapshots).toMatchObject([{ id: "fund:2026-12", value: 91000 }]);
+    expect(savedValue("moved:fund:2026-12")).toBe(3000);
+    expect(loadMoneyData().settings.values.some((v) => v.key === "moved:old:2026-12" && v.value > 0)).toBe(false);
+    expect(balanceOf(loadMoneyData(), "bank")!.value).toBe(77000);
+    typeBalance("bank", 77000); // the balance typed right after already shows it
+    expect(balanceOf(loadMoneyData(), "bank")!.value).toBe(77000);
+    saveMonth({}, {});
+    expect(savedSavings().snapshots).toHaveLength(2);
+  });
+});
+
+it("remembers what you said about a suggestion and your family", () => {
+  seedMoney();
+  answerTip("health", "later");
+  expect(answerTo(loadMoneyData(), "health")).toBe("later");
+  answerTip("health", null);
+  expect(answerTo(loadMoneyData(), "health")).toBeNull();
+  saveAbout({ spouse: 0, parents: 1, siblings: 0, children: 2, health: 0, term: 1 });
+  expect(aboutYou(loadMoneyData())).toEqual({ spouse: 0, parents: 1, siblings: 0, children: 2, health: 0, term: 1 });
 });

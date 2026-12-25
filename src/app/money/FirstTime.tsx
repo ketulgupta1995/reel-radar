@@ -90,7 +90,7 @@ export function FirstTime({ data, onDone }: { data: MoneyData; onDone: () => voi
       {hasData && (
         <Card title="Where things went">
           <dl className="space-y-3 text-[15px]">
-            {[["Spending", "Now, Month"], ["Savings", "Future"], ["Import", "Now"], ["Settings", "Accounts, top right"]].map(([a, b]) => (
+            {[["Everything you have", "Now, Money"], ["Payments and bills", "Spending, More"], ["Import", "Spending, More"], ["Settings", "More"]].map(([a, b]) => (
               <div key={a} className="flex justify-between gap-3">
                 <dt className="text-bf-muted">{a}</dt>
                 <dd className="font-extrabold">{b}</dd>

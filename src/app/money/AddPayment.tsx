@@ -3,15 +3,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ME, addAlias, addTxn, categorize, peopleOf, type CategoryId, type Txn } from "@/lib/money";
 import { loadMoneyData } from "@/lib/moneyActions";
-import { roughFree, type MoneyData } from "@/lib/moneyNow";
-import { canSpend, repeats, type CanSpend } from "@/lib/moneySpend";
+import type { MoneyData } from "@/lib/moneyNow";
+import { homeOf, stillFree } from "@/lib/moneyPlan";
+import { repeats } from "@/lib/moneySpend";
 import { Afford } from "./Afford";
 import { MoneyIcon } from "./MoneyIcon";
 import { Sheet } from "./Sheet";
 import { Btn, Chips, Field, Muted, Pick } from "./ui";
 import { moneyChanged } from "./useMoney";
-import { day, inr, rs } from "./format";
-import { APP, CategoryTiles, firstName, nameOf } from "./words";
+import { day, inr, monthName, rs } from "./format";
+import { APP, CategoryTiles, WhoFor, firstName, nameOf } from "./words";
 import { WHATS, asKind, type What } from "./kinds";
 
 const PAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "back"];
@@ -35,6 +36,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
   const [what, setWhat] = useState<What>(start?.what ?? "spend");
   const [payee, setPayee] = useState("");
   const [note, setNote] = useState("");
+  const [forHome, setForHome] = useState<boolean | null>(null);
 
   const press = (key: string) => setDigits((d) => {
     const next = key === "back" ? d.slice(0, -1) : (d + key).replace(/^0+(?=\d)/, "");
@@ -56,12 +58,14 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
   const settling = what === "settlement";
   const to = settling && whose === ME ? (family[0]?.id ?? ME) : whose;
   const ready = amount > 0 && !(settling && to === ME);
+  const spending = what === "spend" || what === "refund";
+  const home = forHome ?? homeOf(data, { payee, personId: to, category });
   const again = useMemo(() => (start ? [] : repeats(data)), [start, data]);
 
   const save = () => {
     const name = payee.trim() || (settling ? nameOf(people, to) : source === "cash" ? "Cash" : "Payment");
     if (settling && payee.trim()) addAlias(to, payee);
-    addTxn({ date, amount, payee: name, category: settling ? "family" : category, ...asKind(what), personId: to, source, ...(start?.time && date === start.date && { time: start.time }), ...(note.trim() && { note: note.trim() }) });
+    addTxn({ date, amount, payee: name, category: settling ? "family" : category, ...asKind(what), personId: to, source, ...(spending && forHome !== null && { home: forHome }), ...(start?.time && date === start.date && { time: start.time }), ...(note.trim() && { note: note.trim() }) });
     onSaved();
     onClose();
   };
@@ -81,7 +85,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
           ₹{(digits.split(".")[0] ? Number(digits.split(".")[0]) : 0).toLocaleString("en-IN")}
           {digits.includes(".") && `.${digits.split(".")[1]}`}
         </p>
-        <p role="status" className="min-h-[20px] text-center text-sm text-bf-muted">{effect(data, amount, what, date === data.today)}</p>
+        <p role="status" className="min-h-[20px] text-center text-sm text-bf-muted">{effect(data, amount, what)}</p>
         {again.length > 0 && (
           <div role="group" aria-label="Again?" className="flex gap-2">
             {again.map((r) => (
@@ -91,6 +95,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
             ))}
           </div>
         )}
+        {spending && <WhoFor home={home} onChange={setForHome} />}
         {!settling && <CategoryTiles value={category} onChange={(c) => { setPicked(c); setAll(false); }} all={all} onMore={() => setAll(true)} />}
         <div className="grid grid-cols-2 gap-2">
           <Pick label="Paid with" icon="cash" value={source} shown={source === "cash" ? "Cash" : APP[source]} onPick={(v) => setSource(v as Source)}>
@@ -107,7 +112,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
           <div className="space-y-4">
             <Field label="Paid to" value={payee} maxLength={120} onChange={setPayee} />
             <Chips label="What it was" value={what} onChange={setWhat} options={family.length ? WHATS : WHATS.filter((w) => w.id !== "settlement")} />
-            {family.length > 0 && <Chips label={settling ? "Paid back to" : "Whose"} value={to} onChange={setWhose} options={(settling ? family : people).map((p) => ({ id: p.id, label: p.id === ME ? "Mine" : firstName(p) }))} />}
+            {family.length > 0 && <Chips label={settling ? "Paid back to" : "Paid by"} value={to} onChange={setWhose} options={(settling ? family : people).map((p) => ({ id: p.id, label: firstName(p) }))} />}
             <Field label="Note" value={note} maxLength={300} onChange={setNote} />
             <Muted>{source === "cash" ? "Paid by app? You can skip it: the next import brings it in." : "The next import would bring this in by itself. If you add it now, the import won’t count it twice."}</Muted>
           </div>
@@ -128,24 +133,18 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
 const Gold = ({ children }: { children: ReactNode }) => <b className="text-gold">{children}</b>;
 const Late = ({ children }: { children: ReactNode }) => <b className="text-bf-late">{children}</b>;
 
-// What the payment does to the number on Now.
-function effect(data: MoneyData, amount: number, what: What, today: boolean): ReactNode {
+// What the payment leaves of this month's money.
+function effect(data: MoneyData, amount: number, what: What): ReactNode {
   if (what === "settlement") return "Money you owed was already set aside.";
   if (what === "saved" || what === "transfer") return "Not counted as spending.";
   if (what === "income") return amount ? `Adds ${rs(amount)} to your bank.` : "Goes into your bank.";
-  const c = canSpend(data);
-  const rough = c.state === "none" ? roughFree(data) : null;
-  if (c.state === "none" && !rough) return null;
-  const before = rough ? rough.free : c.left;
-  const left = before + (what === "refund" ? amount : -amount);
-  const till = c.free.period.set ? "to payday" : "this month";
-  if (left <= -1) return <><Late>{rs(-left)}</Late> {c.by === "limit" && c.limit ? "over your limit" : "more than you have"}{till === "to payday" ? " before payday" : ""}</>;
-  const share = shareNow(c, amount, what, today);
-  if (!amount) return share === null ? <><Gold>{rs(left)}</Gold> {till}</> : <><Gold>{rs(share)}</Gold> for today, {rs(left)} {till}</>;
-  if (share === null) return <>Leaves <Gold>{rs(left)}</Gold> {till}</>;
-  return share < 0 ? <><b className="text-bf-ink">{rs(-share)}</b> over today’s share, leaves {rs(left)} {till}</> : <>Leaves <Gold>{rs(share)}</Gold> for today, {rs(left)} {till}</>;
+  const free = stillFree(data);
+  if (free.amount === null) return null;
+  const left = free.amount + (what === "refund" ? amount : -amount);
+  const month = monthName(free.plan.month);
+  if (left <= -1) return <><Late>{rs(-left)}</Late> {free.by === "plan" ? `over what ${month} can spend` : "more than your bank has free"}</>;
+  return <>{amount ? "Leaves " : ""}<Gold>{rs(left)}</Gold> {amount ? "" : "left "}for {month}</>;
 }
-const shareNow = (c: CanSpend, amount: number, what: What, today: boolean) => (!c.today || !today || what !== "spend" ? null : c.today.left - amount);
 
 // The way to add a payment from any Money page: the + in a phone's tab bar (`bar`), a button in a laptop's page header.
 export function AddButton({ bar = false }: { bar?: boolean }) {

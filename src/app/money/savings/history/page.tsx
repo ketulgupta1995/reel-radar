@@ -71,7 +71,7 @@ export default function PastMonthsPage() {
     const changed = grid.changed.includes(key);
     return { key, cell, changed, bad: changed && grid.cellsOf(key) === null, text: typed[key] ?? (cell.own ? formatAmount(cell.value) : ""), hint: cell.value ? formatAmount(cell.value) : "" };
   };
-  const back = { href: "/money/savings", label: "Future" };
+  const back = { href: "/money/savings", label: "Money" };
   if (!grid.columns.length) return <MoneyShell active="future" title="Past months" back={back}><Card label="Nothing to fill in"><Muted>Add an account first, then fill in what it was worth in earlier months.</Muted><Btn href="/money/accounts">Open Accounts</Btn></Card></MoneyShell>;
 
   if (laptop) {

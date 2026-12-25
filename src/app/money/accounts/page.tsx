@@ -70,7 +70,7 @@ export default function AccountsPage() {
             <Rows>{list.map((h) => <Row key={h.id} icon={GROWS.has(c.id) ? "grow" : "bank"} title={h.name} sub={about(h, data)} value={rs(holdingValue(h, month, savings.snapshots))} href={`/money/savings/holding/${h.id}`} />)}</Rows>
           </Card>
         ))}
-        {!groups.length && <Card title="Savings"><Muted>FDs, funds, PPF, gold: add each once, and Future shows how they grow together.</Muted></Card>}
+        {!groups.length && <Card title="Savings"><Muted>FDs, funds, PPF, gold: add each once, and Money shows them together.</Muted></Card>}
         {archived && old.length > 0 && (
           <Card title="Archived">
             <Rows>{old.map((h) => <Row key={h.id} icon="bank" title={h.name} sub={`Until ${monthYear(h.archivedMonth!)}${h.renewedTo ? ", then renewed" : ""}`} href={`/money/savings/holding/${h.id}`} />)}</Rows>

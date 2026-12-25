@@ -82,6 +82,7 @@ export type Txn = {
   unknown?: true; // stands for money that left the bank with no record
   offLimit?: true; // left out of your own limit, on purpose (still spent, and still in its month)
   sorted?: true; // its category was picked by hand for a payee that varies
+  home?: boolean; // for the family home (true) or yourself (false), when you said; else see homeOf (moneyPlan)
   owedAfter?: number; // on a payment to family: what is still owed after it (none = it settled everything)
   batch?: string; // the import that brought it in: `<app>:<person>:<ms>`
   typed?: { id: string; payee: string; source: Txn["source"]; category: CategoryId; date?: string; note?: string; time?: string }; // the hand-typed payment this imported one replaced
@@ -93,6 +94,9 @@ export type Txn = {
 //   "salaryDay" the day it comes; "salary:<YYYY-MM>" it came that month (value = how much, `at` = from
 //   when it counts in the bank balance); "cover:<app>:<person>:<YYYY-MM>" the last day of that month a
 //   statement covers; "notbill:<payee>" not a monthly bill; "varies:<payee>" asked one payment at a time from `at` on; "setup:money" the first-time questions were answered.
+//   "target" what you want to have one day; "budget:home" the family home's part of a month; "home:<payee>" 1 for the family home,
+//   0 for you; "moved:<holding>:<YYYY-MM>" money put into an account from the bank (`at` = when; under 0 = taken out);
+//   "about:<fact>" answers the suggestions need; "tip:<id>" 1 done, 2 later (`at` = until), 3 never.
 export type Value = { key: string; value: number; updatedAt: number; at?: number; batch?: string; prev?: number };
 // payee is normalized. `kind`/`saved` (additive): what its payments are, when it isn't plain spending.
 export type Rule = { payee: string; category: CategoryId; kind?: Kind; saved?: true; updatedAt: number };
@@ -616,7 +620,7 @@ export const exportMoneyCsv = (): void =>
 
 // A payment from a backup file is untrusted: only these extra fields are kept, and only in the right shape.
 function cleanExtras(t: Txn): Txn {
-  const { saved, cashOut, dir, oneOff, unknown, offLimit, sorted, owedAfter, batch, typed, ...rest } = t;
+  const { saved, cashOut, dir, oneOff, unknown, offLimit, sorted, home, owedAfter, batch, typed, ...rest } = t;
   const was = typed && typeof typed === "object" && [typed.id, typed.payee].every((x) => typeof x === "string") && ["manual", "cash", "gpay", "paytm"].includes(typed.source);
   return {
     ...rest,
@@ -627,6 +631,7 @@ function cleanExtras(t: Txn): Txn {
     ...(unknown === true && { unknown }),
     ...(offLimit === true && { offLimit }),
     ...(sorted === true && { sorted }),
+    ...(typeof home === "boolean" && { home }),
     ...(typeof owedAfter === "number" && owedAfter > 0 && Number.isFinite(owedAfter) && { owedAfter }),
     ...(typeof batch === "string" && batch.length <= 120 && { batch }),
     ...(was && { typed }),

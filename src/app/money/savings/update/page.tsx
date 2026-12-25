@@ -44,7 +44,7 @@ export default function RecordPage() {
   };
 
   return (
-    <MoneyShell active="future" title={`Record ${monthName(month)}`} back={{ href: "/money/savings", label: "Future" }} wide={false}>
+    <MoneyShell active="future" title={`Record ${monthName(month)}`} back={{ href: "/money/savings", label: "Money" }} wide={false}>
       {toType.length > 0 && <Muted>Type what each is worth now. Boxes start with last month’s value.</Muted>}
       {renewalPrompts(live, month).map((p) => <RenewalAsk key={`${p.holdingId}:${p.date}`} prompt={p} onDone={reload} />)}
       {groups.map(({ c, list }) => (

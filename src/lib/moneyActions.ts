@@ -1,10 +1,11 @@
 "use client";
 
 import { ME, addTxn, deleteTxn, entryOf, loadAllTxns, loadSettings, monthOf, normalizeName, putValues, replaceTxns, shiftMonth, updateTxn, valueOf, type Txn, type Value } from "@/lib/money";
-import { CASH_ID, loadSavings, saveBalance, saveHolding, setKept, setSpendAccount, type SavingsDoc } from "@/lib/savings";
+import { CASH_ID, loadSavings, saveBalance, saveHolding, saveSnapshots, setKept, setSpendAccount, type SavingsDoc } from "@/lib/savings";
 import { daysInMonth, withFdValues } from "@/lib/savingsMath";
 import { getTodayDate, toDateString } from "@/lib/todos";
-import { balanceOf, joinTyped, period, salaryMonth, shareKept, spendAccount, txnMs, unrecorded, type MoneyData } from "@/lib/moneyNow";
+import { ABOUT, ANSWER, LATER_DAYS, type About, type Answer, type TipId } from "@/lib/moneyTips";
+import { gaps, joinTyped, period, shareKept, spendAccount, txnMs, unrecorded, withBalance, type MoneyData } from "@/lib/moneyNow";
 
 // What the Money screens do that touches more than one record. Each action reads the latest copy, makes its change with
 // the helpers in money.ts and savings.ts (which save and queue the sync), and leaves the screen to reload.
@@ -17,36 +18,34 @@ const timeOf = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
 // ---------------- Salary and balances ----------------
 
-// "Yes, it came". If a balance typed on or after payday already looks like it has the salary in it, the salary counts as
-// from before that balance, so it isn't added twice.
-export function confirmSalary(amount: number): void {
-  const data = loadMoneyData();
-  const p = period(data);
-  const bank = balanceOf(data, "bank");
-  const list = spendAccount(data.savings, "bank")?.balances ?? [];
-  const last = list.at(-1);
-  // A statement may already show it: then it came at that moment, before any balance typed since.
-  const seen = data.txns.find((t) => salaryMonth(data.settings, t) === p.payMonth);
-  let at = seen ? txnMs(seen) : data.now;
-  if (!seen && last && bank && toDateString(new Date(last.at)) >= p.until) {
-    const u = unrecorded(data);
-    // With one balance only there is nothing to compare: a balance smaller than half the salary can't hold it.
-    if (last.value - (u?.should ?? 0) >= amount / 2) at = last.at - 1;
-  }
-  putValues([{ key: `salary:${p.payMonth}`, value: amount, at }]);
-}
-
 // Type what the bank (or cash) holds now. A jump about the size of the salary that is due means the salary has come.
 export function typeBalance(kind: "bank" | "cash", value: number): void {
   const data = loadMoneyData();
   if (kind === "cash") return saveBalance(spendAccount(data.savings, "cash")?.id ?? CASH_ID, value);
   const account = spendAccount(data.savings, "bank");
   if (!account) return;
-  const p = period(data);
-  const was = balanceOf(data, "bank");
-  const salary = valueOf(data.settings, "income") ?? 0;
-  if (!p.arrived && was && value - was.value >= salary / 2) putValues([{ key: `salary:${p.payMonth}`, value: salary, at: data.now - 1 }]);
+  const { salary } = withBalance(data, value);
+  if (salary) putValues([salary]);
   saveBalance(account.id, value);
+}
+
+// Say what left the bank with no record between the last two balances: for the family home, for you, or into savings.
+export function placeMissing(as: "home" | "me" | "saved"): void {
+  const g = gaps(loadMoneyData()).at(-1);
+  if (!g || g.missing <= 0) return;
+  const at = g.to - 60000; // before the balance that showed it
+  const when = { date: toDateString(new Date(at)), time: timeOf(at), amount: g.missing, personId: ME, category: "other" as const };
+  if (as === "saved") return void addTxn({ ...when, payee: "Moved to savings", kind: "transfer", saved: true, dir: "out" });
+  addTxn({ ...when, payee: "Not recorded", kind: "spend", oneOff: true, unknown: true, home: as === "home" });
+}
+
+// The first check-in of a month: what each account holds now, and what of that you put in from the bank (under 0: took out).
+export function saveMonth(values: Record<string, number>, moved: Record<string, number>): void {
+  const { now, today } = loadMoneyData();
+  const month = monthOf(today);
+  if (Object.keys(values).length) saveSnapshots(month, values);
+  const entries = Object.entries(moved).map(([id, value]) => ({ key: `moved:${id}:${month}`, value: value || null, at: now - 1 }) as { key: string; value: null });
+  if (entries.length) putValues(entries);
 }
 
 // The money that left the bank with no record: cash you took out, or spending nobody can place.
@@ -162,3 +161,10 @@ export function finishSetup(input: { accountId?: string; accountName?: string; d
   if (input.kept !== undefined) setKept(shareKept(data.savings.expenses, input.kept, p.payMonth), p.payMonth);
 }
 
+
+// ---------------- Suggestions ----------------
+
+export const answerTip = (id: TipId, answer: Answer | null): void =>
+  void putValues([answer ? { key: `tip:${id}`, value: ANSWER[answer], ...(answer === "later" && { at: Date.now() + LATER_DAYS * 86400000 }) } : { key: `tip:${id}`, value: null }]);
+
+export const saveAbout = (about: About): void => void putValues(ABOUT.map((k) => ({ key: `about:${k}`, value: about[k] })));

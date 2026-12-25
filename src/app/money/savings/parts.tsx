@@ -1,6 +1,6 @@
 "use client";
 
-// Pieces the Future screens share.
+// Pieces the Your money screens share.
 
 import { useState, type ReactNode } from "react";
 import { inflationOf, slabTax, type KeptRow, type MoneyData } from "@/lib/moneyNow";

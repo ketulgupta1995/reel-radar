@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { ME, monthOf, peopleOf } from "@/lib/money";
 import { keptRows, keptTotal, owedTo, sources, type MoneyData } from "@/lib/moneyNow";
+import { catchUp } from "@/lib/moneySpend";
+import { tips } from "@/lib/moneyTips";
 import { recurringChecklist } from "@/lib/savingsMath";
+import { things } from "../CatchUp";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell } from "../shared";
 import { LineLink } from "../ui";
@@ -11,7 +14,7 @@ import { useMoney } from "../useMoney";
 import { day, listed, monthName, rs } from "../format";
 import { nameOf } from "../words";
 
-// Everything that isn't Now, Month or Future, each with where it stands (a laptop has them in its rail).
+// Everything that isn't Now, Spending or Money, each with where it stands (a laptop has them in its rail).
 export default function MorePage() {
   const { data } = useMoney();
   if (!data) return <MoneyShell active="more" />;
@@ -20,6 +23,8 @@ export default function MorePage() {
   const owed = owedTo(data);
   const family = peopleOf(data.settings).length > 1;
   const kept = keptRows(data).length;
+  const todo = catchUp(data).length;
+  const ideas = tips(data).open.length;
   return (
     <MoneyShell active="more" title="More" kicker="Everything else" wide={false}>
       <nav aria-label="More of Money" className="space-y-3">
@@ -27,12 +32,14 @@ export default function MorePage() {
           <MoneyIcon name="import" />
           <span><b className="block text-[17px] font-black">Import a statement</b><span className="text-[13px] font-bold">{reach(data)}</span></span>
         </Link>
+        {todo > 0 && <LineLink href="/money/catch-up" icon="alert" tone="gold" title="Catch up" sub="What keeps the numbers right" value={things(todo)} />}
+        <LineLink href="/money/suggestions" icon="target" title="Suggestions" sub={ideas ? `${ideas} worth doing` : "Nothing to do right now"} />
         <LineLink href="/money/payments" icon="file" title="Payments" sub="Search every month" />
         <LineLink href="/money/bills" icon="bills" title="Bills and SIPs" sub={bills.total ? `${bills.paid} of ${bills.total} paid in ${monthName(month)}` : "Rent, subscriptions and SIPs"} />
         <LineLink href="/money/accounts" icon="wallet" title="Accounts" sub="Balances, FDs and funds" />
         {family && <LineLink href="/money/family" icon="family" title="Family" sub={owed.length ? `You owe ${listed(owed.map((o) => `${o.name.split(" ")[0]} ${rs(o.amount)}`))}` : "You owe nobody"} />}
-        <LineLink href="/money/savings/expenses" icon="target" title="Big expenses" sub={kept ? `${rs(keptTotal(data))} kept for ${kept === 1 ? "one" : kept}` : "Insurance, a trip, a new phone"} />
-        <LineLink href="/money/settings" icon="gear" title="Settings" sub="Limits, salary day, reminders, backup" />
+        <LineLink href="/money/savings/expenses" icon="calendar" title="Big expenses" sub={kept ? `${rs(keptTotal(data))} kept for ${kept === 1 ? "one" : kept}` : "Insurance, a trip, a new phone"} />
+        <LineLink href="/money/settings" icon="gear" title="Settings" sub="Target, salary, reminders, backup" />
       </nav>
     </MoneyShell>
   );

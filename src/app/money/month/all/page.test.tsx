@@ -24,16 +24,16 @@ it("shows every category against usual, the limits, whose it was and what stands
   const limits = card("Your limits");
   expect(limits.getByText("₹1,000 over ₹5,000")).toBeTruthy();
   expect(limits.getByText("₹31,850 left of ₹90,000")).toBeTruthy();
-  expect(limits.getByText("This one counts 1 Dec to payday, bills still to come included.")).toBeTruthy();
-  expect(card("Whose spending").getByText("₹500")).toBeTruthy();
+  expect(limits.getByText("Bills still to come are counted in it.")).toBeTruthy();
+  expect(card("Who paid").getByText("₹500")).toBeTruthy();
   expect(card("Bills that changed").getByText("Video Club went up from ₹500 to ₹650.")).toBeTruthy();
   fireEvent.click(card("One-offs").getByRole("button", { name: "Laptop shop" }));
   const sheet = within(screen.getByRole("dialog", { name: "Edit payment" }));
-  fireEvent.click(sheet.getByRole("switch", { name: "Leave out of my limit" }));
+  fireEvent.click(sheet.getByRole("switch", { name: "One-off" }));
   fireEvent.click(sheet.getByRole("button", { name: "Save" }));
-  expect(savedTxns().find((t) => t.payee === "Laptop shop")).toMatchObject({ offLimit: true, oneOff: true });
-  expect(card("One-offs").getByText(/not in your limit/)).toBeTruthy();
-  expect(card("Your limits").getByText("₹81,850 left of ₹90,000")).toBeTruthy();
+  expect(savedTxns().find((t) => t.payee === "Laptop shop")).not.toHaveProperty("oneOff");
+  expect(screen.queryByRole("region", { name: "One-offs" })).toBeNull();
+  expect(card("Your limits").getByText("₹31,850 left of ₹90,000")).toBeTruthy(); // it still counts
 });
 
 it("opens a past month, and closes a payment without saving", () => {

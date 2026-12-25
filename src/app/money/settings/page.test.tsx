@@ -32,8 +32,9 @@ describe("amounts", () => {
     type("Salary", "65,000");
     pick("Comes on", "28");
     type("Spending limit", "30000");
-    type("Savings goal", "15000");
-    expect(["income", "salaryDay", "limit:total", "goal"].map(savedValue)).toEqual([65000, 28, 30000, 15000]);
+    type("Total to reach", "50,00,000");
+    expect(["income", "salaryDay", "limit:total", "target"].map(savedValue)).toEqual([65000, 28, 30000, 5000000]);
+    expect(card("Your plan").getByText("₹50 lakh")).toBeTruthy();
     expect(card("Category limits").getByText(/None yet/)).toBeTruthy();
     pick("Add a limit", "food");
     type("Food", "6,000");
@@ -43,6 +44,21 @@ describe("amounts", () => {
     type("Spending limit", "");
     pick("Comes on", "");
     expect([savedValue("limit:total"), savedValue("salaryDay")]).toEqual([undefined, undefined]);
+  });
+
+  it("says what saving first leaves for the family home and for you", () => {
+    seedMoney();
+    openPage(<MoneySettingsPage />);
+    const plan = card("Your plan");
+    expect(plan.getByText("Salary less what you save is what a month can spend.")).toBeTruthy();
+    type("Save each month", "60,000");
+    expect(plan.getByText("That leaves ₹60,000 a month to spend.")).toBeTruthy();
+    expect(plan.queryByLabelText("Spending limit")).toBeNull(); // the plan takes its place
+    type("Family home each month", "40,000");
+    expect(plan.getByText("That leaves ₹60,000 a month to spend: ₹40,000 for the family home and ₹20,000 for you.")).toBeTruthy();
+    type("Family home each month", "70,000");
+    expect(plan.getByRole("alert").textContent).toContain("more than the month can spend");
+    expect([savedValue("goal"), savedValue("budget:home")]).toEqual([60000, 70000]);
   });
 
   it("asks you to confirm the tax slab, and takes inflation", () => {

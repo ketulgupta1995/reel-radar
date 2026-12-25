@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { SALARY_BANK, button, card, endPage, openPage, savedSavings, seedMoney } from "@/test/moneyPage";
-import { big, upi } from "@/test/money";
+import { big } from "@/test/money";
 import type { Holding, Snapshot } from "@/lib/savings";
 import FuturePage from "./page";
 
@@ -14,29 +14,21 @@ const fund: Holding = { id: "fund", name: "Index fund", categoryId: "mutual-fund
 const fd = (extra: Partial<Holding["fd"]> = {}, more: Partial<Holding> = {}): Holding => ({ id: "fd1", name: "City FD", categoryId: "fd", updatedAt: 1, ...more, fd: { deposit: 100000, start: "2026-02-10", termMonths: 12, compounding: "quarterly", payout: "cumulative", autoRenew: false, rates: [{ from: "2026-02-10", rate: 7, confirmed: true }], ...extra } });
 const names = (c: string) => card(c).getAllByRole("listitem").map((li) => li.textContent);
 
-describe("Future", () => {
-  it("shows what you have, where it's heading and how soon you can use it", () => {
-    seedMoney({ savings: { holdings: [{ ...SALARY_BANK, balances: undefined }, fund], snapshots: [snap("fund", "2026-10", 100000), snap("fund", "2026-12", 150000), snap("bank-1", "2026-12", 20000)], expenses: [big("Trip", 60000, "2027-05", { kept: 10000, keptMonth: "2026-12" })] } });
+describe("Your money", () => {
+  it("shows what you could use, what is safe and what is locked", () => {
+    const of = (id: string, name: string, categoryId: string): Holding => ({ id, name, categoryId, updatedAt: 1 });
+    const holdings = [{ ...SALARY_BANK, everyday: 25000 }, fund, of("nps", "NPS", "other"), of("ppf", "PPF", "pf-ppf"), of("second", "City savings", "bank"), of("new", "Gold", "gold"), fd({ start: "2026-06-10" })];
+    seedMoney({ savings: { holdings, snapshots: [snap("bank-1", "2026-12", 100000), snap("fund", "2026-11", 40000), snap("fund", "2026-12", 50000), snap("nps", "2026-12", 20000), snap("ppf", "2026-12", 30000), snap("second", "2026-12", 10000)], expenses: [big("Trip", 60000, "2027-05", { kept: 10000, keptMonth: "2026-12" })] } });
     openPage(<FuturePage />);
-    const all = card("Your savings");
-    expect(all.getByTitle("₹1,50,000").textContent).toBe("₹1.5 L"); // the account spent from isn't counted
-    expect(all.getByText(/The account you spend from isn’t counted/)).toBeTruthy();
-    expect(all.getByText("Up ₹50,000").parentElement!.textContent).toBe("Up ₹50,000 in 2 months");
-    expect(all.getByRole("img").getAttribute("aria-label")).toMatch(/^Savings: Oct 2026 ₹1\.0 L, now ₹1\.5 L, Dec 2027 ₹/);
-    expect(names("How soon can you use it?")).toEqual(["Within daysIndex fund₹1,50,000"]);
+    expect(screen.getByText(/ in 6 places$/)).toBeTruthy();
+    expect(card("What you could use").getByText(/could be used within days/).textContent).toMatch(/^₹2\.\d L could be used within days\. ₹50,000 is locked until you’re older\.$/);
+    expect(names("Ready to use")).toEqual(["Salary bankFor bills and spending₹25,000", expect.stringMatching(/^Index fund\d+% of everything, up ₹10,000 this month₹50,000$/), "City savingsSavings account₹10,000"]);
+    expect(names("Safe, earning interest")).toEqual([expect.stringMatching(/^City FDFD at 7%, ends 10 Jun/), "Salary bankSweep-in FD. Not counted as spending money₹75,000"]);
+    expect(names("Locked")).toEqual(["PPFUntil its term ends₹30,000", "NPSMostly until you’re 60₹20,000"]);
+    expect(card("No amount yet").getByText(/Gold has no amount yet/)).toBeTruthy();
     expect(card("Big expenses ahead").getByText(/₹10,000 kept so far\. Keep ₹10,000 a month/)).toBeTruthy();
-    const ahead = () => all.getByText(/^In a year, about/).textContent!;
-    const planned = ahead();
-    expect(planned).toContain("after your big expense");
-    fireEvent.click(all.getByRole("button", { name: "+₹5,000" }));
-    expect(ahead()).not.toBe(planned);
     expect(screen.getByRole("link", { name: "Record Dec" }).getAttribute("href")).toBe("/money/savings/update");
-  });
-
-  it("opens with an account that has no value recorded yet", () => {
-    seedMoney({ savings: { holdings: [fund] } });
-    openPage(<FuturePage />);
-    expect(card("Your savings").getByTitle("₹0")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Banks, tax and growth in detail" }).getAttribute("href")).toBe("/money/savings/details");
   });
 
   it("changes a big expense without leaving the page", () => {
@@ -61,7 +53,7 @@ describe("Future", () => {
     fireEvent.change(s.getByLabelText("Name"), { target: { value: "Gold coins" } });
     fireEvent.change(s.getByLabelText("Worth now"), { target: { value: "40000" } });
     fireEvent.click(s.getByRole("button", { name: "Add" }));
-    expect(card("Your savings").getByTitle("₹40,000")).toBeTruthy();
+    expect(names("Ready to use")).toEqual(["Gold coinsSavings account₹40,000"]);
   });
 });
 
@@ -121,16 +113,4 @@ describe("a fixed deposit near its end", () => {
     fireEvent.click(button("Yes, 7%"));
     expect(savedSavings().holdings[0].fd!.rates.at(-1)).toMatchObject({ rate: 7, confirmed: true });
   });
-});
-
-it("splits savings by how soon they can be used, and how long that would last", () => {
-  const of = (id: string, name: string, categoryId: string): Holding => ({ id, name, categoryId, updatedAt: 1 });
-  const holdings = [SALARY_BANK, fund, of("f2", "Gold fund", "mutual-funds"), of("f3", "Debt fund", "mutual-funds"), of("f4", "Tax fund", "mutual-funds"), of("ppf", "PPF", "pf-ppf"), fd({ start: "2026-06-10" })];
-  seedMoney({ savings: { holdings, snapshots: ["fund", "f2", "f3", "f4", "ppf"].map((id) => snap(id, "2026-12", 30000)) }, txns: ["2026-09", "2026-10", "2026-11"].flatMap((m) => [upi(`${m}-01`, "Shop", 20000), upi(`${m}-30`, "Shop", 20000)]) });
-  openPage(<FuturePage />);
-  const soon = card("How soon can you use it?");
-  expect(soon.getByText(/ and 2 more$/)).toBeTruthy();
-  expect(soon.getByText("Early, with a penalty")).toBeTruthy();
-  expect(soon.getByText("Locked for years")).toBeTruthy();
-  expect(soon.getByText("about 3 months")).toBeTruthy();
 });

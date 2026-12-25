@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MAX_NAME, MAX_TERM_MONTHS } from "@/lib/savingsLimits";
 import { BUILT_IN_CATEGORIES, saveBalance, saveCategory, saveHolding, saveSnapshots, setSpendAccount, type FdTerms, type Holding, type SavingsCategory } from "@/lib/savings";
+import { isLocked } from "@/lib/moneyWealth";
 import { monthOf } from "@/lib/savingsMath";
 import { formatAmount, parseAmount, parseRate } from "./savings/amount";
 import { Btn, Chips, Field, SelectField, Switch } from "./ui";
@@ -31,8 +32,13 @@ export function AccountForm({ holding, categories, today, onSaved }: { holding?:
   const [compounding, setCompounding] = useState<FdTerms["compounding"]>(fd?.compounding ?? "quarterly");
   const [payout, setPayout] = useState<FdTerms["payout"]>(fd?.payout ?? "cumulative");
   const [autoRenew, setAutoRenew] = useState(fd?.autoRenew ?? true);
+  const [everyday, setEveryday] = useState(holding?.everyday === undefined ? "" : formatAmount(holding.everyday));
+  const [locked, setLocked] = useState<boolean | null>(null); // as picked here; until then, what the account is
   const [error, setError] = useState("");
   const isFd = worksOut && (kind === "fd" || (!!fd && kind === holding!.categoryId));
+
+  const isIn = isLocked({ ...(holding ?? { id: "", updatedAt: 0 }), name, categoryId: kind }, categories);
+  const spends = !isFd && kind === "bank" && spend;
 
   const addKind = () => {
     const wanted = newKind!.trim();
@@ -73,8 +79,10 @@ export function AccountForm({ holding, categories, today, onSaved }: { holding?:
       if (yearly === null) return setError("The rate is a number from 0 to 100, like 7.1.");
       if (now === null) return setError("Type what it’s worth, like 50,000.");
     }
-    const { rate: _r, fd: _f, bank: _b, taxFree: _t, ...kept } = holding ?? ({} as Holding); // eslint-disable-line @typescript-eslint/no-unused-vars
-    const saved = saveHolding({ ...kept, name: name.trim(), categoryId: kind, ...(bank.trim() && { bank: bank.trim() }), ...(taxFree && { taxFree: true }), ...(terms ? { fd: terms } : yearly !== undefined && { rate: yearly! }) });
+    const daily = spends && everyday.trim() ? parseAmount(everyday) : undefined;
+    if (daily === null) return setError("Type the everyday part, like 25,000, or leave it blank.");
+    const { rate: _r, fd: _f, bank: _b, taxFree: _t, everyday: _e, ...kept } = holding ?? ({} as Holding); // eslint-disable-line @typescript-eslint/no-unused-vars
+    const saved = saveHolding({ ...kept, name: name.trim(), categoryId: kind, ...(bank.trim() && { bank: bank.trim() }), ...(taxFree && { taxFree: true }), ...(daily !== undefined && { everyday: daily }), ...(locked !== null && { locked }), ...(terms ? { fd: terms } : yearly !== undefined && { rate: yearly! }) });
     if (spend && !isFd) setSpendAccount(saved.id);
     if (now !== undefined && now !== null && !isFd) {
       if (spend) saveBalance(saved.id, now);
@@ -127,6 +135,8 @@ export function AccountForm({ holding, categories, today, onSaved }: { holding?:
       <Field label="Bank" value={bank} maxLength={MAX_NAME} placeholder={isFd ? "City Bank" : ""} onChange={setBank} note="For the ₹5 lakh cover and TDS" />
       {isFd && (holding?.renewedTo ? <p className="text-sm text-bf-muted">Already renewed as a new FD, so this one can’t renew by itself.</p> : <Switch label="Renews by itself" on={autoRenew} onChange={setAutoRenew} />)}
       {!isFd && kind === "bank" && holding?.spend !== "bank" && <Switch label="I spend from this account" note="Its balance is what “free to spend” starts from" on={spend} onChange={setSpend} />}
+      {spends && <Field label="Everyday part" inputMode="decimal" value={everyday} onChange={setEveryday} placeholder="25,000" note="Only if your bank moves the rest into a sweep-in FD. What is over this isn’t counted as spending money. Leave it blank if there is no sweep-in FD." />}
+      {!isFd && kind !== "bank" && <Switch label="Locked until I’m older" note="NPS, PF, PPF: you can’t use it for years" on={locked ?? isIn} onChange={setLocked} />}
       <Switch label="Tax-free" note="PPF and the like" on={taxFree} onChange={setTaxFree} />
       {error && <p role="alert" className="text-sm text-bf-late">{error}</p>}
       <Btn look="main" wide type="submit">{holding ? "Save" : "Add"}</Btn>

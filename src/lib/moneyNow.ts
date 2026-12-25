@@ -1,15 +1,15 @@
-import { ME, balances, entryOf, isImported, lastPayments, normalizeName, peopleOf, spentOf, valueOf, type CategoryId, type MoneySettings, type Txn } from "@/lib/money";
+import { ME, balances, entryOf, isImported, lastPayments, normalizeName, peopleOf, spentOf, valueOf, type CategoryId, type MoneySettings, type Txn, type Value } from "@/lib/money";
 import type { BigExpense, Holding, Recurring, SavingsDoc } from "@/lib/savings";
-import { blendedReturn } from "@/lib/savingsAnalytics";
-import { daysInMonth, keptBy, monthOf, monthsBetween, paymentsFor, recurringActiveIn, recurringChecklist, saveEachMonth, shiftMonth, taxRate, tickedWithoutPayment, upcomingExpenses } from "@/lib/savingsMath";
+import { daysInMonth, keptBy, monthOf, monthsBetween, paymentsFor, recurringActiveIn, recurringChecklist, saveEachMonth, shiftMonth, taxRate, termEnd, tickedWithoutPayment, upcomingExpenses } from "@/lib/savingsMath";
 
-// What the Now, Month and Future screens say, worked out from payments, bills, balances and big expenses together.
+// What the Money screens say, worked out from payments, bills, balances and big expenses together.
 // Pure: `now` (ms) and `today` (YYYY-MM-DD, local) are passed in, nothing is stored, nothing is rounded.
 //
-// The rules (see CLAUDE.md, "Money: Now, Month, Future"):
+// The rules (see CLAUDE.md, "Money: Now, Spending, Your money"):
 //  - A balance you typed is the truth at that moment. Only what happened after it moves the number.
 //  - A bill that is ticked but has no payment here still took money out of the bank.
-//  - Money kept for big expenses sits in the same bank account, so it is taken off what is free.
+//  - Money kept for big expenses sits in the same bank account, in its sweep-in FD first, so only what doesn't fit there is
+//    taken off the everyday part.
 
 export type MoneyData = { settings: MoneySettings; txns: Txn[]; savings: SavingsDoc; today: string; now: number };
 
@@ -18,7 +18,8 @@ export const round = (n: number) => Math.round(n * 100) / 100;
 export const sum = <T>(list: T[], of: (x: T) => number) => list.reduce((n, x) => n + of(x), 0);
 export const dayMs = (date: string, time = "00:00") => new Date(`${date}T${time}:00`).getTime();
 export const daysFrom = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
-const dateOf = (ms: number) => {
+export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+export const dateOf = (ms: number) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
@@ -89,22 +90,59 @@ export function salaryMonth(settings: MoneySettings, t: Txn): string | undefined
   });
 }
 
-// Money in and out of an account after `from` and up to `to`.
-function movesBetween(data: MoneyData, kind: "bank" | "cash", from: number, to: number): number {
+const MOVED = /^moved:(.+):\d{4}-\d{2}$/;
+
+// What you said you put into other accounts, less what payments here already show going there in the month before, so a
+// SIP on a statement isn't taken off the bank twice.
+function movedOut(data: MoneyData, inside: (at: number) => boolean): number[] {
+  const byTime = new Map<number, number>();
+  for (const v of data.settings.values) {
+    const at = v.at ?? v.updatedAt;
+    if (MOVED.test(v.key) && inside(at)) byTime.set(at, (byTime.get(at) ?? 0) + v.value);
+  }
+  const sips = new Set(data.savings.recurring.filter((r) => r.kind === "saving").map((r) => r.id));
+  return [...byTime].map(([at, total]) => {
+    const months = [monthOf(dateOf(at)), shiftMonth(monthOf(dateOf(at)), -1)];
+    const paid = new Set(months.flatMap((m) => [...paidIn(data, m)].flatMap(([id, t]) => (sips.has(id) ? t.id : []))));
+    const seen = sum(data.txns.filter((t) => t.dir !== "in" && ((t.kind === "transfer" && t.saved) || paid.has(t.id)) && txnMs(t) <= at && txnMs(t) > at - 31 * DAY), (t) => t.amount);
+    return -(total > 0 ? Math.max(0, total - seen) : total);
+  });
+}
+
+// Money that went between the bank and your other accounts without being a payment: what you said you put in or took out,
+// and FDs that started or were cashed in. A renewal moves nothing, and an FD with its own transfer here isn't counted twice.
+function transfersBetween(data: MoneyData, inside: (at: number) => boolean): number[] {
+  const { holdings } = data.savings;
+  const renewals = new Set(holdings.map((h) => h.renewedTo));
+  const recorded = (amount: number, date: string) => data.txns.some((t) => t.kind === "transfer" && Math.abs(t.amount - amount) < 1 && Math.abs(daysFrom(t.date, date)) <= 3);
+  return [
+    ...movedOut(data, inside),
+    ...holdings.flatMap((h) => {
+      if (!h.fd) return [];
+      const out = !renewals.has(h.id) && inside(dayMs(h.fd.start)) && !recorded(h.fd.deposit, h.fd.start) ? [-h.fd.deposit] : [];
+      const end = h.archivedMonth && !h.renewedTo ? termEnd({ ...h.fd, autoRenew: false }, h.fd.start, 0) : null;
+      return end && inside(dayMs(end.date)) && !recorded(end.before, end.date) ? [...out, end.before] : out;
+    }),
+  ];
+}
+
+// Every move in (over 0) and out (under 0) of an account after `from` and up to `to`.
+export function movesIn(data: MoneyData, kind: "bank" | "cash", from: number, to: number): number[] {
   const move = kind === "bank" ? bankMove : cashMove;
   const inside = (at: number) => at > from && at <= to;
   const confirmed = (t: Txn) => {
     const month = salaryMonth(data.settings, t);
     return month !== undefined && entryOf(data.settings, `salary:${month}`) !== undefined;
   };
-  let total = sum(data.txns.filter((t) => inside(txnMs(t)) && !(kind === "bank" && confirmed(t))), move);
-  if (kind === "cash") return total;
-  for (const v of data.settings.values) if (/^salary:\d{4}-\d{2}$/.test(v.key) && inside(v.at ?? v.updatedAt)) total += v.value;
+  const moves = data.txns.filter((t) => inside(txnMs(t)) && !(kind === "bank" && confirmed(t))).map(move).filter(Boolean);
+  if (kind === "cash") return moves;
+  for (const v of data.settings.values) if (/^salary:\d{4}-\d{2}$/.test(v.key) && inside(v.at ?? v.updatedAt)) moves.push(v.value);
   // Ticked by hand and paid some way no statement shows.
   const { recurring, ticks } = data.savings;
-  for (let m = shiftMonth(monthOf(dateOf(from)), -1); m <= shiftMonth(monthOf(dateOf(to)), 1); m = shiftMonth(m, 1)) total -= sum(tickedWithoutPayment(recurring, m, ticks, data.txns).filter((x) => inside(x.at)), (x) => x.item.amount);
-  return total;
+  for (let m = shiftMonth(monthOf(dateOf(from)), -1); m <= shiftMonth(monthOf(dateOf(to)), 1); m = shiftMonth(m, 1)) moves.push(...tickedWithoutPayment(recurring, m, ticks, data.txns).filter((x) => inside(x.at)).map((x) => -x.item.amount));
+  return [...moves, ...transfersBetween(data, inside)];
 }
+const movesBetween = (data: MoneyData, kind: "bank" | "cash", from: number, to: number) => sum(movesIn(data, kind, from, to), (n) => n);
 
 export type Balance = { id: string; name: string; value: number; typed: number; at: number; daysOld: number };
 
@@ -132,12 +170,60 @@ export function unrecorded(data: MoneyData): Unrecorded | null {
   return { accountId: account.id, from: first.at, to: last.at, should, really: last.value, missing: round(should - last.value) };
 }
 
+export type Gap = { from: number; to: number; came: number; left: number; missing: number }; // left: payments recorded; missing: under 0 when more is there than expected
+
+const gapsKept = new WeakMap<MoneyData, Gap[]>();
+// Each stretch between one typed bank balance and the next: what is recorded, and what left without a record.
+export function gaps(data: MoneyData): Gap[] {
+  const had = gapsKept.get(data);
+  if (had) return had;
+  const list = spendAccount(data.savings, "bank")?.balances ?? [];
+  const income = valueOf(data.settings, "income") ?? Infinity;
+  const out = list.slice(1).map((b, i): Gap => {
+    const a = list[i];
+    const moves = movesIn(data, "bank", a.at, b.at);
+    const came = round(sum(moves.filter((n) => n > 0), (n) => n));
+    const left = round(-sum(moves.filter((n) => n < 0), (n) => n));
+    const missing = round(a.value + came - left - b.value);
+    // Half a salary more than expected: the salary came and nobody said so.
+    return missing <= -income / 2 ? { from: a.at, to: b.at, came: round(came + income), left, missing: round(missing + income) } : { from: a.at, to: b.at, came, left, missing };
+  });
+  gapsKept.set(data, out);
+  return out;
+}
+
+// What left the bank in a month without a record. A stretch over a month's end is shared by its days in each.
+export function notRecordedIn(data: MoneyData, month: string): number {
+  const [start, end] = [dayMs(`${month}-01`), dayMs(`${shiftMonth(month, 1)}-01`)];
+  const total = sum(gaps(data), (g) => (g.missing * Math.max(0, Math.min(g.to, end) - Math.max(g.from, start))) / (g.to - g.from));
+  return total >= 100 ? round(total) : 0;
+}
+
+// The data as it would be with this bank balance typed now. A jump about the size of a salary that is due means it came.
+export function withBalance(data: MoneyData, value: number): { data: MoneyData; salary: Omit<Value, "updatedAt"> | null } {
+  const account = spendAccount(data.savings, "bank");
+  if (!account) return { data, salary: null };
+  const p = period(data);
+  const was = balanceOf(data, "bank");
+  const income = valueOf(data.settings, "income") ?? 0;
+  const salary = !p.arrived && was && value - was.value >= income / 2 ? { key: `salary:${p.payMonth}`, value: income, at: data.now - 1 } : null;
+  const balances = [...(account.balances ?? []).filter((b) => dateOf(b.at) !== data.today), { at: data.now, value }];
+  return {
+    salary,
+    data: {
+      ...data,
+      settings: salary ? { ...data.settings, values: [...data.settings.values, { ...salary, updatedAt: data.now }] } : data.settings,
+      savings: { ...data.savings, holdings: data.savings.holdings.map((h) => (h === account ? { ...h, balances } : h)) },
+    },
+  };
+}
+
 // ---------------- Bills ----------------
 
 export type BillRow = { item: Recurring; date: string; amount: number; guess: boolean };
 
 // A screen asks for the same months many times, so each month's answers are kept as long as its data object lives.
-function perMonth<T>(work: (data: MoneyData, month: string) => T) {
+export function perMonth<T>(work: (data: MoneyData, month: string) => T) {
   const kept = new WeakMap<MoneyData, Map<string, T>>();
   return (data: MoneyData, month: string): T => {
     const byMonth = kept.get(data) ?? new Map<string, T>();
@@ -227,18 +313,6 @@ export function keptRows(data: MoneyData): KeptRow[] {
 export const keptTotal = (data: MoneyData) => round(sum(keptRows(data), (e) => e.keptNow));
 export const keepEach = (data: MoneyData) => sum(keptRows(data), (e) => e.each);
 
-// Take `amount` out of the kept money: from the expense furthest away first, so the next one due is still ready.
-export function takeFromKept(rows: KeptRow[], amount: number): Record<string, number> {
-  const out: Record<string, number> = {};
-  let left = amount;
-  for (const e of [...rows].sort((a, b) => b.due.localeCompare(a.due))) {
-    const take = Math.min(left, e.keptNow);
-    if (take > 0) out[e.id] = Math.max(0, Math.round(e.keptNow - take));
-    left -= take;
-  }
-  return out;
-}
-
 // Share an amount already kept between the expenses: the soonest are filled first, in proportion to how near they are.
 export function shareKept(expenses: BigExpense[], amount: number, month: string): Record<string, number> {
   const open = expenses.filter((e) => !e.paidOn);
@@ -264,25 +338,24 @@ export function shareKept(expenses: BigExpense[], amount: number, month: string)
   return whole;
 }
 
-// ---------------- Free to spend ----------------
-
-export const STALE_DAYS = 7;
+// ---------------- Free in the bank ----------------
 
 export type Free = {
   known: boolean; // a bank balance was typed, so this is real money and not just the plan
   bank: Balance | null;
   cash: Balance | null;
-  have: number;
+  sweep: number; // of the bank's balance, what sits in its sweep-in FD: never counted as spending money
+  have: number; // the rest of it, and cash
   bills: BillRow[];
   billsTotal: number;
   owed: { id: string; name: string; amount: number }[];
   owedTotal: number;
-  kept: number;
+  kept: number; // kept for big expenses, the part the sweep-in FD doesn't hold
   free: number;
-  perDay: number | null; // null when there are no days to share it over
-  stale: boolean;
-  period: Period;
 };
+
+// The part of a balance that is in the account's sweep-in FD: everything over its everyday part.
+export const sweepOf = (h: Holding | undefined, balance: number) => (h?.everyday === undefined ? 0 : Math.max(0, round(balance - h.everyday)));
 
 export const owedTo = (data: MoneyData) => {
   const people = peopleOf(data.settings);
@@ -296,27 +369,17 @@ export const owedTo = (data: MoneyData) => {
 export const lastPaid = (txns: Txn[]): Record<string, string> => Object.fromEntries(Object.entries(lastPayments(txns)).map(([id, p]) => [id, p.date]));
 
 export function freeToSpend(data: MoneyData): Free {
-  const p = period(data);
   const bank = balanceOf(data, "bank");
   const cash = balanceOf(data, "cash");
-  const bills = billsToCome(data, p.start, p.until);
+  const month = monthOf(data.today);
+  const bills = billsToCome(data, `${month}-01`, `${shiftMonth(month, 1)}-01`);
   const owed = owedTo(data);
-  const have = round((bank?.value ?? 0) + (cash?.value ?? 0));
+  const sweep = sweepOf(spendAccount(data.savings, "bank"), bank?.value ?? 0);
+  const have = round((bank?.value ?? 0) - sweep + (cash?.value ?? 0));
   const billsTotal = round(sum(bills, (b) => b.amount));
   const owedTotal = round(sum(owed, (o) => o.amount));
-  const kept = keptTotal(data);
-  const free = round(have - billsTotal - owedTotal - kept);
-  return { known: !!bank, bank, cash, have, bills, billsTotal, owed, owedTotal, kept, free, perDay: p.days > 0 ? free / p.days : null, stale: !!bank && bank.daysOld > STALE_DAYS, period: p };
-}
-
-// The number that needs no balance: this month's salary, minus the plan, minus what daily life has cost since payday.
-export function roughFree(data: MoneyData): { income: number; planned: number; daily: number; free: number } | null {
-  const income = valueOf(data.settings, "income");
-  if (income === undefined) return null;
-  const p = period(data);
-  const planned = sum(data.savings.recurring.filter((r) => recurringActiveIn(r, p.payMonth)), (r) => r.amount) + keepEach(data);
-  const daily = sum([monthOf(p.start), shiftMonth(monthOf(p.start), 1)], (m) => sum(monthFlow(data, m).dailyTxns.filter((t) => t.date >= p.start && t.date <= data.today), spentOf));
-  return { income, planned, daily, free: income - planned - daily };
+  const kept = Math.max(0, round(keptTotal(data) - sweep));
+  return { known: !!bank, bank, cash, sweep, have, bills, billsTotal, owed, owedTotal, kept, free: round(have - billsTotal - owedTotal - kept) };
 }
 
 // ---------------- A month ----------------
@@ -540,40 +603,9 @@ export const joinTyped = (imported: Txn, typed: Txn): Txn => ({
   typed: { id: typed.id, payee: typed.payee, source: typed.source, category: typed.category, date: typed.date, ...(typed.note && { note: typed.note }), ...(typed.time && { time: typed.time }) },
 });
 
-// ---------------- The next 12 months ----------------
+// ---------------- Rates and accounts ----------------
 
 export const slabTax = (settings: MoneySettings) => taxRate(valueOf(settings, "taxSlab") ?? 30);
 export const inflationOf = (settings: MoneySettings) => valueOf(settings, "inflation") ?? 5;
 // What counts as savings: everything but cash in hand, which has no monthly values.
 export const savingAccounts = (data: MoneyData): Holding[] => data.savings.holdings.filter((h) => h.spend !== "cash");
-// What Future adds up: savings without the account you spend from, which Now is about. When that is the only account, it counts.
-export function futureAccounts(data: MoneyData): Holding[] {
-  const all = savingAccounts(data);
-  const rest = all.filter((h) => h.spend !== "bank");
-  return rest.length ? rest : all;
-}
-
-export type YearAhead = { end: number; real: number; series: number[]; monthly: number };
-
-// Where savings may be in a year: today's total, what the plan leaves each month (salary − bills − usual daily spending; the
-// SIPs alone without a salary), today's after-tax return, minus what each big expense still needs, in its month (what is kept for it is set aside already). `extra` is saved on top.
-export function yearAhead(data: MoneyData, total: number, extra = 0): YearAhead {
-  const month = monthOf(data.today);
-  const income = valueOf(data.settings, "income");
-  const usual = usualBy(data, month, 31);
-  const sums = (m: string, kind: Recurring["kind"]) => sum(data.savings.recurring.filter((r) => r.kind === kind && recurringActiveIn(r, m)), (r) => r.amount);
-  const left = (m: string) => (income === undefined || !usual ? sums(m, "saving") + (income === undefined ? 0 : keepEach(data)) : income - sums(m, "expense") - usual.full);
-  const live = futureAccounts(data);
-  const rate = blendedReturn(live, data.savings.snapshots, data.today, slabTax(data.settings));
-  const growth = rate ? (rate.after / 100) * rate.covered : 0; // accounts without a rate are taken to stand still
-  const series = [total];
-  const kept = new Map(keptRows(data).map((e) => [e.id, e.keptNow]));
-  for (let n = 1; n <= 12; n++) {
-    const m = shiftMonth(month, n);
-    const big = sum(data.savings.expenses.filter((e) => !e.paidOn && (e.due === m || (n === 1 && e.due <= month))), (e) => e.amount - (kept.get(e.id) ?? 0));
-    const v = series[n - 1];
-    series.push(v + (v * growth) / 12 + left(m) + extra - big);
-  }
-  const end = series[12];
-  return { end, real: end / (1 + inflationOf(data.settings) / 100), series, monthly: left(shiftMonth(month, 1)) + extra };
-}
