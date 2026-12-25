@@ -8,7 +8,7 @@ import { NO_MONEY_ASKS, type MoneyAsks } from "@/lib/reminders";
 import { MAX_BACKUP_CHARS } from "@/lib/savingsLimits";
 import { DEFAULT_TAX_SLAB, setInflation, setTaxSlab } from "@/lib/savings";
 import { logout } from "@/components/LogoutButton";
-import { MoneyShell, Sheet } from "../shared";
+import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { AmountField, Btn, Card, Confirm, Field, LOOK, Muted, Row, Rows, SelectField, Switch } from "../ui";
 import { chooseHide, hideChosen, useMoney } from "../useMoney";
 import { ordinal } from "../format";
@@ -23,7 +23,7 @@ export default function MoneySettingsPage() {
   if (!data) return <MoneyShell active="settings" />;
   const p = { data, reload };
   return (
-    <MoneyShell active="settings" title="Settings" kicker="Money" back={{ href: "/money/accounts", label: "Accounts" }} right={<span className="hidden lg:block"><Btn look="danger" onClick={logout}>Log out</Btn></span>}>
+    <MoneyShell active="settings" title="Settings" kicker="Money" back={TO_MORE} right={<span className="hidden lg:block"><Btn look="danger" onClick={logout}>Log out</Btn></span>}>
       <div className="gap-5 lg:columns-3 [&>*]:mb-4 [&>*]:break-inside-avoid lg:[&>*]:mb-5">
         <Goals {...p} />
         <Limits {...p} />
@@ -52,7 +52,7 @@ function Goals({ data, reload }: Part) {
         {amount("Spending limit", "limit:total")}
         {amount("Savings goal", "goal")}
       </div>
-      <Muted>The limit and the goal are for a month.</Muted>
+      <Muted>The limit runs from payday to payday, the goal is for a month.</Muted>
     </Card>
   );
 }

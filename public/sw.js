@@ -1,5 +1,5 @@
-// Shows reminders pushed by /api/push/send, with the app closed or open. Deliberately has no fetch
-// handler: pages hold private data and are never cached here.
+// Shows reminders pushed by /api/push/send, with the app closed or open, and takes what the phone's Share menu sends.
+// Its fetch handler answers that one POST only: pages hold private data and are never cached here.
 
 const PLANNER = "/todos";
 const APPS = { money: "/money" }; // where a tap goes when the reminder isn't the planner's
@@ -7,6 +7,44 @@ const ICON = "/icon-192.png";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+// A share. Text goes to the planner; PDFs wait in this browser's storage, never sent anywhere, until Money's Import takes them
+// (src/lib/sharedFiles.ts). An older waiting share is replaced.
+const SHARED = "money-shared";
+const MAX_FILES = 5;
+const MAX_BYTES = 10 * 1024 * 1024;
+
+async function takeShare(request) {
+  const go = (path) => Response.redirect(new URL(path, self.location.origin), 303);
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return go("/money/import?shared=0");
+  }
+  const files = form.getAll("files").filter((f) => typeof f !== "string" && f.size);
+  if (!files.length) {
+    const q = new URLSearchParams();
+    for (const f of ["shared_title", "shared_text", "shared_url"]) if (typeof form.get(f) === "string") q.set(f, form.get(f));
+    return go(`/todos?${q}`);
+  }
+  const pdfs = files.filter((f) => (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) && f.size <= MAX_BYTES).slice(0, MAX_FILES);
+  try {
+    await caches.delete(SHARED);
+    if (pdfs.length) {
+      const cache = await caches.open(SHARED);
+      await Promise.all(pdfs.map((f, i) => cache.put(`/shared/${i}`, new Response(f))));
+    }
+  } catch {
+    return go("/money/import?shared=0"); // no room
+  }
+  return go(`/money/import?shared=${pdfs.length}&left=${files.length - pdfs.length}`);
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method === "POST" && new URL(request.url).pathname === "/share") event.respondWith(takeShare(request));
+});
 
 self.addEventListener("push", (event) => {
   let message = {};

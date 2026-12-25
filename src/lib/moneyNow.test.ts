@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { at, bank, big, bill, data, pay, upi, val } from "@/test/money";
 import type { Txn } from "./money";
 import {
-  balanceOf, bankMove, billGuess, billIdeas, billsToCome, cashMove, forecast, freeToSpend, joinTyped, keptRows, limitLeft, monthFlow, monthGaps, payeesIn, period, priceChanges, salaryMonth,
+  balanceOf, bankMove, billGuess, billIdeas, billsToCome, cashMove, forecast, freeToSpend, joinTyped, keptRows, monthFlow, monthGaps, payeesIn, period, priceChanges, salaryMonth,
   roughFree, shareKept, sources, statementGaps, takeFromKept, typedTwins, unrecorded, usualBy, whyChanged, yearAhead,
 } from "./moneyNow";
 
@@ -86,10 +86,6 @@ describe("freeToSpend", () => {
     expect(r).toMatchObject({ income: 120000, daily: 4800 });
     expect(r.planned).toBeCloseTo(12100 + 8000 + 1500);
     expect(roughFree(data("2026-12-24"))).toBeNull();
-  });
-  it("compares with your own limit, counting bills but not SIPs to come", () => {
-    expect(limitLeft(data("2026-12-24", parts))).toMatchObject({ limit: 5000, spent: 4800, bills: 2100, left: -1900 });
-    expect(limitLeft(data("2026-12-24"))).toBeNull();
   });
 });
 

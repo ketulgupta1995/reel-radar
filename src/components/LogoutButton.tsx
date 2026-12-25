@@ -2,9 +2,11 @@
 
 import { usePathname } from "next/navigation";
 import { disablePush } from "@/lib/push";
+import { forgetShared } from "@/lib/sharedFiles";
 
 export async function logout() {
   await disablePush(); // needs the session; a signed-out device shouldn't get task names
+  await forgetShared();
   await fetch("/api/auth/logout", { method: "POST" });
   window.location.href = "/login";
 }

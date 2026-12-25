@@ -7,6 +7,10 @@ import { syncSavings, useSavingsSync } from "@/lib/savings";
 import type { MoneyData } from "@/lib/moneyNow";
 import { setAmountsHidden } from "./format";
 
+// A payment added from the + in the bar isn't the page's own doing: this tells every open useMoney to read again.
+const watching = new Set<() => void>();
+export const moneyChanged = () => watching.forEach((f) => f());
+
 // Everything a Money screen shows comes from one read of this browser's copy, again after each change, each sync and
 // each return to the tab (the day may have turned). `synced`: the first sync has finished or failed.
 export function useMoney(): { data: MoneyData | null; reload: () => void; synced: boolean; hidden: boolean } {
@@ -26,8 +30,10 @@ export function useMoney(): { data: MoneyData | null; reload: () => void; synced
     })();
     const onShow = () => document.visibilityState === "visible" && reload();
     document.addEventListener("visibilitychange", onShow);
+    watching.add(reload);
     return () => {
       live = false;
+      watching.delete(reload);
       document.removeEventListener("visibilitychange", onShow);
     };
   }, [reload]);

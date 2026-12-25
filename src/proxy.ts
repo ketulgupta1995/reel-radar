@@ -28,6 +28,8 @@ export async function proxy(req: NextRequest) {
   const url = req.nextUrl.clone();
   url.pathname = "/login";
   url.search = "";
+  // A share posted while signed out can't be sent again after signing in, so it only leads to the login page.
+  if (req.method !== "GET" && req.method !== "HEAD") return NextResponse.redirect(url, 303);
   if (pathname !== "/") url.searchParams.set("next", pathname + req.nextUrl.search);
   return NextResponse.redirect(url);
 }

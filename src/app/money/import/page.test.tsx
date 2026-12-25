@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { VALUES, button, card, endPage, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
+import { VALUES, button, card, endPage, goTo, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { bank, pay, upi } from "@/test/money";
 import { firstPageHeader, gpayPdf, makePdf, paytmPdf, rowText, type FakeRow } from "@/test/gpayPdf";
 import { ME } from "@/lib/money";
@@ -57,8 +57,7 @@ describe("a statement", () => {
     upload(gpayPdf([row("12", "Ramesh Kumar", "103", "500")]));
     await save(1);
     await ended();
-    fireEvent.click(card("Sort your spending").getByRole("button", { name: /Groceries/ }));
-    expect(oct()[0].category).toBe("groceries");
+    expect(screen.getByRole("link", { name: /1 payee to sort/ }).getAttribute("href")).toBe("/money/sort");
   });
 
   it("asks whether a payment is the one you typed", async () => {
@@ -195,5 +194,40 @@ describe("when something is wrong", () => {
     });
     fireEvent.drop(box, { dataTransfer: { files: [pdf(gpayPdf([blinkit]))] } });
     expect(await screen.findByRole("region", { name: "This isn’t a statement we can read" })).toBeTruthy();
+  });
+});
+
+describe("shared from the phone", () => {
+  // Cache Storage as public/sw.js fills it.
+  const waiting = (...files: Uint8Array[]) => {
+    const store = new Map(files.map((b, i) => [`/shared/${i}`, new Response(b as BodyInit)]));
+    const remove = vi.fn(async () => (store.clear(), true));
+    vi.stubGlobal("caches", { open: async () => ({ keys: async () => [...store.keys()], match: async (k: string) => store.get(k) }), delete: remove });
+    return { store, remove };
+  };
+  it("is read at once, and doesn't wait there any longer", async () => {
+    const { store, remove } = waiting(gpayPdf([blinkit]), gpayPdf([canteen]));
+    seedMoney();
+    goTo("/money/import?shared=2&left=1");
+    openPage(<ImportPage />);
+    expect(window.location.search).toBe("");
+    await save(1);
+    await save(1);
+    await ended();
+    expect(oct()).toHaveLength(2);
+    expect(store.size).toBe(0);
+    expect(remove).toHaveBeenCalledWith("money-shared");
+    expect(screen.getByText(/Some files were left out/)).toBeTruthy();
+  });
+  it("says so when it didn't come through", async () => {
+    seedMoney();
+    goTo("/money/import?shared=0");
+    const { unmount } = openPage(<ImportPage />);
+    expect(screen.getByText(/didn’t come through/)).toBeTruthy();
+    unmount();
+    waiting();
+    goTo("/money/import?shared=1");
+    openPage(<ImportPage />);
+    expect(await screen.findByText(/didn’t come through/)).toBeTruthy();
   });
 });

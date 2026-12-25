@@ -7,6 +7,7 @@ import { routeFetch } from "@/test/pages";
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
 import Home from "./page";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import Layout, { metadata } from "./layout";
 
 beforeEach(() => {
@@ -54,6 +55,15 @@ describe("Continue reading", () => {
 });
 
 describe("Layout", () => {
+  it("installs the service worker, and carries on where it is refused", async () => {
+    const register = vi.fn(async () => Promise.reject(new Error("private window")));
+    Object.defineProperty(navigator, "serviceWorker", { value: { register }, configurable: true });
+    render(<ServiceWorker />);
+    expect(register).toHaveBeenCalledWith("/sw.js");
+    await Promise.resolve();
+    Reflect.deleteProperty(navigator, "serviceWorker");
+  });
+
   it("links the install manifest and icons", () => {
     expect(metadata.manifest).toBe("/manifest.webmanifest");
     expect(metadata.icons.apple).toBe("/apple-touch-icon.png");

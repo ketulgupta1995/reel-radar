@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { asLaptop, button, card, endPage, goTo, meera, openPage, savedSettings, savedTxns, seedMoney } from "@/test/moneyPage";
+import { asLaptop, button, card, endPage, goTo, meera, openPage, savedTxns, seedMoney } from "@/test/moneyPage";
 import { pay, upi } from "@/test/money";
 import PaymentsPage from "./page";
 
@@ -18,7 +18,7 @@ const TXNS = [
   pay("2025-11-05", "Tailor", 700, { category: "personal" }),
 ];
 const seed = () => seedMoney({ people: [meera], txns: TXNS, rules: food });
-const titles = (name = "Payments") => card(name).getAllByRole("listitem").map((li) => li.textContent);
+const titles = (name: string) => card(name).getAllByRole("listitem").map((li) => li.textContent);
 const summary = () => screen.getAllByRole("status").at(-1)!.textContent;
 const search = (value: string) => fireEvent.change(screen.getByLabelText("Search every month"), { target: { value } });
 
@@ -27,10 +27,19 @@ describe("on a phone", () => {
     seed();
     openPage(<PaymentsPage />);
     expect(summary()).toBe("4 payments, ₹22,570");
-    expect(card("Payments").getAllByRole("heading").map((h) => h.parentElement!.textContent)).toEqual(["Wed 23 Dec₹570", "Wed 2 Dec₹22,000"]);
-    expect(titles()[0]).toBe("CafeMe, 9:12 PM, Google Pay, with Ravi₹450");
-    expect(titles("Not counted")).toEqual(["Meera DThu 3 Dec, paid back, not counted again, Google Pay₹3,000"]);
-    fireEvent.click(button("Meera"));
+    expect(screen.getByText("4 in December")).toBeTruthy();
+    expect(titles("Yesterday")).toEqual(["CafeMe, 9:12 PM, Google Pay, with Ravi₹450", "VegetablesMeera, cash₹120"]);
+    expect(card("Yesterday").getByText("₹570")).toBeTruthy();
+    expect(titles("Wednesday 2 December")).toHaveLength(1);
+    expect(titles("Not counted")).toEqual(["Meera DThursday 3 December, paid back, not counted again, Google Pay₹3,000"]);
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "not" } });
+    expect(summary()).toBe("1 payment, ₹0");
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "bills" } });
+    expect(summary()).toBe("1 payment, ₹22,000");
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "oneOff" } });
+    expect(summary()).toBe("0 payments, ₹0");
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "all" } });
+    fireEvent.change(screen.getByLabelText("Whose"), { target: { value: "meera" } });
     expect(summary()).toBe("2 payments, ₹120");
   });
 
@@ -42,9 +51,9 @@ describe("on a phone", () => {
     search("ravi");
     expect(summary()).toBe("1 payment, ₹450");
     search("₹22,000");
-    expect(titles()).toHaveLength(1);
+    expect(titles("Wednesday 2 December")).toHaveLength(1);
     search("personal");
-    expect(card("Payments").getByRole("heading").textContent).toBe("Wed 5 Nov 2025");
+    expect(titles("Wednesday 5 November 2025")).toHaveLength(1);
     search("zebra");
     expect(card("No payments").getByText("Nothing matches that in any month.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
@@ -57,9 +66,9 @@ describe("on a phone", () => {
     seedMoney({ txns: Array.from({ length: 70 }, (_, i) => pay("2026-11-05", `Shop ${i}`, 1)) });
     goTo("/money/payments?month=2026-11");
     openPage(<PaymentsPage />);
-    expect(titles()).toHaveLength(60);
+    expect(titles("Thursday 5 November")).toHaveLength(60);
     fireEvent.click(button("Show 10 more"));
-    expect(titles()).toHaveLength(70);
+    expect(titles("Thursday 5 November")).toHaveLength(70);
     fireEvent.click(button("Shop 3"));
     const s = within(screen.getByRole("dialog", { name: "Edit payment" }));
     fireEvent.change(s.getByLabelText("Amount"), { target: { value: "40" } });
@@ -86,19 +95,11 @@ it("is a table with the form beside it on a laptop", () => {
   expect(screen.getByText("5 Nov 2025")).toBeTruthy();
 });
 
-describe("sorting imported payments", () => {
-  it("files every payment to a payee at a tap, and can skip", () => {
-    seedMoney({ people: [meera], txns: [upi("2026-12-20", "Zed Traders", 100, { category: "other" }), upi("2026-12-22", "Zed Traders", 200, { category: "other", personId: "meera" }), upi("2026-12-21", "Quux", 50, { category: "other" })] });
-    openPage(<PaymentsPage />);
-    const q = () => card("Sort your spending");
-    expect(q().getByText(/2 payees to go/)).toBeTruthy();
-    expect(q().getByText("Zed Traders")).toBeTruthy();
-    fireEvent.click(q().getByRole("button", { name: /Groceries/ }));
-    expect(savedTxns().filter((t) => t.category === "groceries")).toHaveLength(2);
-    expect(savedSettings().rules).toMatchObject([{ payee: "zed traders", category: "groceries" }]);
-    fireEvent.click(q().getByRole("button", { name: /Skip for now/ }));
-    fireEvent.click(q().getByRole("button", { name: "Show them again" }));
-    fireEvent.click(q().getByRole("button", { name: "Keep as Other" }));
-    expect(q().getByText(/All sorted/)).toBeTruthy();
-  });
+it("leads to sorting while a payee has no sure category", () => {
+  seedMoney({ txns: [upi("2026-12-20", "Zed Traders", 100, { category: "other" })] });
+  openPage(<PaymentsPage />);
+  const link = screen.getByRole("link", { name: /1 payee to sort/ });
+  expect(link.getAttribute("href")).toBe("/money/sort");
+  search("zed");
+  expect(screen.queryByRole("link", { name: /to sort/ })).toBeNull();
 });

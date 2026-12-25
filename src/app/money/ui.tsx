@@ -9,8 +9,8 @@ import { rs } from "./format";
 import type { CategoryId } from "@/lib/money";
 import { parseAmount } from "./savings/amount";
 
-export type Tone = "ink" | "muted" | "gold" | "good" | "late";
-export const TONE: Record<Tone, string> = { ink: "text-bf-ink", muted: "text-bf-muted", gold: "text-gold", good: "text-emerald-300", late: "text-bf-late" };
+export type Tone = "ink" | "muted" | "soft" | "gold" | "good" | "late";
+export const TONE: Record<Tone, string> = { ink: "text-bf-ink", muted: "text-bf-muted", soft: "text-bf-ink/85", gold: "text-gold", good: "text-emerald-300", late: "text-bf-late" };
 
 const BTN = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold disabled:opacity-45";
 export const LOOK = {
@@ -30,6 +30,37 @@ export function Btn({ look = "plain", wide, onClick, href, disabled, children, t
     </button>
   );
 }
+
+// A choice in a small space: the picked option written on a button, with the browser's own list (or calendar) behind it.
+export function Pick({ label, shown, icon, on = false, children, ...input }: { label: string; shown: ReactNode; icon?: MoneyIconName; on?: boolean; children?: ReactNode } & ({ value: string; onPick: (v: string) => void; date?: boolean; max?: string })) {
+  const { value, onPick, date, max } = input;
+  const cover = "absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0";
+  return (
+    <span className={`relative flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl px-3.5 text-sm font-extrabold focus-within:outline focus-within:outline-2 focus-within:outline-gold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-ink"}`}>
+      {icon && <MoneyIcon name={icon} size={18} />}
+      <span aria-hidden className="min-w-0 flex-1 truncate">{shown}</span>
+      <MoneyIcon name="next" size={14} className="rotate-90 opacity-60" />
+      {date ? (
+        <input type="date" aria-label={label} value={value} max={max} onChange={(e) => onPick(e.target.value)} onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the browser opens it itself */ } }} className={cover} />
+      ) : (
+        <select aria-label={label} value={value} onChange={(e) => onPick(e.target.value)} className={`${cover} bg-bf-s1 text-bf-ink`}>{children}</select>
+      )}
+    </span>
+  );
+}
+
+// One line that opens something: a card of its own.
+export const LineLink = ({ href, icon, tone = "ink", title, sub, value, valueTone = "muted" }: { href: string; icon: MoneyIconName | CategoryId; tone?: Tone; title: ReactNode; sub?: ReactNode; value?: ReactNode; valueTone?: Tone }) => (
+  <Link href={href} className="flex min-h-[56px] items-center gap-3 rounded-2xl bg-bf-s1 px-4 py-3 text-[15px] hover:bg-bf-s2">
+    <span className={TONE[tone]}><MoneyIcon name={icon} /></span>
+    <span className="min-w-0 flex-1">
+      <span className="block break-words font-bold">{title}</span>
+      {sub && <span className="block text-[13px] text-bf-muted">{sub}</span>}
+    </span>
+    {value !== undefined && <span className={`shrink-0 text-sm font-bold tabular-nums ${TONE[valueTone]}`}>{value}</span>}
+    <MoneyIcon name="next" size={18} className="text-bf-muted" />
+  </Link>
+);
 
 const LINK = "-my-3 inline-flex min-h-[44px] items-center text-sm font-bold text-gold hover:underline";
 export function TextLink({ href, onClick, children, label }: { href?: string; onClick?: () => void; children: ReactNode; label?: string }) {
@@ -112,9 +143,9 @@ export const Tile = ({ label, value, sub, tone = "ink" }: { label: string; value
 );
 
 export const Muted = ({ children }: { children: ReactNode }) => <p className="text-sm text-bf-muted">{children}</p>;
-export const Kicker = ({ children }: { children: ReactNode }) => <p className="font-bfm text-[11px] font-bold uppercase tracking-[0.08em] text-bf-muted">{children}</p>;
+export const Kicker = ({ children }: { children: ReactNode }) => <p className="text-[15px] text-bf-muted">{children}</p>;
 export const Big = ({ children, tone = "ink", size = "md" }: { children: ReactNode; tone?: Tone; size?: "md" | "lg" }) => (
-  <div className={`break-words font-black leading-none tracking-tight tabular-nums [font-stretch:112%] ${size === "lg" ? "text-[56px] lg:text-[72px]" : "text-[40px]"} ${TONE[tone]}`}>{children}</div>
+  <div className={`break-words font-black leading-none tracking-tight tabular-nums [font-stretch:112%] ${size === "lg" ? "text-[60px] max-[374px]:text-[48px] lg:text-[96px]" : "text-[40px]"} ${TONE[tone]}`}>{children}</div>
 );
 
 // Choices where one is picked. `label` names the group.
@@ -200,7 +231,7 @@ export function AmountField({ label, note, value, onSave, placeholder }: { label
 }
 
 export type Part = { label: string; value: number; color: string };
-export const COLORS = { bills: "bg-sky-300", family: "bg-pink-300", kept: "bg-emerald-300", free: "bg-gold", have: "bg-bf-ink", late: "bg-bf-late" };
+export const COLORS = { bills: "bg-sky-300", family: "bg-pink-300", kept: "bg-emerald-300", grey: "bg-bf-muted/60", free: "bg-gold", have: "bg-bf-ink", late: "bg-bf-late" };
 
 // One bar cut into parts, each as wide as its amount.
 export function SplitBar({ parts, tall = false, label }: { parts: Part[]; tall?: boolean; label: string }) {

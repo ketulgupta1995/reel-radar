@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ME, monthOf, peopleOf, reviewQueue, spentOf, type Txn } from "@/lib/money";
-import { useAdding } from "../AddPayment";
+import { CATEGORIES, ME, monthOf, peopleOf, reviewQueue, spentOf, type Txn } from "@/lib/money";
+import { AddButton } from "../AddPayment";
 import { EditPayment } from "../EditPayment";
-import { ReviewQueue } from "../ReviewQueue";
-import { MoneyShell, Sheet } from "../shared";
-import { Btn, Card, Chips, Field, Muted, Rows, SelectField, TONE } from "../ui";
+import { MoneyIcon } from "../MoneyIcon";
+import { MoneyShell, Sheet, TO_MORE } from "../shared";
+import { Btn, Card, Muted, Pick, Rows, TONE } from "../ui";
 import { useLaptop, useMoney } from "../useMoney";
-import { day, monthYear, rs, weekday } from "../format";
+import Link from "next/link";
+import { day, longDay, monthName, monthYear, nearDay, rs } from "../format";
 import { TxnRow, about, amountOf, categoryName, counted, firstName, howPaid, nameOf, toneOf, whyNot } from "../words";
 
 const PAGE = 60;
@@ -20,27 +21,30 @@ const matches = (t: Txn, words: string) => {
   return words.split(/\s+/).every((w) => text.includes(w)) || (/^\d+(\.\d+)?$/.test(digits) && (String(t.amount) === digits || String(Math.floor(t.amount)) === digits));
 };
 
-// Every payment, a month at a time or searched across all of them, and the ones nobody has sorted yet.
+const isKind = (t: Txn, kind: string) => kind === ALL || (kind === "not" ? !counted(t) : kind === "oneOff" ? !!t.oneOff && counted(t) : counted(t) && t.kind !== "income" && t.category === kind);
+const short = (m: string, now: string) => (m.slice(0, 4) === now.slice(0, 4) ? monthName(m) : monthYear(m));
+
+// Every payment, a month at a time or searched across all of them, with a way to the ones nobody has sorted yet.
 export default function PaymentsPage() {
   const { data, reload } = useMoney();
   const laptop = useLaptop();
   const [month, setMonth] = useState("");
   const [who, setWho] = useState(ALL);
+  const [kind, setKind] = useState(ALL); // a category, "oneOff" or "not" (not counted)
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<string | null>(null);
-  const adding = useAdding(data, reload);
 
   useEffect(() => {
     const m = new URLSearchParams(window.location.search).get("month");
     if (m && /^\d{4}-\d{2}$/.test(m)) setMonth(m);
   }, []);
-  useEffect(() => setShown(PAGE), [month, who, query]);
+  useEffect(() => setShown(PAGE), [month, who, kind, query]);
 
   const now = data ? monthOf(data.today) : "";
   const picked = month || now;
   const words = query.trim().toLowerCase();
-  const list = useMemo(() => (data ? data.txns.filter((t) => (words ? matches(t, words) : picked === ALL || monthOf(t.date) === picked) && (who === ALL || t.personId === who)) : []), [data, words, picked, who]);
+  const list = useMemo(() => (data ? data.txns.filter((t) => (words ? matches(t, words) : picked === ALL || monthOf(t.date) === picked) && (who === ALL || t.personId === who) && isKind(t, kind)) : []), [data, words, picked, who, kind]);
   if (!data) return <MoneyShell active="payments" />;
 
   const people = peopleOf(data.settings);
@@ -58,20 +62,42 @@ export default function PaymentsPage() {
   const days = new Map<string, Txn[]>();
   for (const t of main.slice(0, shown)) days.set(t.date, [...(days.get(t.date) ?? []), t]);
   const more = (laptop ? list.length : main.length) - shown;
-  const dated = (d: string) => (words || picked === ALL ? `${weekday(d)}${d.slice(0, 4) === data.today.slice(0, 4) ? "" : ` ${d.slice(0, 4)}`}` : weekday(d));
+  const dated = (d: string) => (nearDay(d, data.today).includes(" ") ? `${longDay(d)}${d.slice(0, 4) === data.today.slice(0, 4) ? "" : ` ${d.slice(0, 4)}`}` : nearDay(d, data.today));
+  const sort = reviewQueue(data.txns, data.settings.rules, data.settings.values).length;
+  const filtered = who !== ALL || kind !== ALL || !!words;
 
   return (
-    <MoneyShell active="payments" title="Payments" back={laptop ? undefined : { href: "/money", label: "Now" }} right={<><span className="hidden lg:block"><Btn href="/money/import">Import a statement</Btn></span>{adding.button}</>}>
-      <ReviewQueue items={reviewQueue(data.txns, data.settings.rules)} people={people} onSorted={reload} />
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start">
-        <Field label="Search every month" type="search" placeholder="Payee, note, category or amount" value={query} onChange={setQuery} />
-        <SelectField label="Month" value={words ? ALL : picked} onChange={(m) => { setMonth(m); setQuery(""); }}>
+    <MoneyShell active="payments" title="Payments" kicker={words || picked === ALL ? `${list.length} in all` : `${list.length} in ${short(picked, now)}`} back={TO_MORE} right={<><span className="lg:hidden"><Btn href="/money/import"><MoneyIcon name="import" size={18} /> Import</Btn></span><AddButton /></>}>
+      <label className="flex h-[50px] items-center gap-3 rounded-xl bg-bf-s1 px-4 text-bf-muted focus-within:outline focus-within:outline-2 focus-within:outline-gold">
+        <MoneyIcon name="search" size={18} />
+        <input type="search" aria-label="Search every month" placeholder="Search a name, note or amount" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-base text-bf-ink outline-none placeholder:text-bf-muted" />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Pick label="Month" on={!words} value={words ? ALL : picked} shown={words || picked === ALL ? "All months" : short(picked, now)} onPick={(m) => { setMonth(m); setQuery(""); }}>
           <option value={ALL}>All months</option>
           {months.map((m) => <option key={m} value={m}>{monthYear(m)}</option>)}
-        </SelectField>
+        </Pick>
+        {people.length > 1 && (
+          <Pick label="Whose" on={who !== ALL} value={who} shown={who === ALL ? "Everyone" : who === ME ? "Me" : nameOf(people, who)} onPick={setWho}>
+            <option value={ALL}>Everyone</option>
+            {people.map((p) => <option key={p.id} value={p.id}>{p.id === ME ? "Me" : firstName(p)}</option>)}
+          </Pick>
+        )}
+        <Pick label="Kind" on={kind !== ALL} value={kind} shown={kind === ALL ? "All kinds" : kind === "not" ? "Not counted" : kind === "oneOff" ? "One-offs" : categoryName(kind as Txn["category"])} onPick={setKind}>
+          <option value={ALL}>All kinds</option>
+          {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{categoryName(c.id)}</option>)}
+          <option value="oneOff">One-offs</option>
+          <option value="not">Not counted</option>
+        </Pick>
       </div>
-      {people.length > 1 && <Chips label="Whose" value={who} onChange={setWho} options={[{ id: ALL, label: "Everyone" }, ...people.map((p) => ({ id: p.id, label: p.id === ME ? "Me" : firstName(p) }))]} />}
-      <p role="status" className="text-sm text-bf-muted">{summary}</p>
+      {sort > 0 && !filtered && (
+        <Link href="/money/sort" className="flex min-h-[44px] items-center gap-3 rounded-xl border border-bf-line px-3.5 text-sm font-bold hover:border-gold">
+          <span className="text-sky-300"><MoneyIcon name="other" /></span>
+          <span className="flex-1">{sort} payee{sort === 1 ? "" : "s"} to sort</span>
+          <span className="text-gold">Sort</span>
+        </Link>
+      )}
+      <p role="status" className={filtered || laptop ? "text-sm text-bf-muted" : "sr-only"}>{summary}</p>
 
       {!list.length && <Card label="No payments"><Muted>{words ? "Nothing matches that in any month." : "Nothing here yet. Add a payment, or import a statement."}</Muted></Card>}
 
@@ -103,19 +129,15 @@ export default function PaymentsPage() {
         </div>
       )}
 
-      {!laptop && days.size > 0 && (
-        <Card label="Payments">
-          {[...days].map(([d, txns]) => (
-            <div key={d}>
-              <div className="flex justify-between gap-3 text-[13px] font-bold text-bf-muted">
-                <h2>{dated(d)}</h2>
-                <span className="tabular-nums">{rs(main.filter((t) => t.date === d).reduce((n, t) => n + spentOf(t), 0))}</span>
-              </div>
-              <Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, people)} onOpen={() => setEditing(t.id)} />)}</Rows>
-            </div>
-          ))}
-        </Card>
-      )}
+      {!laptop && [...days].map(([d, txns]) => (
+        <section key={d} aria-label={dated(d)} className="space-y-2">
+          <div className="flex justify-between gap-3 px-0.5 text-sm font-bold text-bf-muted">
+            <h2>{dated(d)}</h2>
+            <span className="tabular-nums">{rs(main.filter((t) => t.date === d).reduce((n, t) => n + spentOf(t), 0))}</span>
+          </div>
+          <div className="rounded-2xl bg-bf-s1 px-4 py-1"><Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, people)} onOpen={() => setEditing(t.id)} />)}</Rows></div>
+        </section>
+      ))}
       {!laptop && rest.length > 0 && (
         <Card title="Not counted">
           <Rows>{rest.slice(0, shown).map((t) => <TxnRow key={t.id} t={t} sub={about(t, people, dated(t.date))} onOpen={() => setEditing(t.id)} />)}</Rows>
@@ -123,7 +145,6 @@ export default function PaymentsPage() {
       )}
       {more > 0 && <Btn wide onClick={() => setShown(shown + PAGE * 2)}>Show {Math.min(more, PAGE * 2)} more</Btn>}
       {!laptop && form && <Sheet title="Edit payment" onClose={() => setEditing(null)}>{form}</Sheet>}
-      {adding.rest}
     </MoneyShell>
   );
 }

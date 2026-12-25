@@ -26,12 +26,19 @@
     }
   ],
   "share_target": {
-    "action": "/todos",
-    "method": "GET",
+    "action": "/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
     "params": {
       "title": "shared_title",
       "text": "shared_text",
-      "url": "shared_url"
+      "url": "shared_url",
+      "files": [
+        {
+          "name": "files",
+          "accept": ["application/pdf", ".pdf"]
+        }
+      ]
     }
   }
 }

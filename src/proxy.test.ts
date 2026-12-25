@@ -36,6 +36,12 @@ describe("proxy", () => {
     expect(location.searchParams.get("next")).toBe("/watched?tab=tv");
   });
 
+  it("sends a share posted while signed out to the login page, which can't take it further", async () => {
+    const res = await proxy(new NextRequest("http://localhost/share", { method: "POST" }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("http://localhost/login");
+  });
+
   it("redirects the home page without a next param", async () => {
     const location = new URL((await proxy(req("/"))).headers.get("location")!);
     expect(location.pathname).toBe("/login");

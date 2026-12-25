@@ -14,8 +14,8 @@ import { daysInMonth, keptBy, monthOf, monthsBetween, paymentsFor, recurringActi
 export type MoneyData = { settings: MoneySettings; txns: Txn[]; savings: SavingsDoc; today: string; now: number };
 
 const DAY = 86400000;
-const round = (n: number) => Math.round(n * 100) / 100;
-const sum = <T>(list: T[], of: (x: T) => number) => list.reduce((n, x) => n + of(x), 0);
+export const round = (n: number) => Math.round(n * 100) / 100;
+export const sum = <T>(list: T[], of: (x: T) => number) => list.reduce((n, x) => n + of(x), 0);
 export const dayMs = (date: string, time = "00:00") => new Date(`${date}T${time}:00`).getTime();
 export const daysFrom = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
 const dateOf = (ms: number) => {
@@ -35,7 +35,7 @@ export type Period = {
 };
 
 export const salaryDay = (settings: MoneySettings): number | undefined => valueOf(settings, "salaryDay");
-const paydayIn = (month: string, day: number) => `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, "0")}`;
+export const paydayIn = (month: string, day: number) => `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, "0")}`;
 
 export function period({ settings, today }: Pick<MoneyData, "settings" | "today">): Period {
   const day = salaryDay(settings) ?? 1;
@@ -319,16 +319,6 @@ export function roughFree(data: MoneyData): { income: number; planned: number; d
   return { income, planned, daily, free: income - planned - daily };
 }
 
-export function limitLeft(data: MoneyData): { limit: number; spent: number; bills: number; left: number; perDay: number } | null {
-  const limit = valueOf(data.settings, "limit:total");
-  if (!limit) return null;
-  const month = monthOf(data.today);
-  const { spent } = monthFlow(data, month);
-  const bills = sum(billsToCome(data, `${month}-01`, `${shiftMonth(month, 1)}-01`).filter((b) => b.item.kind === "expense"), (b) => b.amount);
-  const left = limit - spent - bills;
-  return { limit, spent, bills, left, perDay: left / (daysFrom(data.today, `${shiftMonth(month, 1)}-01`) || 1) };
-}
-
 // ---------------- A month ----------------
 
 export type MonthFlow = {
@@ -344,13 +334,17 @@ export type MonthFlow = {
   byCategory: Partial<Record<CategoryId, number>>; // of daily spending
   all: Partial<Record<CategoryId, number>>; // of everything spent (what a category's limit counts)
   byPerson: Record<string, number>;
+  entries: Entry[]; // everything in `spent`, dated, so it can be added up between any two days
 };
+// `txn` is missing for a bill ticked as paid that no payment shows; it counts on the day it was due.
+export type Entry = { date: string; amount: number; part: "bills" | "daily" | "oneOff"; category: CategoryId; personId: string; payee: string; txn?: Txn };
 
 export const monthFlow = perMonth((data, month): MonthFlow => {
   const { recurring, ticks } = data.savings;
   const kindOf = new Map([...paidIn(data, month)].map(([id, t]) => [t.id, recurring.find((r) => r.id === id)!.kind]));
-  const f: MonthFlow = { month, income: entryOf(data.settings, `salary:${month}`)?.value ?? valueOf(data.settings, "income") ?? 0, bills: 0, daily: 0, oneOffs: 0, saved: 0, spent: 0, dailyTxns: [], oneOffTxns: [], byCategory: {}, all: {}, byPerson: {} };
-  const count = (t: Pick<Txn, "category" | "personId">, amount: number) => {
+  const f: MonthFlow = { month, income: entryOf(data.settings, `salary:${month}`)?.value ?? valueOf(data.settings, "income") ?? 0, bills: 0, daily: 0, oneOffs: 0, saved: 0, spent: 0, dailyTxns: [], oneOffTxns: [], byCategory: {}, all: {}, byPerson: {}, entries: [] };
+  const count = (t: Pick<Txn, "category" | "personId" | "date" | "payee">, amount: number, part: Entry["part"], txn?: Txn) => {
+    f.entries.push({ date: t.date, amount, part, category: t.category, personId: t.personId, payee: t.payee, ...(txn && { txn }) });
     f.all[t.category] = round((f.all[t.category] ?? 0) + amount);
     f.byPerson[t.personId] = round((f.byPerson[t.personId] ?? 0) + amount);
   };
@@ -362,9 +356,9 @@ export const monthFlow = perMonth((data, month): MonthFlow => {
     else if (item === "saving" || (t.kind === "transfer" && t.saved)) f.saved += t.dir === "in" ? -t.amount : t.amount;
     else if (item === "expense" && (spent || t.kind === "transfer")) {
       f.bills += t.amount;
-      count(t, t.amount);
+      count(t, t.amount, "bills", t);
     } else if (spent) {
-      count(t, spent);
+      count(t, spent, t.oneOff ? "oneOff" : t.category === "bills" ? "bills" : "daily", t);
       if (t.oneOff) {
         f.oneOffs += spent;
         f.oneOffTxns.push(t);
@@ -380,7 +374,7 @@ export const monthFlow = perMonth((data, month): MonthFlow => {
     if (item.kind === "saving") f.saved += item.amount;
     else {
       f.bills += item.amount;
-      count({ category: item.category ?? "bills", personId: ME }, item.amount);
+      count({ category: item.category ?? "bills", personId: ME, date: paydayIn(month, item.day), payee: item.name }, item.amount, "bills");
     }
   }
   for (const k of ["income", "bills", "daily", "oneOffs", "saved"] as const) f[k] = round(f[k]);
@@ -552,24 +546,31 @@ export const slabTax = (settings: MoneySettings) => taxRate(valueOf(settings, "t
 export const inflationOf = (settings: MoneySettings) => valueOf(settings, "inflation") ?? 5;
 // What counts as savings: everything but cash in hand, which has no monthly values.
 export const savingAccounts = (data: MoneyData): Holding[] => data.savings.holdings.filter((h) => h.spend !== "cash");
+// What Future adds up: savings without the account you spend from, which Now is about. When that is the only account, it counts.
+export function futureAccounts(data: MoneyData): Holding[] {
+  const all = savingAccounts(data);
+  const rest = all.filter((h) => h.spend !== "bank");
+  return rest.length ? rest : all;
+}
 
 export type YearAhead = { end: number; real: number; series: number[]; monthly: number };
 
 // Where savings may be in a year: today's total, what the plan leaves each month (salary − bills − usual daily spending; the
-// SIPs alone without a salary), today's after-tax return, minus each big expense in its month. `extra` is saved on top.
+// SIPs alone without a salary), today's after-tax return, minus what each big expense still needs, in its month (what is kept for it is set aside already). `extra` is saved on top.
 export function yearAhead(data: MoneyData, total: number, extra = 0): YearAhead {
   const month = monthOf(data.today);
   const income = valueOf(data.settings, "income");
   const usual = usualBy(data, month, 31);
   const sums = (m: string, kind: Recurring["kind"]) => sum(data.savings.recurring.filter((r) => r.kind === kind && recurringActiveIn(r, m)), (r) => r.amount);
   const left = (m: string) => (income === undefined || !usual ? sums(m, "saving") + (income === undefined ? 0 : keepEach(data)) : income - sums(m, "expense") - usual.full);
-  const live = savingAccounts(data);
+  const live = futureAccounts(data);
   const rate = blendedReturn(live, data.savings.snapshots, data.today, slabTax(data.settings));
   const growth = rate ? (rate.after / 100) * rate.covered : 0; // accounts without a rate are taken to stand still
   const series = [total];
+  const kept = new Map(keptRows(data).map((e) => [e.id, e.keptNow]));
   for (let n = 1; n <= 12; n++) {
     const m = shiftMonth(month, n);
-    const big = sum(data.savings.expenses.filter((e) => !e.paidOn && (e.due === m || (n === 1 && e.due <= month))), (e) => e.amount);
+    const big = sum(data.savings.expenses.filter((e) => !e.paidOn && (e.due === m || (n === 1 && e.due <= month))), (e) => e.amount - (kept.get(e.id) ?? 0));
     const v = series[n - 1];
     series.push(v + (v * growth) / 12 + left(m) + extra - big);
   }

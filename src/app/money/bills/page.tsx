@@ -7,7 +7,7 @@ import { billGuess, billIdeas, priceChanges, salaryDay, type BillIdea } from "@/
 import { clearTick, setTick, type Recurring } from "@/lib/savings";
 import { monthOf, monthlyPlan, paidState, recurringChecklist, type RecurringRow } from "@/lib/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
-import { MoneyShell, Sheet } from "../shared";
+import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { Btn, Card, Muted, Row, Rows } from "../ui";
 import { useMoney } from "../useMoney";
 import { day, monthName, ordinal, rs } from "../format";
@@ -20,7 +20,7 @@ type Open = { item: Recurring } | { idea?: BillIdea };
 export default function BillsPage() {
   const { data, reload } = useMoney();
   const [open, setOpen] = useState<Open | null>(null);
-  if (!data) return <MoneyShell active="month" />;
+  if (!data) return <MoneyShell active="bills" />;
   const { recurring, ticks, expenses } = data.savings;
   const month = monthOf(data.today);
   const list = recurringChecklist(recurring, month, ticks, data.txns);
@@ -51,7 +51,7 @@ export default function BillsPage() {
   const add = <Btn look="main" wide onClick={() => setOpen({})}><MoneyIcon name="plus" size={18} /> Add a bill or SIP</Btn>;
 
   return (
-    <MoneyShell active="month" title="Bills and SIPs" kicker={`${monthName(month)}, ${list.paid} of ${list.total} paid`} back={{ href: "/money/month", label: monthName(month) }} right={<span className="hidden lg:block">{add}</span>}>
+    <MoneyShell active="bills" title="Bills and SIPs" kicker={`${monthName(month)}, ${list.paid} of ${list.total} paid`} back={TO_MORE} right={<span className="hidden lg:block">{add}</span>}>
       <div className="grid items-start gap-4 lg:grid-cols-3 lg:gap-5">
         <div className="space-y-4 lg:space-y-5">
           <Card title="Your monthly plan" right={payday && <span className="text-[13px] text-bf-muted">salary on the {ordinal(payday)}</span>}>

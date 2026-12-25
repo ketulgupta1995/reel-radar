@@ -3,70 +3,70 @@
 import { useState } from "react";
 import { peopleOf, type Txn } from "@/lib/money";
 import { isSetUp } from "@/lib/moneyActions";
-import { freeToSpend } from "@/lib/moneyNow";
-import { useAdding } from "./AddPayment";
+import { canSpend, catchUp, freshSummary } from "@/lib/moneySpend";
+import { AddButton } from "./AddPayment";
+import { CatchUpList, things } from "./CatchUp";
 import { EditPayment } from "./EditPayment";
 import { FirstTime } from "./FirstTime";
 import { MoneyIcon } from "./MoneyIcon";
-import { BeforePayday, Hero, Latest, NeedsYou, NoBalance, OldBalance, RoughNumber, SalaryAsk, Short, ThisMonth } from "./NowParts";
+import { BillsLate, DaysToPayday, Hero, Latest, NoBalance, OldNumber, Over, RoughNumber, SUMMARY_SEEN, SalaryAsk, Short, SummaryLine } from "./NowParts";
 import { MoneyShell, Sheet } from "./shared";
-import { Btn, LOOK } from "./ui";
+import { Btn, LineLink } from "./ui";
 import { hideChosen, showAmounts, useLaptop, useMoney } from "./useMoney";
-import { weekday } from "./format";
-import Link from "next/link";
+import { longDay } from "./format";
 
-// Now: what is free to spend until payday, and what needs you.
+// Now: what you can spend, how sure that is, the days to payday, and what needs you.
 export default function NowPage() {
   const { data, reload, synced, hidden } = useMoney();
   const laptop = useLaptop();
   const [editing, setEditing] = useState<Txn | null>(null);
-  const adding = useAdding(data, reload);
 
   if (!data) return <MoneyShell active="now" />;
   // Another device may have answered already, so this waits for the first sync.
   if (!isSetUp(data)) return <MoneyShell active="now">{synced ? <FirstTime data={data} onDone={reload} /> : <p role="status" className="pt-6 text-sm text-bf-muted">Getting your latest numbers…</p>}</MoneyShell>;
 
-  const free = freeToSpend(data);
-  const late = !free.period.arrived;
+  const c = canSpend(data);
+  const late = !c.free.period.arrived;
+  const todo = laptop ? 0 : catchUp(data).length;
+  const summary = freshSummary(data);
+  const cards = laptop ? "grid items-start gap-5 lg:grid-cols-2" : "space-y-4";
   return (
     <MoneyShell
       active="now"
       title="Now"
-      kicker={weekday(data.today)}
+      kicker={longDay(data.today)}
       right={
         <>
           {hideChosen() && <Btn onClick={() => showAmounts(hidden)} label={hidden ? "Show amounts" : "Hide amounts"}><MoneyIcon name="eye" size={18} /> {hidden ? "Show" : "Hide"}</Btn>}
-          <span className="hidden lg:block"><Btn href="/money/import">Import a statement</Btn></span>
-          {adding.button}
-          <Link href="/money/accounts" aria-label="Accounts" className={`${LOOK.plain} w-11 !px-0 lg:hidden`}><MoneyIcon name="wallet" /></Link>
+          <span className="lg:hidden"><Btn href="/money/import"><MoneyIcon name="import" size={18} /> Import</Btn></span>
+          <AddButton />
         </>
       }
     >
-      {late && <SalaryAsk data={data} free={free} onChange={reload} />}
-      {!free.known ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+      {late && <SalaryAsk data={data} free={c.free} onChange={reload} />}
+      {c.state === "none" ? (
+        <div className={cards}>
           <NoBalance data={data} onSaved={reload} />
           <RoughNumber data={data} title="Until then, a rougher number" />
         </div>
-      ) : free.stale ? (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          <OldBalance free={free} onSaved={reload} />
-          <RoughNumber data={data} title="No balance? A rougher number" />
-        </div>
-      ) : free.free <= -1 ? (
-        <Short data={data} free={free} onChange={reload} />
+      ) : c.state === "ok" ? (
+        <Hero c={c} />
       ) : (
-        <Hero data={data} free={free} />
-      )}
-      <div className="grid items-start gap-4 lg:grid-cols-3 lg:gap-5">
-        <NeedsYou data={data} free={free} />
-        <div className="space-y-4 lg:space-y-5">
-          <BeforePayday data={data} free={free} />
-          <ThisMonth data={data} />
+        <div className={cards}>
+          {c.state === "short" ? <Short data={data} free={c.free} onChange={reload} /> : c.state === "over" ? <Over data={data} c={c} onChange={reload} /> : <OldNumber data={data} c={c} onSaved={reload} />}
         </div>
-        <Latest data={data} count={laptop ? 5 : 3} onOpen={setEditing} />
+      )}
+      {summary && localStorage.getItem(SUMMARY_SEEN) !== summary && <SummaryLine month={summary} />}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-5">
+        <div className="min-w-0 space-y-4 lg:space-y-5">
+          {late ? <BillsLate data={data} free={c.free} /> : <DaysToPayday data={data} free={c.free} />}
+          {laptop && <CatchUpList data={data} compact onChange={reload} />}
+        </div>
+        <div className="min-w-0 space-y-4">
+          {todo > 0 && <LineLink href="/money/catch-up" icon="alert" tone="gold" title="Catch up" value={things(todo)} />}
+          <Latest data={data} laptop={laptop} onOpen={setEditing} />
+        </div>
       </div>
-      {adding.rest}
       {editing && (
         <Sheet title="Edit payment" onClose={() => setEditing(null)}>
           <EditPayment txn={editing} people={peopleOf(data.settings)} today={data.today} onDone={() => { setEditing(null); reload(); }} />

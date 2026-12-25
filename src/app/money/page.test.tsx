@@ -18,53 +18,58 @@ const sip = bill("Flexi SIP", 5000, 28, { kind: "saving" });
 const trip = big("Trip", 60000, "2027-05", { kept: 20000, keptMonth: "2026-12" });
 
 describe("Now", () => {
-  it("shows what is free until payday, what it is made of and what needs you", () => {
+  it("shows what you can spend, how sure that is, the days to payday and what needs you", () => {
     seedMoney({
       people: [meera],
       txns: [upi("2026-12-24", "Metro Card", 251, { category: "transport", time: "13:05" }), upi("2026-12-03", "Meera D", 3000, { kind: "settlement", personId: "meera", category: "family" }), upi("2026-12-14", "Bus Pass", 950, { personId: "meera", category: "transport" }), upi("2026-12-09", "Anand Kirana", 1450, { category: "other" })],
       savings: { recurring: [net, sip, rent], expenses: [trip] },
     });
     openPage(<NowPage />);
-    const free = card("Free to spend");
+    const now = card("You can spend");
     // 80,000 typed, less the 6,000 of bills, 950 owed and 20,000 kept. The metro ride at 1:05 PM hasn't happened yet at noon.
-    expect(free.getByText("₹53,050", { selector: "div" })).toBeTruthy();
-    expect(free.getByText("₹6,631 a day")).toBeTruthy();
-    expect(free.getByText(/Salary comes on 1 Jan/)).toBeTruthy();
-    expect(free.getByRole("img", { name: "What you have: Bills and SIP to come ₹6,000, Owed to family ₹950, Kept for big expenses ₹20,000, Free to spend ₹53,050" })).toBeTruthy();
-    const needs = card("Needs you");
-    expect(needs.getByText("Meera’s Google Pay stops at 14 Dec")).toBeTruthy();
-    expect(needs.getByText("1 payee to sort")).toBeTruthy();
-    expect(needs.getByText("You owe Meera ₹950")).toBeTruthy();
-    expect(needs.getByText("Since you paid on 3 Dec")).toBeTruthy();
-    const before = card("Before payday");
-    expect(before.getByText("Sun 27 Dec")).toBeTruthy();
-    expect(before.getByText("Mon 28 Dec, moves to savings")).toBeTruthy();
-    expect(before.queryByText("Rent")).toBeNull(); // due on payday itself
-    expect(card("This month").getByText(/Heading for about/)).toBeTruthy();
-    expect(card("Latest payments").getAllByRole("listitem")).toHaveLength(3);
+    expect(now.getByText("₹53,050", { selector: "div" })).toBeTruthy();
+    expect(now.getByText("Up to date")).toBeTruthy();
+    expect(now.getByText("Left for today")).toBeTruthy();
+    expect(now.getByText("Each day after")).toBeTruthy();
+    expect(now.getByRole("img", { name: "What you have: Bills and SIP to come ₹6,000, Owed to family ₹950, Kept for big expenses ₹20,000, Free to spend ₹53,050" })).toBeTruthy();
+    expect(now.getByRole("link", { name: "How it’s worked out" }).getAttribute("href")).toBe("/money/worked");
+    const days = card("8 days to payday");
+    expect(days.getByRole("listitem", { name: "Sun 27 Dec, ₹1,000 due" })).toBeTruthy();
+    expect(days.getByRole("listitem", { name: "Fri 1 Jan, payday" })).toBeTruthy();
+    expect(days.getByText("Internet on Sunday and Flexi SIP on Monday.")).toBeTruthy(); // the rent is due on payday itself
+    const todo = screen.getByRole("link", { name: /Catch up/ });
+    expect(todo.getAttribute("href")).toBe("/money/catch-up");
+    expect(todo.textContent).toContain("3 quick things");
   });
 
-  it("shows your own limit when it leaves less, or is already passed", () => {
-    seedMoney({ values: [...VALUES, val("limit:total", 10000)], txns: [upi("2026-12-10", "Cafe", 2000)] });
-    const { unmount } = openPage(<NowPage />);
-    expect(card("Free to spend").getByText("₹10,000 limit")).toBeTruthy();
-    expect(card("Free to spend").getByText("₹8,000")).toBeTruthy();
-    unmount();
-    seedMoney({ values: [...VALUES, val("limit:total", 1500)], txns: [upi("2026-12-10", "Cafe", 2000)] });
+  it("goes by your own limit when it leaves less", () => {
+    seedMoney({ values: [...VALUES, val("limit:total", 10000)], txns: [upi("2026-12-10", "Cafe", 2000), upi(TODAY, "Cafe", 0.4)], savings: { recurring: [net, sip] } });
     openPage(<NowPage />);
-    expect(card("Free to spend").getByText("₹500 over")).toBeTruthy();
+    const now = card("You can spend");
+    expect(now.getByText("₹7,000", { selector: "div" })).toBeTruthy(); // 10,000 − 2,000 − the 1,000 bill; a SIP is saving
+    expect(now.getByRole("img", { name: /Your limit: Spent ₹2,000, Bills to come ₹1,000, Left of ₹10,000 ₹7,000/ })).toBeTruthy();
+    expect(now.getByText(/Your bank could cover ₹74,000/)).toBeTruthy();
   });
 
-  it("compares this month with usual", () => {
-    const month = (m: string, n: number) => [upi(`${m}-03`, "Cafe", n), upi(`${m}-28`, "Cafe", 1)];
-    seedMoney({ txns: [...month("2026-09", 1000), ...month("2026-10", 1000), ...month("2026-11", 1000), upi("2026-12-22", "Cafe", 3000)] });
+  it("says what pushed you over your limit, and lets you leave a one-off out or raise it", () => {
+    const over = [upi("2026-12-10", "Croma Store", 9000, { oneOff: true, category: "shopping" }), upi(TODAY, "Cafe", 2000)];
+    seedMoney({ values: [...VALUES, val("limit:total", 10000)], txns: over });
     const { unmount } = openPage(<NowPage />);
-    expect(card("This month").getByText("₹2,000 more")).toBeTruthy();
-    expect(card("This month").getByText(/mostly food/)).toBeTruthy();
+    expect(card("You can spend").getByText("₹1,000")).toBeTruthy();
+    expect(card("You can spend").getByText("Your bills are safe.")).toBeTruthy();
+    expect(card("What pushed it over").getByText("Croma Store")).toBeTruthy();
+    fireEvent.click(button("Leave Croma out"));
+    expect(savedTxns().find((t) => t.payee === "Croma Store")).toMatchObject({ offLimit: true });
+    expect(card("You can spend").getByText("₹8,000", { selector: "div" })).toBeTruthy();
     unmount();
-    seedMoney({ txns: [...month("2026-09", 1000), ...month("2026-10", 1000), ...month("2026-11", 1000), upi("2026-12-22", "Cafe", 1000)] });
+    seedMoney({ values: [...VALUES, val("limit:total", 10000)], txns: over.map((t) => ({ ...t, date: "2026-12-10" })), savings: { holdings: [bank([["2026-12-12", 400]])], recurring: [net] } }); // typed too long ago to be sure
     openPage(<NowPage />);
-    expect(card("This month").getByText(/about the same as usual/)).toBeTruthy();
+    expect(card("You can spend").getByText("The bank may be ₹600 short too.")).toBeTruthy();
+    fireEvent.click(button("Raise the limit"));
+    const box = screen.getByLabelText("New limit");
+    fireEvent.change(box, { target: { value: "15,000" } });
+    fireEvent.blur(box);
+    expect(savedValue("limit:total")).toBe(15000);
   });
 
   it("asks for a balance when none was typed, with a rougher number from the plan", async () => {
@@ -77,57 +82,65 @@ describe("Now", () => {
     expect(screen.getByRole("alert").textContent).toContain("Type the amount");
     fireEvent.change(box, { target: { value: "50,000" } });
     fireEvent.click(button("Save balance"));
-    expect(card("Free to spend").getByText("₹49,000", { selector: "div" })).toBeTruthy();
+    expect(card("You can spend").getByText("₹49,000", { selector: "div" })).toBeTruthy();
     expect(savedSavings().holdings[0].balances).toEqual([{ at: at(TODAY, "12:00"), value: 50000 }]);
     expect(savedSavings().snapshots[0]).toMatchObject({ id: "bank-1:2026-12", value: 50000 });
   });
 
-  it("offers to pick the account when there is none, and asks for the payday", () => {
+  it("offers to pick the account when there is none", () => {
+    asLaptop();
     seedMoney({ values: [val("setup:money", 1)], savings: { holdings: [] } });
     openPage(<NowPage />);
     expect(screen.getByRole("link", { name: "Pick the account you spend from" }).getAttribute("href")).toBe("/money/balance");
-    expect(card("Needs you").getByRole("link", { name: "Set it" }).getAttribute("href")).toBe("/money/settings");
-    expect(card("Still to pay this month").getByText(/No bills added yet/)).toBeTruthy();
-    expect(card("Latest payments").getByText(/Nothing yet/)).toBeTruthy();
+    expect(card("8 days left this month").getByText(/No bills added yet/)).toBeTruthy();
+    expect(card("Latest").getByText(/Nothing yet/)).toBeTruthy();
   });
 
-  it("doesn't trust an old balance", () => {
+  it("guesses when payments stop some days ago, and a typed balance makes it exact", () => {
     seedMoney({ savings: { holdings: [bank([["2026-12-10", 30000]])] }, txns: [upi("2026-12-12", "Cafe", 1000)] });
     openPage(<NowPage />);
-    expect(screen.getByText("Your balance is 14 days old.")).toBeTruthy();
-    expect(screen.getByText("About ₹29,000")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Bank balance now"), { target: { value: "28000" } });
-    fireEvent.click(button("Update"));
-    expect(card("Free to spend").getByText("₹28,000", { selector: "div" })).toBeTruthy();
-    expect(card("Needs you").getByText("₹1,000 isn’t recorded")).toBeTruthy();
+    const now = card("You can spend");
+    expect(now.getByText("You can spend about")).toBeTruthy();
+    expect(now.getByText("12 days old")).toBeTruthy();
+    expect(now.getByText(/payments stop at 12 December/)).toBeTruthy();
+    expect(card("Make it exact").getByRole("link", { name: /Import Google Pay from 13 Dec/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("What does your bank app say now?"), { target: { value: "28000" } });
+    fireEvent.click(button("Save"));
+    expect(card("You can spend").getByText("Up to date")).toBeTruthy();
+    expect(card("You can spend").getByText("₹28,000", { selector: "div" })).toBeTruthy();
   });
 
-  it("points out money that came in without a record", () => {
-    seedMoney({ savings: { holdings: [bank([["2026-12-10", 30000], [TODAY, 31000]])] } });
+  it("offers last month's summary until it was opened", () => {
+    const txns = [...["2026-10", "2026-11"].flatMap((m) => [upi(`${m}-01`, "Cafe", 100), upi(`${m}-30`, "Cafe", 100)]), upi("2026-12-02", "Cafe", 100)];
+    seedMoney({ today: "2026-12-03", txns, savings: { holdings: [bank([["2026-12-03", 9000]])] } });
+    const { unmount } = openPage(<NowPage />);
+    expect(screen.getByRole("link", { name: /November’s summary is ready/ }).getAttribute("href")).toBe("/money/month?month=2026-11");
+    unmount();
+    localStorage.setItem("reel-radar-money-summary-seen", "2026-11");
     openPage(<NowPage />);
-    expect(card("Needs you").getByText("₹1,000 more than expected")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /summary is ready/ })).toBeNull();
   });
 
   it("says when money is short and offers ways out", () => {
     seedMoney({ savings: { holdings: [bank([[TODAY, 15000]])], recurring: [net, sip], expenses: [trip] } });
     openPage(<NowPage />);
-    const free = card("Free to spend");
+    const free = card("You can spend");
     expect(free.getByText("₹11,000 short")).toBeTruthy();
     expect(free.getByText("Your bills are safe.")).toBeTruthy();
     const ways = card("What you can do");
     expect(ways.getByText("Use ₹11,000 of the big-expense money")).toBeTruthy();
     fireEvent.click(ways.getByRole("button", { name: "Skip" }));
     expect(savedSavings().ticks).toMatchObject([{ id: "flexi-sip:2026-12", state: "paid", skip: true }]);
-    expect(card("Free to spend").getByText("₹6,000 short")).toBeTruthy();
+    expect(card("You can spend").getByText("₹6,000 short")).toBeTruthy();
     fireEvent.click(card("What you can do").getByRole("button", { name: "Do it" }));
     expect(savedSavings().expenses[0].kept).toBe(14000);
-    expect(card("Free to spend").getByText("₹0", { selector: "div" })).toBeTruthy();
+    expect(card("You can spend").getAllByText("₹0", { selector: "div" }).length).toBeGreaterThan(0);
   });
 
   it("warns when even the bills can't be paid", () => {
     seedMoney({ savings: { holdings: [bank([[TODAY, 400]])], recurring: [net] } });
     openPage(<NowPage />);
-    expect(card("Free to spend").getByText("Your bills need ₹600 more than you have.")).toBeTruthy();
+    expect(card("You can spend").getByText("Your bills need ₹600 more than you have.")).toBeTruthy();
   });
 
   describe("payday", () => {
@@ -143,7 +156,7 @@ describe("Now", () => {
       expect(savedValue("salary:2026-12")).toBe(120000);
       expect(screen.queryByRole("region", { name: "Has your salary come?" })).toBeNull();
       // 9,000 + 1,20,000 − rent 5,000 − internet 1,000
-      expect(card("Free to spend").getByText("₹1,23,000", { selector: "div" })).toBeTruthy();
+      expect(card("You can spend").getByText("₹1,23,000", { selector: "div" })).toBeTruthy();
     });
     it("takes a different amount for this month only", () => {
       late();
@@ -172,10 +185,10 @@ describe("Now", () => {
     chooseHide(true);
     seedMoney();
     openPage(<NowPage />);
-    expect(card("Free to spend").getAllByText("₹•••").length).toBeGreaterThan(0);
+    expect(card("You can spend").getAllByText("₹•••").length).toBeGreaterThan(0);
     expect(screen.queryByText("₹80,000")).toBeNull();
     fireEvent.click(button("Show amounts"));
-    expect(card("Free to spend").getAllByText("₹80,000").length).toBeGreaterThan(0);
+    expect(card("You can spend").getAllByText("₹80,000").length).toBeGreaterThan(0);
     fireEvent.click(button("Hide amounts"));
     expect(screen.queryByText("₹80,000")).toBeNull();
   });
@@ -183,23 +196,26 @@ describe("Now", () => {
   it("opens a payment from the list, and reloads when the tab comes back", () => {
     seedMoney({ txns: [upi("2026-12-22", "Cafe", 100)] });
     openPage(<NowPage />);
-    fireEvent.click(button("Cafe"));
+    fireEvent.click(button(/^Latest payment: Cafe/));
     const sheet = within(screen.getByRole("dialog", { name: "Edit payment" }));
     fireEvent.click(sheet.getByRole("button", { name: "Shopping" }));
     fireEvent.click(sheet.getByRole("button", { name: "Save" }));
     expect(savedTxns()[0].category).toBe("shopping");
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(button("Cafe"));
+    fireEvent.click(button(/^Latest payment: Cafe/));
     fireEvent.click(screen.getAllByRole("button", { name: /Close/ })[0]);
     fireEvent(document, new Event("visibilitychange"));
-    expect(button("Cafe")).toBeTruthy();
+    expect(button(/^Latest payment: Cafe/)).toBeTruthy();
   });
 
-  it("shows five payments on a laptop", () => {
+  it("has the latest payments and what needs you beside it on a laptop", () => {
     asLaptop();
-    seedMoney({ txns: ["01", "02", "03", "04", "05", "06"].map((d) => upi(`2026-12-${d}`, "Cafe", 100)) });
+    seedMoney({ txns: ["15", "16", "17", "18", "19", "20", "21", "22"].map((d) => upi(`2026-12-${d}`, "Odd Name", 100, { category: "other" })) });
     openPage(<NowPage />);
-    expect(card("Latest payments").getAllByRole("listitem")).toHaveLength(5);
+    expect(card("Latest").getAllByRole("listitem")).toHaveLength(7);
+    expect(card("Latest").getByRole("link", { name: "All 8" })).toBeTruthy();
+    expect(card("Catch up").getByText("1 payee to sort")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /quick thing/ })).toBeNull();
   });
 });
 
@@ -253,41 +269,33 @@ describe("the first time", () => {
 
 describe("adding a payment", () => {
   const open = () => {
-    fireEvent.click(screen.getAllByRole("button", { name: "Add a payment" }).at(-1)!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a payment" })[0]);
     return within(screen.getByRole("dialog", { name: "Add a payment" }));
   };
   const type = (s: ReturnType<typeof open>, keys: string) => keys.split(" ").forEach((k) => fireEvent.click(s.getByRole("button", { name: k })));
+  const words = (s: ReturnType<typeof open>) => s.getByRole("status").textContent;
 
-  it("saves cash from the number pad, and says what is left", () => {
+  it("saves cash from the number pad, and says what it does to your number", () => {
     seedMoney();
     openPage(<NowPage />);
     const s = open();
     expect((s.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((s.getByRole("button", { name: "Can I afford it?" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(words(s)).toBe("₹10,000 for today, ₹80,000 to payday");
     type(s, "0 4 5 00");
     fireEvent.click(s.getByRole("button", { name: "Delete a digit" }));
     expect(s.getByLabelText("Amount").textContent).toBe("₹450");
-    expect(s.getByRole("status").textContent).toContain("₹79,550 free");
+    expect(words(s)).toBe("Leaves ₹9,550 for today, ₹79,550 to payday");
+    type(s, "00");
+    expect(words(s)).toBe("₹35,000 over today’s share, leaves ₹35,000 to payday");
+    type(s, "0");
+    expect(words(s)).toBe("₹3,70,000 more than you have before payday");
+    for (let i = 0; i < 3; i++) fireEvent.click(s.getByRole("button", { name: "Delete a digit" }));
     fireEvent.click(s.getByRole("button", { name: "Groceries" }));
     fireEvent.click(s.getByRole("button", { name: "Save ₹450" }));
     expect(savedTxns()).toMatchObject([{ payee: "Cash", amount: 450, category: "groceries", source: "cash", kind: "spend", date: TODAY }]);
     expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("answers “Can I afford it?” without saving, and warns past what is free", () => {
-    seedMoney({ savings: { expenses: [trip] } });
-    openPage(<NowPage />);
-    const s = open();
-    fireEvent.click(s.getByRole("button", { name: "Can I afford it?" }));
-    type(s, "7 0 00 0");
-    fireEvent.click(s.getByRole("button", { name: "Delete a digit" }));
-    expect(s.getByRole("status").textContent).toContain("If you buy this, you’ll have₹53,000 free");
-    type(s, "0");
-    expect(s.getByRole("status").textContent).toContain("₹10,000 short");
-    expect(s.getByRole("status").textContent).toContain("big-expense money");
-    type(s, "0");
-    expect(s.getByRole("status").textContent).toContain("more than you have until payday");
-    fireEvent.click(s.getByRole("button", { name: "Done, don’t save" }));
-    expect(savedTxns()).toEqual([]);
+    expect(button("Latest payment: Cash ₹450")).toBeTruthy(); // the page under it has it at once
   });
 
   it("takes digits from a keyboard, but not while typing in a box", () => {
@@ -297,46 +305,112 @@ describe("adding a payment", () => {
     for (const key of ["1", "2", ".", "5", "0", "9", "a"]) fireEvent.keyDown(window.document.body, { key });
     fireEvent.keyDown(document.body, { key: "Backspace" });
     fireEvent.keyDown(document.body, { key: "7", ctrlKey: true });
-    fireEvent.click(s.getByRole("button", { name: "Date, person, type, note" }));
+    fireEvent.click(s.getByRole("button", { name: "Add who, a name or a note" }));
     fireEvent.keyDown(s.getByLabelText("Note"), { key: "3" });
     expect(s.getByLabelText("Amount").textContent).toBe("₹12.5");
   });
 
+  it("fills in something you often buy at a tap", () => {
+    seedMoney({ txns: ["01", "05", "09", "14"].map((d) => pay(`2026-12-${d}`, "Milk Man", 60, { category: "groceries", source: "paytm" })) });
+    openPage(<NowPage />);
+    const s = open();
+    fireEvent.click(within(s.getByRole("group", { name: "Again?" })).getByRole("button", { name: "Milk Man ₹60" }));
+    fireEvent.click(s.getByRole("button", { name: "Save ₹60" }));
+    expect(savedTxns().filter((t) => t.date === TODAY)).toMatchObject([{ payee: "Milk Man", amount: 60, category: "groceries", source: "paytm" }]);
+  });
+
   it("records money paid to family, for someone, on another day", () => {
-    seedMoney({ people: [meera], values: VALUES.filter((v) => v.key !== "setup:money").concat(val("setup:money", 1)) });
+    seedMoney({ people: [meera] });
     openPage(<NowPage />);
     const s = open();
     type(s, "5 00");
-    fireEvent.click(s.getByRole("button", { name: "Date, person, type, note" }));
     fireEvent.change(s.getByLabelText("Date"), { target: { value: "2026-12-20" } });
+    fireEvent.change(s.getByLabelText("Paid with"), { target: { value: "paytm" } });
+    fireEvent.click(s.getByRole("button", { name: "Add who, a name or a note" }));
     fireEvent.change(s.getByLabelText("Paid to"), { target: { value: "Meera New" } });
     fireEvent.click(s.getByRole("button", { name: "Paid back" }));
-    fireEvent.click(s.getByRole("button", { name: "Paytm" }));
+    expect(words(s)).toBe("Money you owed was already set aside.");
     fireEvent.change(s.getByLabelText("Note"), { target: { value: "December" } });
+    fireEvent.click(s.getByRole("button", { name: "Back to the keypad" }));
+    expect(s.getByRole("button", { name: "Meera New, Paid back, December" })).toBeTruthy();
     fireEvent.click(s.getByRole("button", { name: "Save ₹500" }));
     expect(savedTxns()).toMatchObject([{ date: "2026-12-20", payee: "Meera New", kind: "settlement", personId: "meera", category: "family", source: "paytm", note: "December" }]);
   });
 
-  it("puts income on top, and works from the plan without a balance", () => {
+  it("knows what isn't spending, and works from the plan without a balance", () => {
     seedMoney({ savings: { holdings: [] } });
     openPage(<NowPage />);
     const s = open();
     type(s, "1 00");
-    expect(s.getByRole("status").textContent).toContain("From your plan");
+    expect(words(s)).toBe("Leaves ₹1,19,900 to payday");
     fireEvent.click(s.getByRole("button", { name: "More" }));
     fireEvent.click(s.getByRole("button", { name: "Education" }));
-    fireEvent.click(s.getByRole("button", { name: "Date, person, type, note" }));
+    fireEvent.click(s.getByRole("button", { name: "Add who, a name or a note" }));
+    fireEvent.click(s.getByRole("button", { name: "Moved to savings" }));
+    expect(words(s)).toBe("Not counted as spending.");
     fireEvent.click(s.getByRole("button", { name: "Income" }));
-    expect(s.getByRole("status").textContent).toContain("₹1,20,100 free");
-    fireEvent.click(s.getByRole("button", { name: "Google Pay" }));
+    expect(words(s)).toBe("Adds ₹100 to your bank.");
+    fireEvent.change(s.getByLabelText("Paid with"), { target: { value: "gpay" } });
     fireEvent.click(s.getByRole("button", { name: "Save ₹100" }));
     expect(savedTxns()).toMatchObject([{ payee: "Payment", kind: "income", category: "education", source: "gpay" }]);
+  });
+
+  describe("Can I afford it?", () => {
+    const ask = (keys: string) => {
+      const s = open();
+      type(s, keys);
+      fireEvent.click(s.getByRole("button", { name: "Can I afford it?" }));
+      return within(screen.getByRole("dialog", { name: "Can I afford it?" }));
+    };
+    it("says yes without saving anything, or lets you save it after all", () => {
+      seedMoney({ savings: { expenses: [trip] } });
+      openPage(<NowPage />);
+      let a = ask("7 00");
+      expect(a.getByRole("status").textContent).toContain("Yes, you can");
+      expect(a.getByText("₹59,300 left")).toBeTruthy();
+      expect(a.queryByRole("region", { name: "Better ways" })).toBeNull();
+      fireEvent.click(a.getByRole("button", { name: "Done" }));
+      expect(savedTxns()).toEqual([]);
+      a = ask("7 00");
+      fireEvent.click(a.getByRole("button", { name: "I bought it" }));
+      fireEvent.click(button("Save ₹700"));
+      expect(savedTxns()).toMatchObject([{ amount: 700 }]);
+    });
+    it("says no when your own limit is passed, and saves up for it instead", () => {
+      seedMoney({ values: [...VALUES, val("limit:total", 20000)], txns: ["09", "10", "11"].flatMap((m) => ["01", "28", "30"].map((d) => upi(`2026-${m}-${d}`, "Cafe", 1000))) });
+      openPage(<NowPage />);
+      const a = ask("3 00 00");
+      expect(a.getByRole("status").textContent).toBe("Not before paydayYour bank can pay for it, but your own limit can’t.");
+      expect(a.getByText("₹10,000 over")).toBeTruthy();
+      fireEvent.click(card("Better ways").getByRole("button", { name: /Save up for it/ }));
+      const what = screen.getByLabelText("What are you saving for?");
+      fireEvent.submit(what);
+      fireEvent.change(what, { target: { value: "Phone" } });
+      fireEvent.submit(what);
+      expect(savedSavings().expenses).toMatchObject([{ name: "Phone", amount: 30000 }]);
+      expect(a.getByText(/Phone is in your big expenses/)).toBeTruthy();
+    });
+    it("says when the bank is what stops it, both, or nothing can tell", () => {
+      const say = (savings: object, values = VALUES) => {
+        seedMoney({ savings, values });
+        const { unmount } = openPage(<NowPage />);
+        const text = ask("3 00 00").getByRole("status").textContent;
+        unmount();
+        return text;
+      };
+      const poor = { holdings: [bank([[TODAY, 9000]])] };
+      expect(say(poor)).toContain("The bank needs that money for something else.");
+      expect(say(poor, [...VALUES, val("limit:total", 90000)])).toContain("Your limit has room, but the bank");
+      expect(say(poor, [...VALUES, val("limit:total", 9000)])).toContain("Neither your limit nor your bank");
+      expect(say({ holdings: [] }, [...VALUES, val("limit:total", 9000)])).toContain("It’s more than your own limit has left.");
+      expect(say({ holdings: [] }, [val("setup:money", 1)])).toContain("Can’t say yet");
+    });
   });
 });
 
 describe("changing a payment", () => {
   const edit = (name: string) => {
-    fireEvent.click(button(name));
+    fireEvent.click(button(new RegExp(`^Latest payment: ${name} ₹`)));
     return within(screen.getByRole("dialog", { name: "Edit payment" }));
   };
   it("teaches a statement's payee its category, unless told not to", async () => {

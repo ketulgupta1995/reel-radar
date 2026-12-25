@@ -5,9 +5,9 @@ import { ME, balances, lastPayments, monthOf, peopleOf, spentOf, type Txn } from
 import { payFamily } from "@/lib/moneyActions";
 import { EditPayment } from "../EditPayment";
 import { parseAmount } from "../savings/amount";
-import { MoneyShell, Sheet } from "../shared";
+import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { Big, Btn, Card, Chips, Field, Kicker, Muted, Rows, TextLink } from "../ui";
-import { useMoney } from "../useMoney";
+import { useLaptop, useMoney } from "../useMoney";
 import { day, dayYear, inr, monthName, rs } from "../format";
 
 const TAG = { Owed: "border-pink-300 text-pink-300", Paid: "border-gold text-gold", Covered: "border-emerald-300 text-emerald-300" };
@@ -16,6 +16,7 @@ const TAG = { Owed: "border-pink-300 text-pink-300", Paid: "border-gold text-gol
 // which browsers don't send to the server: ids are made from names.
 export default function FamilyPage() {
   const { data, reload } = useMoney();
+  const laptop = useLaptop();
   const [id, setId] = useState("");
   const [other, setOther] = useState<string | null>(null);
   const [rest, setRest] = useState<"settled" | "owed">("settled");
@@ -33,7 +34,7 @@ export default function FamilyPage() {
   const people = peopleOf(data.settings);
   const family = people.filter((p) => p.id !== ME);
   const person = family.find((p) => p.id === id) ?? (id ? undefined : family[0]);
-  const back = { href: "/money/accounts", label: "Accounts" };
+  const back = laptop ? { href: "/money/accounts", label: "Accounts" } : TO_MORE;
   if (!person) return <MoneyShell active="accounts" title="Family" back={back}><Card label="Nobody here"><Muted>There’s nobody by that name. Add family members in Settings.</Muted><Btn href="/money/settings">Open Settings</Btn></Card></MoneyShell>;
 
   const name = person.name.split(" ")[0];

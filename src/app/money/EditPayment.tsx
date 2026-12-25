@@ -20,6 +20,7 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
   const [what, setWhat] = useState(whatOf(txn));
   const [whose, setWhose] = useState(txn.personId);
   const [oneOff, setOneOff] = useState(!!txn.oneOff);
+  const [offLimit, setOffLimit] = useState(!!txn.offLimit);
   const [note, setNote] = useState(txn.note ?? "");
   const [again, setAgain] = useState(!typed);
   const [amount, setAmount] = useState(String(txn.amount));
@@ -45,6 +46,8 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
       category: kept,
       personId: to,
       oneOff: oneOff && spending ? true : undefined,
+      offLimit: offLimit && spending ? true : undefined,
+      ...(category !== txn.category && !typed && { sorted: true as const }), // picked by hand: don't ask about it again
       note: note.trim() || undefined,
       ...(!settling && { owedAfter: undefined }),
       ...(typed && { amount: money!, payee: payee.trim(), ...(date !== txn.date && { date, time: undefined }) }),
@@ -93,6 +96,7 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
         </div>
       )}
       {spending && <Switch label="One-off" note={`Counts in ${monthName(txn.date.slice(0, 7))}, but leaves “usual” alone`} on={oneOff} onChange={setOneOff} />}
+      {spending && (oneOff || offLimit) && <Switch label="Leave out of my limit" note="Still spent, but your limit doesn’t count it" on={offLimit} onChange={setOffLimit} />}
       <Field label="Note" value={note} maxLength={300} onChange={setNote} />
       <Btn look="main" wide disabled={!ready} onClick={save}>Save</Btn>
       <Confirm question={`Delete this ${inr(txn.amount)} payment?${typed ? "" : " Importing the same statement again would bring it back."}`} yes="Delete it" onYes={() => { deleteTxn(txn); onDone(); }}>Delete</Confirm>

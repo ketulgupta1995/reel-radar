@@ -29,6 +29,11 @@ const PATHS = {
   eye: ["M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z", "M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6"],
   lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
   target: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8"],
+  import: ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"],
+  calendar: ["M3 5h18v16H3z", "M3 10h18", "M8 2v5", "M16 2v5"],
+  more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
+  search: ["M11 3a8 8 0 1 0 0 16 8 8 0 1 0 0-16", "m21 21-4.3-4.3"],
+  erase: ["M9 5h12v14H9l-6-7Z", "m18 9-6 6", "m12 9 6 6"],
 } as const;
 
 export type MoneyIconName = keyof typeof PATHS;

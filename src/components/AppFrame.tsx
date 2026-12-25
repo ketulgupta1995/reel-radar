@@ -31,6 +31,9 @@ const PATHS = {
   clock: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 6v6l4 2"],
   calendar: ["M3 5h18v16H3z", "M3 10h18", "M8 2v5", "M16 2v5"],
   file: ["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4", "M16 13H8", "M16 17H8"],
+  more: ["M5 12h.01", "M12 12h.01", "M19 12h.01"],
+  import: ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"],
+  bills: ["M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4"],
   highlight: ["m9 11-6 6v3h9l3-3", "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"],
 } as const;
 
@@ -47,7 +50,7 @@ export function FrameIconSvg({ name, size = 20 }: { name: FrameIcon; size?: numb
   );
 }
 
-export type FrameTab = { href: string; label: string; icon: FrameIcon; match?: (path: string) => boolean };
+export type FrameTab = { href: string; label: string; icon: FrameIcon; match?: (path: string) => boolean; phone?: true }; // phone: in the bottom bar only (Money's More)
 
 const activeOf = (tabs: FrameTab[], path: string) =>
   tabs.find((t) => (t.match ? t.match(path) : path === t.href)) ??
@@ -59,6 +62,7 @@ export function AppFrame({
   label,
   tabs,
   more = [],
+  action,
   status,
   hidden = false,
   barOnTabs = false,
@@ -70,7 +74,8 @@ export function AppFrame({
   app: AppId;
   label: string;
   tabs: FrameTab[];
-  more?: FrameTab[]; // further pages, under a line in the laptop rail only (Money's Payments, Accounts, Settings)
+  more?: FrameTab[]; // further pages, under a line in the laptop rail only (Money's Import, Payments, Bills, Accounts, Settings)
+  action?: ReactNode; // a button in the middle of a phone's tab bar (Money's +)
   status?: ReactNode; // a small line at the end of the top row (on a laptop the row holds only it), rendered once
   hidden?: boolean; // the rail and tab bar step aside (a full-screen piano stage)
   barOnTabs?: boolean; // a phone's tab bar shows only on the tabs' own pages (Books: none on a book)
@@ -95,6 +100,12 @@ export function AppFrame({
       <FrameIconSvg name={t.icon} /> {t.label}
     </Link>
   );
+  const middle = action ? Math.ceil(tabs.length / 2) : tabs.length;
+  const barLink = (t: FrameTab) => (
+    <Link key={t.href} href={t.href} aria-current={t === active ? "page" : undefined} className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold ${t === active ? "text-gold" : "text-bf-muted"}`}>
+      <FrameIconSvg name={t.icon} size={22} /> {t.label}
+    </Link>
+  );
   return (
     <div className={`lg:min-h-screen ${!rail ? "" : aside ? "lg:grid lg:grid-cols-[220px_minmax(0,1fr)_420px]" : "lg:grid lg:grid-cols-[220px_minmax(0,1fr)]"}`}>
       {rail && (
@@ -102,7 +113,7 @@ export function AppFrame({
           <div className="mb-4 px-2">
             <AppSwitcher current={app} />
           </div>
-          {tabs.map(railLink)}
+          {tabs.filter((t) => !t.phone).map(railLink)}
           {more.length > 0 && <div className="mx-3 my-3 h-px shrink-0 bg-bf-line/60" />}
           {more.map(railLink)}
           {railFooter && <div className="mt-auto">{railFooter}</div>}
@@ -122,17 +133,10 @@ export function AppFrame({
       {aside}
 
       {bar && (
-        <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-40 grid h-[70px] border-t border-bf-line/60 bg-bf-s1 lg:hidden" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-          {tabs.map((t) => (
-            <Link
-              key={t.href}
-              href={t.href}
-              aria-current={t === active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold ${t === active ? "text-gold" : "text-bf-muted"}`}
-            >
-              <FrameIconSvg name={t.icon} size={22} /> {t.label}
-            </Link>
-          ))}
+        <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-40 grid h-[70px] border-t border-bf-line/60 bg-bf-s1 lg:hidden" style={{ gridTemplateColumns: `repeat(${tabs.length + (action ? 1 : 0)}, minmax(0, 1fr))` }}>
+          {tabs.slice(0, middle).map(barLink)}
+          {action && <div className="flex items-center justify-center">{action}</div>}
+          {tabs.slice(middle).map(barLink)}
         </nav>
       )}
     </div>

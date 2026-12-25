@@ -90,6 +90,18 @@ describe("LogoutButton placement", () => {
 });
 
 describe("AppFrame", () => {
+  it("puts an app's own button in the middle of the phone's bar, and phone-only tabs there alone", () => {
+    render(
+      <AppFrame app="money" label="Money" tabs={[{ href: "/a", label: "Now", icon: "clock" }, { href: "/b", label: "Future", icon: "savings" }, { href: "/c", label: "More", icon: "more", phone: true }]} action={<button>Add</button>}>
+        <p>page</p>
+      </AppFrame>,
+    );
+    expect(screen.getAllByRole("link", { name: "Now" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "More" })).toHaveLength(1);
+    const bar = screen.getByRole("link", { name: "More" }).parentElement!;
+    expect([...bar.children].map((c) => c.textContent!.trim())).toEqual(["Now", "Future", "Add", "More"]);
+  });
+
   const tabs: FrameTab[] = [
     { href: "/piano", label: "Today", icon: "today" },
     { href: "/piano/songs", label: "Songs", icon: "music" },

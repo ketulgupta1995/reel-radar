@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { SALARY_BANK, TODAY, VALUES, button, card, endPage, openPage, savedSavings, seedMoney } from "@/test/moneyPage";
-import { big, val } from "@/test/money";
+import { SALARY_BANK, button, card, endPage, openPage, savedSavings, seedMoney } from "@/test/moneyPage";
+import { big, upi } from "@/test/money";
 import type { Holding, Snapshot } from "@/lib/savings";
 import FuturePage from "./page";
 
@@ -15,22 +15,21 @@ const fd = (extra: Partial<Holding["fd"]> = {}, more: Partial<Holding> = {}): Ho
 const names = (c: string) => card(c).getAllByRole("listitem").map((li) => li.textContent);
 
 describe("Future", () => {
-  it("shows what you have, where it's heading and what it's made of", () => {
+  it("shows what you have, where it's heading and how soon you can use it", () => {
     seedMoney({ savings: { holdings: [{ ...SALARY_BANK, balances: undefined }, fund], snapshots: [snap("fund", "2026-10", 100000), snap("fund", "2026-12", 150000), snap("bank-1", "2026-12", 20000)], expenses: [big("Trip", 60000, "2027-05", { kept: 10000, keptMonth: "2026-12" })] } });
     openPage(<FuturePage />);
-    const all = card("All your savings");
-    expect(all.getByText("₹1,70,000")).toBeTruthy();
-    expect(all.getByText("Up ₹70,000").parentElement!.textContent).toBe("Up ₹70,000 in 2 months");
-    expect(all.getByRole("img").getAttribute("aria-label")).toMatch(/^Savings: Oct 2026 ₹1\.0 L, now ₹1\.7 L, Dec 2027 ₹/);
-    expect(card("Free savings").getByText("₹1,10,000")).toBeTruthy(); // 1,70,000 − 60,000
-    expect(names("What it’s made of")).toEqual(["Mutual funds₹1,50,000", "Bank₹20,000"]);
+    const all = card("Your savings");
+    expect(all.getByTitle("₹1,50,000").textContent).toBe("₹1.5 L"); // the account spent from isn't counted
+    expect(all.getByText(/The account you spend from isn’t counted/)).toBeTruthy();
+    expect(all.getByText("Up ₹50,000").parentElement!.textContent).toBe("Up ₹50,000 in 2 months");
+    expect(all.getByRole("img").getAttribute("aria-label")).toMatch(/^Savings: Oct 2026 ₹1\.0 L, now ₹1\.5 L, Dec 2027 ₹/);
+    expect(names("How soon can you use it?")).toEqual(["Within daysIndex fund₹1,50,000"]);
     expect(card("Big expenses ahead").getByText(/₹10,000 kept so far\. Keep ₹10,000 a month/)).toBeTruthy();
-    const ahead = card("In 12 months");
-    const shown = () => ahead.getByText(/^₹[\d,]+$/).textContent!;
-    const planned = Number(shown().replace(/\D/g, ""));
-    expect(ahead.getByText(/After your big expense/)).toBeTruthy();
-    fireEvent.click(ahead.getByRole("button", { name: "+₹5,000" }));
-    expect(Number(shown().replace(/\D/g, "")) - planned).toBeGreaterThanOrEqual(60000);
+    const ahead = () => all.getByText(/^In a year, about/).textContent!;
+    const planned = ahead();
+    expect(planned).toContain("after your big expense");
+    fireEvent.click(all.getByRole("button", { name: "+₹5,000" }));
+    expect(ahead()).not.toBe(planned);
     expect(screen.getByRole("link", { name: "Record Dec" }).getAttribute("href")).toBe("/money/savings/update");
   });
 
@@ -43,7 +42,7 @@ describe("Future", () => {
     fireEvent.change(s.getByLabelText("Name"), { target: { value: "Gold coins" } });
     fireEvent.change(s.getByLabelText("Worth now"), { target: { value: "40000" } });
     fireEvent.click(s.getByRole("button", { name: "Add" }));
-    expect(card("All your savings").getByText("₹40,000", { selector: "div" })).toBeTruthy();
+    expect(card("Your savings").getByTitle("₹40,000")).toBeTruthy();
   });
 });
 
@@ -105,9 +104,14 @@ describe("a fixed deposit near its end", () => {
   });
 });
 
-it("goes red when big expenses are more than the savings", () => {
-  seedMoney({ values: [...VALUES, val("inflation", 6)], savings: { holdings: [SALARY_BANK], snapshots: [snap("bank-1", TODAY.slice(0, 7), 1000)], expenses: [big("Car", 500000, "2027-06"), big("Trip", 5000, "2027-05")] } });
+it("splits savings by how soon they can be used, and how long that would last", () => {
+  const of = (id: string, name: string, categoryId: string): Holding => ({ id, name, categoryId, updatedAt: 1 });
+  const holdings = [SALARY_BANK, fund, of("f2", "Gold fund", "mutual-funds"), of("f3", "Debt fund", "mutual-funds"), of("f4", "Tax fund", "mutual-funds"), of("ppf", "PPF", "pf-ppf"), fd({ start: "2026-06-10" })];
+  seedMoney({ savings: { holdings, snapshots: ["fund", "f2", "f3", "f4", "ppf"].map((id) => snap(id, "2026-12", 30000)) }, txns: ["2026-09", "2026-10", "2026-11"].flatMap((m) => [upi(`${m}-01`, "Shop", 20000), upi(`${m}-30`, "Shop", 20000)]) });
   openPage(<FuturePage />);
-  expect(card("Free savings").getByText("−₹5,04,000")).toBeTruthy();
-  expect(card("In 12 months").getByText(/After both big expenses/)).toBeTruthy();
+  const soon = card("How soon can you use it?");
+  expect(soon.getByText(/ and 2 more$/)).toBeTruthy();
+  expect(soon.getByText("Early, with a penalty")).toBeTruthy();
+  expect(soon.getByText("Locked for years")).toBeTruthy();
+  expect(soon.getByText("about 3 months")).toBeTruthy();
 });

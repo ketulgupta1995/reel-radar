@@ -80,6 +80,8 @@ export type Txn = {
   dir?: "in" | "out"; // which way a transfer went, so it can move the bank balance
   oneOff?: true; // counts in its month, left out of "usual"
   unknown?: true; // stands for money that left the bank with no record
+  offLimit?: true; // left out of your own limit, on purpose (still spent, and still in its month)
+  sorted?: true; // its category was picked by hand for a payee that varies
   owedAfter?: number; // on a payment to family: what is still owed after it (none = it settled everything)
   batch?: string; // the import that brought it in: `<app>:<person>:<ms>`
   typed?: { id: string; payee: string; source: Txn["source"]; category: CategoryId; date?: string; note?: string; time?: string }; // the hand-typed payment this imported one replaced
@@ -90,7 +92,7 @@ export type Txn = {
 // Also (Dec 2026), as entries here because an older tab drops lists it doesn't know but keeps entries whole:
 //   "salaryDay" the day it comes; "salary:<YYYY-MM>" it came that month (value = how much, `at` = from
 //   when it counts in the bank balance); "cover:<app>:<person>:<YYYY-MM>" the last day of that month a
-//   statement covers; "notbill:<payee>" not a monthly bill; "setup:money" the first-time questions were answered.
+//   statement covers; "notbill:<payee>" not a monthly bill; "varies:<payee>" asked one payment at a time from `at` on; "setup:money" the first-time questions were answered.
 export type Value = { key: string; value: number; updatedAt: number; at?: number; batch?: string; prev?: number };
 // payee is normalized. `kind`/`saved` (additive): what its payments are, when it isn't plain spending.
 export type Rule = { payee: string; category: CategoryId; kind?: Kind; saved?: true; updatedAt: number };
@@ -308,7 +310,8 @@ export function categorize(payee: string, rules: Rule[]): CategoryId {
 
 // ---------------- Review ----------------
 
-export type ReviewItem = { payee: string; txns: Txn[]; total: number; choices: CategoryId[] };
+export type ReviewItem = { payee: string; txns: Txn[]; total: number; choices: CategoryId[]; one?: true }; // one: a single payment to someone whose payments vary
+
 
 // Came from a statement, not typed in by hand (which can also be marked as paid by Google Pay or Paytm).
 export const isImported = (t: Txn) => t.id.startsWith("gpay:") || ((t.source === "gpay" || t.source === "paytm") && !UUID.test(t.id));
@@ -317,28 +320,49 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
 // Imported spending whose category nobody has confirmed: no learned rule for the payee, and either
 // still "Other" or matching more than one category's keywords (a "Shri Devi Hospitality" is
 // guessed Food but also matches Health's "hospital"). One item per payee, biggest total first.
-export function reviewQueue(txns: Txn[], rules: Rule[]): ReviewItem[] {
+export function reviewQueue(txns: Txn[], rules: Rule[], values: Value[] = []): ReviewItem[] {
   const ruled = new Set(rules.map((r) => r.payee));
+  const varies = new Map(values.flatMap((v) => (v.key.startsWith(VARIES) ? [[v.key.slice(VARIES.length), toDateString(new Date(v.at ?? v.updatedAt))] as const] : [])));
   const items = new Map<string, ReviewItem>();
   for (const t of txns) {
     const key = normalizeName(t.payee);
-    if (!isImported(t) || !spentOf(t) || !key || ruled.has(key)) continue;
+    const since = varies.get(key);
+    if (!isImported(t) || !spentOf(t) || !key || t.sorted || (since === undefined && ruled.has(key))) continue;
     const choices = categoryMatches(t.payee);
-    if (t.category !== "other" && choices.length < 2) continue;
-    const item = items.get(key) ?? { payee: t.payee, txns: [], total: 0, choices };
+    if (since === undefined && t.category !== "other" && choices.length < 2) continue;
+    if (since !== undefined && t.date < since) continue;
+    const id = since === undefined ? key : t.id;
+    const item = items.get(id) ?? { payee: t.payee, txns: [], total: 0, choices, ...(since !== undefined && { one: true as const }) };
     item.txns.push(t);
     item.total = round(item.total + spentOf(t));
-    items.set(key, item);
+    items.set(id, item);
   }
   return [...items.values()].sort((a, b) => b.total - a.total);
 }
+const VARIES = "varies:";
 
 // Answer a review item: remember the payee's category for later imports and file its spending under it.
 export function fileUnder(item: ReviewItem, category: CategoryId): void {
-  setRule(item.payee, category);
   const now = Date.now();
+  if (item.one) return writeTxns(item.txns.map((t) => ({ ...t, category, sorted: true as const, updatedAt: now })));
+  setRule(item.payee, category);
   const changed = item.txns.filter((t) => t.category !== category).map((t) => ({ ...t, category, updatedAt: now }));
   if (changed.length) writeTxns(changed);
+}
+
+// "It varies": from this month on, each payment to them is asked about on its own.
+export function payeeVaries(item: ReviewItem): void {
+  const [y, m] = getTodayDate().split("-").map(Number);
+  putValues([{ key: `${VARIES}${normalizeName(item.payee)}`, value: 1, at: new Date(y, m - 1, 1).getTime() }]);
+}
+
+// Take the last answer back: the payments as they were, and what was learned about the payee.
+export function unsort(item: ReviewItem): void {
+  const key = normalizeName(item.payee);
+  if (!item.one) removeRule(key);
+  if (!item.one && loadSettings().values.some((v) => v.key === VARIES + key)) putValues([{ key: VARIES + key, value: null }]);
+  const now = Date.now();
+  writeTxns(item.txns.map((t) => ({ ...t, updatedAt: now })));
 }
 
 // The person whose name or alias `name` is: every word of the alias appears in it, so
@@ -592,7 +616,7 @@ export const exportMoneyCsv = (): void =>
 
 // A payment from a backup file is untrusted: only these extra fields are kept, and only in the right shape.
 function cleanExtras(t: Txn): Txn {
-  const { saved, cashOut, dir, oneOff, unknown, owedAfter, batch, typed, ...rest } = t;
+  const { saved, cashOut, dir, oneOff, unknown, offLimit, sorted, owedAfter, batch, typed, ...rest } = t;
   const was = typed && typeof typed === "object" && [typed.id, typed.payee].every((x) => typeof x === "string") && ["manual", "cash", "gpay", "paytm"].includes(typed.source);
   return {
     ...rest,
@@ -601,6 +625,8 @@ function cleanExtras(t: Txn): Txn {
     ...((dir === "in" || dir === "out") && { dir }),
     ...(oneOff === true && { oneOff }),
     ...(unknown === true && { unknown }),
+    ...(offLimit === true && { offLimit }),
+    ...(sorted === true && { sorted }),
     ...(typeof owedAfter === "number" && owedAfter > 0 && Number.isFinite(owedAfter) && { owedAfter }),
     ...(typeof batch === "string" && batch.length <= 120 && { batch }),
     ...(was && { typed }),

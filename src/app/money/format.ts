@@ -12,10 +12,16 @@ export const rs = (n: number) => inr(Math.round(n) || 0); // whole rupees
 // "₹18.6 L", "₹1.2 Cr"
 export const short = (n: number) => (hidden ? "₹•••" : Math.abs(n) >= 1e7 ? `₹${(n / 1e7).toFixed(1)} Cr` : Math.abs(n) >= 1e5 ? `₹${(n / 1e5).toFixed(1)} L` : inr(Math.round(n)));
 
+// "1.8k" where there is no room for more
+export const tiny = (n: number) => (hidden ? "•••" : n >= 1e5 ? `${(n / 1e5).toFixed(1).replace(/\.0$/, "")}L` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(Math.round(n)));
+
 const of = (date: string, options: Intl.DateTimeFormatOptions) => new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00`).toLocaleDateString("en-GB", options).replace(",", "").replace(/\bSept\b/, "Sep");
 export const day = (date: string) => of(date, { day: "numeric", month: "short" }); // "24 Dec"
 export const dayYear = (date: string) => of(date, { day: "numeric", month: "short", year: "numeric" });
 export const weekday = (date: string) => of(date, { weekday: "short", day: "numeric", month: "short" }); // "Thu 24 Dec"
+export const longDay = (date: string) => of(date, { weekday: "long", day: "numeric", month: "long" }); // "Friday 25 December"
+export const dayName = (date: string) => of(date, { weekday: "long" });
+export const dayMonth = (date: string) => of(date, { day: "numeric", month: "long" }); // "1 January"
 export const monthName = (month: string) => of(month, { month: "long" });
 export const monthShort = (month: string) => of(month, { month: "short" });
 export const monthYear = (month: string) => of(month, { month: "long", year: "numeric" });

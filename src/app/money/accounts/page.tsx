@@ -8,7 +8,7 @@ import type { Holding, SavingsCategory } from "@/lib/savings";
 import { categoryOf, fdRate, holdingValue, monthOf, termEnd } from "@/lib/savingsMath";
 import { AccountForm } from "../AccountForm";
 import { MoneyIcon } from "../MoneyIcon";
-import { MoneyShell, Sheet } from "../shared";
+import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { Btn, Card, LOOK, Muted, Row, Rows, TextLink } from "../ui";
 import { useMoney } from "../useMoney";
 import { CategorySheet } from "../savings/CategorySheet";
@@ -42,7 +42,7 @@ export default function AccountsPage() {
       active="accounts"
       title="Accounts"
       kicker="Everything in one place"
-      back={{ href: "/money", label: "Now" }}
+      back={TO_MORE}
       right={
         <>
           <span className="hidden lg:block"><Btn look="main" onClick={() => setSheet("add")}><MoneyIcon name="plus" size={18} /> Add an account</Btn></span>

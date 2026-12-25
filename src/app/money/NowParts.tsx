@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { peopleOf, reviewQueue, valueOf, type Txn } from "@/lib/money";
+import Link from "next/link";
+import { monthOf, peopleOf, setValue, updateTxn, valueOf, type Txn } from "@/lib/money";
 import { confirmSalary } from "@/lib/moneyActions";
 import { setKept, setTick } from "@/lib/savings";
-import { billsToCome, daysFrom, forecast, keptRows, lastPaid, limitLeft, monthFlow, roughFree, statementGaps, takeFromKept, unrecorded, usualBy, type BillRow, type Free, type MoneyData } from "@/lib/moneyNow";
-import { monthOf, saveEachMonth, shiftMonth } from "@/lib/savingsMath";
+import { billsToCome, daysFrom, keptRows, roughFree, takeFromKept, type BillRow, type Free, type MoneyData } from "@/lib/moneyNow";
+import { addDays, dayStrip, mainSource, pushedOver, usualDay, type CanSpend } from "@/lib/moneySpend";
+import { saveEachMonth, shiftMonth } from "@/lib/savingsMath";
 import { BalanceBox } from "./BalanceBox";
 import { MoneyIcon } from "./MoneyIcon";
 import { parseAmount } from "./savings/amount";
-import { Big, Btn, COLORS, Card, Field, Kicker, Muted, Need, Row, Rows, SplitBar, TextLink, type Part } from "./ui";
-import { day, monthName, nearDay, rs, weekday } from "./format";
-import { APP, TxnRow, about, categoryName, nameOf } from "./words";
+import { AmountField, Big, Btn, COLORS, Card, Field, Kicker, LineLink, Muted, Need, Row, Rows, SplitBar, TextLink, Tile, type Part } from "./ui";
+import { clock, day, dayMonth, dayName, inr, listed, monthName, nearDay, rs, tiny, weekday } from "./format";
+import { APP, TxnRow, about, categoryName, iconOf, amountOf, toneOf } from "./words";
 
 export const splitOf = (f: Free): Part[] => [
   { label: "Bills and SIP to come", value: f.billsTotal, color: COLORS.bills },
@@ -31,54 +33,6 @@ const Plus = ({ rows }: { rows: [string, string][] }) => (
   </dl>
 );
 
-// ---------------- The number ----------------
-
-export function Hero({ data, free }: { data: MoneyData; free: Free }) {
-  const limit = limitLeft(data);
-  const { period: p } = free;
-  const spoken = free.billsTotal + free.owedTotal + free.kept;
-  const parts = splitOf(free);
-  return (
-    <Card label="Free to spend">
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-center lg:gap-8 lg:p-2">
-        <div className="space-y-3">
-          <Kicker>{!p.arrived ? "Until your salary comes" : p.set ? "Free to spend until payday" : "Free to spend this month"}</Kicker>
-          <Big size="lg" tone="gold">{rs(free.free)}</Big>
-          <p className="text-[15px] text-bf-muted">
-            {free.perDay !== null ? (
-              <>
-                <span className="text-bf-ink">About <b>{rs(free.perDay)} a day</b></span> for {p.days} day{p.days === 1 ? "" : "s"}. {p.set ? `Salary comes on ${day(p.until)}.` : ""}
-              </>
-            ) : (
-              <>{monthName(p.payMonth)}’s number starts when you say it has arrived, so a late salary never shows money you don’t have.</>
-            )}
-          </p>
-        </div>
-        <div className="space-y-3">
-          <p className="text-sm text-bf-muted lg:order-first">You have {rs(free.have)}. {spoken > 0 ? `${rs(spoken)} of it is already spoken for.` : "None of it is spoken for."}</p>
-          <SplitBar parts={parts} label="What you have" tall={false} />
-          <dl className="hidden grid-cols-2 gap-x-6 gap-y-2 text-sm lg:grid">
-            {parts.map((x) => (
-              <div key={x.label} className="flex items-center gap-2">
-                <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded ${x.color}`} />
-                <dt className="min-w-0 flex-1 text-bf-muted">{x.label}</dt>
-                <dd className="font-extrabold tabular-nums">{rs(x.value)}</dd>
-              </div>
-            ))}
-          </dl>
-          {limit && limit.left < free.free && (
-            <p className="border-t border-bf-line/60 pt-3 text-sm text-bf-muted">
-              Your own <b className="text-bf-ink">{rs(limit.limit)} limit</b> for {monthName(monthOf(data.today))}{" "}
-              {limit.left >= 0 ? <>leaves less: <b className="text-bf-ink">{rs(limit.left)}</b>, about {rs(limit.perDay)} a day.</> : <>is <b className="text-bf-late">{rs(-limit.left)} over</b>, with bills to come.</>}
-            </p>
-          )}
-          <Btn wide href="/money/worked">See how this is worked out</Btn>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
 export function RoughNumber({ data, title }: { data: MoneyData; title: string }) {
   const rough = roughFree(data);
   if (!rough) return null;
@@ -91,20 +45,162 @@ export function RoughNumber({ data, title }: { data: MoneyData; title: string })
   );
 }
 
-// The balance is too old to trust: say so, and ask for a new one in place.
-export const OldBalance = ({ free, onSaved }: { free: Free; onSaved: () => void }) => (
-  <Card label="Free to spend" >
-    <Kicker>Free to spend, as of {day(new Date(free.bank!.at).toLocaleDateString("en-CA"))}</Kicker>
-    <Big tone="muted">{free.free < 0 ? `About ${rs(-free.free)} short` : `About ${rs(free.free)}`}</Big>
-    <div className="space-y-3 rounded-2xl border border-gold p-4">
-      <p className="flex gap-3 text-sm">
-        <span className="text-gold"><MoneyIcon name="alert" /></span>
-        <span><b>Your balance is {free.bank!.daysOld} days old.</b> Anything you’ve spent since that isn’t recorded here isn’t in this number.</span>
-      </p>
-      <BalanceBox kind="bank" label="Bank balance now" button="Update" onSaved={onSaved} />
-    </div>
-  </Card>
-);
+// ---------------- The number ----------------
+
+const Status = ({ c }: { c: CanSpend }) => {
+  if (!c.seen.date) return null;
+  const fresh = c.seen.days === 0;
+  return (
+    <span className={`flex items-center gap-1.5 text-[13px] font-bold ${c.state === "old" ? "text-gold" : fresh ? "text-emerald-300" : "text-bf-muted"}`}>
+      <MoneyIcon name={c.state === "old" ? "alert" : "check"} size={16} />
+      {c.state === "old" ? `${c.seen.days} days old` : fresh ? "Up to date" : c.seen.days === 1 ? "Up to yesterday" : `Up to ${day(c.seen.date)}`}
+    </span>
+  );
+};
+
+// What the lower of the two is made of: your limit, or the money in the bank.
+const partsOf = (c: CanSpend): Part[] =>
+  c.by === "limit" && c.limit
+    ? [
+        { label: "Spent", value: c.limit.total, color: COLORS.grey },
+        { label: "Bills to come", value: c.limit.toCome, color: COLORS.bills },
+        { label: `Left of ${rs(c.limit.limit)}`, value: Math.max(0, c.limit.left), color: COLORS.free },
+      ]
+    : splitOf(c.free);
+
+export function Hero({ c }: { c: CanSpend }) {
+  const { period: p } = c.free;
+  const parts = partsOf(c);
+  const limited = c.by === "limit" && c.limit;
+  return (
+    <Card label="You can spend">
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-center lg:gap-16 lg:p-3">
+        <div className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between gap-3 lg:justify-start">
+            <Kicker>{!p.arrived ? "Until your salary comes" : "You can spend"}</Kicker>
+            <Status c={c} />
+          </div>
+          <Big size="lg" tone="gold">{rs(c.left)}</Big>
+          {c.today ? (
+            <>
+              <div className="grid grid-cols-2 gap-2 lg:hidden">
+                <Tile label="Left for today" value={rs(c.today.left)} />
+                {c.today.after !== null && <Tile label="Each day after" value={rs(c.today.after)} />}
+              </div>
+              <p className="hidden text-lg text-bf-muted lg:block"><b className="text-bf-ink">{rs(c.today.left)} left for today</b>{c.today.after !== null && `, then ${rs(c.today.after)} a day until ${day(p.until)}`}</p>
+            </>
+          ) : (
+            <p className="text-[15px] text-bf-muted">{monthName(p.payMonth)}’s number starts when you say it has arrived, so a late salary never shows money you don’t have.</p>
+          )}
+        </div>
+        <div className="min-w-0 space-y-3">
+          <SplitBar parts={parts} label={limited ? "Your limit" : "What you have"} />
+          <dl className="hidden grid-cols-3 gap-4 lg:grid">
+            {parts.filter((x) => x.value > 0).map((x) => (
+              <div key={x.label}>
+                <dt className="flex items-center gap-2 text-sm text-bf-muted"><span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded ${x.color}`} /> {x.label}</dt>
+                <dd className="text-xl font-extrabold tabular-nums">{rs(x.value)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-[15px] text-bf-muted">
+            <Pace c={c} />{" "}
+            {limited ? c.free.known && `Your bank could cover ${rs(Math.max(0, c.free.free))}.` : c.limit && `That’s what your bank has free. Your own limit has ${rs(c.limit.left)} left.`}{" "}
+            <Worked />
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+const Worked = () => <Link href="/money/worked" className="font-bold text-bf-ink underline decoration-bf-line underline-offset-4 hover:text-gold">How it’s worked out</Link>;
+
+function Pace({ c }: { c: CanSpend }) {
+  if (c.end === null) return null;
+  const n = <b className={c.end < 0 ? "text-bf-late" : "text-emerald-300"}>{rs(Math.abs(c.end))} {c.by === "limit" ? (c.end < 0 ? "over" : "under") : c.end < 0 ? "short" : "left"}</b>;
+  return c.by === "limit" ? <>At your usual pace you’ll finish {n} your {rs(c.limit!.limit)} limit.</> : <>At your usual pace you’ll have {n} at {c.free.period.set ? "payday" : "the end of the month"}.</>;
+}
+
+// Payments stop some days ago: a guess, how it was made, and the two ways to make it exact.
+export function OldNumber({ data, c, onSaved }: { data: MoneyData; c: CanSpend; onSaved: () => void }) {
+  const source = mainSource(data);
+  const date = c.seen.date!;
+  const from = addDays(date, 1);
+  const over = c.left < 0;
+  return (
+    <>
+      <Card label="You can spend">
+        <div className="flex items-center justify-between gap-3"><Kicker>{over ? "You may be over by about" : "You can spend about"}</Kicker><Status c={c} /></div>
+        <Big size="lg" tone={over ? "late" : "soft"}>{rs(Math.abs(c.left))}</Big>
+        <p className="text-[15px] text-bf-muted">This is a guess, because {source ? "payments stop" : "your balance was typed"} {source ? "at" : "on"} {dayMonth(date)}.</p>
+        <dl className="space-y-1.5 text-sm">
+          {([[COLORS.free, `Left ${c.by === "limit" ? "of your limit" : "in your bank"} on ${day(date)}`, rs(c.known)], [COLORS.grey, `Your usual ${c.seen.days} days since`, `− ${rs(c.usual)}`]] as const).map(([color, label, v]) => (
+            <div key={label} className="flex items-center gap-2.5"><span aria-hidden className={`h-2.5 w-2.5 rounded ${color}`} /><dt className="flex-1 text-bf-muted">{label}</dt><dd className="font-extrabold tabular-nums">{v}</dd></div>
+          ))}
+        </dl>
+        <p className="text-sm"><Worked /></p>
+      </Card>
+      <Card title="Make it exact">
+        {c.free.bank && (
+          <>
+            <BalanceBox kind="bank" inline label="What does your bank app say now?" button="Save" onSaved={onSaved} />
+            {source && <div className="flex items-center gap-3 text-[13px] text-bf-muted before:h-px before:flex-1 before:bg-bf-line after:h-px after:flex-1 after:bg-bf-line">or</div>}
+          </>
+        )}
+        {source && <Btn wide href="/money/import"><MoneyIcon name="import" size={18} /> Import {APP[source.app]} from {day(from)}</Btn>}
+      </Card>
+    </>
+  );
+}
+
+// Your own limit is used up: by how much, whether the bills are still safe, what did it, and what you can do.
+export function Over({ data, c, onChange }: { data: MoneyData; c: CanSpend; onChange: () => void }) {
+  const [raising, setRaising] = useState(false);
+  const limit = c.limit!;
+  const { free } = c;
+  const pushed = pushedOver(data);
+  const p = free.period;
+  const more = p.days > 1 ? Math.round(((usualDay(data) ?? 0) * (p.days - 1)) / 100) * 100 : 0;
+  const leave = pushed.find((x) => x.entry?.txn)?.entry;
+  const last = addDays(p.until, -1);
+  return (
+    <>
+      <Card label="You can spend">
+        <div className="flex items-center justify-between gap-3"><Kicker>Over your limit by</Kicker><Status c={c} /></div>
+        <Big size="lg" tone="late">{rs(-limit.left)}</Big>
+        <p className="text-[15px] text-bf-muted">Your <b className="text-bf-ink">{rs(limit.limit)} limit</b> is used up{limit.toCome > 0 ? `, with ${rs(limit.toCome)} of bills to come` : ""}.</p>
+        <SplitBar label="Your limit" parts={[{ label: "Limit", value: limit.limit, color: COLORS.grey }, { label: "Over", value: -limit.left, color: COLORS.late }]} />
+        {free.known && (free.free >= 0 ? (
+          <p className="flex gap-3 text-[15px]"><span className="text-emerald-300"><MoneyIcon name="check" /></span><span className="text-bf-muted"><b className="text-bf-ink">Your bills are safe.</b> {rs(free.free)} is still left after bills, family and big expenses.</span></p>
+        ) : (
+          <p className="flex gap-3 text-[15px]"><span className="text-bf-late"><MoneyIcon name="alert" /></span><span className="text-bf-muted"><b className="text-bf-ink">The bank may be {rs(-free.free)} short too.</b> Type its balance to be sure.</span></p>
+        ))}
+        <p className="text-sm"><Worked /></p>
+      </Card>
+      <div className="min-w-0 space-y-4 lg:space-y-5">
+      {pushed.length > 0 && (
+        <Card title="What pushed it over">
+          <Rows>
+            {pushed.map((x) => x.entry ? <Row key={x.title} icon={x.entry.category} title={x.title} sub={`${day(x.entry.date)}, one-off`} value={rs(x.amount)} /> : <Row key={x.title} icon={x.category} title={categoryName(x.category!)} sub={`Usually ${rs(x.usual!)} by now`} value={`+${rs(x.amount)}`} tone="late" />)}
+          </Rows>
+        </Card>
+      )}
+      <Card title={p.set ? "Until payday" : "Until the month ends"}>
+        {more > 0 && <p className="text-[15px] text-bf-muted">You usually spend about <b className="text-bf-ink">{rs(more)}</b> more by {day(last)}. That would end it {rs(more - limit.left)} over.</p>}
+        {raising ? (
+          <AmountField label="New limit" value={limit.limit} note="From payday to payday. Saved when you leave the box." onSave={(n) => { setValue("limit:total", n); onChange(); }} />
+        ) : (
+          <div className="flex flex-wrap gap-2 [&>*]:flex-1">
+            <Btn onClick={() => setRaising(true)}>Raise the limit</Btn>
+            {leave && <Btn onClick={() => { updateTxn(leave.txn!, { offLimit: true }); onChange(); }}>Leave {leave.payee.split(" ")[0]} out</Btn>}
+          </div>
+        )}
+        {leave && !raising && <Muted>Left out, {leave.payee} stays in your spending but not in the limit.</Muted>}
+      </Card>
+      </div>
+    </>
+  );
+}
 
 export function NoBalance({ data, onSaved }: { data: MoneyData; onSaved: () => void }) {
   const account = data.savings.holdings.find((h) => h.spend === "bank" && !h.archivedMonth);
@@ -132,7 +228,7 @@ export function Short({ data, free, onChange }: { data: MoneyData; free: Free; o
   const sip = free.bills.find((b) => b.item.kind === "saving");
   return (
     <>
-      <Card label="Free to spend">
+      <Card label="You can spend">
         <Kicker>Until payday</Kicker>
         <Big tone="late">{rs(short)} short</Big>
         <p className="text-[15px]">
@@ -207,64 +303,66 @@ const tomorrow = (today: string) => {
 
 // ---------------- The cards under it ----------------
 
-export function NeedsYou({ data, free }: { data: MoneyData; free: Free }) {
-  const people = peopleOf(data.settings);
-  const gap = unrecorded(data);
-  const sort = reviewQueue(data.txns, data.settings.rules).length;
-  const paid = lastPaid(data.txns);
-  const rows = [
-    gap && gap.missing >= 100 && <Need key="gap" icon="alert" tone="text-bf-late" title={`${rs(gap.missing)} isn’t recorded`} sub="Your bank has less than expected" action={<Btn look="raised" href="/money/balance">Find it</Btn>} />,
-    gap && gap.missing <= -100 && <Need key="gap" icon="alert" tone="text-gold" title={`${rs(-gap.missing)} more than expected`} sub="Money came in that isn’t recorded" action={<Btn look="raised" href="/money/balance">Look</Btn>} />,
-    !free.period.set && <Need key="pay" icon="cash" tone="text-gold" title="When does your salary come?" sub="Then this counts to payday, not the month’s end" action={<Btn look="raised" href="/money/settings">Set it</Btn>} />,
-    ...statementGaps(data).map((s) => <Need key={s.key} icon="file" tone="text-gold" title={`${s.person === "me" ? "" : `${nameOf(people, s.person)}’s `}${APP[s.app]} stops at ${day(s.upTo)}`} sub={`${s.days} days may be missing`} action={<Btn look="raised" href="/money/import">Import</Btn>} />),
-    sort > 0 && <Need key="sort" icon="other" tone="text-sky-300" title={`${sort} payee${sort === 1 ? "" : "s"} to sort`} sub="So your categories are right" action={<Btn look="raised" href="/money/payments">Sort</Btn>} />,
-    ...free.owed.map((o) => <Need key={o.id} icon="family" tone="text-pink-300" title={`You owe ${o.name.split(" ")[0]} ${rs(o.amount)}`} sub={paid[o.id] ? `Since you paid on ${day(paid[o.id])}` : "You haven’t paid them yet"} action={<Btn look="raised" href={`/money/family#${o.id}`}>Open</Btn>} />),
-  ].filter(Boolean);
-  if (!rows.length) return null;
-  return (
-    <Card title="Needs you" right={<span className="text-sm text-bf-muted">{rows.length}</span>}>
-      <ul className="space-y-2">{rows}</ul>
-    </Card>
-  );
-}
-
 export const BillLine = ({ b }: { b: BillRow }) => (
   <Row icon={b.item.kind === "saving" ? "grow" : (b.item.category ?? "bills")} title={b.item.name} sub={[weekday(b.date), b.item.kind === "saving" ? "moves to savings" : b.guess && "usual amount"].filter(Boolean).join(", ")} value={rs(b.amount)} tone={b.item.kind === "saving" ? "good" : "ink"} />
 );
 
-export const BeforePayday = ({ data, free }: { data: MoneyData; free: Free }) => (
-  <Card title={free.period.set ? "Before payday" : "Still to pay this month"} right={<TextLink href="/money/bills">All bills</TextLink>}>
-    {free.bills.length ? <Rows>{free.bills.map((b) => <BillLine key={`${b.item.id}${b.date}`} b={b} />)}</Rows> : <Muted>{data.savings.recurring.length ? "Nothing left to pay." : "No bills added yet. Add rent, subscriptions and SIPs, and they’re taken off before you spend."}</Muted>}
+export const BillsLate = ({ data, free }: { data: MoneyData; free: Free }) => (
+  <Card title="Still to pay" right={<TextLink href="/money/bills">All bills</TextLink>}>
+    {free.bills.length ? <Rows>{free.bills.map((b) => <BillLine key={`${b.item.id}${b.date}`} b={b} />)}</Rows> : <Muted>{data.savings.recurring.length ? "Nothing left to pay." : NO_BILLS}</Muted>}
   </Card>
 );
+const NO_BILLS = "No bills added yet. Add rent, subscriptions and SIPs, and they’re taken off before you spend.";
 
-export function ThisMonth({ data }: { data: MoneyData }) {
-  const month = monthOf(data.today);
-  const flow = monthFlow(data, month);
-  const usual = usualBy(data, month, Number(data.today.slice(8)));
-  const diff = usual ? Math.round(flow.daily - usual.total) : 0;
-  const cats = usual ? (Object.keys({ ...flow.byCategory, ...usual.byCategory }) as (keyof typeof flow.byCategory)[]).map((id) => ({ id, d: (flow.byCategory[id] ?? 0) - (usual.byCategory[id] ?? 0) })).sort((a, b) => (diff > 0 ? b.d - a.d : a.d - b.d)) : [];
-  const same = Math.abs(diff) < Math.max(200, (usual?.total ?? 0) * 0.05);
+// The days to payday, with what is due on each.
+export function DaysToPayday({ data, free }: { data: MoneyData; free: Free }) {
+  const strip = dayStrip(data, free.bills);
+  if (!strip.length) return <BillsLate data={data} free={free} />;
+  const { period: p, bills } = free;
+  const week = addDays(data.today, 6);
+  const when = (b: BillRow) => (b.date < data.today ? "is late" : b.date === data.today ? "today" : b.date <= week ? `on ${dayName(b.date)}` : `on ${day(b.date)}`);
+  const named = bills.slice(0, 3).map((b) => `${b.item.name} ${when(b)}`);
+  const rest = bills.length - named.length;
   return (
-    <Card title="This month" right={<TextLink href="/money/month">Open</TextLink>}>
-      <p className="text-[15px]">
-        Spent <b>{rs(flow.spent)}</b>.{" "}
-        {usual ? (
-          same ? "Daily spending is about the same as usual by now." : <>Daily spending is <b className={diff > 0 ? "text-bf-late" : "text-emerald-300"}>{rs(Math.abs(diff))} {diff > 0 ? "more" : "less"}</b> than usual by now{cats[0] && Math.abs(cats[0].d) >= Math.abs(diff) / 3 ? `, mostly ${categoryName(cats[0].id).toLowerCase()}` : ""}.</>
-        ) : (
-          <>Heading for about {rs(forecast(data).total)}.</>
-        )}
-      </p>
+    <Card title={p.set ? `${p.days} day${p.days === 1 ? "" : "s"} to payday` : `${p.days} day${p.days === 1 ? "" : "s"} left this month`} right={<TextLink href="/money/bills">All bills</TextLink>}>
+      <ol className="flex gap-1.5">
+        {strip.map((d) => (
+          <li
+            key={d.date}
+            aria-label={`${d.today ? "Today" : weekday(d.date)}${d.pay ? ", payday" : ""}${d.amount ? `, ${rs(d.amount)} due` : ""}`}
+            className={`flex h-[78px] min-w-0 flex-1 flex-col items-center rounded-xl pt-2 text-center lg:h-24 lg:pt-2.5 ${d.today ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}
+          >
+            <span className={`text-xs ${d.today ? "" : "text-bf-muted"}`}>{weekday(d.date).split(" ")[0]}</span>
+            <b className="text-[17px] leading-tight">{Number(d.date.slice(8))}</b>
+            <span className={`mt-auto pb-2 text-xs font-extrabold tabular-nums ${d.pay ? "text-emerald-300" : d.today ? "" : "text-sky-300"}`}>{d.pay ? "Pay" : d.amount ? tiny(d.amount) : ""}</span>
+          </li>
+        ))}
+      </ol>
+      <Muted>{bills.length ? `${listed(rest > 0 ? [...named, `${rest} more`] : named)}.` : data.savings.recurring.length ? "No bills left before then." : NO_BILLS}</Muted>
     </Card>
   );
 }
 
-export function Latest({ data, count, onOpen }: { data: MoneyData; count: number; onOpen: (t: Txn) => void }) {
+// The newest payment on a phone, a list of them on a laptop.
+export function Latest({ data, laptop, onOpen }: { data: MoneyData; laptop: boolean; onOpen: (t: Txn) => void }) {
   const people = peopleOf(data.settings);
-  const list = data.txns.slice(0, count);
+  const t = data.txns[0];
+  if (!laptop && t)
+    return (
+      <button type="button" onClick={() => onOpen(t)} aria-label={`Latest payment: ${t.payee} ${inr(t.amount)}`} className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl bg-bf-s1 px-4 py-3 text-left text-[15px] hover:bg-bf-s2">
+        <span className="text-bf-muted"><MoneyIcon name={iconOf(t)} /></span>
+        <span className="min-w-0 flex-1 truncate font-bold">{t.payee}, {t.date === data.today && t.time ? clock(t.time) : nearDay(t.date, data.today)}</span>
+        <span className={`shrink-0 font-extrabold tabular-nums ${toneOf(t) === "good" ? "text-emerald-300" : ""}`}>{amountOf(t)}</span>
+        <MoneyIcon name="next" size={18} className="text-bf-muted" />
+      </button>
+    );
+  const count = data.txns.filter((x) => monthOf(x.date) === monthOf(data.today)).length;
   return (
-    <Card title="Latest payments" right={<TextLink href="/money/payments">All</TextLink>}>
-      {list.length ? <Rows>{list.map((t) => <TxnRow key={t.id} t={t} sub={about(t, people, nearDay(t.date, data.today))} onOpen={() => onOpen(t)} />)}</Rows> : <Muted>Nothing yet. Add a payment, or import a Google Pay or Paytm statement.</Muted>}
+    <Card title="Latest" right={<TextLink href="/money/payments">{count ? `All ${count}` : "All"}</TextLink>}>
+      {t ? <Rows>{data.txns.slice(0, 7).map((x) => <TxnRow key={x.id} t={x} sub={about(x, people, nearDay(x.date, data.today))} onOpen={() => onOpen(x)} />)}</Rows> : <Muted>Nothing yet. Add a payment, or import a Google Pay or Paytm statement.</Muted>}
     </Card>
   );
 }
+
+export const SUMMARY_SEEN = "reel-radar-money-summary-seen"; // the last month whose summary was opened on this device
+export const SummaryLine = ({ month }: { month: string }) => <LineLink href={`/money/month?month=${month}`} icon="calendar" tone="gold" title={`${monthName(month)}’s summary is ready`} sub="What it left, and what to watch this month" />;

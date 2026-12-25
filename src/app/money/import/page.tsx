@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { parseStatementPdf, type Statement } from "@/lib/gpayStatement";
 import { ME, guessOwner, loadAllTxns, loadSettings, matchPerson, monthOf, peopleOf, reviewQueue, savePerson, syncMoney } from "@/lib/money";
 import { loadMoneyData, pastImports, undoImport } from "@/lib/moneyActions";
 import { sources, type MoneyData } from "@/lib/moneyNow";
+import { takeShared } from "@/lib/sharedFiles";
 import { daysInMonth } from "@/lib/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
-import { ReviewQueue } from "../ReviewQueue";
-import { MoneyShell } from "../shared";
-import { Bar, Btn, COLORS, Card, Chips, Field, Muted, Rows, TextLink } from "../ui";
+import { MoneyShell, TO_MORE } from "../shared";
+import { Bar, Btn, COLORS, Card, Chips, Field, LineLink, Muted, Rows, TextLink } from "../ui";
 import { useMoney } from "../useMoney";
 import { day, moment, monthName, rs } from "../format";
 import { APP, firstName, nameOf } from "../words";
@@ -40,10 +40,7 @@ export default function ImportPage() {
   const [saved, setSaved] = useState<(Saved & { ids: Set<string> })[]>([]);
   const [undone, setUndone] = useState("");
   const [dragging, setDragging] = useState(false);
-
-  if (!data) return <MoneyShell active="now" />;
-  const people = peopleOf(data.settings);
-  const whose = (id: string) => (id === ME ? "your" : `${nameOf(people, id)}’s`);
+  const [shareNote, setShareNote] = useState("");
 
   // Read the first of `list`. Payments already imported on another device must be known first, so it syncs; `anyway` skips that.
   const read = async (list: File[], person = owner, anyway = false) => {
@@ -71,6 +68,19 @@ export default function ImportPage() {
       setBusy(false);
     }
   };
+  // PDFs from the phone's Share menu: ?shared=<how many are waiting>&left=<how many were refused>. The address is cleared at once.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("shared")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (Number(q.get("left")) > 0) setShareNote("Some files were left out. Share up to 5 PDFs at a time, each under 10 MB.");
+    if (!Number(q.get("shared"))) return setShareNote((n) => n || "The shared file didn’t come through. Pick it here instead.");
+    void takeShared().then((list) => (list.length ? read(list) : setShareNote("The shared file didn’t come through. Pick it here instead.")));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!data) return <MoneyShell active="import" />;
+  const people = peopleOf(data.settings);
+  const whose = (id: string) => (id === ME ? "your" : `${nameOf(people, id)}’s`);
   const next = () => read(files.slice(1), owner);
   const pick = (list: FileList | null) => list?.length && void read([...list]);
   const addPerson = () => {
@@ -88,7 +98,7 @@ export default function ImportPage() {
 
   if (step?.statement && !step.trouble && step.data) {
     return (
-      <MoneyShell active="now">
+      <MoneyShell active="import">
         <TextLink onClick={() => void read([])}>‹ Import</TextLink>
         <Check key={files.length} statement={step.statement} owner={step.owner} data={step.data} more={files.length - 1} onSaved={onSaved} onCancel={() => void next()} />
       </MoneyShell>
@@ -99,10 +109,11 @@ export default function ImportPage() {
   const today = Number(data.today.slice(8));
   const past = pastImports(data.txns).slice(0, 8);
   const imported = new Set(saved.flatMap((s) => [...s.ids]));
+  const sort = reviewQueue(data.txns.filter((t) => imported.has(t.id)), data.settings.rules, data.settings.values).length;
   const count = saved.reduce((n, s) => n + s.count, 0);
   const cancel = <Btn onClick={() => void next()}>{files.length > 1 ? "Skip this file" : "Cancel"}</Btn>;
   return (
-    <MoneyShell active="now" title="Import" kicker="Google Pay and Paytm" back={{ href: "/money", label: "Now" }}>
+    <MoneyShell active="import" title="Import" kicker="Google Pay and Paytm" back={TO_MORE}>
       {saved.length > 0 && !step && (
         <Card label="Imported">
           <p role="status" className="flex gap-3 text-[15px]"><span className="text-emerald-300"><MoneyIcon name="check" /></span> Saved {count} payment{count === 1 ? "" : "s"}.</p>
@@ -112,7 +123,8 @@ export default function ImportPage() {
           </div>
         </Card>
       )}
-      {saved.length > 0 && !step && <ReviewQueue items={reviewQueue(data.txns.filter((t) => imported.has(t.id)), data.settings.rules)} people={people} onSorted={reload} />}
+      {saved.length > 0 && !step && sort > 0 && <LineLink href="/money/sort" icon="other" tone="gold" title={`${sort} payee${sort === 1 ? "" : "s"} to sort`} sub="So your categories are right" value="Sort" valueTone="gold" />}
+      {shareNote && !step && <p role="alert" className="text-sm text-bf-late">{shareNote}</p>}
       {undone && <p role="status" className="text-sm text-emerald-300">{undone}</p>}
 
       {step?.trouble === "offline" && (
@@ -172,6 +184,7 @@ export default function ImportPage() {
           <Card title="How to get the PDF">
             <Muted><b className="text-bf-ink">Google Pay:</b> your profile, then Statement.</Muted>
             <Muted><b className="text-bf-ink">Paytm:</b> Balance &amp; History, then Download Statement.</Muted>
+            <Muted><b className="text-bf-ink">On a phone:</b> share the PDF from either app to My Apps, and it opens here.</Muted>
             <Muted>Older months work too, so you can fill in past spending. For family, they send you theirs and you pick it here.</Muted>
           </Card>
           {past.length > 0 && (

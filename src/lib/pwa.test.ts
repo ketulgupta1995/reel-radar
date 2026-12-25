@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { config } from "@/proxy";
+import { SHARED_CACHE } from "@/lib/sharedFiles";
 
 const publicFile = (name: string) => path.join(process.cwd(), "public", name);
 
@@ -17,8 +18,8 @@ describe("manifest", () => {
     expect(existsSync(publicFile("apple-touch-icon.png"))).toBe(true);
   });
 
-  it("takes shares from other apps into the planner's add box", () => {
-    expect(manifest.share_target).toEqual({ action: "/todos", method: "GET", params: { title: "shared_title", text: "shared_text", url: "shared_url" } });
+  it("takes text and PDFs shared from other apps", () => {
+    expect(manifest.share_target).toEqual({ action: "/share", method: "POST", enctype: "multipart/form-data", params: { title: "shared_title", text: "shared_text", url: "shared_url", files: [{ name: "files", accept: ["application/pdf", ".pdf"] }] } });
   });
 
   it("and the icons load without a session", () => {
@@ -32,6 +33,7 @@ describe("service worker", () => {
   function load(windows: { url: string; focus: () => unknown; postMessage?: (m: unknown) => void }[] = []) {
     const handlers: Record<string, (event: unknown) => void> = {};
     const self = {
+      location: { origin: "https://x.test" },
       addEventListener: (type: string, fn: (event: unknown) => void) => void (handlers[type] = fn),
       skipWaiting: vi.fn(),
       registration: { showNotification: vi.fn(async () => {}) },
@@ -54,7 +56,51 @@ describe("service worker", () => {
   });
 
   it("never intercepts page requests", () => {
-    expect(load().handlers.fetch).toBeUndefined();
+    for (const [method, path] of [["GET", "/share"], ["GET", "/money"], ["POST", "/api/sync"]]) {
+      const respondWith = vi.fn();
+      load().handlers.fetch({ request: { method, url: `https://x.test${path}` }, respondWith });
+      expect(respondWith, path).not.toHaveBeenCalled();
+    }
+  });
+
+  describe("a share", () => {
+    const pdf = (name = "a.pdf", type = "application/pdf", size = 10) => new File([new Uint8Array(size)], name, { type });
+    const share = async (fields: [string, string | File][], broken: "form" | "room" | null = null) => {
+      const put = vi.fn(async (_key: string, _res: Response) => {
+        if (broken === "room") throw new Error("quota");
+      });
+      const caches = { delete: vi.fn(async () => true), open: vi.fn(async () => ({ put })) };
+      vi.stubGlobal("caches", caches);
+      const form = new FormData();
+      for (const [k, v] of fields) form.append(k, v);
+      const respondWith = vi.fn();
+      load().handlers.fetch({ request: { method: "POST", url: "https://x.test/share", formData: async () => (broken === "form" ? Promise.reject(new Error("bad")) : form) }, respondWith });
+      const res: Response = await respondWith.mock.calls[0][0];
+      vi.unstubAllGlobals();
+      expect(res.status).toBe(303);
+      return { to: res.headers.get("location"), put, caches };
+    };
+    it("of text goes to the planner", async () => {
+      const { to, caches } = await share([["shared_title", "Funny"], ["shared_text", "a & b"]]);
+      expect(to).toBe("https://x.test/todos?shared_title=Funny&shared_text=a+%26+b");
+      expect(caches.open).not.toHaveBeenCalled();
+    });
+    it("of PDFs waits on the device for Import, replacing an older one", async () => {
+      const { to, put, caches } = await share([["shared_text", "here"], ["files", pdf()], ["files", pdf("B.PDF", "")]]);
+      expect(to).toBe("https://x.test/money/import?shared=2&left=0");
+      expect(caches.delete).toHaveBeenCalledWith(SHARED_CACHE);
+      expect(caches.open).toHaveBeenCalledWith(SHARED_CACHE);
+      expect(put.mock.calls.map(([k]) => k)).toEqual(["/shared/0", "/shared/1"]);
+    });
+    it("leaves out what isn't a PDF, is too big, or is past five", async () => {
+      expect((await share([["files", pdf("x.png", "image/png")]])).to).toBe("https://x.test/money/import?shared=0&left=1");
+      expect((await share([["files", pdf("big.pdf", "application/pdf", 10 * 1024 * 1024 + 1)], ["files", pdf()]])).to).toBe("https://x.test/money/import?shared=1&left=1");
+      expect((await share(Array.from({ length: 7 }, () => ["files", pdf()] as [string, File]))).to).toBe("https://x.test/money/import?shared=5&left=2");
+    });
+    it("asks for the file to be picked when it can't be kept", async () => {
+      expect((await share([], "form")).to).toBe("https://x.test/money/import?shared=0");
+      expect((await share([["files", pdf()]], "room")).to).toBe("https://x.test/money/import?shared=0");
+    });
   });
 
   it("shows a pushed reminder", () => {

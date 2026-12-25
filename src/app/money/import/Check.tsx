@@ -39,7 +39,7 @@ export function Check({ statement, owner, data, more, onSaved, onCancel }: { sta
 
   const fresh = useMemo(() => plan(statement, owner, data).filter((l) => !l.here && !l.movedFrom).map((l) => l.txn), [statement, owner, data]);
   const twins = useMemo(() => typedTwins(fresh, data.txns), [fresh, data]);
-  const asks = useMemo(() => reviewQueue(fresh, data.settings.rules), [fresh, data]);
+  const asks = useMemo(() => reviewQueue(fresh, data.settings.rules, data.settings.values), [fresh, data]);
 
   const edit = (id: string, changes: Partial<Txn>) => setLines((ls) => ls.map((l) => (l.txn.id === id ? { ...l, txn: { ...l.txn, ...changes } } : l)));
   const file = (payee: string, label: string, changes: Partial<Txn>) => {
