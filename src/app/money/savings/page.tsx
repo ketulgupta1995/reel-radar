@@ -4,12 +4,14 @@ import { useState } from "react";
 import { futureAccounts, keepEach, keptRows, keptTotal, savingAccounts, yearAhead, type MoneyData } from "@/lib/moneyNow";
 import { howSoon } from "@/lib/moneySpend";
 import { fdMatured, monthOf, monthTotals, monthsBetween, renewalPrompts, shiftMonth, termEnd } from "@/lib/savingsMath";
+import type { BigExpense } from "@/lib/savings";
 import { AccountForm } from "../AccountForm";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell, Sheet } from "../shared";
 import { Btn, COLORS, Card, Chips, Muted, SplitBar, TextLink } from "../ui";
 import { useMoney } from "../useMoney";
 import { listed, monthShort, rs, short } from "../format";
+import { ExpenseForm } from "./ExpenseForm";
 import { BigRow, EndingChoice, RenewalAsk } from "./parts";
 
 const EXTRA = ["0", "5000", "10000"] as const;
@@ -21,6 +23,7 @@ export default function FuturePage() {
   const { data, reload } = useMoney();
   const [extra, setExtra] = useState<(typeof EXTRA)[number]>("0");
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<BigExpense | null>(null);
   if (!data) return <MoneyShell active="future" />;
   const { savings, today } = data;
   const month = monthOf(today);
@@ -45,6 +48,7 @@ export default function FuturePage() {
     <MoneyShell active="future" title="Future" kicker="Your savings" right={accounts.length > 0 && <><span className="hidden lg:block"><Btn href="/money/savings/history">Past months</Btn></span><Btn look="main" href="/money/savings/update">Record {monthShort(month)}</Btn></>}>
       {body}
       {adding && <Sheet title="Add an account" onClose={() => setAdding(false)}><AccountForm categories={savings.categories} today={today} onSaved={() => { setAdding(false); reload(); }} /></Sheet>}
+      {editing && <Sheet title={editing.name} onClose={() => setEditing(null)}><ExpenseForm data={data} expense={editing} onSaved={() => { setEditing(null); reload(); }} /></Sheet>}
     </MoneyShell>
   );
   const bigCard = (
@@ -52,7 +56,7 @@ export default function FuturePage() {
       {rows.length ? (
         <>
           <Muted>{rs(keptTotal(data))} kept so far. Keep {rs(keepEach(data))} a month and each is ready on time.</Muted>
-          <ul className="space-y-4">{rows.slice(0, 5).map((e) => <BigRow key={e.id} e={e} today={today} />)}</ul>
+          <ul className="space-y-4">{rows.slice(0, 5).map((e) => <BigRow key={e.id} e={e} today={today} onEdit={() => setEditing(savings.expenses.find((x) => x.id === e.id)!)} />)}</ul>
         </>
       ) : (
         <Muted>Insurance, a trip, a new phone: add them, and a little is kept for each from every salary.</Muted>
@@ -77,7 +81,7 @@ export default function FuturePage() {
               <h2 className="text-[44px] font-black leading-none tracking-tight tabular-nums [font-stretch:112%] lg:text-6xl"><span title={rs(total)}>{short(total)}</span></h2>
               {back > 0 && <p className="shrink-0 text-right text-[13px] text-bf-muted"><b className={`block text-[15px] ${total >= then.total ? "text-emerald-300" : "text-bf-late"}`}>{total >= then.total ? "Up" : "Down"} {short(Math.abs(total - then.total))}</b> in {back === 12 ? "a year" : `${back} month${back === 1 ? "" : "s"}`}</p>}
             </div>
-            <Chart past={totals.slice(-13)} ahead={ahead.series} month={month} />
+            <Chart past={totals.length ? totals.slice(-13) : [{ month, total }]} ahead={ahead.series} month={month} />
             <Chips label="Saving more each month" value={extra} onChange={setExtra} options={EXTRA.map((id) => ({ id, label: id === "0" ? "As planned" : `+₹${Number(id).toLocaleString("en-IN")}` }))} />
             <Muted>In a year, about {short(ahead.end)}{big > 0 && ` after ${COUNT[big] ?? `all ${big} big expenses`}`}: {short(ahead.real)} in today’s money. An estimate, if your plan and today’s returns hold.{spendsFrom && " The account you spend from isn’t counted."}</Muted>
             <div className="lg:hidden"><Btn wide href="/money/savings/history">Past months</Btn></div>

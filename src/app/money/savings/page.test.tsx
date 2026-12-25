@@ -33,6 +33,25 @@ describe("Future", () => {
     expect(screen.getByRole("link", { name: "Record Dec" }).getAttribute("href")).toBe("/money/savings/update");
   });
 
+  it("opens with an account that has no value recorded yet", () => {
+    seedMoney({ savings: { holdings: [fund] } });
+    openPage(<FuturePage />);
+    expect(card("Your savings").getByTitle("₹0")).toBeTruthy();
+  });
+
+  it("changes a big expense without leaving the page", () => {
+    seedMoney({ savings: { holdings: [fund], expenses: [big("Trip", 60000, "2027-05", { kept: 10000, keptMonth: "2026-12" })] } });
+    openPage(<FuturePage />);
+    fireEvent.click(button("Edit Trip"));
+    const s = within(screen.getByRole("dialog", { name: "Trip" }));
+    fireEvent.change(s.getByLabelText("Amount"), { target: { value: "70,000" } });
+    fireEvent.click(s.getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(card("Big expenses ahead").getByText("of ₹70,000")).toBeTruthy();
+    fireEvent.click(button("Trip")); // the name opens it too
+    expect(screen.getByRole("dialog", { name: "Trip" })).toBeTruthy();
+  });
+
   it("starts with adding an account", () => {
     seedMoney({ savings: { holdings: [] } });
     openPage(<FuturePage />);

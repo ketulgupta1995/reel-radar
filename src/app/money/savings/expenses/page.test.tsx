@@ -21,8 +21,8 @@ it("lists what is kept for each", () => {
   expect(card("Kept").getByText("₹34,000")).toBeTruthy();
   const list = rows("Coming up");
   expect(list[0]).toContain("Was due in November");
-  expect(list[1]).toBe("InsuranceFebruary, every year. Ready₹24,000of ₹24,000Paid");
-  expect(list[2]).toBe("TripMay. ₹10,000 a monthGoa₹10,000of ₹60,000Paid");
+  expect(list[1]).toBe("InsuranceFebruary, every year. Ready₹24,000of ₹24,000EditPaid");
+  expect(list[2]).toBe("TripMay. ₹10,000 a monthGoa₹10,000of ₹60,000EditPaid");
 });
 
 it("marks one paid, adds next year's, and takes it back", () => {
@@ -65,7 +65,7 @@ describe("the form", () => {
   it("changes one without touching what is kept, corrects it, and deletes", () => {
     seed(big("Trip", 60000, "2028-05", { kept: 10000, keptMonth: "2026-11" }));
     openPage(<BigExpensesPage />);
-    const open = () => { fireEvent.click(button("Change Trip")); return within(screen.getByRole("dialog", { name: "Trip" })); };
+    const open = () => { fireEvent.click(button("Edit Trip")); return within(screen.getByRole("dialog", { name: "Trip" })); };
     let s = open();
     expect(s.getByText(/until May 2028\. Daily spending would be/)).toBeTruthy();
     set(s, "Amount", "70,000");

@@ -87,13 +87,16 @@ export default function BillsPage() {
         </div>
         <Card title="Still to pay" right={<span className="text-[13px] text-bf-muted">{toPay.length} of {rows.length}</span>}>
           {toPay.length ? (
-            <Rows>
-              {toPay.map((r) => {
-                const g = billGuess(data, r.item, month);
-                const saving = r.item.kind === "saving";
-                return <Row key={r.item.id} title={r.item.name} sub={`${at(r)}${saving ? ", to savings" : g.guess ? ", about" : ""}`} value={rs(g.amount)} tone={saving ? "good" : "ink"} onClick={() => setOpen({ item: r.item })} action={<Btn label={`${r.item.name} is paid`} onClick={act(() => setTick(r.item.id, month, "paid"))}>Paid</Btn>} />;
-              })}
-            </Rows>
+            <>
+              <Rows>
+                {toPay.map((r) => {
+                  const g = billGuess(data, r.item, month);
+                  const saving = r.item.kind === "saving";
+                  return <Row key={r.item.id} title={r.item.name} sub={`${at(r)}${saving ? ", to savings" : g.guess ? ", about" : ""}`} value={rs(g.amount)} tone={saving ? "good" : "ink"} onClick={() => setOpen({ item: r.item })} action={<Btn label={`${r.item.name} is paid`} onClick={act(() => setTick(r.item.id, month, "paid"))}>Paid</Btn>} />;
+                })}
+              </Rows>
+              <Muted>Tap a bill to change or delete it.</Muted>
+            </>
           ) : (
             <Muted>{rows.length ? `Everything for ${monthName(month)} is paid.` : "Rent, subscriptions, EMIs and SIPs you pay every month go here."}</Muted>
           )}

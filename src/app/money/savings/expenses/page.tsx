@@ -40,7 +40,7 @@ export default function BigExpensesPage() {
           <Card title="Coming up" right={rows.length > 0 && <span className="text-[13px] text-bf-muted">{rs(rows.reduce((n, e) => n + e.amount, 0))}</span>}>
             {rows.length ? (
               <ul className="space-y-[18px]">
-                {rows.map((e) => <BigRow key={e.id} e={e} today={today} onOpen={() => setEditing(savings.expenses.find((x) => x.id === e.id)!)} action={<Btn label={`${e.name} is paid`} onClick={act(() => payExpense(e.id, today))}>Paid</Btn>} />)}
+                {rows.map((e) => <BigRow key={e.id} e={e} today={today} onEdit={() => setEditing(savings.expenses.find((x) => x.id === e.id)!)} action={<Btn label={`${e.name} is paid`} onClick={act(() => payExpense(e.id, today))}>Paid</Btn>} />)}
               </ul>
             ) : (
               <Muted>Nothing coming up. Add things like insurance, a trip or a new phone, and a little is kept for each from every salary.</Muted>

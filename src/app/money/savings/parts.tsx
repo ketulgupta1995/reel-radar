@@ -104,20 +104,23 @@ export function EndingChoice({ h, data, onDone, onRenewed, open = true }: { h: H
 }
 
 // One big expense: how much is kept, when it's needed, and what to keep each month.
-export function BigRow({ e, today, action, onOpen }: { e: KeptRow; today: string; action?: ReactNode; onOpen?: () => void }) {
+// `onEdit`: the name opens it, and so does an Edit button, beside the amount or, with an `action`, under the bar next to it.
+export function BigRow({ e, today, action, onEdit }: { e: KeptRow; today: string; action?: ReactNode; onEdit: () => void }) {
   const late = e.due < today.slice(0, 7);
+  const edit = <Btn label={`Edit ${e.name}`} onClick={onEdit}>Edit</Btn>;
   return (
     <li className="space-y-2">
       <div className="flex items-center gap-3 text-[15px]">
         <div className="min-w-0 flex-1">
-          {onOpen ? <button type="button" onClick={onOpen} aria-label={`Change ${e.name}`} className="-my-2 min-h-[44px] break-words text-left font-bold hover:text-gold">{e.name}</button> : <b className="break-words">{e.name}</b>}
+          <button type="button" onClick={onEdit} className="-my-2 min-h-[44px] max-w-full break-words text-left font-bold hover:text-gold">{e.name}</button>
           <div className={`text-[13px] ${late ? "text-bf-late" : "text-bf-muted"}`}>{late ? `Was due in ${dueName(e.due, today)}` : dueName(e.due, today)}{e.yearly && ", every year"}.{e.keptNow < e.amount ? ` ${rs(e.each)} a month` : " Ready"}</div>
           {e.note && <div className="break-words text-[13px] text-bf-muted">{e.note}</div>}
         </div>
         <div className="shrink-0 text-right tabular-nums"><b>{rs(e.keptNow)}</b><div className="text-[13px] text-bf-muted">of {rs(e.amount)}</div></div>
-        {action}
+        {!action && edit}
       </div>
       <Bar value={e.keptNow} max={e.amount} color={COLORS.kept} label={`${e.name}: ${rs(e.keptNow)} of ${rs(e.amount)} kept`} />
+      {action && <div className="flex justify-end gap-2">{edit}{action}</div>}
     </li>
   );
 }
