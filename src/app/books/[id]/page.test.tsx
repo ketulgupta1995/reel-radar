@@ -9,6 +9,7 @@ import { epubFile } from "@/test/epub";
 import { pdfFile } from "@/test/pdf";
 import { requests, routeFetch } from "@/test/pages";
 import { FakeAudio, resetVoice, voice } from "@/test/bookPlayer";
+import { pass, skipDelay } from "@/test/timers";
 
 const nav = vi.hoisted(() => ({ params: { id: "" } as Record<string, string> }));
 vi.mock("next/navigation", () => ({ useParams: () => nav.params }));
@@ -524,6 +525,7 @@ describe("Player", () => {
   });
 
   it("tries a failed sentence again, and stops with a message after repeated failures", async () => {
+    skipDelay(500); // before each retry
     voice.fail = (text) => text === "Chapter One";
     await openUploaded();
     await press("Play");
@@ -538,6 +540,7 @@ describe("Player", () => {
   });
 
   it("forgets earlier failures once a sentence is read, and retries a clip that won't play", async () => {
+    skipDelay(500); // before each retry
     let failures = 2;
     voice.fail = () => failures-- > 0;
     await openUploaded();
@@ -742,9 +745,9 @@ describe("Reading view", () => {
   const band = (shown: number[]) =>
     act(() => io!.cb(io!.els.map((target) => ({ target, isIntersecting: shown.includes(Number((target as HTMLElement).dataset.i)) }))));
   const scrollStops = async () => {
-    act(() => void window.dispatchEvent(new Event("scroll")));
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 750));
+      pass(750, () => window.dispatchEvent(new Event("scroll")));
+      await tick();
     });
   };
 

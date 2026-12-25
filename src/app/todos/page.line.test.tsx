@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { routeFetch } from "@/test/pages";
 import { loadDayLog, loadTodos, saveTodos, updateDayLog } from "@/lib/todos";
 import { T, Y, todo, at, open, tasks, line, heading, showHours, tiles } from "@/test/planner";
+import { pass } from "@/test/timers";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/todos" }));
 
@@ -105,8 +106,7 @@ describe("the Any time tray", () => {
 
 describe("holding a task", () => {
   const hold = async (el: Element, extra?: object) => {
-    act(() => void el.dispatchEvent(pointer("pointerdown", 100, 700, extra)));
-    await act(() => new Promise((r) => setTimeout(r, 400)));
+    await act(async () => pass(400, () => el.dispatchEvent(pointer("pointerdown", 100, 700, extra))));
   };
   const move = (x: number, y: number) => act(() => void window.dispatchEvent(pointer("pointermove", x, y)));
   const drop = (type = "pointerup") => act(() => void window.dispatchEvent(pointer(type, 0, 0)));
@@ -191,9 +191,13 @@ describe("holding a task", () => {
     saveTodos([todo("Cake")], T);
     open();
     await tasks().findByText("Cake");
-    act(() => void opener("Cake").dispatchEvent(pointer("pointerdown", 100, 700)));
-    move(100, 670); // a scroll
-    await act(() => new Promise((r) => setTimeout(r, 400)));
+    tray().getBoundingClientRect = () => ({ top: 500 }) as DOMRect; // so 300 is off the tray, where a held task shows the times
+    await act(async () =>
+      pass(400, () => {
+        opener("Cake").dispatchEvent(pointer("pointerdown", 100, 700));
+        window.dispatchEvent(pointer("pointermove", 100, 670)); // a scroll
+      })
+    );
     move(100, 300);
     expect(document.querySelector("[data-slot-time]")).toBeNull();
     drop();

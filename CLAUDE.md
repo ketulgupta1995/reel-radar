@@ -23,7 +23,11 @@ npx vitest run src/lib/sync.test.ts -t "409"     # tests whose name matches
 npx vitest run src/app/todos                     # everything under a folder
 ```
 
-Before calling a change done, run `npm run coverage` and `npx tsc --noEmit` (or `npm run build`).
+When to run which tests (the full suite takes about a minute, so don't repeat it):
+
+1. While working, run only the folder or files of the app being changed.
+2. When the work is finished, run `npm test` once, and `npx tsc --noEmit` (or `npm run build`).
+3. Before a push, run `npm run coverage`. It runs every test too, so it replaces step 2 when the push follows straight away.
 
 Node 20.9+ is required. On this machine the system `node` is v12, which fails with `SyntaxError: Unexpected token '?'`. Shell state doesn't carry between Bash calls, so put nvm's Node 22 first on PATH in every command:
 
@@ -311,12 +315,13 @@ The repo is indexed by CodeGraph (`.codegraph/`). Use `codegraph explore "<symbo
 
 - Tests live next to their source as `*.test.ts(x)`. Everything is covered: `lib/`, `types/`, `proxy.ts`, all API routes, the shared components, and **every page** (each `app/**/page.tsx` has a render test, and the planner's Goals, Lists, Review, Stats and Search have their own; the home and root layout share `app/simple-pages.test.tsx`; the movie app's page tests render inside its shell with `renderMovies()` and `stubLaptop()` from `src/test/movies.tsx`).
 - **Pages need render tests.** A new page, or a new button, filter, form or state on one, gets a test that renders the page and drives it through the UI (click, type, drop) and checks both what's shown and what's saved. Logic in `lib/` still gets its own unit tests.
-- Coverage is enforced: `npm run coverage` fails below 97% lines/statements, 95% functions and 90% branches (`vitest.config.mts`). Don't lower the thresholds to get a change through; add the missing tests.
+- Coverage is enforced before each push: `npm run coverage` fails below 97% lines/statements, 95% functions and 90% branches (`vitest.config.mts`). Don't lower the thresholds to get a change through; add the missing tests.
 - Page tests run against the real `lib/` code and `localStorage`; only `fetch` is faked. Use `src/test/pages.ts`: `routeFetch({ "/api/x": body | (url, init) => body })` answers by path (`/api/sync` defaults to an empty server), `requests(fetch, path)` lists calls, `seed()`/`stored()` read and write Reel Radar state, and `stubLocation()` replaces `window.location`. Mock `next/navigation` (`usePathname`, `useSearchParams`, `useParams`) in each page test.
 - jsdom gaps: there's no `DragEvent`/`PointerEvent`, so set `clientY` and modifier keys on the event yourself (see `dragTo()` in `src/test/planner.tsx`), and dispatch pointer moves as `MouseEvent`s. `Element.scrollTo` and `Notification` need stubs.
 - Any time tasks, lists and goals are reordered by a pointer-driven drag handle (`todos/useListReorder.ts`), not HTML5 drag and drop; on touch, Any time tasks also by holding and dragging the row (`useHold`, tested in `todos/page.line.test.tsx` with a stubbed `elementFromPoint`). Tests press the handle with a `pointerdown` `MouseEvent`, move with `pointermove` on `window`, and stub each row's `getBoundingClientRect` because jsdom has no layout (see `swiping and arranging rows` in `todos/page.tasks.test.tsx`).
 - Tests run in Node by default. Anything that touches the DOM or `localStorage` starts with `// @vitest-environment jsdom`.
 - Shared helpers: `src/test/fixtures.ts` (`mk()` builds a `Title`, `jsonResponse()` builds a fetch response), `src/test/pages.ts` (above), `src/test/money.ts` (made-up payments, bills and `data()` for `moneyNow` tests), `src/test/moneyPage.tsx` (Money page tests: `seedMoney()`, `openPage()`, `asLaptop()`, `endPage()`, the fixed day `TODAY`), `src/test/planner.tsx` (the planner page tests' helpers: `open()`, `add()`, `todo()`, `line()`, `heading()`, `showTools()`, `showHours()`, the fixed day `T`, `FakeNotification`, drag helpers), and `src/test/setup.ts` (React cleanup, lets pending sync work settle, then resets `localStorage`).
+- Don't wait out a real delay in a test: `src/test/timers.ts` has `pass(ms, start)` (runs what `start` set to happen within `ms`, at once; a cancelled or longer timer doesn't run) and `skipDelay(ms)` (a retry's pause inside async work).
 - Piano stage tests: `openSettings()` (`src/test/stage.ts`) opens the stage's Settings sheet before a test touches hands, mode, speed or the ladder. jsdom has no fullscreen, orientation lock or ResizeObserver: stub `document.documentElement.requestFullscreen`/`document.exitFullscreen`, `screen.orientation` (`{type, lock}`) and a `ResizeObserver` that reports the size the test gives (see `app/piano/Stage.test.tsx`, `songs/stage.test.tsx`); a refused fullscreen or lock must not break the page. Session tests set the day via fake `Date` and read the `reel-radar-piano-session-*` key.
 - Never hit the network: stub `fetch` with `vi.stubGlobal`, and mock `@/lib/tmdb` with `vi.mock`. Sync tests use an in-memory libSQL database in place of `@libsql/client/web`.
 - Sync route tests must point `process.cwd()` at a temp dir and re-import the route (see `src/app/api/sync-route.test.ts`), so the real `data/` files are never touched.
