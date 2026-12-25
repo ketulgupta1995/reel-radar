@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { genreName } from "@/lib/reel-radar/genres";
 import { statusOf } from "@/lib/reel-radar/library";
 import { Filters, MOODS, MoodId, NO_FILTERS, buildProfile, passes, pickSeeds, reasonFor, scoreTitle, shuffled } from "@/lib/reel-radar/taste";
+import { loadLastPicks, saveLastPicks } from "@/lib/reel-radar/storage";
 import { Title, keyOf } from "@/types/title";
 import { Icon } from "./Icon";
 import { Poster } from "./Poster";
@@ -34,6 +35,7 @@ export default function Tonight() {
   const [round, setRound] = useState(1);
   const [page, setPage] = useState(0);
   const [server, setServer] = useState<Pick[] | null>(null);
+  const [last, setLast] = useState<Pick[] | null>(null); // the last visit's picks, shown until this one's arrive
   const [error, setError] = useState(false);
   const seen = useRef(new Set<string>());
 
@@ -45,6 +47,10 @@ export default function Tonight() {
     seen.current = new Set();
   };
 
+  useEffect(() => setLast(loadLastPicks()), []);
+  const start = round === 1 && (Object.keys(NO_FILTERS) as (keyof Filters)[]).every((k) => filters[k] === NO_FILTERS[k]);
+  const found = server ?? (start ? last : null);
+
   // TMDB picks: refetched when the filters change or Shuffle runs past the end of a list.
   useEffect(() => {
     if (!ready || filters.mood === "comfort") return;
@@ -52,6 +58,7 @@ export default function Tonight() {
     setServer(null);
     setError(false);
     const s = state;
+    const keep = start && !seen.current.size; // a full first list, not one with shuffled titles left out
     const exclude = [...s.watched.map(keyOf), ...s.watchlist.map(keyOf), ...s.dismissed, ...seen.current];
     fetch("/api/tonight", {
       method: "POST",
@@ -59,8 +66,16 @@ export default function Tonight() {
       body: JSON.stringify({ seeds: pickSeeds(s.watched, round, filters), profile, filters, exclude }),
     })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => live && setServer(d.picks ?? []))
-      .catch(() => live && (setError(true), setServer([])));
+      .then((d) => {
+        if (!live) return;
+        const picks: Pick[] = d.picks ?? [];
+        setServer(picks);
+        setPage(0); // titles shuffled past while waiting are left out of the new list
+        if (!keep) return;
+        setLast(picks);
+        saveLastPicks(picks);
+      })
+      .catch(() => live && (setError(true), setServer(start && last ? last : [])));
     return () => {
       live = false;
     };
@@ -79,7 +94,7 @@ export default function Tonight() {
         const sc = scoreTitle(t, profile);
         return { ...t, match: sc.match, why: reasonFor(sc, [], genreName), onList: true };
       });
-    const all = [...(server ?? []), ...fromList].filter((t) => !seen.current.has(keyOf(t)));
+    const all = [...(found ?? []).filter((t) => statusOf(state, keyOf(t)) !== "watchlist"), ...fromList].filter((t) => !seen.current.has(keyOf(t)));
     const rank = (t: Pick) => (t.match ?? 0) + (t.onList ? WATCHLIST_BOOST : 0);
     return all
       .sort((a, b) => rank(b) - rank(a))
@@ -87,10 +102,10 @@ export default function Tonight() {
         const st = statusOf(state, keyOf(t));
         return st !== "watched" && st !== "dismissed";
       });
-  }, [filters, round, server, state, profile]);
+  }, [filters, round, found, state, profile]);
 
   const shown = picks.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
-  const loading = filters.mood !== "comfort" && (!ready || server === null);
+  const loading = filters.mood !== "comfort" && found === null;
 
   const shuffle = () => {
     shown.forEach((t) => seen.current.add(keyOf(t)));

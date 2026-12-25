@@ -4,6 +4,9 @@
   Keep these properties:
   - Reads send the client's etag, and an unchanged doc comes back without its body. A failed read must surface as an error, never as "missing", or the client pushes over the doc.
   - Writes are conditional (`UPDATE ... WHERE etag = ?`). A push with no etag only creates a doc (`writeDoc(key, data, null)`), so a device that never pulled it can't replace it. A 409 carries the server copy; the client merges and retries.
+  - `/api/sync` refuses more than 40 keys; `syncKeys()` splits longer lists into requests of `KEYS_PER_REQUEST`, and if one fails it applies none.
+  - A sync's docs are read in one query (`readDocs`), and the usage counts are saved after the answer (`after()`).
+  - Tables are created only when a query finds one missing, so a new table goes in `TABLES` and every database call goes through `query()`.
   - Pushes are batched through `markDirty()`; don't `fetch` the sync route from features directly. A sync must not write back what it just read.
   - Merges are three-way against the stored base (`merge3`), so deletes carry across devices. Planner items carry `updatedAt`; daily copies use the fixed id `<dailyId>:<date>`.
   - Without `TURSO_DATABASE_URL` everything falls back to `data/<doc>.json`.

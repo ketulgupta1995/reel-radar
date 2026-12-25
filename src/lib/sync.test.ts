@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DocAdapter, SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "./sync";
+import { DocAdapter, KEYS_PER_REQUEST, SYNC_EVENT, flush, markDirty, registerDocs, syncKeys, watchKeys } from "./sync";
 import { merge3 } from "./syncDocs";
 import { jsonResponse } from "@/test/fixtures";
 
@@ -17,6 +17,11 @@ const adapter: DocAdapter<Doc> = {
   flushDelay: 1000,
 };
 registerDocs((key) => (key === "library" ? adapter : undefined));
+// Many docs, one per month, like Money's.
+registerDocs((key) => {
+  if (!key.startsWith("month-")) return undefined;
+  return { ...adapter, read: () => JSON.parse(localStorage.getItem(key) || '{"items":[]}'), write: (doc: Doc) => localStorage.setItem(key, JSON.stringify(doc)) };
+});
 
 const edit = (items: string[]) => {
   write({ items });
@@ -97,6 +102,22 @@ describe("sync engine", () => {
     expect(retry.baseEtag).toBe('"e1"');
     expect([...retry.data.items].sort()).toEqual(["mine", "other device"]);
     expect([...read().items].sort()).toEqual(["mine", "other device"]);
+  });
+
+  it("asks for more docs than one request may hold in groups, and takes nothing if a group fails", async () => {
+    const keys = Array.from({ length: 65 }, (_, i) => `month-${i}`);
+    const asked = (url: string) => new URL(url, "http://localhost").searchParams.get("keys")!.split(",");
+    const answer = async (url: string) => jsonResponse({ docs: Object.fromEntries(asked(url).map((k) => [k, { etag: '"e"', data: { items: [k] } }])) });
+
+    fetchMock.mockImplementation(async (url: string) => (asked(url).includes("month-64") ? jsonResponse({}, { status: 500 }) : answer(url)));
+    expect(await syncKeys(keys)).toBeNull();
+    expect(localStorage.getItem("month-0")).toBeNull();
+
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(answer);
+    expect(await syncKeys(keys)).toEqual(keys);
+    expect(fetchMock.mock.calls.map(([url]) => asked(url).length)).toEqual([KEYS_PER_REQUEST, KEYS_PER_REQUEST, 5]);
+    expect(JSON.parse(localStorage.getItem("month-64")!).items).toEqual(["month-64"]);
   });
 
   it("leaves a failed push dirty for the next try", async () => {

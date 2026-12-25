@@ -9,11 +9,23 @@ import { createClient, type Client } from "@libsql/client";
 let db: Client;
 vi.mock("@libsql/client/web", () => ({ createClient: () => db }));
 
+// Work the route leaves for after its answer; `settled()` waits for it.
+const work = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("next/server", () => ({ after: (fn: () => Promise<unknown>) => void work.push(fn()) }));
+const settled = () => Promise.all(work.splice(0));
+
 let tmp: string;
 async function load(tursoUrl?: string) {
   vi.stubEnv("TURSO_DATABASE_URL", tursoUrl ?? "");
   vi.resetModules();
-  return { sync: await import("./sync/route"), usage: await import("./usage/route") };
+  const route = await import("./sync/route");
+  // Each call also waits for the counts it saves after answering.
+  const waiting = (call: (req: Request) => Promise<Response>) => async (req: Request) => {
+    const res = await call(req);
+    await settled();
+    return res;
+  };
+  return { sync: { GET: waiting(route.GET), POST: waiting(route.POST) }, usage: await import("./usage/route") };
 }
 const getReq = (keys: string) => new Request(`http://localhost/api/sync?keys=${encodeURIComponent(keys)}`);
 const post = (body: unknown) => new Request("http://localhost/api/sync", { method: "POST", body: JSON.stringify(body) });
@@ -122,7 +134,7 @@ describe("/api/usage with Turso", () => {
   it("answers 500 when the usage table can't be read", async () => {
     const { usage } = await load("libsql://test");
     await usage.GET();
-    await db.execute("DROP TABLE usage");
+    vi.spyOn(db, "execute").mockRejectedValue(new Error("network down"));
     const res = await usage.GET();
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Failed to read usage" });

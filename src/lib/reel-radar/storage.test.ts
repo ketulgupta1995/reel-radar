@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { State, clearDiscoveryHistory, empty, exportData, importData, load, mergeStates, reset, save, syncWithServer } from "./storage";
+import { State, clearDiscoveryHistory, empty, exportData, importData, load, mergeStates, loadLastPicks, reset, saveLastPicks, save, syncWithServer } from "./storage";
 import { RESYNC_AFTER, flush } from "@/lib/sync";
 import { historyOf, libraryOf } from "@/lib/syncDocs";
 import { jsonResponse, mk } from "@/test/fixtures";
@@ -126,9 +126,24 @@ describe("save and reset", () => {
 
   it("reset clears local data and pushes empty docs", async () => {
     localStorage.setItem(KEY, JSON.stringify(state({ shown: ["a"] })));
+    saveLastPicks([mk(1)]);
     await reset();
     expect(localStorage.getItem(KEY)).toBeNull();
+    expect(loadLastPicks()).toBeNull();
     expect(posts().map((p) => p.data)).toEqual([libraryOf(empty()), historyOf(empty())]);
+  });
+});
+
+describe("Tonight's last picks", () => {
+  it("come back as saved, and a damaged copy or a full browser is ignored", () => {
+    saveLastPicks([mk(1)]);
+    expect(loadLastPicks()).toEqual([mk(1)]);
+    localStorage.setItem("reel-radar-last-picks", "{bad");
+    expect(loadLastPicks()).toBeNull();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    expect(() => saveLastPicks([mk(1)])).not.toThrow();
   });
 });
 

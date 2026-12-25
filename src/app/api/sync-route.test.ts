@@ -9,6 +9,11 @@ import { mk } from "@/test/fixtures";
 let db: Client;
 vi.mock("@libsql/client/web", () => ({ createClient: () => db }));
 
+// Work the route leaves for after its answer; `settled()` waits for it.
+const work = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("next/server", () => ({ after: (fn: () => Promise<unknown>) => void work.push(fn()) }));
+const settled = () => Promise.all(work.splice(0));
+
 // The route resolves data/ from process.cwd() and keeps its database connection per module
 // instance, so each test points cwd at a temp dir and re-imports. The real data/ is never touched.
 let tmp: string;
@@ -34,6 +39,7 @@ beforeEach(async () => {
   db = createClient({ url: ":memory:" });
 });
 afterEach(async () => {
+  await settled();
   db.close();
   await fs.rm(tmp, { recursive: true, force: true });
 });
@@ -226,6 +232,46 @@ describe("/api/sync with Turso", () => {
     await route.GET(getReq("library"));
     vi.spyOn(db, "execute").mockRejectedValue(new Error("boom"));
     expect((await route.POST(post({ key: "library", data: library }))).status).toBe(500);
+  });
+
+  it("reads many docs with one query, giving each its own answer", async () => {
+    const route = await load("libsql://test");
+    const etags: Record<string, string> = {};
+    for (const key of ["history", "planner-2026-10", "books"]) etags[key] = (await (await route.POST(post({ key, data: { items: [key] } }))).json()).etag;
+    const execute = vi.spyOn(db, "execute");
+    // The planner month is asked for with another doc's etag, which mustn't count as its own.
+    const { docs } = await (await route.GET(getReq(`history:${etags.history},planner-2026-10:${etags.history},books,planner-daily`))).json();
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(docs).toEqual({
+      history: { etag: etags.history, unchanged: true },
+      "planner-2026-10": { etag: etags["planner-2026-10"], data: { items: ["planner-2026-10"] } },
+      books: { etag: etags.books, data: { items: ["books"] } },
+      "planner-daily": null,
+    });
+  });
+
+  it("makes the tables only when they're missing, not on every cold start", async () => {
+    const batch = vi.spyOn(db, "batch");
+    await (await load("libsql://test")).GET(getReq("library"));
+    expect(batch).toHaveBeenCalledTimes(1);
+    await (await load("libsql://test")).GET(getReq("library"));
+    expect(batch).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers without waiting for the usage counts to be saved", async () => {
+    const route = await load("libsql://test");
+    await route.GET(getReq("library")); // makes the tables
+    let save = () => {};
+    const batch = db.batch.bind(db);
+    vi.spyOn(db, "batch").mockImplementation(async (...args) => {
+      await new Promise<void>((r) => (save = r));
+      return batch(...(args as Parameters<typeof batch>));
+    });
+    expect((await route.POST(post({ key: "library", data: library }))).status).toBe(200);
+    expect((await db.execute("SELECT * FROM usage")).rows).toEqual([]);
+    save();
+    await settled();
+    expect((await db.execute("SELECT reads, writes FROM usage")).rows).toHaveLength(1);
   });
 
   it("does not migrate storage.json, which the migration script handles", async () => {

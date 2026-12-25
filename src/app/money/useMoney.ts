@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { seedFamily, syncMoney, useMoneySync } from "@/lib/money/money";
 import { loadMoneyData } from "@/lib/money/moneyActions";
-import { syncSavings, useSavingsSync } from "@/lib/money/savings";
+import { SAVINGS_DOC, useSavingsSync } from "@/lib/money/savings";
 import type { MoneyData } from "@/lib/money/moneyNow";
 import { setAmountsHidden } from "./format";
 
@@ -22,8 +22,7 @@ export function useMoney(): { data: MoneyData | null; reload: () => void; synced
     reload();
     let live = true;
     void (async () => {
-      const [money] = await Promise.all([syncMoney(), syncSavings()]);
-      if (money !== null) await seedFamily();
+      if ((await syncMoney(false, [SAVINGS_DOC])) !== null) await seedFamily();
       if (!live) return;
       reload();
       setSynced(true);

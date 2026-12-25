@@ -21,6 +21,7 @@ The old pages redirect here (`movieRedirects` in next.config.mjs, query kept)
 ## Logic (`src/lib/reel-radar/`)
 
 - **tmdb.ts**: TMDB client and normalization (server only)
+- **storage.ts** also keeps Tonight's last unfiltered picks (`reel-radar-last-picks`, this device only): the page opens on them, less titles handled since, until the new list arrives.
 - **taste.ts**: Reel Radar picks (pure): REACTION_WEIGHT, buildProfile (watched titles weighted by reaction), scoreTitle (score, match %, the person or genre behind it), reasonFor, MOODS and the mood/length/format/region filters (passesQuick before details, passes after), pickSeeds (seeded random sample of loved, liked and recent titles per round)
 - **library.ts**: Reel Radar state changes (pure): markWatched, setReaction, setWatchedDate, setSeasons, unwatch, watchlist add/remove, dismiss/restore, needsDetails/applyDetails (the one-time details catch-up)
 - **movieStats.ts**: The Stats tab (pure): computeStats for a year or all time (count, hours via minutesOf, % loved, genre loved vs disliked, Indian split, top directors and actors among loved, persona), yearsOf

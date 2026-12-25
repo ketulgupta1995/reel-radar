@@ -10,6 +10,7 @@ import {
   same,
   toStored,
 } from "@/lib/syncDocs";
+import type { Title } from "@/types/title";
 import { flush, markDirty, registerDocs, syncKeys } from "@/lib/sync";
 
 export type { State };
@@ -17,6 +18,24 @@ export { empty };
 
 const K = "reel-radar-v1";
 const DOCS = ["library", "history"];
+
+// Tonight's last picks with no filters set, so the page opens on them while it asks again. This device only, never synced.
+const PICKS = "reel-radar-last-picks";
+export const loadLastPicks = (): Title[] | null => {
+  try {
+    const picks = JSON.parse(localStorage.getItem(PICKS) ?? "null");
+    return Array.isArray(picks) && picks.length ? picks : null;
+  } catch {
+    return null;
+  }
+};
+export const saveLastPicks = (picks: Title[]) => {
+  try {
+    localStorage.setItem(PICKS, JSON.stringify(picks));
+  } catch {
+    // No room: Tonight opens without them.
+  }
+};
 
 // Two-way merge for imports: nothing in either copy counts as deleted.
 export function mergeStates(base: State, incoming: Partial<State>): State {
@@ -76,6 +95,7 @@ export const save = (s: State) => {
 export const reset = (): Promise<void> => {
   if (typeof window === "undefined") return Promise.resolve();
   localStorage.removeItem(K);
+  localStorage.removeItem(PICKS);
   DOCS.forEach(markDirty);
   return flush(DOCS);
 };

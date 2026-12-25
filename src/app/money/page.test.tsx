@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { SALARY_BANK, TODAY, VALUES, asLaptop, button, card, endPage, meera, openPage, savedSavings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { at, bank, big, bill, pay, upi, val } from "@/test/money";
+import { requests } from "@/test/pages";
 import { hideAmounts } from "./useMoney";
 import NowPage from "./page";
 import PaymentsPage from "./payments/page";
@@ -24,6 +25,14 @@ const held = (month: string, value: number) => ({ id: `fund:${month}`, holdingId
 const inBank = (month: string, value: number) => ({ id: `bank-1:${month}`, holdingId: "bank-1", month, value, updatedAt: 1 });
 
 describe("Now", () => {
+  it("opens with one sync request, which asks for each doc once", async () => {
+    seedMoney({ txns: [upi("2026-12-09", "Anand Kirana", 5000, { category: "groceries" })] });
+    const { fetch } = openPage(<NowPage />);
+    await waitFor(() => expect(requests(fetch, "/api/money/family")).toHaveLength(1)); // comes after the sync
+    const pulls = requests(fetch, "/api/sync").filter((r) => r.init?.method !== "POST");
+    expect(pulls.map((r) => r.url.searchParams.get("keys"))).toEqual(["money-settings,money-savings,money-2026-12"]);
+  });
+
   it("shows everything you have, what this month has left, and the next check-in", () => {
     seedMoney({
       values: [...PLAN, val("target", 1000000)],

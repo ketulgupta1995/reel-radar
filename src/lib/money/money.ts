@@ -692,11 +692,12 @@ export function shiftMonth(month: string, by: number): string {
 
 // ---------------- Sync ----------------
 
-// Pull the settings, then every month they list, and push what the server lacks.
+// Pull the settings, then every month they list, and push what the server lacks. `also`: other docs the
+// page needs (the savings), in the same request.
 // Resolves to whether anything changed here, or null when offline.
-export async function syncMoney(force = false): Promise<boolean | null> {
+export async function syncMoney(force = false, also: string[] = []): Promise<boolean | null> {
   const before = allMonths();
-  const first = await syncKeys([SETTINGS_DOC, ...before.map(monthKey)], { force });
+  const first = await syncKeys([SETTINGS_DOC, ...also, ...before.map(monthKey)], { force });
   if (first === null) return null;
   // Another device may have added months; pull those too.
   const added = allMonths().filter((m) => !before.includes(m)).map(monthKey);

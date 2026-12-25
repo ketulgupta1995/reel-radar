@@ -95,6 +95,50 @@ describe("Tonight", () => {
     expect(await screen.findByText(/Love a few titles first/)).toBeTruthy();
   });
 
+  it("opens on the last visit's picks while it asks again, without ones handled since", async () => {
+    setup();
+    const first = renderMovies(<Tonight />);
+    await screen.findByText("Pick 1");
+    first.unmount();
+
+    seed({ dismissed: ["movie:1"] });
+    let answer: (r: Response) => void = () => {};
+    setup({ tonight: () => new Promise<Response>((r) => (answer = r)) });
+    renderMovies(<Tonight />);
+    await waitFor(() => expect(tonightBodies()).toHaveLength(1));
+    expect(screen.queryByText("Finding picks…")).toBeNull();
+    expect(cards()).toEqual(["Pick 2", "Pick 3", "Pick 4"]);
+
+    // Shuffling while waiting works, and what was shuffled past stays away from the new list.
+    fireEvent.click(screen.getByRole("button", { name: /Shuffle/ }));
+    await act(async () => answer(new Response(JSON.stringify({ picks: [...picks.slice(1), pick(8), pick(9)] }))));
+    await waitFor(() => expect(cards()).toEqual(["Pick 5", "Pick 6", "Pick 8"]));
+  });
+
+  it("shows a pick once when it's since been saved to the watchlist", async () => {
+    setup({ tonight: { picks: picks.slice(0, 2) } });
+    const first = renderMovies(<Tonight />);
+    await screen.findByText("Pick 1");
+    first.unmount();
+    seed({ watchlist: [mk(1, { title: "Pick 1" })] });
+    renderMovies(<Tonight />);
+    await waitFor(() => expect(cards()).toEqual(["Pick 2", "Pick 1"]));
+    expect(screen.getAllByText("WATCHLIST")).toHaveLength(1);
+  });
+
+  it("keeps the last picks when TMDB can't be reached, but not under other filters", async () => {
+    setup();
+    const first = renderMovies(<Tonight />);
+    await screen.findByText("Pick 1");
+    first.unmount();
+    setup({ tonight: () => new Response("{}", { status: 502 }) });
+    renderMovies(<Tonight />);
+    await waitFor(() => expect(tonightBodies()).toHaveLength(1));
+    expect(cards()).toEqual(["Pick 1", "Pick 2", "Pick 3"]);
+    fireEvent.click(screen.getByRole("button", { name: "Movies" }));
+    expect(await screen.findByText(/Couldn't reach TMDB/)).toBeTruthy();
+  });
+
   it("reports a failed request", async () => {
     setup({ tonight: () => new Response("{}", { status: 502 }) });
     renderMovies(<Tonight />);

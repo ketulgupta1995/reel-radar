@@ -27,26 +27,25 @@ export const isStoreConfigured = () => Boolean(process.env.TURSO_DATABASE_URL);
 const localPath = (file: string) => path.join(process.cwd(), "data", file);
 const etagOf = (text: string) => `"${createHash("sha1").update(text).digest("hex").slice(0, 16)}"`;
 
-let db: Promise<Client> | undefined;
+const TABLES = [
+  "CREATE TABLE IF NOT EXISTS docs (key TEXT PRIMARY KEY, data TEXT NOT NULL, etag TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS usage (bucket TEXT PRIMARY KEY, reads INTEGER NOT NULL, writes INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS login_attempts (id INTEGER PRIMARY KEY, at INTEGER NOT NULL)",
+];
 
-// Connect once per server instance and make sure the table exists. A failure isn't remembered.
-function client(): Promise<Client> {
-  db ??= (async () => {
-    const c = createClient({ url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN });
-    await c.batch(
-      [
-        "CREATE TABLE IF NOT EXISTS docs (key TEXT PRIMARY KEY, data TEXT NOT NULL, etag TEXT NOT NULL)",
-        "CREATE TABLE IF NOT EXISTS usage (bucket TEXT PRIMARY KEY, reads INTEGER NOT NULL, writes INTEGER NOT NULL)",
-        "CREATE TABLE IF NOT EXISTS login_attempts (id INTEGER PRIMARY KEY, at INTEGER NOT NULL)",
-      ],
-      "write"
-    );
-    return c;
-  })().catch((err) => {
-    db = undefined;
-    throw err;
-  });
-  return db;
+let db: Client | undefined;
+
+// Runs a query on this server instance's one connection. The tables are made only when a query finds one
+// missing (a new database), then it runs again; asking on every cold start would hold up its first answer.
+async function query<T>(run: (c: Client) => Promise<T>): Promise<T> {
+  const c = (db ??= createClient({ url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN }));
+  try {
+    return await run(c);
+  } catch (err) {
+    if (!(err instanceof Error) || !/no such table/i.test(err.message)) throw err;
+    await c.batch(TABLES, "write");
+    return run(c);
+  }
 }
 
 // ---------------- Encryption ----------------
@@ -134,14 +133,14 @@ export async function flushUsage(force = false): Promise<void> {
   try {
     const rows = Object.entries(batch);
     if (isStoreConfigured()) {
-      await (
-        await client()
-      ).batch(
-        rows.map(([bucket, b]) => ({
-          sql: "INSERT INTO usage (bucket, reads, writes) VALUES (?, ?, ?) ON CONFLICT(bucket) DO UPDATE SET reads = reads + excluded.reads, writes = writes + excluded.writes",
-          args: [bucket, b.reads, b.writes],
-        })),
-        "write"
+      await query((c) =>
+        c.batch(
+          rows.map(([bucket, b]) => ({
+            sql: "INSERT INTO usage (bucket, reads, writes) VALUES (?, ?, ?) ON CONFLICT(bucket) DO UPDATE SET reads = reads + excluded.reads, writes = writes + excluded.writes",
+            args: [bucket, b.reads, b.writes],
+          })),
+          "write"
+        )
       );
       count("writes", rows.length); // these saves are database writes too
     } else {
@@ -166,9 +165,7 @@ const totalOf = (u: Usage) => Object.values(u).reduce((n, b) => n + b.reads + b.
 export async function readUsage(since: string): Promise<Usage> {
   const usage: Usage = {};
   if (isStoreConfigured()) {
-    const { rows } = await (
-      await client()
-    ).execute({ sql: "SELECT bucket, reads, writes FROM usage WHERE bucket >= ?", args: [since] });
+    const { rows } = await query((c) => c.execute({ sql: "SELECT bucket, reads, writes FROM usage WHERE bucket >= ?", args: [since] }));
     for (const r of rows) usage[String(r.bucket)] = { reads: Number(r.reads), writes: Number(r.writes) };
   } else {
     const saved: Usage = JSON.parse(await fs.readFile(localPath("usage.json"), "utf-8").catch(() => "{}"));
@@ -178,31 +175,49 @@ export async function readUsage(since: string): Promise<Usage> {
   return usage;
 }
 
-export async function readDoc(key: string, ifNoneMatch?: string): Promise<ReadResult> {
-  count("reads");
-  let stored: string;
-  let etag: string;
+export const readDoc = async (key: string, ifNoneMatch?: string): Promise<ReadResult> => (await readDocs({ [key]: ifNoneMatch }))[key];
+
+// Reads several docs, each given with the etag the caller holds (or undefined), in one query. Each counts as a read.
+// A failed query throws; it must never read as "missing", or the client would push over the doc.
+export async function readDocs(wanted: Record<string, string | undefined>): Promise<Record<string, ReadResult>> {
+  const keys = Object.keys(wanted);
+  count("reads", keys.length);
+  const found = new Map<string, { etag: string; stored: string | null }>(); // stored: null = the caller has this copy
   if (!isStoreConfigured()) {
-    const text = await fs.readFile(localPath(`${key}.json`), "utf-8").catch(() => null);
-    if (text === null) return null;
-    stored = text;
-    etag = etagOf(text);
-    if (etag === ifNoneMatch && !needsSealing(key, stored)) return { etag, unchanged: true };
-  } else {
-    // A failed query throws; it must never read as "missing", or the client would push over the doc.
+    await Promise.all(
+      keys.map(async (key) => {
+        const stored = await fs.readFile(localPath(`${key}.json`), "utf-8").catch(() => null);
+        if (stored === null) return;
+        const etag = etagOf(stored);
+        found.set(key, { etag, stored: etag === wanted[key] && !needsSealing(key, stored) ? null : stored });
+      })
+    );
+  } else if (keys.length) {
     // A Money doc still stored as plain text comes back with its body even when unchanged, to be sealed.
-    const { rows } = await (await client()).execute({
-      sql: `SELECT etag, CASE WHEN etag = ? AND (key NOT LIKE 'money-%' OR data LIKE '${SEALED}%') THEN NULL ELSE data END AS data FROM docs WHERE key = ?`,
-      args: [ifNoneMatch ?? "", key],
-    });
-    if (!rows.length) return null;
-    etag = String(rows[0].etag);
-    if (rows[0].data === null) return { etag, unchanged: true };
-    stored = String(rows[0].data);
+    const marks = keys.map(() => "?").join(", ");
+    const { rows } = await query((c) =>
+      c.execute({
+        sql: `SELECT key, etag, CASE WHEN key || ' ' || etag IN (${marks}) AND (key NOT LIKE 'money-%' OR data LIKE '${SEALED}%') THEN NULL ELSE data END AS data FROM docs WHERE key IN (${marks})`,
+        args: [...keys.map((k) => `${k} ${wanted[k] ?? ""}`), ...keys],
+      })
+    );
+    for (const r of rows) found.set(String(r.key), { etag: String(r.etag), stored: r.data === null ? null : String(r.data) });
   }
+  const docs = await Promise.all(
+    keys.map(async (key): Promise<[string, ReadResult]> => {
+      const doc = found.get(key);
+      if (!doc) return [key, null];
+      return [key, doc.stored === null ? { etag: doc.etag, unchanged: true } : await openDoc(key, doc.stored, doc.etag)];
+    })
+  );
+  return Object.fromEntries(docs);
+}
+
+// A stored doc's data, sealing it in place first if it should be encrypted and isn't.
+async function openDoc(key: string, stored: string, etag: string): Promise<{ etag: string; data: unknown }> {
   const text = unseal(key, stored);
   if (needsSealing(key, stored)) {
-    // Seal it in place, unless it changed meanwhile; then the next read tries again.
+    // Unless it changed meanwhile; then the next read tries again.
     etag = await writeDoc(key, JSON.parse(text), etag).catch((err) => {
       if (err instanceof ConflictError) return etag;
       throw err;
@@ -230,24 +245,29 @@ export async function writeDoc(key: string, data: unknown, ifMatch?: string | nu
     });
     return etag;
   }
-  const c = await client();
   if (ifMatch) {
-    const { rowsAffected } = await c.execute({
-      sql: "UPDATE docs SET data = ?, etag = ? WHERE key = ? AND etag = ?",
-      args: [text, etag, key, ifMatch],
-    });
+    const { rowsAffected } = await query((c) =>
+      c.execute({
+        sql: "UPDATE docs SET data = ?, etag = ? WHERE key = ? AND etag = ?",
+        args: [text, etag, key, ifMatch],
+      })
+    );
     if (!rowsAffected) throw new ConflictError();
   } else if (ifMatch === null) {
-    const { rowsAffected } = await c.execute({
-      sql: "INSERT INTO docs (key, data, etag) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING",
-      args: [key, text, etag],
-    });
+    const { rowsAffected } = await query((c) =>
+      c.execute({
+        sql: "INSERT INTO docs (key, data, etag) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING",
+        args: [key, text, etag],
+      })
+    );
     if (!rowsAffected) throw new ConflictError();
   } else {
-    await c.execute({
-      sql: "INSERT INTO docs (key, data, etag) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, etag = excluded.etag",
-      args: [key, text, etag],
-    });
+    await query((c) =>
+      c.execute({
+        sql: "INSERT INTO docs (key, data, etag) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, etag = excluded.etag",
+        args: [key, text, etag],
+      })
+    );
   }
   return etag;
 }
@@ -259,7 +279,7 @@ export async function deleteDoc(key: string): Promise<void> {
     await fs.rm(localPath(`${key}.json`), { force: true });
     return;
   }
-  await (await client()).execute({ sql: "DELETE FROM docs WHERE key = ?", args: [key] });
+  await query((c) => c.execute({ sql: "DELETE FROM docs WHERE key = ?", args: [key] }));
 }
 
 // Remove several docs in one query (one write). Missing ones are fine.
@@ -270,7 +290,7 @@ export async function deleteDocs(keys: string[]): Promise<void> {
     await Promise.all(keys.map((k) => fs.rm(localPath(`${k}.json`), { force: true })));
     return;
   }
-  await (await client()).execute({ sql: `DELETE FROM docs WHERE key IN (${keys.map(() => "?").join(", ")})`, args: keys });
+  await query((c) => c.execute({ sql: `DELETE FROM docs WHERE key IN (${keys.map(() => "?").join(", ")})`, args: keys }));
 }
 
 // Every "media-<id>" doc: its id, type, file size in bytes (from the base64 length, padding left out) and
@@ -293,8 +313,10 @@ export async function listMedia(): Promise<MediaRow[]> {
     );
     return out.filter((m): m is MediaRow => m !== null);
   }
-  const { rows } = await (await client()).execute(
-    "SELECT substr(key, 7) AS id, json_extract(data, '$.mime') AS mime, length(rtrim(json_extract(data, '$.data'), '=')) AS b64, json_extract(data, '$.at') AS at FROM docs WHERE key LIKE 'media-%'"
+  const { rows } = await query((c) =>
+    c.execute(
+      "SELECT substr(key, 7) AS id, json_extract(data, '$.mime') AS mime, length(rtrim(json_extract(data, '$.data'), '=')) AS b64, json_extract(data, '$.at') AS at FROM docs WHERE key LIKE 'media-%'"
+    )
   );
   return rows.map((r) => ({ id: String(r.id), mime: String(r.mime), size: sizeOf(Number(r.b64)), ...(typeof r.at === "number" || typeof r.at === "bigint" ? { at: Number(r.at) } : {}) }));
 }
@@ -344,14 +366,15 @@ export async function beginLoginAttempt(): Promise<LoginAttempt> {
     });
   }
   // One transaction: concurrent attempts each see the ones recorded before them.
-  const c = await client();
-  const [, inserted, counted] = await c.batch(
-    [
-      { sql: "DELETE FROM login_attempts WHERE at < ?", args: [since] },
-      { sql: "INSERT INTO login_attempts (at) VALUES (?)", args: [now] },
-      { sql: "SELECT COUNT(*) AS n, MIN(at) AS oldest FROM login_attempts WHERE at >= ?", args: [since] },
-    ],
-    "write"
+  const [, inserted, counted] = await query((c) =>
+    c.batch(
+      [
+        { sql: "DELETE FROM login_attempts WHERE at < ?", args: [since] },
+        { sql: "INSERT INTO login_attempts (at) VALUES (?)", args: [now] },
+        { sql: "SELECT COUNT(*) AS n, MIN(at) AS oldest FROM login_attempts WHERE at >= ?", args: [since] },
+      ],
+      "write"
+    )
   );
   const id = String(inserted.lastInsertRowid);
   const result = verdict(Number(counted.rows[0].n), Number(counted.rows[0].oldest), id);
@@ -366,7 +389,7 @@ export async function forgetLoginAttempt(id: string): Promise<void> {
     await withLocalAttempts((saved) => ({ attempts: saved.filter((a) => a.id !== id), result: undefined }));
     return;
   }
-  await (await client()).execute({ sql: "DELETE FROM login_attempts WHERE id = ?", args: [Number(id)] });
+  await query((c) => c.execute({ sql: "DELETE FROM login_attempts WHERE id = ?", args: [Number(id)] }));
 }
 
 // The single-file storage.json used before docs were split. Only the local fallback still has

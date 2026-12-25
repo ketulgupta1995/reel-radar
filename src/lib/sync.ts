@@ -24,6 +24,7 @@ const META_PREFIX = "reel-radar-sync:";
 const BASE_PREFIX = "reel-radar-sync-base:";
 export const SYNC_EVENT = "reel-radar-sync";
 export const RESYNC_AFTER = 2 * 60 * 1000;
+export const KEYS_PER_REQUEST = 30; // /api/sync refuses more than 40
 
 const resolvers: ((key: string) => DocAdapter | undefined)[] = [];
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -147,6 +148,27 @@ function notify(keys: string[]): void {
   if (keys.length) window.dispatchEvent(new CustomEvent(SYNC_EVENT, { detail: { keys } }));
 }
 
+type Pulled = Record<string, { etag: string; data?: unknown; unchanged?: true } | null>;
+
+// Asks for `keys` in requests small enough for the server, all at once. If one fails they all do, so a
+// caller never takes part of an answer for the whole.
+async function pull(keys: string[]): Promise<Pulled> {
+  const groups: string[][] = [];
+  for (let i = 0; i < keys.length; i += KEYS_PER_REQUEST) groups.push(keys.slice(i, i + KEYS_PER_REQUEST));
+  const answers = await Promise.all(
+    groups.map(async (group): Promise<Pulled> => {
+      const param = group.map((k) => {
+        const etag = getMeta(k).etag;
+        return etag ? `${k}:${etag}` : k;
+      });
+      const res = await fetch(`/api/sync?keys=${encodeURIComponent(param.join(","))}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()).docs ?? {};
+    })
+  );
+  return Object.assign({}, ...answers);
+}
+
 // Pull `keys` from the server and merge them in, then push whatever the server lacks.
 // Keys synced in the last couple of minutes are skipped unless `force` or dirty.
 // Returns the keys whose local copy changed, or null when the server couldn't be reached.
@@ -159,15 +181,9 @@ export async function syncKeys(keys: string[], { force = false } = {}): Promise<
   });
   if (!due.length) return [];
 
-  const param = due.map((k) => {
-    const etag = getMeta(k).etag;
-    return etag ? `${k}:${etag}` : k;
-  });
-  let docs: Record<string, { etag: string; data?: unknown; unchanged?: true } | null>;
+  let docs: Pulled;
   try {
-    const res = await fetch(`/api/sync?keys=${encodeURIComponent(param.join(","))}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    docs = (await res.json()).docs ?? {};
+    docs = await pull(due);
   } catch (err) {
     console.error("[Sync] Server storage unreachable. Using this browser's copy.", err);
     return null;

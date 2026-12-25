@@ -1,4 +1,5 @@
-import { ConflictError, DOC_KEY, ReadResult, flushUsage, readDoc, readLegacyState, writeDoc } from "@/lib/docStore";
+import { after } from "next/server";
+import { ConflictError, DOC_KEY, ReadResult, flushUsage, readDoc, readDocs, readLegacyState, writeDoc } from "@/lib/docStore";
 import { empty, historyOf, libraryOf, toStored } from "@/lib/syncDocs";
 
 export const dynamic = "force-dynamic";
@@ -38,19 +39,14 @@ export async function GET(req: Request) {
   }
 
   try {
-    const docs: Record<string, ReadResult> = {};
-    await Promise.all(
-      wanted.map(async ([k, etag]) => {
-        docs[k] = await readDoc(k, etag);
-      })
-    );
+    const docs = await readDocs(Object.fromEntries(wanted));
     if (docs.library === null) await migrateLegacy(docs);
     return Response.json({ docs }, { headers: noStore });
   } catch (err) {
     console.error("[Sync API] Read failed", err);
     return Response.json({ error: "Failed to read storage" }, { status: 500, headers: noStore });
   } finally {
-    await flushUsage();
+    after(() => flushUsage()); // the answer doesn't wait for the counts
   }
 }
 
@@ -78,6 +74,6 @@ export async function POST(req: Request) {
     console.error(`[Sync API] Write failed for ${key}`, err);
     return Response.json({ error: "Failed to save storage" }, { status: 500, headers: noStore });
   } finally {
-    await flushUsage(true); // writes are rare; save the counts with them
+    after(() => flushUsage(true)); // writes are rare; save the counts with them
   }
 }
