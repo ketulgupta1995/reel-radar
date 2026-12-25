@@ -1,7 +1,7 @@
 // How Money writes amounts and dates. No React.
 
 let hidden = false;
-// Set by useHidden() from Settings › Privacy; every amount goes through inr(), so all of them hide together.
+// Set by useHidden() from the Hide button on Now; every amount goes through inr(), so all of them hide together.
 export const setAmountsHidden = (on: boolean) => {
   hidden = on;
 };

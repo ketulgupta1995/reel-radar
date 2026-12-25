@@ -107,17 +107,6 @@ it("lists what it has learned and forgets one", () => {
   expect(savedSettings().rules.map((r) => r.payee)).toEqual(["zed funds"]);
 });
 
-it("hides amounts until tapped", () => {
-  seedMoney();
-  openPage(<MoneySettingsPage />);
-  const sw = () => screen.getByRole("switch", { name: "Hide amounts until tapped" });
-  fireEvent.click(sw());
-  expect(localStorage.getItem("reel-radar-money-hide")).toBe("1");
-  expect(sw().getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(sw());
-  expect(localStorage.getItem("reel-radar-money-hide")).toBeNull();
-});
-
 describe("reminders", () => {
   const sw = (name = "Bills due tomorrow") => screen.getByRole("switch", { name });
   const allow = (permission: string, asked = permission) => vi.stubGlobal("Notification", Object.assign(vi.fn(), { permission, requestPermission: vi.fn(async () => asked) }));

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { at, bank, big, bill, data, pay, upi, val } from "@/test/money";
 import type { Txn } from "./money";
 import {
+  FRESH_KEY, partMonth,
   balanceOf, bankMove, billGuess, billIdeas, billsToCome, cashMove, forecast, freeToSpend, joinTyped, keptRows, monthFlow, monthGaps, payeesIn, period, priceChanges, salaryMonth,
   gaps, notRecordedIn, shareKept, sources, statementGaps, sweepOf, typedTwins, unrecorded, usualBy, whyChanged, withBalance,
 } from "./moneyNow";
@@ -289,5 +290,34 @@ describe("months imported before statement dates were kept", () => {
     expect(gaps(12)).toBe(1);
     expect(gaps(20)).toBe(0);
     expect(gaps(12, [10, 28])).toBe(0); // you often stop early
+  });
+});
+
+describe("counting spending from a day", () => {
+  const from = val(FRESH_KEY, 1, { at: at("2026-12-20", "00:00") });
+  const typed: [string, number][] = [["2026-12-06", 100000], ["2026-12-13", 60000], ["2026-12-20", 50000], ["2026-12-27", 45000]];
+  const d = (upTo: number, values = [from]) => data("2026-12-28", { settings: { values }, savings: { holdings: [bank(typed.slice(0, upTo))], recurring: [bill("Rent", 20000, 5), bill("Internet", 1000, 29)] } });
+
+  it("says nothing about what left the bank before it, and leaves the balances alone", () => {
+    expect(notRecordedIn(d(4, []), "2026-12")).toBe(55000);
+    expect(gaps(d(3))).toEqual([]);
+    expect(unrecorded(d(3))).toBeNull();
+    expect(gaps(d(4))).toMatchObject([{ missing: 5000 }]);
+    expect(unrecorded(d(4))).toMatchObject({ missing: 5000 });
+    expect(notRecordedIn(d(4), "2026-12")).toBe(5000);
+    expect(balanceOf(d(4), "bank")).toMatchObject({ value: 45000 });
+    expect(d(4).savings.holdings[0].balances).toHaveLength(4);
+  });
+  it("doesn't ask for bills due before it", () => {
+    const names = (values: typeof d extends (n: number, v?: infer V) => unknown ? V : never) => billsToCome(d(4, values), "2026-12-01", "2027-01-01").map((b) => b.item.name);
+    expect(names([])).toEqual(["Rent", "Internet"]);
+    expect(names([from])).toEqual(["Internet"]);
+  });
+  it("never takes a month before it as usual, but the month itself is whole", () => {
+    expect(["2026-11", "2026-12", "2027-01"].map((m) => partMonth(d(4), m))).toEqual([true, false, false]);
+    expect(partMonth(d(4, []), "2026-11")).toBe(false);
+    const jan = (values = [from]) => data("2027-01-20", { settings: { values }, txns: [pay("2026-11-22", "Cafe", 500)] });
+    expect(usualBy(jan([]), "2027-01", 31)).not.toBeNull();
+    expect(usualBy(jan(), "2027-01", 31)).toBeNull();
   });
 });

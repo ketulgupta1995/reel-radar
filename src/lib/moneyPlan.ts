@@ -1,5 +1,5 @@
 import { ME, entryOf, normalizeName, valueOf, type CategoryId, type Txn } from "@/lib/money";
-import { addDays, balanceOf, billsToCome, dateOf, daysFrom, freeToSpend, monthFlow, notRecordedIn, perMonth, round, savingAccounts, spendAccount, sum, type Entry, type Free, type MoneyData } from "@/lib/moneyNow";
+import { addDays, balanceOf, billsToCome, dateOf, daysFrom, freeToSpend, monthFlow, notRecordedIn, partMonth, perMonth, round, savingAccounts, spendAccount, sum, type Entry, type Free, type MoneyData } from "@/lib/moneyNow";
 import { daysInMonth, holdingValue, monthOf, shiftMonth } from "@/lib/savingsMath";
 
 // A month's plan: what you want to save comes first, the rest is what the family home and you can spend. And when the next
@@ -39,6 +39,7 @@ export type MonthPlan = {
   me: { spent: number; budget: number | undefined };
   entries: Entry[];
   toCome: number; // bills (not SIPs) still due this month
+  part: boolean; // before Start fresh, so nobody can say what was left of its budget
   left: number | null; // of the budget, those bills taken off
   saved: number; // salary - spent
 };
@@ -53,14 +54,15 @@ export const monthPlan = perMonth((data, month): MonthPlan => {
   for (const e of flow.entries) by[sideOf(data, e)] += e.amount;
   const forHome = valueOf(settings, "budget:home");
   const spent = round(by.home + by.me + by.none);
+  const part = partMonth(data, month);
   const toCome = month === monthOf(data.today) ? round(sum(billsToCome(data, `${month}-01`, `${shiftMonth(month, 1)}-01`).filter((b) => b.item.kind === "expense"), (b) => b.amount)) : 0;
   return {
-    month, salary, goal, budget, spent, toCome,
+    month, salary, goal, budget, spent, toCome, part,
     notRecorded: round(by.none),
     home: { spent: round(by.home), budget: forHome },
     me: { spent: round(by.me), budget: budget !== null && forHome !== undefined && budget > forHome ? budget - forHome : undefined },
     entries: flow.entries,
-    left: budget === null ? null : round(budget - spent - toCome),
+    left: budget === null || part ? null : round(budget - spent - toCome),
     saved: round(salary - spent),
   };
 });

@@ -43,31 +43,21 @@ export function useMoney(): { data: MoneyData | null; reload: () => void; synced
 }
 
 // ---------------- Hide amounts ----------------
-// Per device: with it on, amounts are dots until you tap Show, and again the next time Money is opened.
+// Per device: the button on Now turns every amount into dots, and they stay that way until it is tapped again.
 
 const HIDE_KEY = "reel-radar-money-hide";
 const listeners = new Set<() => void>();
-let shown = false; // tapped Show since Money was opened
-const read = () => localStorage.getItem(HIDE_KEY) === "1" && !shown;
+const read = () => localStorage.getItem(HIDE_KEY) === "1";
 const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => void listeners.delete(f);
 };
-const tell = () => {
-  setAmountsHidden(read());
-  listeners.forEach((f) => f());
-};
 
-export const hideChosen = () => localStorage.getItem(HIDE_KEY) === "1";
-export function chooseHide(on: boolean): void {
+export function hideAmounts(on: boolean): void {
   if (on) localStorage.setItem(HIDE_KEY, "1");
   else localStorage.removeItem(HIDE_KEY);
-  shown = false;
-  tell();
-}
-export function showAmounts(on: boolean): void {
-  shown = on;
-  tell();
+  setAmountsHidden(on);
+  listeners.forEach((f) => f());
 }
 
 export function useHidden(): { hidden: boolean } {

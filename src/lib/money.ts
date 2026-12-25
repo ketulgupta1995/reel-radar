@@ -96,6 +96,7 @@ export type Txn = {
 //   statement covers; "notbill:<payee>" not a monthly bill; "varies:<payee>" asked one payment at a time from `at` on; "setup:money" the first-time questions were answered.
 //   "target" what you want to have one day; "budget:home" the family home's part of a month; "home:<payee>" 1 for the family home,
 //   0 for you; "moved:<holding>:<YYYY-MM>" money put into an account from the bank (`at` = when; under 0 = taken out);
+//   "spend:from" spending is counted from `at` on (Start fresh);
 //   "about:<fact>" answers the suggestions need; "tip:<id>" 1 done, 2 later (`at` = until), 3 never.
 export type Value = { key: string; value: number; updatedAt: number; at?: number; batch?: string; prev?: number };
 // payee is normalized. `kind`/`saved` (additive): what its payments are, when it isn't plain spending.

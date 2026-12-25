@@ -154,13 +154,24 @@ export function balanceOf(data: MoneyData, kind: "bank" | "cash"): Balance | nul
   return { id: account.id, name: account.name, value: round(last.value + movesBetween(data, kind, last.at, data.now)), typed: last.value, at: last.at, daysOld: daysFrom(dateOf(last.at), data.today) };
 }
 
+// ---------------- Counting spending from a day ----------------
+
+// Set by Start fresh, `at` = the start of that day. The payments before it are deleted, so what the balances did before it
+// says nothing about spending. The balances themselves stay.
+export const FRESH_KEY = "spend:from";
+export const countedFrom = (data: Pick<MoneyData, "settings">): number => entryOf(data.settings, FRESH_KEY)?.at ?? 0;
+// A month before the one Start fresh was pressed in: whatever is left of it says nothing about what was saved or what is
+// usual. That month itself is whole, since the payments kept are all of it so far.
+export const partMonth = (data: Pick<MoneyData, "settings">, month: string) => countedFrom(data) > 0 && month < monthOf(dateOf(countedFrom(data)));
+const countedBalances = (data: MoneyData) => (spendAccount(data.savings, "bank")?.balances ?? []).filter((b) => b.at >= countedFrom(data));
+
 export type Unrecorded = { accountId: string; from: number; to: number; should: number; really: number; missing: number };
 
 // Between two typed balances: what the later one should have been from the payments here, and what's missing. It looks
 // back to the first balance of this stretch of money, so typing again doesn't hide a gap nobody has explained.
 export function unrecorded(data: MoneyData): Unrecorded | null {
   const account = spendAccount(data.savings, "bank");
-  const list = account?.balances ?? [];
+  const list = countedBalances(data);
   const last = list.at(-1);
   if (!account || !last || list.length < 2) return null;
   const before = list.slice(0, -1);
@@ -177,7 +188,7 @@ const gapsKept = new WeakMap<MoneyData, Gap[]>();
 export function gaps(data: MoneyData): Gap[] {
   const had = gapsKept.get(data);
   if (had) return had;
-  const list = spendAccount(data.savings, "bank")?.balances ?? [];
+  const list = countedBalances(data);
   const income = valueOf(data.settings, "income") ?? Infinity;
   const out = list.slice(1).map((b, i): Gap => {
     const a = list[i];
@@ -252,7 +263,7 @@ export function billsToCome(data: MoneyData, from: string, until: string): BillR
     const list = recurringChecklist(recurring, m, ticks, data.txns);
     for (const row of [...list.expense.rows, ...list.saving.rows]) {
       const date = `${m}-${String(row.day).padStart(2, "0")}`;
-      if (row.state.paid || date >= until || (m < monthOf(data.today) && date < from)) continue;
+      if (row.state.paid || date >= until || dayMs(date) < countedFrom(data) || (m < monthOf(data.today) && date < from)) continue;
       out.push({ item: row.item, date, ...billGuess(data, row.item, m) });
     }
   }
@@ -509,7 +520,7 @@ export function usualBy(data: MoneyData, month: string, day: number): Usual | nu
   const left: string[] = [];
   for (let n = 1; n <= 12 && months.length < 3; n++) {
     const m = shiftMonth(month, -n);
-    if (!data.txns.some((t) => monthOf(t.date) === m && spentOf(t))) continue;
+    if (partMonth(data, m) || !data.txns.some((t) => monthOf(t.date) === m && spentOf(t))) continue;
     if (monthGaps(data, m, from).length) left.push(m);
     else months.push(m);
   }

@@ -144,7 +144,7 @@ const daysAgo = (date: string, today: string) => {
 // The month that just ended, once its last days are known.
 function LastMonth({ data }: { data: MoneyData }) {
   const p = monthPlan(data, shiftMonth(monthOf(data.today), -1));
-  if (!p.spent || !p.salary) return null;
+  if (!p.spent || !p.salary || p.part) return null;
   const met = p.goal ? p.saved >= p.goal : null;
   return (
     <Card title={`Your ${monthName(p.month)}`} right={met !== null && <span className={`text-sm font-bold ${met ? "text-emerald-300" : "text-gold"}`}>{met ? "Goal met" : `${rs(p.goal! - p.saved)} under your goal`}</span>}>

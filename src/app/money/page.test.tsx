@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { SALARY_BANK, TODAY, VALUES, asLaptop, button, card, endPage, meera, openPage, savedSavings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
 import { at, bank, big, bill, pay, upi, val } from "@/test/money";
-import { chooseHide } from "./useMoney";
+import { hideAmounts } from "./useMoney";
 import NowPage from "./page";
 import PaymentsPage from "./payments/page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money" }));
 afterEach(() => {
-  chooseHide(false);
+  hideAmounts(false);
   endPage();
 });
 
@@ -176,16 +176,19 @@ describe("Now", () => {
     expect(line("2026-12-24", "2026-12-15", [held("2026-11", 1000)])).toBe("Your December check-in is waitingEvery account, about 3 minutes2 numbers");
   });
 
-  it("hides amounts until tapped", () => {
-    chooseHide(true);
+  it("hides and shows amounts from its own button, and remembers it", () => {
     seedMoney();
-    openPage(<NowPage />);
+    const { unmount } = openPage(<NowPage />);
+    expect(card("December").getByText("₹80,000")).toBeTruthy();
+    fireEvent.click(button("Hide amounts"));
     expect(card("December").getAllByText("₹•••").length).toBeGreaterThan(0);
+    expect(screen.queryByText("₹80,000")).toBeNull();
+    unmount();
+    openPage(<NowPage />);
     expect(screen.queryByText("₹80,000")).toBeNull();
     fireEvent.click(button("Show amounts"));
     expect(card("December").getByText("₹80,000")).toBeTruthy();
-    fireEvent.click(button("Hide amounts"));
-    expect(screen.queryByText("₹80,000")).toBeNull();
+    expect(localStorage.getItem("reel-radar-money-hide")).toBeNull();
   });
 });
 
@@ -234,6 +237,51 @@ describe("the first time", () => {
     fireEvent.click(button("Open Money"));
     expect(savedValue("setup:money")).toBe(1);
     expect(savedSavings().holdings).toEqual([]);
+  });
+});
+
+describe("adding a payment on a laptop", () => {
+  const open = () => {
+    asLaptop();
+    openPage(<NowPage />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a payment" })[0]);
+    return within(screen.getByRole("dialog", { name: "Add a payment" }));
+  };
+  const put = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
+
+  it("is a form with everything in view, and Enter saves", () => {
+    seedMoney({ people: [meera] });
+    const s = open();
+    const amount = s.getByLabelText("Amount") as HTMLInputElement;
+    expect(document.activeElement).toBe(amount);
+    expect(s.queryByRole("button", { name: "Delete a digit" })).toBeNull();
+    expect(s.queryByRole("button", { name: "More" })).toBeNull();
+    fireEvent.submit(amount.form!); // nothing typed yet
+    expect(savedTxns()).toEqual([]);
+    put(amount, "₹1,250.50");
+    put(amount, "12x");
+    expect(amount.value).toBe("1250.50");
+    put(s.getByLabelText("Paid to"), "Corner Shop");
+    put(s.getByLabelText("Note"), "lamp");
+    fireEvent.click(s.getByRole("button", { name: "Shopping" }));
+    fireEvent.submit(amount.form!);
+    expect(savedTxns()).toMatchObject([{ payee: "Corner Shop", amount: 1250.5, category: "shopping", note: "lamp", source: "cash", kind: "spend", date: TODAY }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("records money paid back, and keeps what was typed after Can I afford it?", () => {
+    seedMoney({ people: [meera] });
+    const s = open();
+    put(s.getByLabelText("Amount"), "500");
+    fireEvent.click(s.getByRole("button", { name: "Can I afford it?" }));
+    fireEvent.click(button("Change"));
+    const back = within(screen.getByRole("dialog", { name: "Add a payment" }));
+    expect((back.getByLabelText("Amount") as HTMLInputElement).value).toBe("500");
+    fireEvent.click(back.getByRole("button", { name: "Paid back" }));
+    expect(back.queryByRole("group", { name: "Category" })).toBeNull();
+    expect(back.getByRole("group", { name: "Paid back to" })).toBeTruthy();
+    fireEvent.click(back.getByRole("button", { name: "Save ₹500" }));
+    expect(savedTxns()).toMatchObject([{ kind: "settlement", personId: "meera", amount: 500 }]);
   });
 });
 

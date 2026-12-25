@@ -1,5 +1,5 @@
 import { ME, normalizeName, reviewQueue, valueOf, type CategoryId, type Txn } from "@/lib/money";
-import { addDays, balanceOf, keptRows, lastPaid, monthFlow, owedTo, period, priceChanges, round, statementGaps, sum, unrecorded, usualBy, whyChanged, type Entry, type MoneyData, type PriceChange, type Source, type Unrecorded } from "@/lib/moneyNow";
+import { addDays, balanceOf, keptRows, lastPaid, monthFlow, owedTo, partMonth, period, priceChanges, round, statementGaps, sum, unrecorded, usualBy, whyChanged, type Entry, type MoneyData, type PriceChange, type Source, type Unrecorded } from "@/lib/moneyNow";
 import { stillFree } from "@/lib/moneyPlan";
 import { daysInMonth, monthOf, recurringActiveIn, shiftMonth, termEnd } from "@/lib/savingsMath";
 
@@ -152,5 +152,5 @@ export function monthEnd(data: MoneyData, month: string): MonthEnd {
     }),
     ...(up ? [{ id: `category:${up.id}`, kind: "category" as const, category: up.id, diff: up.diff }] : []),
   ];
-  return { month, saved: flow.income ? round(flow.income - flow.spent) : null, goal: valueOf(data.settings, "goal"), spent: flow.spent, changed: changed.slice(0, 3), watch };
+  return { month, saved: flow.income && !partMonth(data, month) ? round(flow.income - flow.spent) : null, goal: valueOf(data.settings, "goal"), spent: flow.spent, changed: changed.slice(0, 3), watch };
 }

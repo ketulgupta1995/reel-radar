@@ -43,7 +43,7 @@ export function monthlyNeed(data: MoneyData): number {
   const now = monthOf(data.today);
   const { budget } = monthPlan(data, now);
   if (budget) return budget;
-  const past = [1, 2, 3].map((n) => monthPlan(data, shiftMonth(now, -n)).spent).filter((n) => n > 0);
+  const past = [1, 2, 3].map((n) => monthPlan(data, shiftMonth(now, -n))).filter((p) => p.spent > 0 && !p.part).map((p) => p.spent);
   return past.length ? round(sum(past, (n) => n) / past.length) : 0;
 }
 

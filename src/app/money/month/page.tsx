@@ -102,7 +102,8 @@ function Spent({ data, plan, laptop }: { data: MoneyData; plan: MonthPlan; lapto
       <Card label="Who it was for">
         <ul className={laptop ? `grid gap-8 ${none > 0 ? "grid-cols-3" : "grid-cols-2"}` : "space-y-4"}>
           {SIDES.map(({ id, label, color }) => {
-            const { spent, budget: most } = plan[id];
+            const { spent } = plan[id];
+            const most = plan.part ? undefined : plan[id].budget;
             const rest = most === undefined ? null : most - spent;
             return <Side key={id} color={color} label={label} spent={spent} max={most ?? top} sub={rest === null ? "" : rest < 0 ? `${rs(-rest)} over ${rs(most!)}` : `${rs(rest)} left of ${rs(most!)}`} late={rest !== null && rest < 0} />;
           })}

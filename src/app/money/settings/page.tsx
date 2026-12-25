@@ -12,9 +12,10 @@ import { DEFAULT_TAX_SLAB, setInflation, setTaxSlab } from "@/lib/savings";
 import { logout } from "@/components/LogoutButton";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { AmountField, Btn, Card, Confirm, Field, LOOK, Muted, Row, Rows, SelectField, Switch } from "../ui";
-import { chooseHide, hideChosen, useMoney } from "../useMoney";
+import { useMoney } from "../useMoney";
 import { ordinal, rs, worded } from "../format";
 import { categoryName } from "../words";
+import { StartFresh } from "./StartFresh";
 
 type Part = { data: MoneyData; reload: () => void };
 const SLABS = [0, 5, 10, 15, 20, 25, 30];
@@ -32,7 +33,6 @@ export default function MoneySettingsPage() {
         <Taxes {...p} />
         <Family {...p} />
         <Learned {...p} />
-        <Privacy reload={reload} />
         <Reminders />
         <YourData reload={reload} />
       </div>
@@ -174,12 +174,6 @@ function Learned({ data, reload }: Part) {
   );
 }
 
-function Privacy({ reload }: { reload: () => void }) {
-  const [on, setOn] = useState(false);
-  useEffect(() => setOn(hideChosen()), []);
-  return <Card title="Privacy"><Switch label="Hide amounts until tapped" note="For when others can see your screen" on={on} onChange={(v) => { chooseHide(v); setOn(v); reload(); }} /></Card>;
-}
-
 const ASKS: { id: keyof MoneyAsks; label: string; note?: string }[] = [
   { id: "statements", label: "Import statements", note: "On the 1st" },
   { id: "balance", label: "Type your bank balance", note: "Every Sunday" },
@@ -259,6 +253,7 @@ function YourData({ reload }: { reload: () => void }) {
         Restore a backup
         <input aria-label="Backup file" type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
+      <StartFresh onDone={(words) => { setSaid(words); reload(); }} />
       <Muted>Restoring adds to what’s here; nothing is deleted. The files aren’t encrypted, so keep them somewhere safe.</Muted>
       {busy ? <Muted>Deleting…</Muted> : <Confirm question="Delete every payment, account, bill, limit and family member, on all your devices? This can’t be undone. Download a backup first." yes="Delete everything" onYes={() => void wipe()}>Delete all money data</Confirm>}
       {said && <p role="status" className="text-sm">{said}</p>}

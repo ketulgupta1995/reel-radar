@@ -1,11 +1,12 @@
 "use client";
 
-import { ME, addTxn, deleteTxn, entryOf, loadAllTxns, loadSettings, monthOf, normalizeName, putValues, replaceTxns, shiftMonth, updateTxn, valueOf, type Txn, type Value } from "@/lib/money";
-import { CASH_ID, loadSavings, saveBalance, saveHolding, saveSnapshots, setKept, setSpendAccount, type SavingsDoc } from "@/lib/savings";
+import { ME, addTxn, deleteTxn, entryOf, loadAllTxns, loadSettings, monthKey, monthOf, normalizeName, putValues, replaceTxns, shiftMonth, syncMoney, updateTxn, valueOf, type Txn, type Value } from "@/lib/money";
+import { CASH_ID, loadSavings, saveBalance, saveHolding, saveSnapshots, setKept, setSpendAccount, syncSavings, type SavingsDoc } from "@/lib/savings";
 import { daysInMonth, withFdValues } from "@/lib/savingsMath";
+import { flush } from "@/lib/sync";
 import { getTodayDate, toDateString } from "@/lib/todos";
 import { ABOUT, ANSWER, LATER_DAYS, type About, type Answer, type TipId } from "@/lib/moneyTips";
-import { gaps, joinTyped, period, shareKept, spendAccount, txnMs, unrecorded, withBalance, type MoneyData } from "@/lib/moneyNow";
+import { FRESH_KEY, dayMs, gaps, joinTyped, period, shareKept, spendAccount, txnMs, unrecorded, withBalance, type MoneyData } from "@/lib/moneyNow";
 
 // What the Money screens do that touches more than one record. Each action reads the latest copy, makes its change with
 // the helpers in money.ts and savings.ts (which save and queue the sync), and leaves the screen to reload.
@@ -137,6 +138,31 @@ export function undoImport(batch: string): number {
   const covered = loadSettings().values.filter((v) => v.batch === batch);
   if (covered.length) putValues(covered.map((v) => (v.prev ? { key: v.key, value: v.prev } : { key: v.key, value: null })));
   return gone.length;
+}
+
+// ---------------- Start fresh ----------------
+
+// When a payment was added: its import says, else its last change (all there is for a typed one).
+const addedAt = (t: Txn) => Number(t.batch?.split(":").at(-1)) || t.updatedAt;
+export const freshSplit = (data: MoneyData): { go: Txn[]; stay: Txn[] } => {
+  const start = dayMs(data.today);
+  const old = (t: Txn) => addedAt(t) < start && t.date < data.today;
+  return { go: data.txns.filter(old), stay: data.txns.filter((t) => !old(t)) };
+};
+
+// Get the latest of everything, so what is offered for deleting is all there is. False when offline.
+export const readyForFresh = async (): Promise<boolean> => (await syncMoney(true)) !== null && (await syncSavings(true)) !== null;
+
+// Delete these payments; the ones left are this month so far, and unrecorded spending is looked for from today on. Balances, accounts, bills and what was learned stay. What older
+// imports covered is forgotten, so their statements can be imported again.
+export async function startFresh(ids: Set<string>): Promise<void> {
+  const { today, settings, txns } = loadMoneyData();
+  const start = dayMs(today);
+  const gone = txns.filter((t) => ids.has(t.id));
+  replaceTxns([], gone);
+  const covers = settings.values.filter((v) => v.key.startsWith("cover:") && (Number(v.batch?.split(":").at(-1)) || v.updatedAt) < start);
+  putValues([...covers.map((v) => ({ key: v.key, value: null })), { key: FRESH_KEY, value: 1, at: start }]);
+  await flush(["money-settings", ...new Set(gone.map((t) => monthKey(monthOf(t.date))))]);
 }
 
 export const notABill = (payee: string): void => void putValues([{ key: `notbill:${normalizeName(payee)}`, value: 1 }]);

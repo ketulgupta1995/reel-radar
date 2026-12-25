@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ME, addAlias, addTxn, categorize, peopleOf, type CategoryId, type Txn } from "@/lib/money";
 import { loadMoneyData } from "@/lib/moneyActions";
 import type { MoneyData } from "@/lib/moneyNow";
@@ -9,8 +9,8 @@ import { repeats } from "@/lib/moneySpend";
 import { Afford } from "./Afford";
 import { MoneyIcon } from "./MoneyIcon";
 import { Sheet } from "./Sheet";
-import { Btn, Chips, Field, Muted, Pick } from "./ui";
-import { moneyChanged } from "./useMoney";
+import { Btn, Chips, Field, LOOK, Muted, Pick } from "./ui";
+import { moneyChanged, useLaptop } from "./useMoney";
 import { day, inr, monthName, rs } from "./format";
 import { APP, CategoryTiles, WhoFor, firstName, nameOf } from "./words";
 import { WHATS, asKind, type What } from "./kinds";
@@ -19,10 +19,13 @@ const PAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "back"];
 const AMOUNT = /^\d{0,7}(\.\d{0,2})?$/;
 type Source = Exclude<Txn["source"], "manual">;
 
-// A number pad, a category and Save, with "Can I afford it?" beside it. Digits typed on a keyboard work too.
+// A phone gets a number pad, a category and Save, with the rest folded away. A laptop gets a wide form with a box to type
+// the amount in, everything in view, and Enter to save. Both have "Can I afford it?". Digits typed outside a box work too.
 // `start` fills it in for a payment found later: `time` puts it before the balance that showed it was missing.
 export type Start = { amount?: number; date?: string; time?: string; what?: What; source?: "gpay" | "paytm" };
 export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData; start?: Start; onSaved: () => void; onClose: () => void }) {
+  const laptop = useLaptop();
+  const form = useId();
   const people = peopleOf(data.settings);
   const family = people.filter((p) => p.id !== ME);
   const [thinking, setThinking] = useState(false);
@@ -72,6 +75,78 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
 
   if (thinking) return <Afford data={data} amount={amount} name={payee.trim()} onChange={() => setThinking(false)} onSaved={onSaved} onClose={onClose} />;
 
+  const againButtons = again.length > 0 && (
+    <div role="group" aria-label="Again?" className="flex gap-2">
+      {again.map((r) => (
+        <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); if (r.source !== "manual") setSource(r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
+          <span className="truncate">{r.payee}</span> <span className="shrink-0">{rs(r.amount)}</span>
+        </button>
+      ))}
+    </div>
+  );
+  const picks = (
+    <div className="grid grid-cols-2 gap-2">
+      <Pick label="Paid with" icon="cash" value={source} shown={source === "cash" ? "Cash" : APP[source]} onPick={(v) => setSource(v as Source)}>
+        <option value="cash">Cash</option>
+        <option value="gpay">Google Pay</option>
+        <option value="paytm">Paytm</option>
+      </Pick>
+      <Pick label="Date" icon="calendar" date max={data.today} value={date} shown={date === data.today ? "Today" : day(date)} onPick={(v) => setDate(v && v <= data.today ? v : data.today)} />
+    </div>
+  );
+  const whatChips = <Chips label="What it was" value={what} onChange={setWhat} options={family.length ? WHATS : WHATS.filter((w) => w.id !== "settlement")} />;
+  const whoChips = family.length > 0 && <Chips label={settling ? "Paid back to" : "Paid by"} value={to} onChange={setWhose} options={(settling ? family : people).map((p) => ({ id: p.id, label: firstName(p) }))} />;
+  const hint = <Muted>{source === "cash" ? "Paid by app? You can skip it: the next import brings it in." : "The next import would bring this in by itself. If you add it now, the import won’t count it twice."}</Muted>;
+  const leaves = effect(data, amount, what);
+
+  if (laptop) {
+    const typed = (v: string) => {
+      const next = v.replace(/[₹,\s]/g, "").replace(/^0+(?=\d)/, "");
+      if (AMOUNT.test(next)) setDigits(next);
+    };
+    const submit = (e: FormEvent) => {
+      e.preventDefault();
+      if (ready) save();
+    };
+    return (
+      <Sheet
+        title="Add a payment"
+        wide
+        onClose={onClose}
+        footer={
+          <div className="flex items-center justify-end gap-2.5">
+            <p className="mr-auto text-[13px] text-bf-muted">Enter saves, Esc closes</p>
+            <Btn disabled={!amount} onClick={() => setThinking(true)}>Can I afford it?</Btn>
+            <button type="submit" form={form} disabled={!ready} className={`${LOOK.main} min-w-[180px]`}>Save {amount > 0 ? inr(amount) : ""}</button>
+          </div>
+        }
+      >
+        <form id={form} onSubmit={submit} className="grid grid-cols-2 items-start gap-8 pt-1">
+          <div className="min-w-0 space-y-4">
+            <div className="space-y-2">
+              <label className="flex items-center gap-1 rounded-2xl border border-bf-line/60 bg-bf-s2 px-4 py-3 text-[44px] font-black leading-none tracking-tight [font-stretch:112%] focus-within:border-gold">
+                <span aria-hidden className="text-bf-muted">₹</span>
+                <input autoFocus aria-label="Amount" inputMode="decimal" autoComplete="off" placeholder="0" value={digits} onChange={(e) => typed(e.target.value)} className="w-full min-w-0 bg-transparent tabular-nums text-bf-ink outline-none placeholder:text-bf-muted/60" />
+              </label>
+              <p role="status" className="min-h-[20px] text-sm text-bf-muted">{leaves}</p>
+            </div>
+            {againButtons}
+            <Field label="Paid to" value={payee} maxLength={120} onChange={setPayee} />
+            {picks}
+            <Field label="Note" value={note} maxLength={300} onChange={setNote} />
+            {hint}
+          </div>
+          <div className="min-w-0 space-y-4">
+            {whatChips}
+            {spending && <WhoFor home={home} onChange={setForHome} />}
+            {!settling && <CategoryTiles value={category} onChange={setPicked} all onMore={() => {}} />}
+            {whoChips && <div className="space-y-2"><p className="text-[13px] text-bf-muted">{settling ? "Paid back to" : "Paid by"}</p>{whoChips}</div>}
+          </div>
+        </form>
+      </Sheet>
+    );
+  }
+
   const footer = (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2.5">
       <Btn disabled={!amount} onClick={() => setThinking(true)}>Can I afford it?</Btn>
@@ -85,36 +160,21 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
           ₹{(digits.split(".")[0] ? Number(digits.split(".")[0]) : 0).toLocaleString("en-IN")}
           {digits.includes(".") && `.${digits.split(".")[1]}`}
         </p>
-        <p role="status" className="min-h-[20px] text-center text-sm text-bf-muted">{effect(data, amount, what)}</p>
-        {again.length > 0 && (
-          <div role="group" aria-label="Again?" className="flex gap-2">
-            {again.map((r) => (
-              <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); if (r.source !== "manual") setSource(r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
-                <span className="truncate">{r.payee}</span> <span className="shrink-0">{rs(r.amount)}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        <p role="status" className="min-h-[20px] text-center text-sm text-bf-muted">{leaves}</p>
+        {againButtons}
         {spending && <WhoFor home={home} onChange={setForHome} />}
         {!settling && <CategoryTiles value={category} onChange={(c) => { setPicked(c); setAll(false); }} all={all} onMore={() => setAll(true)} />}
-        <div className="grid grid-cols-2 gap-2">
-          <Pick label="Paid with" icon="cash" value={source} shown={source === "cash" ? "Cash" : APP[source]} onPick={(v) => setSource(v as Source)}>
-            <option value="cash">Cash</option>
-            <option value="gpay">Google Pay</option>
-            <option value="paytm">Paytm</option>
-          </Pick>
-          <Pick label="Date" icon="calendar" date max={data.today} value={date} shown={date === data.today ? "Today" : day(date)} onPick={(v) => setDate(v && v <= data.today ? v : data.today)} />
-        </div>
+        {picks}
         <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="flex min-h-[44px] w-full items-center justify-center text-sm font-bold text-bf-muted hover:text-gold">
           <span className="truncate">{more ? "Back to the keypad" : [payee.trim(), whose !== ME && nameOf(people, to), what !== "spend" && WHATS.find((w) => w.id === what)!.label, note.trim()].filter(Boolean).join(", ") || "Add who, a name or a note"}</span>
         </button>
         {more ? (
           <div className="space-y-4">
             <Field label="Paid to" value={payee} maxLength={120} onChange={setPayee} />
-            <Chips label="What it was" value={what} onChange={setWhat} options={family.length ? WHATS : WHATS.filter((w) => w.id !== "settlement")} />
-            {family.length > 0 && <Chips label={settling ? "Paid back to" : "Paid by"} value={to} onChange={setWhose} options={(settling ? family : people).map((p) => ({ id: p.id, label: firstName(p) }))} />}
+            {whatChips}
+            {whoChips}
             <Field label="Note" value={note} maxLength={300} onChange={setNote} />
-            <Muted>{source === "cash" ? "Paid by app? You can skip it: the next import brings it in." : "The next import would bring this in by itself. If you add it now, the import won’t count it twice."}</Muted>
+            {hint}
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-2">

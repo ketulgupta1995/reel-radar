@@ -8,7 +8,7 @@ import { MoneyIcon } from "./MoneyIcon";
 import { CheckInLine, NoBalance, ThisMonth, Wealth, WorthDoing } from "./NowParts";
 import { MoneyShell } from "./shared";
 import { Btn } from "./ui";
-import { hideChosen, showAmounts, useMoney } from "./useMoney";
+import { hideAmounts, useMoney } from "./useMoney";
 import { longDay } from "./format";
 
 // Now: everything you have and where it is heading, what this month can still spend, and what is worth doing.
@@ -25,7 +25,7 @@ export default function NowPage() {
       kicker={longDay(data.today)}
       right={
         <>
-          {hideChosen() && <Btn onClick={() => showAmounts(hidden)} label={hidden ? "Show amounts" : "Hide amounts"}><MoneyIcon name="eye" size={18} /> {hidden ? "Show" : "Hide"}</Btn>}
+          <Btn onClick={() => hideAmounts(!hidden)} label={hidden ? "Show amounts" : "Hide amounts"}><MoneyIcon name={hidden ? "eye" : "eyeOff"} size={18} /> {hidden ? "Show" : "Hide"}</Btn>
           <span className="hidden lg:block [&>a]:min-h-[48px]"><Btn href="/money/check-in">Check in</Btn></span>
           <AddButton />
         </>
