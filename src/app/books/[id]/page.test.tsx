@@ -1023,7 +1023,7 @@ describe("Keeping the screen on", () => {
     delete navigator.wakeLock;
   });
 
-  it("Car mode: keeps the screen on while open, four large controls, Mark for later leaves a pause mark and keeps playing", async () => {
+  it("Car mode: keeps the screen on while open, large controls, Mark for later leaves a pause mark and keeps playing", async () => {
     const locks: ReturnType<typeof sentinel>[] = [];
     const request = vi.fn(async () => locks[locks.push(sentinel()) - 1]);
     Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
@@ -1052,6 +1052,43 @@ describe("Keeping the screen on", () => {
     await tap("Exit");
     expect(screen.queryByRole("dialog", { name: "Car mode" })).toBeNull();
     await waitFor(() => expect(locks.at(-1)!.release).toHaveBeenCalled());
+  });
+
+  it("Car mode: speed, sleep timer, louder voice, and chapters that keep playing with a way back", async () => {
+    await openUploaded({ chapters: [["One", ["First."]], ["Two", ["A.", "B.", "C.", "D.", "E.", "F.", "G.", "H."]]] });
+    await press("Car mode");
+    const car = screen.getByRole("dialog", { name: "Car mode" });
+    const button = (name: string) => within(car).getByRole("button", { name }) as HTMLButtonElement;
+    const tap = (name: string) =>
+      act(async () => {
+        fireEvent.click(button(name));
+        await tick();
+      });
+    await tap("Faster");
+    expect(within(car).getByRole("group", { name: "Speed" }).textContent).toContain("1.05×");
+    await tap("Slower");
+    await tap("Slower");
+    expect(within(car).getByRole("group", { name: "Speed" }).textContent).toContain("0.95×");
+
+    await tap("Sleep timer: Off");
+    await tap("Sleep timer: 15 min");
+    await tap("Sleep timer: 30 min");
+    await tap("Sleep timer: Chapter end");
+    expect(button("Sleep timer: Off")).toBeTruthy();
+
+    await tap("Louder voice");
+    expect(button("Louder voice").getAttribute("aria-pressed")).toBe("true");
+
+    expect(button("Previous chapter").disabled).toBe(true);
+    await tap("Play");
+    await finishSpeaking(); // "One"
+    await tap("Next chapter");
+    await waitFor(() => expect(said().at(-1)).toBe("Two"));
+    expect(button("Pause")).toBeTruthy();
+    expect(button("Next chapter").disabled).toBe(true);
+    await tap("Go back to where I was");
+    await waitFor(() => expect(said().at(-1)).toBe("First."));
+    expect(button("Pause")).toBeTruthy();
   });
 
   it("holds a screen lock only while playing, and asks again when the page comes back", async () => {

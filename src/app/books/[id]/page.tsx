@@ -40,7 +40,7 @@ import { Recording, searchRecordings } from "@/lib/books/librivox";
 import type { ParsedBook } from "@/lib/books/epub";
 import { paragraphsOf, pausesOf } from "@/lib/books/paragraphs";
 import { usePlayer } from "@/lib/books/usePlayer";
-import { type Place, nextRate, skipPlace } from "@/lib/books/player";
+import { type Place, nextRate, skipPlace, stepRate } from "@/lib/books/player";
 import { type RecentPlace, addRecent, isNear, loadRecent, saveRecent } from "@/lib/books/recentPlaces";
 import { DEFAULT_TRACK, type TrackAction, type TrackButtons, loadTrackButtons, saveTrackButtons } from "@/lib/books/trackButtons";
 import { articleQueue, nextInQueue } from "@/lib/books/articleQueue";
@@ -57,7 +57,7 @@ import { MarksScreen, PANEL_KEY, SORT_CONTEXT, useWide } from "./MarksScreen";
 import { MiniPlayer, useMiniPlayer } from "./MiniPlayer";
 import { CarMode } from "./CarMode";
 import { PictureScreen, PictureView, usePictures } from "./Pictures";
-import { MoreControls, PlayerBar } from "./PlayerBar";
+import { MoreControls, PlayerBar, sleepValue } from "./PlayerBar";
 import { SentenceActions } from "./SentenceActions";
 import { DisplaySettings, Finder, ListenMode, RecordingSection, SayItLike, VoiceSettings } from "./Settings";
 import { ClutterSwitch, RecentPlaces, TrackButtonSettings } from "./ListenSettings";
@@ -70,6 +70,7 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
 export const BREAK_MS = 10 * 60_000;
 export const CONTEXT_BACK = 3;
 const JUMPS_TOGETHER_MS = 10_000; // jumps this close together are one: only the place before the first is kept
+const CAR_SLEEPS = ["", "15", "30", "chapter"]; // what Car mode's sleep button goes through
 const FADE_MS = 10_000; // the sleep timer fades the voice out over its last seconds
 const HINT_KEY = "books-keys-hint-v1"; // "0" once the laptop's key hint is dismissed
 import { useWakeLock } from "@/lib/useWakeLock";
@@ -681,6 +682,12 @@ export default function BookPage() {
     setChapter(next);
     window.scrollTo?.({ top: 0 });
   };
+  // Car mode's chapter buttons: playing carries on in the new chapter.
+  const carChapter = (next: number) => {
+    const to = { chapter: next, sentence: 0 };
+    keepPlace(to);
+    moveTo(to, latest.current.status === "playing");
+  };
   const find = async () => {
     if (!book) return;
     setFinder({ state: "loading", found: [], error: "" });
@@ -894,16 +901,25 @@ export default function BookPage() {
         )}
         {book && carOpen && (
           <CarMode
-            title={book.title}
             chapter={book.chapters[chapter]?.title ?? ""}
+            timeLeft={left ? formatLeft(left.chapter) : ""}
             sentence={sentences[state.index] ?? ""}
             playing={playing}
             step={step}
+            rate={player.rate}
+            sleep={sleepLabel ?? "Off"}
+            loud={player.prefs.loud}
             onPlay={startPlaying}
             onPause={player.pause}
             onBack={() => skip(-step)}
             onForward={() => skip(step)}
+            onRate={(by) => chooseRate(stepRate(player.rate, by))}
             onMark={markWithBeep}
+            onPrevious={chapter > 0 ? () => carChapter(chapter - 1) : undefined}
+            onNext={chapter < book.chapters.length - 1 ? () => carChapter(chapter + 1) : undefined}
+            onSleep={() => chooseSleep(CAR_SLEEPS[(CAR_SLEEPS.indexOf(sleepValue(sleep)) + 1) % CAR_SLEEPS.length])}
+            onLoud={() => player.choose({ loud: !player.prefs.loud })}
+            onReturn={done?.undoName === "Go back" ? done.undo : undefined}
             onExit={() => setCarOpen(false)}
           />
         )}

@@ -85,7 +85,7 @@ The voice that reads quoted speech, when a book has it switched on; the rest is 
 _Avoid_: Dual voice, second voice, separate voice
 
 **Car mode**:
-A screen of a few large controls for use while driving.
+A full screen of large controls for use while driving.
 _Avoid_: Drive mode, big-button mode
 
 **Mini player**:
