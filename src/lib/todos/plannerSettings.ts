@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { merge3, same } from "@/lib/syncDocs";
 import { SYNC_EVENT, markDirty, registerDocs } from "@/lib/sync";
 import type { Priority } from "@/lib/todos/todos";
-import type { PlannerEvent } from "@/lib/todos/plannerEvents";
+import { MAX_BEFORE, MAX_PREP, type DuePrep, type PlannerEvent, type PrepStep } from "@/lib/todos/plannerEvents";
 import { WATER_ID } from "@/lib/todos/reminders";
 import { cleanPlan, mergeEntries, planProblem, type GoalEntry, type GoalPlan } from "@/lib/todos/goals";
 
@@ -39,7 +39,7 @@ export type LogItemDef = { id: string; label: string; kind: "tick" | "number"; o
 export type LogSource = "piano";
 // A countdown event is kept as a logItems entry (see "Countdown events" below), so tabs from before events,
 // which rebuild the doc from its four lists, keep it when they merge.
-type EventEntry = LogItemDef & { event: { date: string; emoji?: string; yearly?: boolean } };
+type EventEntry = LogItemDef & { event: Omit<PlannerEvent, "id" | "name"> };
 export const EVENT_PREFIX = "event-";
 const isEventEntry = (i: LogItemDef): i is EventEntry => i.id.startsWith(EVENT_PREFIX);
 
@@ -613,25 +613,39 @@ export function useLogItems(): LogItemDef[] {
 
 // ---------------- Countdown events ----------------
 // Each event is a logItems entry `{ id: "event-<uuid>", label: name, kind: "tick", order: 0, removed: true,
-// event: { date, emoji?, yearly? } }`: removed, so tabs from before events never show it as a tile, and in
+// event: { date, emoji?, yearly?, prep? } }`: removed, so tabs from before events never show it as a tile, and in
 // a list older tabs already merge entry by entry. allLogItems() leaves these out.
 
 export const MAX_EVENTS = 50;
 export const MAX_EVENT_NAME = 40;
 const MAX_EMOJI = 8; // UTF-16 units: one emoji, flags and skin tones included
 
-const toEvent = (i: EventEntry): PlannerEvent => ({ id: i.id, name: i.label, date: i.event.date, ...(i.event.emoji ? { emoji: i.event.emoji } : {}), ...(i.event.yearly ? { yearly: true } : {}) });
+const toEvent = (i: EventEntry): PlannerEvent => ({ id: i.id, name: i.label, date: i.event.date, ...(i.event.emoji ? { emoji: i.event.emoji } : {}), ...(i.event.yearly ? { yearly: true } : {}), ...(i.event.prep?.length ? { prep: i.event.prep } : {}) });
+
+export const MAX_PREP_TEXT = 80;
+const realDay = (d: unknown): d is string => typeof d === "string" && DATE_RE.test(d) && !Number.isNaN(Date.parse(d));
+const cleanPrep = (raw: unknown): PrepStep[] =>
+  (Array.isArray(raw) ? raw : [])
+    .flatMap((r): PrepStep[] => {
+      const s = r as Partial<PrepStep> | null;
+      const text = typeof s?.text === "string" ? s.text.trim().replace(/\s+/g, " ").slice(0, MAX_PREP_TEXT) : "";
+      const before = wholeIn(s?.before, 0, MAX_BEFORE);
+      if (typeof s?.id !== "string" || !s.id || !text || before === undefined) return [];
+      return [{ id: s.id, text, before, ...(realDay(s.madeFor) ? { madeFor: s.madeFor } : {}) }];
+    })
+    .slice(0, MAX_PREP);
 
 // A well-formed event or null; backups are untrusted, so restore goes through this too.
 export function cleanEvent(raw: unknown): PlannerEvent | null {
   const e = raw as Partial<PlannerEvent> | null;
   const name = typeof e?.name === "string" ? e.name.trim().replace(/\s+/g, " ").slice(0, MAX_EVENT_NAME) : "";
-  if (typeof e?.id !== "string" || !e.id.startsWith(EVENT_PREFIX) || !name || typeof e.date !== "string" || !DATE_RE.test(e.date) || Number.isNaN(Date.parse(e.date))) return null;
+  if (typeof e?.id !== "string" || !e.id.startsWith(EVENT_PREFIX) || !name || !realDay(e.date)) return null;
   const emoji = typeof e.emoji === "string" ? e.emoji.trim().slice(0, MAX_EMOJI) : "";
-  return { id: e.id, name, date: e.date, ...(emoji ? { emoji } : {}), ...(e.yearly === true ? { yearly: true } : {}) };
+  const prep = cleanPrep(e.prep);
+  return { id: e.id, name, date: e.date, ...(emoji ? { emoji } : {}), ...(e.yearly === true ? { yearly: true } : {}), ...(prep.length ? { prep } : {}) };
 }
 
-const toEntry = (e: PlannerEvent): EventEntry => ({ id: e.id, label: e.name, kind: "tick", order: 0, removed: true, event: { date: e.date, ...(e.emoji ? { emoji: e.emoji } : {}), ...(e.yearly ? { yearly: true } : {}) } });
+const toEntry = (e: PlannerEvent): EventEntry => ({ id: e.id, label: e.name, kind: "tick", order: 0, removed: true, event: { date: e.date, ...(e.emoji ? { emoji: e.emoji } : {}), ...(e.yearly ? { yearly: true } : {}), ...(e.prep?.length ? { prep: e.prep } : {}) } });
 
 export const loadEvents = (): PlannerEvent[] =>
   typeof window === "undefined"
@@ -642,15 +656,25 @@ export const loadEvents = (): PlannerEvent[] =>
         .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 
 // Add or change an event. Returns why it couldn't, or null when it worked.
-export function saveEvent(input: { id?: string; name: string; date: string; emoji?: string; yearly?: boolean }): string | null {
+export function saveEvent(input: { id?: string; name: string; date: string; emoji?: string; yearly?: boolean; prep?: PrepStep[] }): string | null {
   const isNew = !input.id;
   if (isNew && loadEvents().length >= MAX_EVENTS) return `You can have up to ${MAX_EVENTS} events. Delete one first.`;
   if (!input.name.trim()) return "Give the event a name";
   const e = cleanEvent({ ...input, id: input.id ?? `${EVENT_PREFIX}${crypto.randomUUID()}` });
   if (!e) return "Pick a date";
-  if (!isNew && !loadEvents().some((x) => x.id === e.id)) return "That event is gone";
-  storeLogItems([toEntry(e)]);
+  const old = loadEvents().find((x) => x.id === e.id);
+  if (!isNew && !old) return "That event is gone";
+  // A step may have become a task while the form was open.
+  const prep = e.prep?.map((s) => ({ ...s, ...(old?.prep?.find((o) => o.id === s.id && o.madeFor) ?? {}), text: s.text, before: s.before }));
+  storeLogItems([toEntry({ ...e, prep })]);
   return null;
+}
+
+// Remember that these steps are tasks now, for the day their event falls.
+export function markPrepMade(made: DuePrep[]): void {
+  const at = new Map(made.map((m) => [m.step.id, m.date]));
+  const changed = loadEvents().filter((e) => e.prep?.some((s) => at.has(s.id)));
+  if (changed.length) storeLogItems(changed.map((e) => toEntry({ ...e, prep: e.prep!.map((s) => (at.has(s.id) ? { ...s, madeFor: at.get(s.id)! } : s)) })));
 }
 
 export function deleteEvent(id: string): void {

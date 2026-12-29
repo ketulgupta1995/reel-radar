@@ -121,6 +121,27 @@ describe("ListsPage", () => {
     expect(screen.queryByText(/Done \(/)).toBeNull();
   });
 
+  it("unticks a whole list to use it again, with an Undo", async () => {
+    routeFetch();
+    const list = addList("Packing", "✈️");
+    for (const t of ["Socks", "Charger", "Passport"]) addItem(list.id, t);
+    render(<ListsPage />);
+    const order = () => loadItems(list.id).filter((i) => !i.done).map((i) => i.text);
+    await screen.findByText("Socks");
+    const before = order();
+    for (const t of ["Charger", "Socks"]) fireEvent.click(screen.getByLabelText(`Mark “${t}” done`));
+    fireEvent.click(screen.getByText("Untick all"));
+    expect(order()).toEqual(before);
+    fireEvent.click(screen.getByText("Undo"));
+    expect(order()).toEqual(["Passport"]);
+    expect(loadItems(list.id).filter((i) => i.done).every((i) => i.doneAt)).toBe(true);
+    expect(screen.queryByText("Undo")).toBeNull();
+
+    fireEvent.click(screen.getByText("Untick all"));
+    fireEvent.click(screen.getByLabelText("Mark “Socks” done")); // in use again: too late to undo
+    expect(screen.queryByText("Undo")).toBeNull();
+  });
+
   it("edits an item's details, pins it, moves it and adds it to today's tasks", async () => {
     routeFetch();
     const wish = addList("Wishlist");

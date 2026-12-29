@@ -28,6 +28,7 @@ AddBox (with a mic, `useVoice`: the browser's SpeechRecognition, button only whe
 Schedule (the hour-by-hour Timeline with its Done lane, shown instead of the line by ⋯ › Hour by hour; Google Calendar events as read-only grey blocks, all-day ones as chips above; Today makes each timed event on today or a later day a task once the day has synced (`importCalendarEvents`, id `cal:<event id>`, the day log's `calImported` keeps a deleted or moved one from coming back) and hides the grey block of an event that is a task on the day),
 CalendarLink (Settings › Google Calendar: paste the secret iCal address; useCalendarEvents(date) loads the day's events, cached an hour per day in memory and localStorage `reel-radar-calendar-cache` (this device, not synced) and read again hourly while open; CalendarSync is the Sync now button under both connections, `syncCalendarNow` one read of today),
 GoogleConnect (the same screen's Sign in with Google: OAuth keys, Connect, calendar ticks, and a tag per ticked calendar that its events' new tasks get),
+Year (Calendar › Year: twelve small months with their dates, long weekends),
 WeekCalendar (the laptop's left column: a month, or the week as seven day columns),
 Tools (DayTools, behind ⋯: Auto-plan, templates, reminders, the hour view, Clear completed; filters),
 Calendar (week: day cards on a phone, columns with the To do strip on a laptop; month),
@@ -59,6 +60,9 @@ The old sub-pages (/todos/stats, lists, review, goals, search) and /planner-next
 
 ## Logic (`src/lib/todos/`)
 
+- **eventPrep.ts**: an event's "get ready" steps as tasks ("use client")
+- **holidays.ts**: India's public holidays by year, and the long weekends they make (pure)
+- **yearView.ts**: what Calendar › Year marks (pure)
 - **calendarIcs.ts**: Google Calendar import (pure): parseIcs reads an iCal feed, eventsOn lists a day's events in the viewer's zone (repeats, EXDATE, moved occurrences, time zones), calendarLinkOk accepts only a Google secret iCal address, dayBounds
 - **googleCalendar.ts**: Google Calendar through OAuth (no Node imports): authUrl, exchangeCode, revoke, access tokens kept per instance, listCalendars, toCalEvents/googleEventsOn (cancelled, declined and workingLocation left out; untitled = "Busy"; an event on two ticked calendars once, with the first one's tag; a timed event carries its calendar's `tag`, which `importCalendarEvents` puts on the new task)
 - **googleCalendarDoc.ts**: The encrypted `google-calendar` doc {clientId, clientSecret, refreshToken?, calendars?, tags? (calendar id → planner tag id)} (server only), read fresh each request

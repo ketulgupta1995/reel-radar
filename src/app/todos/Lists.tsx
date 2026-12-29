@@ -21,9 +21,11 @@ import {
   planItem,
   reorderItems,
   reorderLists,
+  retick,
   searchItems,
   syncLists,
   toggleItem,
+  untickAll,
   totalPrice,
   updateItem,
   updateList,
@@ -59,6 +61,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [unticked, setUnticked] = useState<ListItem[]>([]); // what "Untick all" just unticked, for its Undo
   const [showDone, setShowDone] = useState(false);
   const [creating, setCreating] = useState(false);
   const [arranging, setArranging] = useState(false);
@@ -119,6 +122,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
   }, [notice]);
 
   const pick = (id: string) => {
+    setUnticked([]);
     setOpenId(null);
     setQuery("");
     setBrowsing(false);
@@ -200,6 +204,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
     lists,
     busy: !!busy,
     onToggle: (id: string) => {
+      setUnticked([]); // the list is in use again
       toggleItem(id);
       refresh();
     },
@@ -451,6 +456,22 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
               </p>
             )}
 
+            {unticked.length > 0 && !results && !browsing && (
+              <p role="status" className="mb-3 flex items-center gap-3 rounded-xl bg-bf-s1 px-3 py-1 text-sm">
+                <span className="flex-1">Ready to use again.</span>
+                <button
+                  onClick={() => {
+                    retick(unticked);
+                    setUnticked([]);
+                    refresh();
+                  }}
+                  className="min-h-9 font-bold underline"
+                >
+                  Undo
+                </button>
+              </p>
+            )}
+
             {!results && !browsing && !open.length && !done.length && (
               <p className="py-10 text-center text-sm text-bf-muted">Nothing here yet. Type above, snap a photo, or record a voice note.</p>
             )}
@@ -487,15 +508,26 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                     {showDone ? "▾" : "▸"} Done ({done.length})
                   </button>
                   {!results && selected && (
-                    <button
-                      onClick={() => {
-                        dropMedia(clearDone(selected.id));
-                        refresh();
-                      }}
-                      className="text-bf-late"
-                    >
-                      Clear done
-                    </button>
+                    <span className="flex items-center gap-4">
+                      <button
+                        onClick={() => {
+                          setUnticked(untickAll(selected.id));
+                          refresh();
+                        }}
+                        className="min-h-9 rounded-lg bg-bf-s2 px-3 text-xs font-bold"
+                      >
+                        Untick all
+                      </button>
+                      <button
+                        onClick={() => {
+                          dropMedia(clearDone(selected.id));
+                          refresh();
+                        }}
+                        className="min-h-9 text-bf-late"
+                      >
+                        Clear done
+                      </button>
+                    </span>
                   )}
                 </div>
                 {showDone && (

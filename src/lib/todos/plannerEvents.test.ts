@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, forToday, isPast, nextDate, upcoming, type PlannerEvent } from "./plannerEvents";
+import { daysBetween, duePrep, forToday, isMade, isPast, nextDate, prepDay, prepIdeas, upcoming, type PlannerEvent } from "./plannerEvents";
 
 const ev = (name: string, date: string, extra: Partial<PlannerEvent> = {}): PlannerEvent => ({ id: `event-${name}`, name, date, ...extra });
 
@@ -36,5 +36,33 @@ describe("plannerEvents", () => {
     expect(t.today.map((u) => u.event.name)).toEqual(["Now"]);
     expect(t.soon.map((u) => u.event.name)).toEqual(["Next", "Also", "Goa"]);
     expect(forToday([ev("Far", "2027-06-01")], "2026-12-09")).toEqual({ today: [], soon: [] });
+  });
+});
+
+describe("getting ready for an event", () => {
+  const gift = { id: "s1", text: "Buy a gift", before: 7 };
+
+  it("is due from its day until the event, once each time round", () => {
+    const mom = ev("Mom", "1960-12-25", { yearly: true, prep: [gift, { id: "s2", text: "Call", before: 0 }] });
+    expect(duePrep([mom], "2026-12-17")).toEqual([]);
+    expect(duePrep([mom], "2026-12-18").map((d) => [d.step.text, d.date])).toEqual([["Buy a gift", "2026-12-25"]]);
+    expect(duePrep([mom], "2026-12-25").map((d) => d.step.text)).toEqual(["Buy a gift", "Call"]); // the planner wasn't opened until then
+    const made = { ...mom, prep: [{ ...gift, madeFor: "2026-12-25" }] };
+    expect(duePrep([made], "2026-12-20")).toEqual([]);
+    expect(duePrep([made], "2027-12-18")).toHaveLength(1);
+    expect(duePrep([ev("Gone", "2026-12-01", { prep: [gift] })], "2026-12-18")).toEqual([]);
+  });
+
+  it("doesn't come again when the event moves by a few days", () => {
+    expect(isMade({ ...gift, madeFor: "2026-12-25" }, "2027-01-03")).toBe(true);
+    expect(isMade({ ...gift, madeFor: "2026-12-25" }, "2027-12-25")).toBe(false);
+    expect(prepDay(gift, "2027-01-03")).toBe("2026-12-27");
+  });
+
+  it("offers steps that suit the event, without the ones it has", () => {
+    expect(prepIdeas("Mom's birthday", "", []).map((i) => i.text)).toContain("Buy a gift");
+    expect(prepIdeas("Mom", "🎂", ["buy a gift "]).map((i) => i.text)).not.toContain("Buy a gift");
+    expect(prepIdeas("Goa", "✈️", []).map((i) => i.text)).toContain("Pack");
+    expect(prepIdeas("Dentist", "", [])).toEqual([{ text: "Get things ready", before: 1 }]);
   });
 });

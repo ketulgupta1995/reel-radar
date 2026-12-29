@@ -51,6 +51,12 @@
   `allLogItems()` leaves them out, `settingsBackup()` exports them as `events` (not in `logItems`), and `restoreSettings()` cleans them with `cleanEvent()` and refuses `event-` ids among log items.
   The date maths is in `plannerEvents.ts`.
   No extra database reads or writes: an edit is one settings push, like a goal.
+- **Getting ready for an event** (`PlannerEvent.prep`, `PrepStep`, additive, always through `cleanEvent`): `makePrepTasks()` (`eventPrep.ts`) turns a step into a one-off task on today's list, `before` days ahead of the event or on the first day the planner is open after that, with the event's day as its `due`.
+  Call it only after a sync that worked. The id `prep:<step>:<event's day>` makes two devices agree on one task, and `madeFor` keeps a deleted one from coming back; a yearly event's steps come again the next year.
+  Moving the event moves the deadline of its unfinished tasks (`movePrepTasks`).
+- **Year view** (`Calendar › Year`, `yearView.ts`, `holidays.ts`): marks events, public holidays, open deadlines and goal dates, plus the long weekends.
+  Holidays that follow the moon are typed in per year from the central government's list, so **add the next year to `MOVING` when it comes out (about July)**; a year without them says so.
+- **Untick all** (`untickAll`, `retick`): unticks a list to use it again; items keep their place. Clear done still deletes them.
 - **Search**: the planner's Search pulls everything once on open, then filters this browser's copy, so keep it free of per-keystroke requests.
   A result opens its day, list item or Goals inside the page.
   From outside, `/todos?date=YYYY-MM-DD` and `/todos?list=<id>&item=<id>` (or the old `/todos/lists?…`, redirected) open them; the planner clears its parameters so a later reload goes back to the tab in the address (Today without one).

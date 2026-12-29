@@ -43,16 +43,16 @@ const dayLabel = (date: string, today: string) => {
 };
 
 // Each screen has its own address, so a phone's Back goes to the screen before and a reload stays on the tab:
-// Today is the bare path, then #calendar (#calendar/month), #plans (#plans/goals, …/lists, …/events, …/review), #stats,
+// Today is the bare path, then #calendar (#calendar/month, …/year), #plans (#plans/goals, …/lists, …/events, …/review), #stats,
 // and #search and #settings over whichever tab is showing.
 type Overlay = "search" | "settings";
 type Screen = { overlay?: Overlay; tab?: Tab; cal?: CalendarView; plans?: PlansView };
 const hashOf = (tab: Tab, cal: CalendarView, plans: PlansView) =>
-  tab === "today" ? "" : tab === "calendar" ? (cal === "month" ? "#calendar/month" : "#calendar") : tab === "plans" ? (plans === "all" ? "#plans" : `#plans/${plans}`) : "#stats";
+  tab === "today" ? "" : tab === "calendar" ? (cal === "week" ? "#calendar" : `#calendar/${cal}`) : tab === "plans" ? (plans === "all" ? "#plans" : `#plans/${plans}`) : "#stats";
 function screenOf(hash: string): Screen {
   const [a, b] = hash.replace(/^#/, "").split("/");
   if (a === "settings" || a === "search") return { overlay: a };
-  if (a === "calendar") return { tab: "calendar", cal: b === "month" ? "month" : "week" };
+  if (a === "calendar") return { tab: "calendar", cal: b === "month" || b === "year" ? b : "week" };
   if (a === "plans") return { tab: "plans", plans: PLANS_VIEWS.find((v) => v === b) ?? "all" };
   if (a === "stats") return { tab: "stats" };
   return { tab: "today" };
@@ -231,8 +231,8 @@ export default function PlannerPage() {
   const latest = useRef({ tab, calView, search, settings, date, go, closeOverlay, openCalendar, goToday });
   latest.current = { tab, calView, search, settings, date, go, closeOverlay, openCalendar, goToday };
 
-  // ← → change the day (or the week or month in Calendar), T goes back to today (or this week), W and M open the
-  // week and month and, pressed again, go back to the day.
+  // ← → change the day (or the week, month or year in Calendar), T goes back to today (or this week), W, M and Y open the
+  // week, month and year and, pressed again, go back to the day.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable], [role=dialog]"))) return;
@@ -246,12 +246,12 @@ export default function PlannerPage() {
         if (tab !== "calendar") return setDate((d) => d && shiftDate(d, n));
         setCalDate((d) => {
           const from = d ?? date;
-          return from && (calView === "week" ? shiftDate(from, 7 * n) : shiftMonth(from, n));
+          return from && (calView === "week" ? shiftDate(from, 7 * n) : shiftMonth(from, calView === "year" ? 12 * n : n));
         });
       };
       const open = (v: CalendarView) => {
         if (tab === "calendar" && calView === v) return go("");
-        if (tab === "calendar") return go(v === "month" ? "#calendar/month" : "#calendar", { replace: true, keepScroll: true });
+        if (tab === "calendar") return go(hashOf("calendar", v, "all"), { replace: true, keepScroll: true });
         openCalendar(v, date);
       };
       if (e.key === "ArrowLeft") step(-1);
@@ -261,6 +261,7 @@ export default function PlannerPage() {
         else goToday();
       } else if (e.key === "w") open("week");
       else if (e.key === "m") open("month");
+      else if (e.key === "y") open("year");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

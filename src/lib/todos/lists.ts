@@ -315,6 +315,22 @@ export function clearDone(listId: string): MediaRef[] {
   return gone.flatMap((i) => i.media ?? []);
 }
 
+// Untick everything in a list, to use it again (packing, groceries); each item goes back to its place. Returns the
+// items as they were, for Undo.
+export function untickAll(listId: string): ListItem[] {
+  const items = allItems();
+  const ticked = items.filter((i) => i.listId === listId && i.done);
+  save(allLists(), items.map((i) => (ticked.includes(i) ? withoutTick(i) : i)));
+  return ticked;
+}
+const withoutTick = ({ doneAt: _d, ...i }: ListItem): ListItem => ({ ...i, done: false });
+
+// Undo untickAll: the ticks come back, on the items that are still there.
+export function retick(ticked: ListItem[]): void {
+  const at = new Map(ticked.map((i) => [i.id, i.doneAt]));
+  save(allLists(), allItems().map((i) => (at.has(i.id) ? compact({ ...i, done: true, doneAt: at.get(i.id) }) : i)));
+}
+
 // Add an item to a day's tasks (today by default); the list item stays.
 export function planItem(item: ListItem, date = getTodayDate()): void {
   const note = [item.note, item.link].filter(Boolean).join("\n");

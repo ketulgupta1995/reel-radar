@@ -22,6 +22,7 @@ import {
   type OverdueTodo,
   type Todo,
 } from "@/lib/todos/todos";
+import { makePrepTasks } from "@/lib/todos/eventPrep";
 import { LINKS_EVENT, refreshGoalLinks } from "@/lib/todos/goalLinks";
 import { goalAsks, NO_GOAL_ASKS, settleStages, type GoalAsks } from "@/lib/todos/goalSteps";
 import { computeGoalProgress } from "@/lib/todos/plannerInsights";
@@ -116,8 +117,11 @@ export function useDay() {
     refresh(date);
     // Sync before reading again, so repeating tasks are copied into the latest version of the day.
     // The first one always asks: a notification's button may have changed the day while the planner was closed.
-    syncPlanner(dates, !pastSynced.current).then(() => {
+    syncPlanner(dates, !pastSynced.current).then((synced) => {
       if (cancelled) return;
+      // An event's "get ready" steps whose day has come. Only after a sync that worked: another device may have made them.
+      const made = synced !== null && date === today ? makePrepTasks(today) : [];
+      if (made.length) flash(`Get ready: ${made.map((t) => t.text).join(", ")}`);
       refresh(date);
       setSyncedDate(date);
       // Overdue and due tasks can be in a month this device doesn't have yet. Once per visit.

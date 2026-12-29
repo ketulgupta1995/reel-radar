@@ -25,8 +25,9 @@ import { computeMonth, heatLevel } from "@/lib/todos/plannerInsights";
 import { weekStart } from "@/lib/todos/plannerStats";
 import { activeLogItems, tagColor } from "@/lib/todos/plannerSettings";
 import { DAY_NAMES, HOUR_PX, SNAP, clampStart, fmtDuration, fmtTime, formatShortDate, getRelativeDateLabel, layoutBlocks, shiftMonth, snap, useBlockResize } from "./planner";
+import { Year } from "./Year";
 
-export type CalendarView = "week" | "month";
+export type CalendarView = "week" | "month" | "year";
 const HEAT = ["bg-gold/25", "bg-gold/45", "bg-gold/70", "bg-gold"];
 const HEAT_LABELS = ["1–2", "3–4", "5–7", "8+"];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -450,7 +451,7 @@ function Month({ anchor, onOpenDay }: { anchor: string; onOpenDay: (date: string
   );
 }
 
-// The Calendar tab: the week (rows on a phone, columns on a laptop) or the month, around `anchor`.
+// The Calendar tab: the week (rows on a phone, columns on a laptop), the month or the year, around `anchor`.
 export function Calendar({
   anchor,
   view,
@@ -470,8 +471,8 @@ export function Calendar({
 }) {
   const start = weekStart(anchor);
   const week = useWeek(anchor); // loaded once for both the phone's rows and the laptop's columns
-  const title = view === "week" ? `${formatShortDate(start)} – ${formatShortDate(shiftDate(start, 6))}` : new Date(anchor + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
-  const step = (n: number) => onAnchor(view === "week" ? shiftDate(anchor, 7 * n) : shiftMonth(anchor, n));
+  const title = view === "week" ? `${formatShortDate(start)} – ${formatShortDate(shiftDate(start, 6))}` : view === "year" ? anchor.slice(0, 4) : new Date(anchor + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const step = (n: number) => onAnchor(view === "week" ? shiftDate(anchor, 7 * n) : shiftMonth(anchor, view === "year" ? 12 * n : n));
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:max-w-[1600px] lg:px-6 lg:pb-12">
       <div className="flex flex-wrap items-center gap-2">
@@ -484,13 +485,22 @@ export function Calendar({
         </button>
       </div>
       <div role="group" aria-label="Calendar view" className="flex max-w-sm gap-1.5">
-        {(["week", "month"] as const).map((v) => (
+        {(["week", "month", "year"] as const).map((v) => (
           <button key={v} onClick={() => onView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold uppercase [font-stretch:115%] ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
             {v}
           </button>
         ))}
       </div>
-      {view === "month" ? (
+      {view === "year" ? (
+        <Year
+          year={Number(anchor.slice(0, 4))}
+          onOpenDay={onOpenDay}
+          onOpenMonth={(date) => {
+            onAnchor(date);
+            onView("month");
+          }}
+        />
+      ) : view === "month" ? (
         <Month anchor={anchor} onOpenDay={onOpenDay} />
       ) : (
         <>

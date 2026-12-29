@@ -29,7 +29,7 @@
   The time-of-day tint changes only `--bf-bg`, from `data-daypart` set by `useDaypart()` in an effect (globals.css has light, forced-dark and system-dark values).
   **Theme** (`todos/theme.ts`): the choice is `"light" | "dark"` in localStorage `reel-radar-planner-theme` (no key = System), per device, never synced, planner only.
   `useTheme()` always renders System first and reads the key in an effect, which puts `data-theme` on the layout's `.bf` wrapper (so a forced choice may flash a frame on load); tests that check the attribute add a `.bf` div to the document.
-  **Navigation** (`page.tsx`): every screen has its own address, Today the bare path, then `#calendar` (`#calendar/month`), `#plans` (`#plans/goals`, `/lists`, `/events`, `/review`), `#stats`, and `#search`/`#settings` over the tab.
+  **Navigation** (`page.tsx`): every screen has its own address, Today the bare path, then `#calendar` (`#calendar/month`, `#calendar/year`), `#plans` (`#plans/goals`, `/lists`, `/events`, `/review`), `#stats`, and `#search`/`#settings` over the tab.
   Going to a screen `pushState`s a new entry (`go()`), so a phone's Back returns to the screen before (popstate → `screenOf(hash)`), and a reload opens the tab in the address; a reload with `#search` or `#settings` opens Today and clears it.
   From an overlay the new screen replaces the overlay's entry, and going to the tab under it is Back.
   The week/month and Plans section switches replace the entry (the review pushes).
