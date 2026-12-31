@@ -9,6 +9,8 @@ import { LibraryRow, libraryRows } from "@/lib/piano/pianoLibrary";
 import { minutesOf, streak, todayMs } from "@/lib/piano/pianoLog";
 import { swap } from "@/lib/piano/pianoSession";
 import { isDone, withSwap } from "@/lib/piano/pianoSessionState";
+import { GoalNote } from "@/components/GoalNote";
+import { PIANO_SOURCE } from "@/lib/todos/goals";
 import { KeyboardStatus } from "./KeyboardStatus";
 import { TodayCard, useTodaySession } from "./practice/TodayCard";
 
@@ -48,6 +50,7 @@ export default function PianoHome() {
       <main className="min-w-0 space-y-5">
         <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">Piano</h1>
         <KeyboardStatus />
+        <GoalNote source={PIANO_SOURCE} />
         {data && <TodayKeys min={data.min} streak={data.streak} />}
         {state &&
           (isDone(state) ? (

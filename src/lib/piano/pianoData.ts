@@ -12,7 +12,7 @@
 // Settings merge: unlocks take the max per drill, a slow step is last-write-wins per drill (by slowAt), months are a union.
 // `months` lets a new device know which month docs to pull for the log; `slowAt` and `months` are additive (older
 // copies without them read as empty).
-//   `songs` { [songId]: {step, tempo, best, mastered?, at} }: song progress; every field only goes up (max, mastered is an OR),
+//   `songs` { [songId]: {step, tempo, best, mastered?, masteredAt?, at} }: song progress; every field only goes up (max, mastered is an OR),
 // so a merge never loses progress; written (and queued) only when a run changes it. Additive like the others.
 //   `importedSongs` { [id]: {title, at, removed?} }: which imported MIDI songs exist, so another device knows which
 // song docs to pull. Union by id; a `removed` marker is final (it wins over any copy without it), like Books.

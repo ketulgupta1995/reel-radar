@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { fmtCount, goalStart, hasStarted, lateStages, stagesAhead, wantsStep, type GoalStatus, type GoalVerdict } from "@/lib/todos/goalProgress";
 import { timesLabel } from "@/lib/todos/goalCoach";
-import { isBookEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "@/lib/todos/goalLinks";
+import { isLinkedEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "@/lib/todos/goalLinks";
 import { addGoalTask, goalContext, settleStages, stuckBehind, weekSessions } from "@/lib/todos/goalSteps";
 import { habitsThisWeek, verdictOf, type HabitWeek, type Stuck } from "@/lib/todos/goalWork";
-import { BOOKS_SOURCE, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE, type GoalStage } from "@/lib/todos/goals";
+import { BOOKS_SOURCE, PIANO_SOURCE, keepsEntries, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE, type GoalStage } from "@/lib/todos/goals";
 import { computeGoalProgress, type GoalProgress } from "@/lib/todos/plannerInsights";
 import { addGoalEntries, allLogItems, deleteGoal, loadGoals, logGoal, patchGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, skipGoalEntry, tagColor, tagLabel, useGoals, type Goal } from "@/lib/todos/plannerSettings";
 import { weekStart } from "@/lib/todos/plannerStats";
@@ -456,13 +456,13 @@ function GoalTile({ split, goal, verdict, habits, today, version, onEdit, onStep
   const status = verdict?.status;
   const paused = isPaused(goal, today);
   const ended = !!goal.by && goal.by < today && status !== "reached";
-  const books = goal.source === BOOKS_SOURCE;
+  const counted = keepsEntries(goal);
   const gone = measuredGoals()[goal.id]?.missing ?? [];
   const openStages = (goal.stages ?? []).filter((s) => !s.doneAt);
   const late = new Set(lateStages(goal, today).map((s) => s.id));
   // Logged here rather than by the day log: an amount, a reading, or today's tick.
   const logs = goal.kind && goal.kind !== "project" && !goal.source && hasStarted(goal, today);
-  const last = books ? undefined : goal.entries?.at(-1);
+  const last = counted ? undefined : goal.entries?.at(-1);
   const tickedToday = goal.kind === "habit" && goal.entries?.some((e) => e.date === today);
   const logAmount = (e: React.FormEvent) => {
     e.preventDefault();
@@ -601,7 +601,7 @@ function GoalTile({ split, goal, verdict, habits, today, version, onEdit, onStep
           </button>
         </p>
       )}
-      {books && hasStarted(goal, today) && <Counted goal={goal} today={today} chip={chip} field={FIELD} muted={muted} />}
+      {counted && hasStarted(goal, today) && <Counted goal={goal} today={today} chip={chip} field={FIELD} muted={muted} />}
       {logs && goal.kind === "habit" && (
         <button onClick={() => (tickedToday ? removeGoalEntry(goal.id, goal.entries!.find((e) => e.date === today)!.id) : logGoal(goal.id, today, 1))} aria-pressed={tickedToday} className={`${chip} min-h-9 self-start`}>
           {tickedToday && <Icon name="check" className="mr-1" />}
@@ -729,19 +729,22 @@ function GoalTile({ split, goal, verdict, habits, today, version, onEdit, onStep
 // Where a goal's number comes from, in a few words.
 function sourceLine(goal: Goal): string {
   if (goal.source === BOOKS_SOURCE) return "Counts books you finish in Books";
+  if (goal.source === PIANO_SOURCE) return "Counts songs you master in Piano";
   if (goal.source === TASKS_SOURCE) return "Counts the steps you finish";
   if (goal.source === WEIGHT_SOURCE) return "Uses the weight in your check-in";
   if (goal.source === SAVINGS_SOURCE) {
     const last = measuredGoals()[goal.id]?.points?.at(-1);
-    return last ? `From Money, filled in up to ${new Date(`${last.date}T00:00:00`).toLocaleDateString("en-US", { month: "long" })}` : "From Money. No month is filled in yet";
+    const what = goal.count === "saved" ? "What you put in, without growth. " : "";
+    return last ? `${what}From Money, filled in up to ${new Date(`${last.date}T00:00:00`).toLocaleDateString("en-US", { month: "long" })}` : `${what}From Money. No month is filled in yet`;
   }
   if (fromMoney(goal)) return "Counts one kind of spending in Money";
   const item = allLogItems().find((i) => i.id === goal.source);
   return item ? `Counts ${item.label} in the day log` : "";
 }
 
-// The books a goal has counted. One can be left out, and a paper book added by hand.
+// The books or songs a goal has counted. One can be left out, and one from elsewhere added by hand.
 function Counted({ goal, today, chip, field, muted }: { goal: Goal; today: string; chip: string; field: string; muted: string }) {
+  const other = goal.source === PIANO_SOURCE ? "Another song" : "A paper book";
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const inside = (goal.entries ?? []).filter((e) => e.date >= goalStart(goal) && !(goal.by && e.date > goal.by)).reverse();
@@ -766,14 +769,14 @@ function Counted({ goal, today, chip, field, muted }: { goal: Goal; today: strin
                 <span className={`min-w-0 flex-1 break-words font-semibold ${out.has(e.id) ? "line-through opacity-60" : ""}`}>
                   {e.name ?? fmtCount(e.n, goal.unit)} <span className={`font-bfm text-[11px] font-normal ${muted}`}>{formatShortDate(e.date)}</span>
                 </span>
-                <button onClick={() => (isBookEntry(e) ? skipGoalEntry(goal.id, e.id, !out.has(e.id)) : removeGoalEntry(goal.id, e.id))} aria-label={`${!isBookEntry(e) ? "Remove" : out.has(e.id) ? "Count" : "Don't count"} “${e.name ?? "this one"}”`} className="shrink-0 text-xs font-bold underline underline-offset-2">
-                  {!isBookEntry(e) ? "Remove" : out.has(e.id) ? "Count it" : "Don't count"}
+                <button onClick={() => (isLinkedEntry(e) ? skipGoalEntry(goal.id, e.id, !out.has(e.id)) : removeGoalEntry(goal.id, e.id))} aria-label={`${!isLinkedEntry(e) ? "Remove" : out.has(e.id) ? "Count" : "Don't count"} “${e.name ?? "this one"}”`} className="shrink-0 text-xs font-bold underline underline-offset-2">
+                  {!isLinkedEntry(e) ? "Remove" : out.has(e.id) ? "Count it" : "Don't count"}
                 </button>
               </li>
             ))}
           </ul>
           <form onSubmit={add} className="mt-1 flex gap-1.5">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A paper book" aria-label={`Add a paper book to “${goal.name}”`} className={`${field} min-w-0 flex-1`} />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={other} aria-label={`Add ${other.toLowerCase()} to “${goal.name}”`} className={`${field} min-w-0 flex-1`} />
             <button type="submit" className={chip}>
               Add
             </button>

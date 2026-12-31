@@ -1,4 +1,4 @@
-import { BOOKS_SOURCE, fmtAmount, isPaused, SAVINGS_SOURCE, SPENDING_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE, type GoalPlan, type GoalStage } from "./goals";
+import { BOOKS_SOURCE, fmtAmount, isPaused, keepsEntries, PIANO_SOURCE, SAVINGS_SOURCE, SPENDING_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE, type GoalPlan, type GoalStage } from "./goals";
 import { dayStatus, valueOf } from "./plannerHabits";
 import type { Goal, LogItemDef } from "./plannerSettings";
 import { weekStart } from "./plannerStats";
@@ -42,7 +42,7 @@ export const hasStarted = (g: Goal, today: string): boolean => goalStart(g) <= t
 
 // Should the planner ask for this goal's next step? Not before it starts or while it's paused, nor when a habit, a limit
 // or the day log carries it, nor when it has steps of its own to offer or habits that help.
-const ASKS = [BOOKS_SOURCE, TASKS_SOURCE, SAVINGS_SOURCE];
+const ASKS = [BOOKS_SOURCE, PIANO_SOURCE, TASKS_SOURCE, SAVINGS_SOURCE];
 export const wantsStep = (g: Goal, today: string): boolean =>
   hasStarted(g, today) && !isPaused(g, today) && g.kind !== "habit" && g.kind !== "limit" && (!g.source || ASKS.includes(g.source)) && !g.work?.length && !g.habits?.length;
 
@@ -60,7 +60,7 @@ function amounts(g: Goal, { logs, items, finished, today, measured }: GoalInput)
   const from = goalStart(g);
   const to = g.by && g.by < today ? g.by : today;
   const inside = (d: string) => d >= from && d <= to;
-  if (!g.source || g.source === BOOKS_SOURCE) return (g.entries ?? []).filter((e) => inside(e.date) && !g.skip?.includes(e.id)).map((e) => [e.date, e.n]);
+  if (!g.source || keepsEntries(g)) return (g.entries ?? []).filter((e) => inside(e.date) && !g.skip?.includes(e.id)).map((e) => [e.date, e.n]);
   if (g.source === TASKS_SOURCE) return (finished ?? []).filter(inside).map((d) => [d, 1]);
   if (g.source === SPENDING_SOURCE) return (measured?.amounts ?? []).filter(([d]) => inside(d));
   const item = items.find((i) => i.id === g.source);

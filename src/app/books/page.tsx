@@ -1,5 +1,7 @@
 "use client";
 
+import { GoalNote } from "@/components/GoalNote";
+import { BOOKS_SOURCE } from "@/lib/todos/goals";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddResult, BookEntry, addBook, addUpload, errorText, loadLibrary, loadVoicePrefs, localIds, purgeRemoved, removeBook, storeMissingFiles } from "@/lib/books/books";
 import { Feed, ShelfBook, loadFeeds, loadPauseMarks, loadShelf, syncBooks, unfollowFeed, useBooksSync } from "@/lib/books/booksDoc";
@@ -509,6 +511,7 @@ export default function BooksPage() {
             e.target.value = "";
           }}
         />
+        <GoalNote source={BOOKS_SOURCE} />
         {addOpen && (
           <section id="add-panel" aria-label="Add a book or article" className="space-y-3 rounded-2xl bg-bf-s1 p-4">
             <label htmlFor="upload-epub" className="block cursor-pointer rounded-xl bg-bf-s2 px-4 py-3 text-sm font-extrabold transition hover:text-gold">

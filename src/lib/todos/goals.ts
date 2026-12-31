@@ -26,18 +26,20 @@ export type GoalPlan = {
   work?: GoalWork[]; // the steps the week's plan and Today offer
   habits?: string[]; // day log item ids that help reach it: ticked in the day log as always, never made into tasks
   accounts?: string[]; // SAVINGS_SOURCE: Money holding ids. Only ids are kept here, never a balance: this doc isn't encrypted
-  count?: "added" | "balance"; // SAVINGS_SOURCE: what was added since the start (unset), or the whole balance
+  count?: "added" | "saved" | "balance"; // SAVINGS_SOURCE: how much it rose since the start (unset), only what was put in (no growth or interest), or the whole balance
   category?: string; // SPENDING_SOURCE: a Money category id
-  skip?: string[]; // BOOKS_SOURCE: entry ids the user said don't count
+  skip?: string[]; // BOOKS_SOURCE and PIANO_SOURCE: entry ids the user said don't count
   pausedUntil?: string; // nothing is asked of it before this day
   askAfter?: string; // "still behind" isn't asked again before this day
 };
 
 export const WEIGHT_SOURCE = "weight"; // the check-in's weight, for a level
 export const BOOKS_SOURCE = "app:books"; // books finished in Books, kept as entries (lib/todos/goalLinks.ts)
+export const PIANO_SOURCE = "app:piano"; // songs mastered in Piano, kept as entries like the books
 export const TASKS_SOURCE = "app:tasks"; // finished tasks of the goal
 export const SAVINGS_SOURCE = "app:savings"; // Money's savings, read when shown and never copied here
 export const SPENDING_SOURCE = "app:spending"; // a Money category's spending, for a limit
+export const keepsEntries = (g: GoalPlan): boolean => g.source === BOOKS_SOURCE || g.source === PIANO_SOURCE;
 export const fromMoney = (g: GoalPlan): boolean => g.source === SAVINGS_SOURCE || g.source === SPENDING_SOURCE;
 export const isPaused = (g: GoalPlan, today: string): boolean => !!g.pausedUntil && g.pausedUntil > today;
 
@@ -100,6 +102,13 @@ export const GOAL_AREAS: GoalArea[] = [
       { name: "Go on one big trip", kind: "project", stages: ["Choose the place and dates", "Set the budget", "Book travel and stay", "Go"], step: "Shortlist 3 places" },
     ],
   },
+  {
+    id: "family", label: "Family", emoji: "🏡", color: "#008300", ask: "What do you want for the people you live with?",
+    examples: [
+      { name: "One outing together a month", kind: "habit", target: 1, per: "month", step: "Pick a day for the first one" },
+      { name: "Get ready for a big change", kind: "project", stages: ["Talk it through together", "See who can help", "Set a date"], step: "Talk it through together" },
+    ],
+  },
   { id: "other", label: "Something else", emoji: "⭐", color: "#e66767", ask: "What do you want to have done by the end of the year?", examples: [] },
 ];
 export const goalArea = (id: string | undefined): GoalArea | undefined => GOAL_AREAS.find((a) => a.id === id);
@@ -157,7 +166,7 @@ export function cleanPlan(raw: unknown): GoalPlan {
     ...(work.length ? { work } : {}),
     ...(habits.length ? { habits } : {}),
     ...(accounts.length ? { accounts } : {}),
-    ...(p.count === "added" || p.count === "balance" ? { count: p.count } : {}),
+    ...(p.count === "added" || p.count === "saved" || p.count === "balance" ? { count: p.count } : {}),
     ...(category ? { category } : {}),
     ...(skip.length ? { skip } : {}),
     ...(isDate(p.pausedUntil) ? { pausedUntil: p.pausedUntil } : {}),

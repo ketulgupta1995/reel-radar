@@ -6,11 +6,13 @@
 // on demand (lib/todos/goalLinks.ts), so a planner without a linked goal never loads Money's code or data.
 import type { Measured } from "./goalProgress";
 import { SAVINGS_SOURCE, type GoalPlan } from "./goals";
-import { CATEGORIES, loadMonth, monthKey, spentOf } from "@/lib/money/money";
+import { CATEGORIES, loadMonth, loadSettings, monthKey, spentOf } from "@/lib/money/money";
+import { growth } from "@/lib/money/moneyWealth";
 import { loadSavings, SAVINGS_DOC, type Holding } from "@/lib/money/savings";
 import { daysInMonth, holdingValue, monthOf, monthsBetween, shiftMonth, withFdValues } from "@/lib/money/savingsMath";
 import { syncKeys } from "@/lib/sync";
 
+const MONEY_SETTINGS = "money-settings"; // says what was put into each account
 type LinkedGoal = GoalPlan & { start: string }; // start: YYYY-MM-DD, the day the goal counts from
 
 const here = (doc: string) => localStorage.getItem(`reel-radar-${doc}`) !== null;
@@ -28,8 +30,10 @@ const monthsOf = (start: string, today: string) => {
 export async function syncMoneyGoals(goals: LinkedGoal[], today: string): Promise<void> {
   const keys = new Set<string>();
   for (const g of goals) {
-    if (g.source === SAVINGS_SOURCE) keys.add(SAVINGS_DOC);
-    else for (const m of monthsOf(g.start, today)) if (monthsBetween(m, monthOf(today)) < 2 || !here(monthKey(m))) keys.add(monthKey(m));
+    if (g.source === SAVINGS_SOURCE) {
+      keys.add(SAVINGS_DOC);
+      if (g.count === "saved") keys.add(MONEY_SETTINGS);
+    } else for (const m of monthsOf(g.start, today)) if (monthsBetween(m, monthOf(today)) < 2 || !here(monthKey(m))) keys.add(monthKey(m));
   }
   if (keys.size) await syncKeys([...keys]);
 }
@@ -83,9 +87,12 @@ export function measureMoney(g: LinkedGoal, today: string): Measured | null {
   const base = filled[0] > before ? filled[0] : before;
   const last = filled[filled.length - 1];
   const worth = (month: string) => accounts.reduce((sum, h) => sum + holdingValue(h, month, snapshots), 0);
+  // Of a rise, only what was put in: growth and interest are taken off, by the same rule as Money's own "this year".
+  const money = g.count === "saved" ? { savings: { ...loadSavings(), snapshots }, settings: loadSettings() } : null;
+  const earned = (month: string) => (money && month > base ? growth(money, accounts, base, month).earned : 0);
   const off = g.count === "balance" ? 0 : worth(base);
   const points: { date: string; total: number }[] = [];
-  for (let m = base; m <= last; m = shiftMonth(m, 1)) points.push({ date: m === now ? today : monthEnd(m), total: Math.round((worth(m) - off) * 100) / 100 });
+  for (let m = base; m <= last; m = shiftMonth(m, 1)) points.push({ date: m === now ? today : monthEnd(m), total: Math.round((worth(m) - off - earned(m)) * 100) / 100 });
   // Nothing filled in since the start: the last known worth is where it begins.
   if (!points.length) points.push({ date: monthEnd(before), total: g.count === "balance" ? worth(last) : 0 });
   return { points, missing };

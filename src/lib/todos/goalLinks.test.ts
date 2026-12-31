@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { requests, routeFetch } from "@/test/pages";
 import { addEntry, setFinished, type BookEntry } from "@/lib/books/booksDoc";
-import { finishedBooks, isBookEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "./goalLinks";
+import { finishedBooks, isLinkedEntry, LINKS_EVENT, masteredSongs, measuredGoals, refreshGoalLinks } from "./goalLinks";
 import { addTxn, monthKey } from "@/lib/money/money";
 import { accountChoices, measureMoney, spendingChoices, syncMoneyGoals } from "./moneyGoals";
 import { addGoal, loadGoals } from "./plannerSettings";
@@ -51,7 +51,7 @@ it("copies each finished book once, from the goal's start, and no articles", asy
   await refreshGoalLinks();
   window.removeEventListener(LINKS_EVENT, told);
   expect(loadGoals()[0].entries).toEqual([{ id: "book:Emma", date: T, n: 1, name: "Emma" }]);
-  expect(isBookEntry(loadGoals()[0].entries![0])).toBe(true);
+  expect(isLinkedEntry(loadGoals()[0].entries![0])).toBe(true);
   expect(told).toHaveBeenCalledTimes(2);
   // Money isn't read for a goal about books.
   expect(requests(fetchMock, "/api/sync").some((r) => r.url.searchParams.get("keys")?.includes("money"))).toBe(false);
@@ -118,4 +118,27 @@ it("pulls only the docs its goals need", async () => {
   fetchMock.mockClear();
   await syncMoneyGoals([], T);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("leaves growth out when only what was put in counts, and says so to nobody else", async () => {
+  savings([holding("bank", { categoryId: "bank" }), holding("fund", { categoryId: "mutual-funds" })], [["bank", "2026-08", 1000], ["bank", "2026-10", 1500], ["fund", "2026-08", 2000], ["fund", "2026-10", 2900]]);
+  localStorage.setItem("reel-radar-money-settings", JSON.stringify({ people: [], rules: [], months: [], values: [{ key: "moved:fund:2026-10", value: 600, updatedAt: 1 }] }));
+  const both = { ...goal, accounts: ["bank", "fund"] };
+  expect(measureMoney(both, T)!.points!.at(-1)!.total).toBe(1400);
+  // The bank kept 500 more; the fund rose 900, of which 600 was put in.
+  expect(measureMoney({ ...both, count: "saved" }, T)!.points!.map((p) => p.total)).toEqual([0, 0, 1100]);
+  await syncMoneyGoals([{ ...both, count: "saved" }], T);
+  expect(requests(fetchMock, "/api/sync").map((r) => r.url.searchParams.get("keys")).join()).toContain("money-settings");
+});
+
+it("copies each song mastered in Piano once, by the day it was mastered", async () => {
+  const at = (day: number) => new Date(2026, 10, day, 9).getTime();
+  const p = { step: 3, tempo: 90, best: 95, at: at(11) };
+  localStorage.setItem("reel-radar-piano-settings", JSON.stringify({ songs: { abcdefabcdef: { ...p, mastered: true, masteredAt: at(5) }, early: { ...p, mastered: true, masteredAt: new Date(2026, 9, 1).getTime() }, undated: { ...p, mastered: true }, learning: p }, importedSongs: { abcdefabcdef: { title: "My song", at: 1 } } }));
+  expect(await masteredSongs("2026-11-01")).toEqual([{ id: "song:abcdefabcdef", date: "2026-11-05", n: 1, name: "My song" }]);
+  addGoal("Songs", "2026-12-31", { kind: "number", target: 12, unit: "songs", source: "app:piano", startOn: "2026-11-01" });
+  await refreshGoalLinks();
+  await refreshGoalLinks();
+  expect(loadGoals()[0].entries!.map((e) => e.name)).toEqual(["My song"]);
+  expect(isLinkedEntry(loadGoals()[0].entries![0])).toBe(true);
 });

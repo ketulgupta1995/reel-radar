@@ -18,8 +18,11 @@
   They stay habits: ticked in the day log, never offered or made into tasks, and no extra load in TooMany.
   The card shows `habitsThisWeek` against each item's own target; a goal behind for 3 weeks says which habit was missed, or that they were kept (`habitsKept`).
   `helpfulHabits` (goalCoach) preselects them for a new goal by their names
-- **Goals linked to other apps**: `Goal.source` is a day log item, `weight`, or `app:books`, `app:tasks`, `app:savings`, `app:spending`.
+- **Goals linked to other apps**: `Goal.source` is a day log item, `weight`, or `app:books`, `app:piano`, `app:tasks`, `app:savings`, `app:spending`.
   Books are copied in as entries (`book:<id>`, once each; `skip` holds the ones that don't count).
+  Songs mastered in Piano come the same way (`song:<id>`, by `SongProgress.masteredAt`; one mastered before that was kept has no day and is left out).
+  A savings goal's `count` is `added` (the rise), `saved` (only what was put in, by Money's `growth()`) or `balance`.
+  `components/GoalNote` shows a linked goal in one line on Books, Piano and Money (a percentage there, never an amount), and syncs only when this device has such a goal.
   **Money numbers are never stored in a goal, logged or sent**: `planner-settings` isn't encrypted, so a goal keeps only holding and category ids, and `measuredGoals()` holds the amounts in memory.
   `refreshGoalLinks()` syncs only the docs a linked goal needs
 - **Goal archive**: `Goal.archivedAt` (additive, set by `setGoalArchived`, kept by `updateGoal`/`setGoalDone`, the settings merge and `restoreSettings`) puts a goal away.

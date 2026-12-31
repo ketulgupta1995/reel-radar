@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { finishedBooks } from "@/lib/todos/goalLinks";
 import { judgeGoal, type Measured } from "@/lib/todos/goalProgress";
-import { BOOKS_SOURCE, fmtAmount, SAVINGS_SOURCE, SPENDING_SOURCE, TASKS_SOURCE, type GoalEntry, type GoalPlan } from "@/lib/todos/goals";
+import { BOOKS_SOURCE, PIANO_SOURCE, fmtAmount, SAVINGS_SOURCE, SPENDING_SOURCE, TASKS_SOURCE, type GoalEntry, type GoalPlan } from "@/lib/todos/goals";
 import type { AccountChoice } from "@/lib/todos/moneyGoals";
 import type { LogItemDef } from "@/lib/todos/plannerSettings";
 import { getTodayDate } from "@/lib/todos/todos";
@@ -41,6 +41,7 @@ export function GoalSource({ kind, value, onChange, items, plan, by }: { kind: "
             <Choice on={value.source === BOOKS_SOURCE} title="Books app" note="Adds 1 when you finish a book there" onPick={() => pick(BOOKS_SOURCE)}>
               <BooksPreview start={start} />
             </Choice>
+            <Choice on={value.source === PIANO_SOURCE} title="Piano app" note="Adds 1 when you master a song there: both hands, full speed" onPick={() => pick(PIANO_SOURCE)} />
             <Choice on={value.source === SAVINGS_SOURCE} title="Money: savings" note="Moves when you fill in the month in Savings" onPick={() => pick(SAVINGS_SOURCE)}>
               <Accounts start={start} value={value} onChange={onChange} plan={plan} by={by} />
             </Choice>
@@ -145,9 +146,9 @@ function Accounts({ start, value, onChange, plan, by }: { start: string; value: 
         ))}
       </fieldset>
       <div role="group" aria-label="Count from" className="flex flex-wrap gap-1.5">
-        {(["added", "balance"] as const).map((c) => (
+        {(["added", "saved", "balance"] as const).map((c) => (
           <button key={c} type="button" aria-pressed={(value.count ?? "added") === c} onClick={() => onChange({ ...value, count: c })} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${(value.count ?? "added") === c ? "bg-bf-ink text-bf-bg" : "bg-bf-bg"}`}>
-            {c === "added" ? `What I add from ${formatShortDate(start)}` : "The whole balance"}
+            {c === "added" ? `What I add from ${formatShortDate(start)}` : c === "saved" ? "What I put in, without growth" : "The whole balance"}
           </button>
         ))}
       </div>

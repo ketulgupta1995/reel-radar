@@ -4,7 +4,7 @@ import { useState } from "react";
 import { spreadStages, suggestStages } from "@/lib/todos/goalCoach";
 import { goalContext } from "@/lib/todos/goalSteps";
 import { loadWith, smaller, type Load } from "@/lib/todos/goalWork";
-import { BOOKS_SOURCE, cleanPlan, GOAL_AREAS, GOAL_KINDS, goalArea, goalYear, planProblem, quarterEnd, SAVINGS_SOURCE, SPENDING_SOURCE, WEIGHT_SOURCE, type GoalExample, type GoalKind, type GoalPlan, type GoalStage, type GoalWork } from "@/lib/todos/goals";
+import { BOOKS_SOURCE, cleanPlan, GOAL_AREAS, GOAL_KINDS, goalArea, goalYear, PIANO_SOURCE, planProblem, quarterEnd, SAVINGS_SOURCE, SPENDING_SOURCE, WEIGHT_SOURCE, type GoalExample, type GoalKind, type GoalPlan, type GoalStage, type GoalWork } from "@/lib/todos/goals";
 import { activeGoals, addGoal, updateGoal, useLogItems, type Goal } from "@/lib/todos/plannerSettings";
 import { parseQuickAdd } from "@/lib/todos/quickAdd";
 import { addTodo, getTodayDate, shiftDate, syncPlanner } from "@/lib/todos/todos";
@@ -289,6 +289,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
                   if (!unit.trim() || v.source !== link.source) {
                     if (v.source === SAVINGS_SOURCE || v.source === SPENDING_SOURCE) setUnit("₹");
                     if (v.source === BOOKS_SOURCE) setUnit("books");
+                    if (v.source === PIANO_SOURCE) setUnit("songs");
                   }
                 }}
                 items={items.filter((i) => i.kind === "number")}

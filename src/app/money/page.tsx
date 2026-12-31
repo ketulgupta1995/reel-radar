@@ -1,5 +1,7 @@
 "use client";
 
+import { GoalNote } from "@/components/GoalNote";
+import { SAVINGS_SOURCE } from "@/lib/todos/goals";
 import { isSetUp } from "@/lib/money/moneyActions";
 import { balanceOf } from "@/lib/money/moneyNow";
 import { AddButton } from "./AddPayment";
@@ -33,6 +35,7 @@ export default function NowPage() {
     >
       {!balanceOf(data, "bank") && <NoBalance data={data} onSaved={reload} />}
       <Wealth data={data} onChange={reload} />
+      <GoalNote source={SAVINGS_SOURCE} />
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <ThisMonth data={data} />
         <div className="min-w-0 space-y-4 lg:space-y-5"><WorthDoing data={data} /><CheckInLine data={data} /></div>

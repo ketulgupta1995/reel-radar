@@ -25,6 +25,7 @@ export type SongProgress = {
   tempo: number; // the tempo ladder: BPM of the next play-along run
   best: number; // best on-time % of a play-along run (0-100)
   mastered?: boolean; // a play-along run with both hands at the song's full BPM was good
+  masteredAt?: number; // when it was first mastered (additive: unset when that was before it was kept)
   at: number; // when it last changed
 };
 
@@ -65,6 +66,7 @@ export function applyRun(song: Pick<Song, "bpm"> & Partial<Pick<Song, "notes">>,
     p.best = Math.max(p.best, Math.round(run.onTime * 100));
     if (good && j === LAST_STEP && run.tempo >= song.bpm) {
       stepDone = true;
+      if (!p.mastered) p.masteredAt = now;
       p.mastered = true;
     }
   }
@@ -77,7 +79,8 @@ export function applyRun(song: Pick<Song, "bpm"> & Partial<Pick<Song, "notes">>,
 export const mergeProgress = (a?: SongProgress, b?: SongProgress): SongProgress | undefined => {
   if (!a || !b) return a ?? b;
   const mastered = a.mastered || b.mastered;
-  return { step: Math.max(a.step, b.step), tempo: Math.max(a.tempo, b.tempo), best: Math.max(a.best, b.best), ...(mastered ? { mastered: true } : {}), at: Math.max(a.at, b.at) };
+  const days = [a.masteredAt, b.masteredAt].filter((t): t is number => typeof t === "number"); // the earlier one
+  return { step: Math.max(a.step, b.step), tempo: Math.max(a.tempo, b.tempo), best: Math.max(a.best, b.best), ...(mastered ? { mastered: true } : {}), ...(days.length ? { masteredAt: Math.min(...days) } : {}), at: Math.max(a.at, b.at) };
 };
 
 // One line for the songs list.

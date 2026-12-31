@@ -12,6 +12,30 @@ export const everything = (data: MoneyData): number => round(sum(savingAccounts(
 
 export type YearChange = { since: string; change: number; saved: number; earned: number }; // since: the month it is counted from
 
+// How much these accounts rose from the end of `since` to `now` (months), and how much of that they earned by themselves.
+export function growth({ savings, settings }: Pick<MoneyData, "savings" | "settings">, accounts: Holding[], since: string, now: string): { change: number; earned: number } {
+  const renewals = new Set(accounts.map((h) => h.renewedTo));
+  let earned = 0;
+  let change = 0;
+  for (const h of accounts) {
+    const was = holdingValue(h, since, savings.snapshots);
+    const is = holdingValue(h, now, savings.snapshots);
+    change += is - was;
+    if (h.fd) {
+      const put = monthOf(h.fd.start) > since && monthOf(h.fd.start) <= now && !renewals.has(h.id) ? h.fd.deposit : 0;
+      const end = h.archivedMonth && !h.renewedTo && h.archivedMonth < now ? termEnd({ ...h.fd, autoRenew: false }, h.fd.start, 0) : null;
+      earned += is - was - put + (end ? end.before : 0);
+    } else if (categoryOf(h, savings.categories) !== "bank" && h.spend !== "bank") {
+      const months = savings.snapshots.filter((s) => s.holdingId === h.id).sort((a, b) => a.month.localeCompare(b.month));
+      const opened = months[0] && months[0].month > since && months[0].month <= now ? months[0].value : 0; // new here: you put it in
+      const closed = h.archivedMonth && h.archivedMonth < now ? holdingValue(h, h.archivedMonth, savings.snapshots) : 0; // sold, not lost
+      const moved = sum(settings.values.filter((v) => v.key.startsWith(`moved:${h.id}:`) && v.key.slice(-7) > since && v.key.slice(-7) <= now && v.key.slice(-7) !== (opened ? months[0].month : "")), (v) => v.value);
+      earned += is - was - opened - moved + closed;
+    }
+  }
+  return { change, earned };
+}
+
 // What this year added, and how much of it you put in. A bank account's change is money you kept or spent. Anything with a
 // price of its own (funds, shares, gold, PPF, NPS) earned whatever you didn't say you put in; an FD, whatever is over its deposit.
 export function yearChange(data: MoneyData): YearChange | null {
@@ -25,25 +49,7 @@ export function yearChange(data: MoneyData): YearChange | null {
   const newYear = now.endsWith("-01") ? shiftMonth(now, -12) : `${Number(now.slice(0, 4)) - 1}-12`;
   const since = first > newYear ? first : newYear;
   if (since >= now) return null;
-  const renewals = new Set(accounts.map((h) => h.renewedTo));
-  let earned = 0;
-  let change = 0;
-  for (const h of accounts) {
-    const was = holdingValue(h, since, savings.snapshots);
-    const is = holdingValue(h, now, savings.snapshots);
-    change += is - was;
-    if (h.fd) {
-      const put = monthOf(h.fd.start) > since && !renewals.has(h.id) ? h.fd.deposit : 0;
-      const end = h.archivedMonth && !h.renewedTo && h.archivedMonth < now ? termEnd({ ...h.fd, autoRenew: false }, h.fd.start, 0) : null;
-      earned += is - was - put + (end ? end.before : 0);
-    } else if (categoryOf(h, savings.categories) !== "bank" && h.spend !== "bank") {
-      const months = savings.snapshots.filter((s) => s.holdingId === h.id).sort((a, b) => a.month.localeCompare(b.month));
-      const opened = months[0] && months[0].month > since ? months[0].value : 0; // new here: you put it in
-      const closed = h.archivedMonth && h.archivedMonth < now ? holdingValue(h, h.archivedMonth, savings.snapshots) : 0; // sold, not lost
-      const moved = sum(settings.values.filter((v) => v.key.startsWith(`moved:${h.id}:`) && v.key.slice(-7) > since && v.key.slice(-7) !== (opened ? months[0].month : "")), (v) => v.value);
-      earned += is - was - opened - moved + closed;
-    }
-  }
+  const { change, earned } = growth({ savings, settings }, accounts, since, now);
   return { since, change: round(change), saved: round(change - earned), earned: round(earned) };
 }
 
