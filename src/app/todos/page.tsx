@@ -314,7 +314,7 @@ export default function PlannerPage() {
           go(hashOf(t.id, calView, plansView));
         }}
         aria-current={current ? "page" : undefined}
-        className={`relative rounded-xl font-extrabold uppercase [font-stretch:110%] ${place === "bar" ? "flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px]" : "h-9 px-3 text-xs"} ${
+        className={`relative rounded-xl font-extrabold ${place === "bar" ? "flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[11px]" : "h-9 px-3 text-xs"} ${
           current ? (place === "bar" ? "bg-bf-s2 text-bf-ink" : "bg-[#2b2b31] text-white") : place === "bar" ? "text-bf-muted" : "text-white/60 hover:text-white"
         }`}
       >
@@ -342,12 +342,12 @@ export default function PlannerPage() {
                 {total > 0 && <span className="lg:hidden">{` · ${done}/${total} done`}</span>}
               </div>
               <div className="flex items-baseline gap-2.5">
-                <h1 className={`truncate font-black uppercase leading-tight [font-stretch:125%] lg:text-xl lg:leading-tight ${slim || date !== today ? "text-[19px]" : "text-[22px]"}`}>{label.title}</h1>
+                <h1 className={`truncate font-black uppercase leading-tight [font-stretch:125%] lg:text-xl lg:leading-tight ${slim || date !== today ? "text-lg" : "text-xl"}`}>{label.title}</h1>
                 {slim && !backTo && total > 0 && <span className="shrink-0 font-bfm text-xs text-white/60 lg:hidden">{`${done}/${total} done`}</span>}
               </div>
             </div>
           ) : (
-            <p className="min-w-0 flex-1 truncate text-[19px] font-black uppercase [font-stretch:125%] lg:pl-1 lg:text-xl">Planner</p>
+            <p className="min-w-0 flex-1 truncate text-lg font-black uppercase [font-stretch:125%] lg:pl-1 lg:text-xl">Planner</p>
           )}
           {onDay && (
             <>
@@ -358,7 +358,7 @@ export default function PlannerPage() {
                 <Icon name="chevronRight" />
               </button>
               {date !== today && (
-                <button onClick={goToday} aria-label="Go to today" className={`h-9 shrink-0 rounded-lg bg-white/10 px-2.5 text-[11px] font-extrabold uppercase lg:px-3 lg:text-xs ${inStrip ? "max-lg:hidden" : ""}`}>
+                <button onClick={goToday} aria-label="Go to today" className={`h-9 shrink-0 rounded-lg bg-white/10 px-2.5 text-[11px] font-extrabold lg:px-3 lg:text-xs ${inStrip ? "max-lg:hidden" : ""}`}>
                   Today
                 </button>
               )}
@@ -366,7 +366,7 @@ export default function PlannerPage() {
             </>
           )}
           {onDay && laptop && (
-            <button onClick={() => setNewTask({})} className="mr-2 flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-gold px-3.5 text-[13px] font-extrabold text-bf-ontag">
+            <button onClick={() => setNewTask({})} className="mr-2 flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-gold px-3.5 text-[13px] font-extrabold text-bf-ontag">
               <Icon name="plus" /> New task
             </button>
           )}
@@ -465,7 +465,7 @@ export default function PlannerPage() {
 
       {newTask && onDay && date && <NewTask date={date} start={newTask} onClose={() => setNewTask(null)} onAdded={() => day.refresh()} onMessage={day.flash} />}
 
-      <nav aria-label="Planner tabs" className={`fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-[43] grid grid-cols-4 gap-1 rounded-[18px] bg-bf-s1 p-1.5 ring-1 ring-bf-s2 lg:hidden ${onDay ? "" : "shadow-lg"}`}>
+      <nav aria-label="Planner tabs" className={`fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-[43] grid grid-cols-4 gap-1 rounded-2xl bg-bf-s1 p-1.5 ring-1 ring-bf-s2 lg:hidden ${onDay ? "" : "shadow-lg"}`}>
         {TABS.map((t) => tabButton(t, "bar"))}
       </nav>
 
@@ -473,12 +473,12 @@ export default function PlannerPage() {
         <div role="status" className={`fixed ${onDay ? "bottom-[calc(9.25rem+env(safe-area-inset-bottom))]" : "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]"} left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-bf-ink px-4 py-2.5 text-sm font-bold text-bf-bg shadow-xl lg:bottom-6`}>
           <span className="min-w-0 truncate">{message.text}</span>
           {message.undo && (
-            <button onClick={message.undo} className="shrink-0 font-black uppercase text-gold underline">
+            <button onClick={message.undo} className="shrink-0 font-extrabold text-gold underline">
               Undo
             </button>
           )}
           <button onClick={() => setMessage(null)} aria-label="Dismiss" className="shrink-0 opacity-70">
-            ✕
+            <Icon name="x" />
           </button>
         </div>
       )}

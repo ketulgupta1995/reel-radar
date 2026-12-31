@@ -46,7 +46,7 @@ export function Plans({
   if (view === "review")
     return (
       <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
-        <button onClick={() => onView("all")} className="self-start font-bfm text-xs text-bf-muted">
+        <button onClick={() => onView("all")} className="self-start text-xs text-bf-muted">
           ‹ Plans
         </button>
         <Review onDone={() => onView("all")} onOpenWeek={onOpenWeek} />
@@ -55,19 +55,19 @@ export function Plans({
 
   const review =
     reviewDue && week ? (
-      <section aria-label="Weekly review" className="flex flex-wrap items-center gap-3.5 rounded-[16px] bg-gold p-3.5 text-bf-ontag">
+      <section aria-label="Weekly review" className="flex flex-wrap items-center gap-3.5 rounded-2xl bg-bf-s1 p-3.5">
         <div className="min-w-[160px] flex-1">
           <h3 className="text-lg font-black leading-tight [font-stretch:115%]">Weekly review is ready</h3>
-          <div className="mt-0.5 font-bfm text-[11.5px]">
+          <div className="mt-0.5 text-xs">
             Look back on {formatShortDate(week.start)} – {formatShortDate(week.end)} · 3 steps · about 10 minutes
           </div>
         </div>
-        <button onClick={() => onView("review")} className="rounded-[10px] bg-bf-ontag px-4 py-2.5 text-sm font-extrabold text-white">
+        <button onClick={() => onView("review")} className="rounded-lg bg-gold px-4 py-2.5 text-sm font-extrabold text-bf-ontag">
           Start review
         </button>
       </section>
     ) : (
-      <button onClick={() => onView("review")} className="self-start font-bfm text-xs font-bold underline">
+      <button onClick={() => onView("review")} className="self-start text-xs font-bold underline">
         Weekly review →
       </button>
     );
@@ -103,7 +103,7 @@ export function Plans({
       <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Plans</h2>
       <div role="group" aria-label="Plans view" className="flex max-w-md gap-1.5">
         {SECTIONS.map((v) => (
-          <button key={v} onClick={() => onView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold uppercase [font-stretch:115%] ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
+          <button key={v} onClick={() => onView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold capitalize ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
             {v}
           </button>
         ))}

@@ -190,7 +190,7 @@ export function AutoPlan({ todos, date, onApplied, onMessage, onClose, framed = 
               />
               <LengthSelect value={b.duration} onChange={(mins) => update(b.id, { duration: mins, start: clampStart(b.start, mins) })} label={`Length of “${b.text}”`} className={FIELD} />
               <button onClick={() => setPlan({ ...plan, plan: { ...plan.plan, placed: placed.filter((x) => x.id !== b.id) } })} aria-label={`Leave “${b.text}” out`} className="px-1 text-bf-muted">
-                ✕
+                <Icon name="x" />
               </button>
             </li>
           ))}

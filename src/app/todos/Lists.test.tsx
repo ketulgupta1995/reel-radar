@@ -95,7 +95,7 @@ describe("ListsPage", () => {
       ["Socks", 300, undefined],
       ["Headphones", 2999, "https://amazon.in/x"],
     ]);
-    expect(within(row("Headphones")).getByText("🔗 amazon.in")).toBeTruthy();
+    expect(within(row("Headphones")).getByText("amazon.in")).toBeTruthy();
     expect(screen.getByText("Total ₹3,299")).toBeTruthy();
     fireEvent.click(screen.getByText("‹ All lists"));
     expect(within(screen.getByRole("button", { name: TILE("Wishlist") })).getByText("2 open · ₹3,299 still to get")).toBeTruthy();
@@ -169,7 +169,7 @@ describe("ListsPage", () => {
     expect(getItem(item.id)).not.toHaveProperty("price");
     expect(getItem(item.id)).not.toHaveProperty("note");
 
-    fireEvent.click(screen.getByText("⭐ Pin"));
+    fireEvent.click(screen.getByText("Pin"));
     expect(getItem(item.id)!.pinned).toBe(true);
     expect(screen.getAllByRole("listitem")[0].textContent).toContain("Desk lamp");
     fireEvent.click(screen.getByText("Unpin"));
@@ -273,10 +273,10 @@ describe("ListsPage", () => {
     await waitFor(() => expect(loadItems(list.id).map((i) => i.text)).toContain("Photo"));
 
     openRow("Lamp");
-    fireEvent.click(screen.getByText("📷 Photo"));
+    fireEvent.click(screen.getByRole("button", { name: "Photo" }));
     await act(async () => choosePhoto(jpeg()));
     await waitFor(() => expect(getItem(lamp.id)!.media).toHaveLength(1));
-    expect(within(row("Lamp")).getByText("📷 1")).toBeTruthy();
+    expect(within(row("Lamp")).getByText("1")).toBeTruthy();
 
     // Removing it deletes the upload too.
     const lampPhoto = getItem(lamp.id)!.media![0].id;
@@ -323,7 +323,7 @@ describe("ListsPage", () => {
     await act(async () => fireEvent.click(inIdea.getByLabelText("Record a voice note")));
     await act(async () => fireEvent.click(inIdea.getByLabelText("Stop recording")));
     await waitFor(() => expect(getItem(idea.id)!.media).toHaveLength(1));
-    expect(inIdea.getByText("🎙 1")).toBeTruthy();
+    expect(inIdea.getByText("1")).toBeTruthy();
   });
 
   it("explains when the microphone isn't available", async () => {
@@ -347,7 +347,7 @@ describe("ListsPage", () => {
     render(<ListsPage />);
     await screen.findByText("Full");
     openRow("Full");
-    expect(screen.getByText("📷 Photo")).toHaveProperty("disabled", true);
+    expect(screen.getByText("Photo")).toHaveProperty("disabled", true);
     expect(screen.getByText(/Up to 6 photos/)).toBeTruthy();
     expect(screen.getByText("1:05")).toBeTruthy(); // the voice note's length
     fireEvent.click(screen.getByLabelText("Remove voice note"));
@@ -454,7 +454,7 @@ describe("list tiles", () => {
     render(<Lists />);
     const tiles = within(await screen.findByRole("list", { name: "All lists" }));
     expect(tiles.getByRole("button", { name: TILE("Wishlist") }).textContent).toContain("1 open · ₹2,999 still to get");
-    expect(tiles.getByRole("button", { name: TILE("Ideas") }).textContent).toContain("📌Ideas0 open");
+    expect(tiles.getByRole("button", { name: TILE("Ideas") }).textContent).toContain("Ideas0 open");
     fireEvent.click(tiles.getByRole("button", { name: TILE("Wishlist") }));
     expect(screen.getByRole("heading", { name: /Wishlist/ })).toBeTruthy();
     expect(screen.getByText("Headphones")).toBeTruthy();
@@ -567,13 +567,13 @@ describe("arranging", () => {
     const box = within(screen.getByRole("region", { name: "Arrange lists" }));
     expect(screen.queryByRole("list", { name: "All lists" })).toBeNull();
     layOut(box.getAllByRole("listitem"));
-    drag(box.getByLabelText("Drag to reorder 📌 C"), 120, 10);
+    drag(box.getByLabelText("Drag to reorder C"), 120, 10);
     expect(loadLists().map((l) => l.name)).toEqual(["C", "A", "B"]);
-    fireEvent.keyDown(box.getByLabelText("Drag to reorder 📌 B"), { key: "ArrowUp" });
+    fireEvent.keyDown(box.getByLabelText("Drag to reorder B"), { key: "ArrowUp" });
     expect(loadLists().map((l) => l.name)).toEqual(["C", "B", "A"]);
     fireEvent.click(box.getByText("Done"));
     const tiles = within(screen.getByRole("list", { name: "All lists" }));
-    expect(tiles.getAllByRole("button").filter((b) => !b.getAttribute("aria-label")).map((b) => b.textContent?.replace(/\d.*/, "").replace("📌", ""))).toEqual(["C", "B", "A", "+ New list"]);
+    expect(tiles.getAllByRole("button").filter((b) => !b.getAttribute("aria-label")).map((b) => b.textContent?.replace(/\d.*/, ""))).toEqual(["C", "B", "A", "+ New list"]);
   });
 
   it("puts a list's open items in order by dragging or with the arrow keys", async () => {

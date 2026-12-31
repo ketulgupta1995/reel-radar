@@ -99,7 +99,7 @@ function Block({ todo, date, today, streak, actions, hold, laptop }: { todo: Tod
         {...moves.props}
         data-block={todo.id}
         style={{ viewTransitionName: transitionName(todo.id), ...(moves.dx ? { transform: `translateX(${moves.dx}px)` } : {}) }}
-        className={`relative flex min-h-[62px] touch-pan-y select-none items-center gap-1 overflow-hidden rounded-[14px] bg-bf-s1 pr-1 lg:min-h-12 lg:rounded-xl [-webkit-touch-callout:none] ${moves.dx ? "z-10 shadow-lg" : "transition"} ${hold.held?.todo.id === todo.id ? "opacity-40" : ""} ${moves.ring}`}
+        className={`relative flex min-h-[62px] touch-pan-y select-none items-center gap-1 overflow-hidden rounded-2xl bg-bf-s1 pr-1 lg:min-h-12 lg:rounded-xl [-webkit-touch-callout:none] ${moves.dx ? "z-10 shadow-lg" : "transition"} ${hold.held?.todo.id === todo.id ? "opacity-40" : ""} ${moves.ring}`}
       >
         <span aria-hidden className="w-2.5 shrink-0 self-stretch lg:w-[7px]" style={{ background: tagColor(todo.tag ?? "") }} />
         <button onClick={moves.open} aria-label={`Open “${todo.text}”`} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-[3px] self-stretch p-2 text-left lg:flex-row lg:flex-wrap lg:content-center lg:items-center lg:justify-start lg:gap-x-3 lg:gap-y-0.5 lg:px-3 lg:py-1">
@@ -269,7 +269,7 @@ export function DayLine({
     if (i.kind === "event")
       return (
         <Node key={i.key} time={clock12(Math.round(i.at))} kind="free">
-          <div data-testid="calendar-event" className="flex min-h-11 flex-col justify-center rounded-[14px] border border-dashed border-bf-muted/60 bg-bf-muted/10 px-3 py-1.5 text-bf-muted">
+          <div data-testid="calendar-event" className="flex min-h-11 flex-col justify-center rounded-2xl border border-dashed border-bf-muted/60 bg-bf-muted/10 px-3 py-1.5 text-bf-muted">
             <span className="break-words text-sm font-bold">{i.title}</span>
             <span className="font-bfm text-[11px]">Calendar · {fmtDuration(Math.round(i.end - i.at))}</span>
           </div>

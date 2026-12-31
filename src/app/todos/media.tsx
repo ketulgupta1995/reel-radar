@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MAX_VOICE_SECONDS, fmtBytes, isText, mediaUrl, type MediaRef } from "@/lib/todos/media";
+import { Icon } from "./Icon";
 
 // Recording voice notes, and showing an item's or task's photos, voice notes and files.
 
@@ -82,7 +83,7 @@ export function VoiceButton({ onRecorded, disabled }: { onRecorded: (blob: Blob,
             : "border-transparent bg-bf-s2 font-bold text-bf-ink"
         }`}
       >
-        {recording ? <>■ {fmtSeconds(seconds ?? 0)}</> : "🎙"}
+        {recording ? <><Icon name="stop" /> {fmtSeconds(seconds ?? 0)}</> : <Icon name="mic" />}
       </button>
       {error && <span className="mt-1 max-w-[14rem] text-xs text-red-300">{error}</span>}
     </span>
@@ -114,7 +115,7 @@ export function MediaStrip({ media, onRemove }: { media: MediaRef[]; onRemove?: 
         aria-label={REMOVE_LABEL[m.kind]}
         className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-black/80 text-[11px] text-white/80 hover:text-red-300"
       >
-        ✕
+        <Icon name="x" />
       </button>
     );
 
@@ -164,7 +165,7 @@ function FileRow({ file, remove }: { file: MediaRef; remove: React.ReactNode }) 
   const name = file.name ?? (file.mime === "application/pdf" ? "PDF" : "Text file");
   const label = (
     <>
-      <span aria-hidden>{isText(file.mime) ? "📝" : "📄"}</span>
+      <Icon name="file" />
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <span className="font-bfm text-[11px] font-normal text-bf-muted">{fmtBytes(file.size)}</span>
     </>

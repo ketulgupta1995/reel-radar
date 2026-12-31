@@ -64,10 +64,10 @@ export function MomentStrip({ day, onOpen, onWhy, onHide }: { day: Day; onOpen: 
     onHide();
   };
   const row = (key: string, text: string, buttons: [string, () => void][], canHide = true) => (
-    <section aria-label="The planner asks" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-gold px-3.5 py-2.5 text-bf-ontag">
+    <section aria-label="The planner asks" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl bg-bf-s1 px-3.5 py-2.5 ring-1 ring-bf-line">
       <p className="min-w-0 flex-1 basis-40 break-words text-sm font-extrabold">{text}</p>
       {buttons.map(([label, onClick], i) => (
-        <button key={label} onClick={onClick} className={`min-h-9 rounded-lg px-3 text-[13px] font-extrabold ${i ? "bg-black/10" : "bg-bf-ontag text-white"}`}>
+        <button key={label} onClick={onClick} className={`min-h-9 rounded-lg px-3 text-[13px] font-extrabold ${i ? "bg-bf-s2" : "bg-gold text-bf-ontag"}`}>
           {label}
         </button>
       ))}

@@ -42,7 +42,7 @@ function HabitPicks({ goal, picked, onChange }: { goal: CoachGoal; picked: strin
           const on = picked.includes(i.id);
           return (
             <button key={i.id} type="button" aria-pressed={on} onClick={() => onChange(on ? picked.filter((x) => x !== i.id) : [...picked, i.id].slice(0, MAX_WORK))} className={`min-h-11 max-w-full rounded-xl px-3 py-1.5 text-left text-sm font-extrabold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}>
-              <span className="break-words">{i.label}</span> <span className="block font-bfm text-[11px] font-normal opacity-75">{about(i)}</span>
+              <span className="break-words">{i.label}</span> <span className="block text-xs font-normal opacity-75">{about(i)}</span>
             </button>
           );
         })}

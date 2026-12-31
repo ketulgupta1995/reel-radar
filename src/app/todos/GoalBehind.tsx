@@ -52,7 +52,7 @@ export function GoalBehind({ goal, stuck, onClose, onDone, onSteps }: { goal: Go
             <Icon name="x" />
           </button>
         </div>
-        <div className="rounded-[14px] bg-bf-s2 p-3.5">
+        <div className="rounded-2xl bg-bf-s2 p-3.5">
           <p className="text-[15px] font-extrabold">{stuck.verdict.label}</p>
           {stuck.verdict.fraction !== null && (
             <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-bf-line">

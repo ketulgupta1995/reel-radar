@@ -140,7 +140,7 @@ export function GoalWeek({ today, onClose, onAdded }: { today: string; onClose: 
       onClick={() => setOpen((o) => (o === p.key ? null : p.key))}
       aria-expanded={open === p.key}
       aria-label={`${p.work.text}, ${dayName(p.date)} ${fmtTime(p.start)}`}
-      className={`min-h-10 min-w-0 max-w-full rounded-[10px] px-2.5 py-1.5 text-left text-[13px] font-extrabold text-bf-ontag ${open === p.key ? "ring-2 ring-bf-ink" : ""}`}
+      className={`min-h-10 min-w-0 max-w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] font-extrabold text-bf-ontag ${open === p.key ? "ring-2 ring-bf-ink" : ""}`}
       style={{ background: colour(p.goal) }}
     >
       <span className="break-words">{p.work.text}</span> <span className="whitespace-nowrap font-bfm text-[11px] font-medium lg:block">{fmtTime(p.start)}</span>
@@ -197,7 +197,7 @@ export function GoalWeek({ today, onClose, onAdded }: { today: string; onClose: 
                     <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${out.has(key) ? "border-bf-muted" : "border-bf-ink bg-bf-ink text-bf-bg"}`}>{!out.has(key) && <Icon name="check" />}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm font-extrabold">
-                        <span aria-hidden className="mr-1.5 inline-block h-3 w-3 rounded-[3px]" style={{ background: colour(goal) }} />
+                        <span aria-hidden className="mr-1.5 inline-block h-3 w-3 rounded-sm" style={{ background: colour(goal) }} />
                         {work.text}: {n > 1 ? `${n} × ` : ""}
                         {fmtDuration(work.minutes)}
                       </span>
@@ -234,7 +234,7 @@ export function GoalWeek({ today, onClose, onAdded }: { today: string; onClose: 
             </ol>
             {editor}
             {unplaced.length > 0 && !left && (
-              <section aria-label="Doesn't fit" className="rounded-[14px] border-2 border-bf-ink p-3.5">
+              <section aria-label="Doesn't fit" className="rounded-2xl border-2 border-bf-ink p-3.5">
                 <h3 className="text-[15px] font-black">{unplaced.length === 1 ? "1 doesn't fit this week" : `${unplaced.length} don't fit this week`}</h3>
                 <p className="mt-1 break-words text-[13px] text-bf-muted">{[...missed].map(([text, n]) => `${text} ${n === 1 ? "once" : `${n} times`}`).join(", ")}. Leaving {unplaced.length === 1 ? "it" : "them"} out is fine.</p>
                 <div className="mt-2.5 flex flex-wrap gap-1.5">

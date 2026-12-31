@@ -304,7 +304,7 @@ describe("Stats", () => {
     expect(tiles("Habits summary").getByText("57%")).toBeTruthy(); // 4 of 7 days, for bath and water
     expect(tiles("Habits summary").getByText("+57 pts vs. the period before")).toBeTruthy();
     expect(tiles("Habits summary").getByText("4")).toBeTruthy(); // perfect days
-    expect(tiles("Habits summary").getByText("🔥 4 days")).toBeTruthy();
+    expect(tiles("Habits summary").getByText("4 days")).toBeTruthy();
     fireEvent.click(screen.getByText("All time"));
     expect(tiles("Habits summary").getByText("habits with a target")).toBeTruthy(); // no comparison
 
@@ -387,7 +387,7 @@ describe("Stats", () => {
       setLogCount(shiftDate(today, -1), "walk", 8000);
       setLogCount(shiftDate(today, -2), "walk", 450);
       render(<PlannerStatsPage />);
-      expect(row("Bath").textContent).toContain("🔥 3 days · best 5 days");
+      expect(row("Bath").textContent).toContain("3 days · best 5 days");
       expect(row("Bath").textContent).toContain("28% of days · 30 days"); // 8 of the 29 finished days
       expect(row("Walk").textContent).toContain("4,225 steps avg");
       expect(screen.getByRole("img", { name: "Bath, last 30 days: 8 met" })).toBeTruthy();
@@ -412,11 +412,11 @@ describe("Stats", () => {
       for (let w = 1; w <= 3; w++) setLogTick(shiftDate(today, -7 * w), "yoga", true);
       render(<PlannerStatsPage />);
       expect(row("Walk").textContent).toContain("5,000 steps a day");
-      expect(row("Walk").textContent).toContain("🔥 1 day · best 1 day");
+      expect(row("Walk").textContent).toContain("1 day · best 1 day");
       expect(screen.getByTitle(`Walk, ${formatShortDate(shiftDate(today, -2))}: 450 steps · part way`)).toBeTruthy();
       expect(screen.getByTitle(`Walk, ${formatShortDate(shiftDate(today, -1))}: 8,000 steps · met`)).toBeTruthy();
       expect(row("Yoga").textContent).toContain("1× a week");
-      expect(row("Yoga").textContent).toMatch(/🔥 3 weeks · best 3 weeks/);
+      expect(row("Yoga").textContent).toMatch(/3 weeks · best 3 weeks/);
       expect(row("Yoga").textContent).toMatch(/% of weeks/);
     });
 
@@ -471,7 +471,7 @@ describe("Stats", () => {
       render(<PlannerStatsPage />);
       expect(screen.queryByRole("button", { name: /^Stools/ })).toBeNull();
       fireEvent.click(screen.getByText("All, with removed"));
-      expect(row("Stools").textContent).toContain("🔥 1 day");
+      expect(row("Stools").textContent).toContain("1 day");
       fireEvent.click(screen.getByText("Shown"));
       expect(screen.queryByRole("button", { name: /^Stools/ })).toBeNull();
     });

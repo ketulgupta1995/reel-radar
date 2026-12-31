@@ -19,9 +19,9 @@ import { StepsWindow } from "./GoalSteps";
 import { GoalWeek } from "./GoalWeek";
 import { fmtDuration, formatDate, formatShortDate } from "./planner";
 import { repeatLabel } from "./RepeatPicker";
+import { Icon } from "./Icon";
 
 const FIELD = "rounded-lg bg-bf-s2 px-2.5 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
-const ON_TILE = "rounded-lg bg-black/15 px-2.5 py-1.5 text-sm font-semibold placeholder:font-normal placeholder:text-current placeholder:opacity-60 focus:outline-none focus:ring-2 focus:ring-current";
 
 // "12 days left", "today", "3 days past".
 function timeLeft(by: string, today: string): string {
@@ -90,9 +90,9 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3 rounded-[14px] bg-bf-s1 p-2.5 pl-3.5">
+      <div className="flex items-center gap-3 rounded-2xl bg-bf-s1 p-2.5 pl-3.5">
         <p className="min-w-0 flex-1 text-sm font-semibold">{summary.length ? summary.join(" · ") : "What do you want from the year?"}</p>
-        <button onClick={() => setGuide({})} className="shrink-0 rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-black uppercase text-bf-bg">
+        <button onClick={() => setGuide({})} className="shrink-0 rounded-lg bg-bf-s2 px-3.5 py-2 text-xs font-extrabold">
           New goal
         </button>
       </div>
@@ -120,16 +120,16 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
         />
       )}
       {sessions > 0 && !arranging && (
-        <button onClick={() => setWeek(true)} className="flex min-h-11 items-center gap-2 rounded-[14px] bg-gold px-3.5 py-2 text-left text-sm font-extrabold text-bf-ontag">
+        <button onClick={() => setWeek(true)} className="flex min-h-11 items-center gap-2 rounded-2xl bg-bf-s1 py-2 pl-3.5 pr-2.5 text-left text-sm font-extrabold">
           <span className="min-w-0 flex-1">
             {sessions} {sessions === 1 ? "step" : "steps"} for your goals this week
           </span>
-          Plan them
+          <span className="shrink-0 rounded-lg bg-gold px-3 py-2 text-xs text-bf-ontag">Plan them</span>
         </button>
       )}
       {!arranging &&
         stuck.slice(0, 1).map((s) => ( // one at a time; the next comes once it's decided
-          <button key={s.goal.id} onClick={() => setBehind(s)} className="flex min-h-11 items-center gap-2 rounded-[14px] bg-bf-s1 px-3.5 py-2 text-left text-sm font-extrabold ring-2 ring-bf-late">
+          <button key={s.goal.id} onClick={() => setBehind(s)} className="flex min-h-11 items-center gap-2 rounded-2xl bg-bf-s1 px-3.5 py-2 text-left text-sm font-extrabold ring-2 ring-bf-late">
             <span className="min-w-0 flex-1 break-words">
               {s.goal.name} has been behind for {s.stuck.weeks} weeks
               {stuck.length > 1 && <span className="font-medium text-bf-muted"> · {stuck.length - 1} more</span>}
@@ -139,7 +139,7 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
         ))}
 
       {ahead && today && !arranging && (
-        <section aria-label="Stages ahead" className="rounded-[14px] bg-bf-s1 px-3.5 py-2.5">
+        <section aria-label="Stages ahead" className="rounded-2xl bg-bf-s1 px-3.5 py-2.5">
           <h4 className="text-[13px] font-black uppercase [font-stretch:110%]">By {formatShortDate(ahead.by)}</h4>
           <ul>
             {ahead.stages.map(({ goal, stage }) => (
@@ -147,7 +147,7 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
                 <StageTick label={`Finish stage “${stage.text}”`} onClick={() => setGoalStage(goal.id, stage.id, true)} />
                 <span className="min-w-0 flex-1 break-words font-bold">
                   {stage.text}
-                  <small className={`block font-bfm text-[11px] font-normal ${stage.by! < today ? "text-bf-late" : "text-bf-muted"}`}>
+                  <small className={`block text-xs font-normal ${stage.by! < today ? "text-bf-late" : "text-bf-muted"}`}>
                     {goal.name} · {stage.by! < today ? "was due" : "by"} {formatShortDate(stage.by!)}
                   </small>
                 </span>
@@ -168,19 +168,20 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
       )}
 
       {active.length > 1 && !arranging && (
-        <button onClick={() => setArranging(true)} className="self-end font-bfm text-xs font-bold text-bf-muted underline">
+        <button onClick={() => setArranging(true)} className="self-end text-xs font-bold text-bf-muted underline">
           Arrange goals
         </button>
       )}
       {arranging && active.length > 0 && <Arrange label="Arrange goals" rows={active} onOrder={reorderGoals} onDone={() => setArranging(false)} />}
 
       {today && active.length === 0 && !arranging && (
-        <div className="rounded-[14px] border-2 border-dashed border-bf-line p-4 text-sm">
+        <div className="rounded-2xl border-2 border-dashed border-bf-line p-4 text-sm">
           <p className="text-bf-muted">No goals yet. Pick a part of your life to start with, and answer a few short questions. You&apos;ll get examples for {goalYear(today).year}.</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {GOAL_AREAS.map((a) => (
               <button key={a.id} onClick={() => setGuide({ area: a.id })} className="min-h-11 rounded-xl bg-bf-s1 px-3 font-extrabold">
-                <span aria-hidden>{a.emoji}</span> {a.label}
+                <span aria-hidden className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: a.color }} />
+                {a.label}
               </button>
             ))}
           </div>
@@ -197,13 +198,13 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
       {achieved.length > 0 && (
         <section>
           <button onClick={() => setShowAchieved((v) => !v)} aria-expanded={showAchieved} className="px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
-            Achieved · {achieved.length} {showAchieved ? "▴" : "▾"}
+            Achieved · {achieved.length} <Icon name={showAchieved ? "chevronUp" : "chevronDown"} />
           </button>
           {showAchieved && (
             <ul className="flex flex-col gap-1">
               {achieved.map((g) => (
-                <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-bf-s1 px-3 py-2 text-sm">
-                  <span className="min-w-0 break-words font-bold">✓ {g.name}</span>
+                <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bf-s1 px-3 py-2 text-sm">
+                  <span className="min-w-0 break-words font-bold"><Icon name="check" className="mr-1" />{g.name}</span>
                   <button onClick={() => setGoalDone(g.id, false)} aria-label={`Reopen “${g.name}”`} className="rounded-lg bg-bf-s2 px-2.5 py-1 text-xs font-bold">
                     Reopen
                   </button>
@@ -217,14 +218,14 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
       {archived.length > 0 && (
         <section>
           <button onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived} className="px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
-            Archived · {archived.length} {showArchived ? "▴" : "▾"}
+            Archived · {archived.length} <Icon name={showArchived ? "chevronUp" : "chevronDown"} />
           </button>
           {showArchived && (
             <ul className="flex flex-col gap-1">
               {archived.map((g) => (
-                <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-bf-s1 px-3 py-2 text-sm">
+                <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bf-s1 px-3 py-2 text-sm">
                   <span className="min-w-0 break-words font-bold text-bf-muted">
-                    {g.doneAt ? "✓ " : ""}
+                    {g.doneAt && <Icon name="check" className="mr-1" />}
                     {g.name}
                   </span>
                   <button onClick={() => setGoalArchived(g.id, false)} aria-label={`Unarchive “${g.name}”`} className="rounded-lg bg-bf-s2 px-2.5 py-1 text-xs font-bold">
@@ -248,9 +249,9 @@ const StageTick = ({ label, onClick }: { label: string; onClick: () => void }) =
 
 const STATUS: Record<GoalStatus, string> = { soon: "Starts later", on: "On track", behind: "Behind", over: "Over", reached: "Reached", paused: "Paused" };
 
-const Bar = ({ name, percent, coloured }: { name: string; percent: number; coloured: boolean }) => (
-  <div className={`h-1.5 overflow-hidden rounded-full ${coloured ? "bg-black/15" : "bg-bf-s2"}`} role="progressbar" aria-label={`Progress on “${name}”`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-    <div className={`h-full rounded-full ${coloured ? "bg-bf-ontag" : "bg-bf-ink"}`} style={{ width: `${percent}%` }} />
+const Bar = ({ name, percent, colour }: { name: string; percent: number; colour?: string }) => (
+  <div className={"h-1.5 overflow-hidden rounded-full bg-bf-s2"} role="progressbar" aria-label={`Progress on “${name}”`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+    <div className="h-full rounded-full bg-bf-ink" style={{ width: `${percent}%`, background: colour }} />
   </div>
 );
 
@@ -286,7 +287,6 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
   };
   const area = goalArea(goal.area);
   const colour = area?.color ?? (tag && tagColor(tag));
-  const coloured = Boolean(colour) && !stuck;
   const status = verdict?.status;
   const paused = isPaused(goal, today);
   const ended = !!goal.by && goal.by < today && status !== "reached";
@@ -305,17 +305,17 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
     logGoal(goal.id, today, n);
     setAmount("");
   };
-  const muted = coloured ? "opacity-75" : "text-bf-muted";
-  const chip = coloured ? "rounded-lg bg-bf-ontag px-2.5 py-1 text-xs font-extrabold text-white" : "rounded-lg bg-bf-ink px-2.5 py-1 text-xs font-extrabold text-bf-bg";
+  const muted = "text-bf-muted";
+  const chip = "rounded-lg bg-bf-s2 px-2.5 py-1 text-xs font-extrabold";
 
   return (
     <li
       aria-label={goal.name}
-      className={`flex flex-col gap-2 rounded-[16px] p-3.5 ${coloured ? "text-bf-ontag" : "bg-bf-s1"} ${stuck ? "ring-2 ring-bf-late" : ""}`}
-      style={coloured ? { background: colour } : undefined}
+      className={`flex flex-col gap-2 rounded-2xl bg-bf-s1 p-3.5 ${colour ? "pl-5" : ""} ${stuck ? "ring-2 ring-bf-late" : ""}`}
+      style={colour ? { backgroundImage: `linear-gradient(90deg, ${colour} 6px, transparent 6px)` } : undefined}
     >
-      <div className={`flex items-start justify-between gap-2 font-bfm text-[10.5px] font-bold uppercase ${muted}`}>
-        <span>{area ? `${area.emoji} ${area.label}` : tag ? tagLabel(tag) : "Goal"}</span>
+      <div className={`flex items-start justify-between gap-2 font-bfm text-[11px] font-bold uppercase ${muted}`}>
+        <span>{area ? area.label : tag ? tagLabel(tag) : "Goal"}</span>
         <span className="ml-auto flex items-start gap-1.5">
           {goal.by && (
             <span className={daysUntil(goal.by, today) < 0 ? "text-bf-late opacity-100" : ""}>
@@ -333,10 +333,10 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
               aria-expanded={menu}
               className="-mt-1 rounded-md px-1.5 text-base font-black leading-none opacity-100"
             >
-              ⋯
+              <Icon name="more" />
             </button>
             {menu && (
-              <span role="menu" className="absolute right-0 top-6 z-20 flex w-44 flex-col rounded-[12px] bg-bf-bg p-1 font-sans text-[13px] font-bold text-bf-ink shadow-xl ring-1 ring-bf-line">
+              <span role="menu" className="absolute right-0 top-6 z-20 flex w-44 flex-col rounded-xl bg-bf-bg p-1 font-sans text-[13px] font-bold text-bf-ink shadow-xl ring-1 ring-bf-line">
                 <button role="menuitem" onClick={() => (setGoalDone(goal.id, true), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
                   Mark done
                 </button>
@@ -363,18 +363,18 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
           </span>
         </span>
       </div>
-      <h3 className="break-words text-[19px] font-black leading-tight [font-stretch:110%]">{goal.name}</h3>
-      {goal.why && <p className="break-words text-[13px] font-semibold italic">{goal.why}</p>}
+      <h3 className="break-words text-lg font-black leading-tight [font-stretch:110%]">{goal.name}</h3>
+      {goal.why && <p className="break-words text-[13px] font-semibold">{goal.why}</p>}
       {verdict && (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 flex-1 text-[15px] font-extrabold">{verdict.label}</span>
             {status && (
-              <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${status === "behind" || status === "over" ? "bg-bf-late text-white" : coloured ? "bg-bf-ontag text-white" : "bg-bf-ink text-bf-bg"}`}>{STATUS[status]}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${status === "behind" || status === "over" ? "bg-bf-late text-white" : "bg-bf-s2"}`}>{STATUS[status]}</span>
             )}
           </div>
-          {verdict.fraction !== null && <Bar name={goal.name} percent={Math.round(verdict.fraction * 100)} coloured={coloured} />}
-          <p className={`font-bfm text-[11.5px] ${muted}`}>{status === "soon" ? `Starts ${formatShortDate(goalStart(goal))}. Nothing is asked of you before then` : verdict.detail}</p>
+          {verdict.fraction !== null && <Bar name={goal.name} percent={Math.round(verdict.fraction * 100)} colour={colour} />}
+          <p className={`text-xs ${muted}`}>{status === "soon" ? `Starts ${formatShortDate(goalStart(goal))}. Nothing is asked of you before then` : verdict.detail}</p>
           {paused && status !== "reached" && (
             <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
               Paused until {formatShortDate(goal.pausedUntil!)}
@@ -425,21 +425,22 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
           </button>
         </p>
       )}
-      {books && hasStarted(goal, today) && <Counted goal={goal} today={today} chip={chip} field={coloured ? ON_TILE : FIELD} muted={muted} />}
+      {books && hasStarted(goal, today) && <Counted goal={goal} today={today} chip={chip} field={FIELD} muted={muted} />}
       {logs && goal.kind === "habit" && (
         <button onClick={() => (tickedToday ? removeGoalEntry(goal.id, goal.entries!.find((e) => e.date === today)!.id) : logGoal(goal.id, today, 1))} aria-pressed={tickedToday} className={`${chip} min-h-9 self-start`}>
-          {tickedToday ? "✓ Done today" : "Did it today"}
+          {tickedToday && <Icon name="check" className="mr-1" />}
+          {tickedToday ? "Done today" : "Did it today"}
         </button>
       )}
       {logs && goal.kind !== "habit" && (
         <form onSubmit={logAmount} className="flex flex-wrap items-center gap-1.5">
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={`${goal.kind === "level" ? "New reading" : "Amount to add"} for “${goal.name}”`} placeholder={goal.kind === "level" ? "Now at" : "Add"} className={`${coloured ? ON_TILE : FIELD} w-24`} />
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={`${goal.kind === "level" ? "New reading" : "Amount to add"} for “${goal.name}”`} placeholder={goal.kind === "level" ? "Now at" : "Add"} className={`${FIELD} w-24`} />
           <button type="submit" className={`${chip} min-h-8`}>
             {goal.kind === "level" ? "Log" : "Add"}
           </button>
           {last && (
             <span className={`font-bfm text-[11px] ${muted}`}>
-              last {fmtAmount(last.n, goal.unit)}, {formatShortDate(last.date)} ·{" "}
+              last {fmtCount(last.n, goal.unit)}, {formatShortDate(last.date)} ·{" "}
               <button type="button" onClick={() => removeGoalEntry(goal.id, last.id)} aria-label={`Undo the last amount on “${goal.name}”`} className="underline">
                 undo
               </button>
@@ -454,7 +455,7 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
               <StageTick label={`Finish stage “${s.text}”`} onClick={() => setGoalStage(goal.id, s.id, true)} />
               <span className="min-w-0 flex-1 break-words">
                 {s.text}
-                {s.by && <span className={`font-bfm text-[11px] font-normal ${late.has(s.id) && !coloured ? "text-bf-late" : muted}`}> {late.has(s.id) ? "was due" : "by"} {formatShortDate(s.by)}</span>}
+                {s.by && <span className={`font-bfm text-[11px] font-normal ${late.has(s.id) ? "text-bf-late" : muted}`}> {late.has(s.id) ? "was due" : "by"} {formatShortDate(s.by)}</span>}
               </span>
               {i === 0 && hasStarted(goal, today) && !paused && !progress.open.some((o) => o.todo.goalStep === s.id) && (
                 <button onClick={() => (addGoalTask(today, goal, s, 60), onChange(), onMessage(`Added “${s.text}” to today`))} aria-label={`Do stage “${s.text}” today`} title="Ticking the task ticks the stage" className={chip}>
@@ -483,8 +484,8 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
           Aim higher
         </button>
       )}
-      {!verdict && progress.percent !== null && <Bar name={goal.name} percent={progress.percent} coloured={coloured} />}
-      {(!verdict || progress.done > 0 || progress.open.length > 0) && (      <p className={`font-bfm text-[11.5px] ${muted}`}>
+      {!verdict && progress.percent !== null && <Bar name={goal.name} percent={progress.percent} colour={colour} />}
+      {(!verdict || progress.done > 0 || progress.open.length > 0) && (      <p className={`text-xs ${muted}`}>
         {progress.done} done · {progress.doneInRange} this week · {progress.open.length} still open
         {progress.focused > 0 && ` · ${fmtDuration(progress.focused)} focused`}
         {progress.lastDone && ` · last ${formatShortDate(progress.lastDone)}`}
@@ -494,7 +495,7 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
         <ul className="flex flex-col gap-0.5 text-sm font-semibold">
           {progress.repeats.map((d) => (
             <li key={d.id} className="break-words">
-              ↻ {d.text} <span className={`font-bfm text-[11px] font-normal ${muted}`}>{repeatLabel(normalizeRepeat(d))}</span>
+              <Icon name="repeat" className="mr-1" />{d.text} <span className={`font-bfm text-[11px] font-normal ${muted}`}>{repeatLabel(normalizeRepeat(d))}</span>
             </li>
           ))}
         </ul>
@@ -525,7 +526,7 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
         </p>
       )}
       {next && (
-        <div className={`flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-[13px] font-bold ${coloured ? "bg-black/10" : "bg-bf-s2"}`}>
+        <div className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-bold bg-bf-s2`}>
           <button onClick={() => onOpenDay(next.date)} className="min-w-0 flex-1 break-words text-left underline-offset-2 hover:underline">
             Next: {next.todo.text} <span className={`font-bfm text-[11px] font-normal ${muted}`}>{formatDate(next.date)}</span>
           </button>
@@ -543,7 +544,7 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
         </button>
       )}
       <form onSubmit={addStep}>
-        <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a step: Book a race sat 9am, or Run 3x week" aria-label={`Add a step to “${goal.name}”`} className={`${coloured ? ON_TILE : FIELD} w-full`} />
+        <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a step: Book a race sat 9am, or Run 3x week" aria-label={`Add a step to “${goal.name}”`} className={`${FIELD} w-full`} />
       </form>
     </li>
   );
@@ -579,7 +580,7 @@ function Counted({ goal, today, chip, field, muted }: { goal: Goal; today: strin
   return (
     <div className="text-[13px]">
       <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-h-9 font-bold underline underline-offset-2">
-        {last ? `Last: ${last.name ?? fmtCount(last.n, goal.unit)}, ${formatShortDate(last.date)}` : "Nothing counted yet"} {open ? "▴" : "▾"}
+        {last ? `Last: ${last.name ?? fmtCount(last.n, goal.unit)}, ${formatShortDate(last.date)}` : "Nothing counted yet"} <Icon name={open ? "chevronUp" : "chevronDown"} />
       </button>
       {open && (
         <>

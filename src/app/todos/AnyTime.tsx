@@ -65,7 +65,7 @@ export function AnyTime({
         aria-label="Any time"
         data-tray
         style={pulled ? { transform: `translateY(${pulled}px)` } : undefined}
-        className={`bg-bf-s1 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[42] max-lg:rounded-t-[22px] max-lg:border-t max-lg:border-bf-line max-lg:pb-[calc(5.1rem+env(safe-area-inset-bottom))] lg:rounded-2xl lg:px-3 lg:pb-3 lg:pt-1 ${open ? "bf-rise" : "max-lg:shadow-[0_-8px_24px_rgba(11,11,13,.14)]"} ${pulled ? "" : "transition-transform"}`}
+        className={`bg-bf-s1 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[42] max-lg:rounded-t-2xl max-lg:border-t max-lg:border-bf-line max-lg:pb-[calc(5.1rem+env(safe-area-inset-bottom))] lg:rounded-2xl lg:px-3 lg:pb-3 lg:pt-1 ${open ? "bf-rise" : "max-lg:shadow-[0_-8px_24px_rgba(11,11,13,.14)]"} ${pulled ? "" : "transition-transform"}`}
       >
         <div data-testid="tray-handle" className="touch-none lg:touch-auto" {...pull}>
           <span aria-hidden className="mx-auto mt-1.5 block h-1 w-9 rounded bg-bf-line lg:hidden" />

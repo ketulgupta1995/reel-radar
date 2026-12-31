@@ -52,20 +52,20 @@ const snapMark = (mins: number) => Math.round(mins / 15) * 15;
 export function dayMarks(log: DayLog, todos: Todo[], date: string, opts: { lane?: boolean; habits?: HabitDone[] } = {}): DayMark[] {
   const marks: DayMark[] = [];
   const clock = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
-  if (log.wake) marks.push({ key: "wake", at: clock(log.wake), text: `🌅 Woke ${fmtTime(clock(log.wake))}`, tone: "amber" });
+  if (log.wake) marks.push({ key: "wake", at: clock(log.wake), text: `Woke ${fmtTime(clock(log.wake))}`, tone: "amber" });
   // A bedtime before noon was after midnight, at the end of this day's night, so it goes at the bottom.
   if (log.sleep) {
     const at = clock(log.sleep);
     const late = at < 12 * 60;
-    marks.push({ key: "sleep", at: late ? 24 * 60 - 15 : at, text: `😴 Sleep ${fmtTime(at)}${late ? " (after midnight)" : ""}`, tone: "violet", clock: at });
+    marks.push({ key: "sleep", at: late ? 24 * 60 - 15 : at, text: `Sleep ${fmtTime(at)}${late ? " (after midnight)" : ""}`, tone: "violet", clock: at });
   }
   const slots = new Map<number, number>();
   for (const d of log.drinks ?? []) slots.set(snapMark(d.at), (slots.get(snapMark(d.at)) ?? 0) + d.ml);
-  slots.forEach((ml, at) => marks.push({ key: `water-${at}`, at, text: `💧 ${ml} ml · ${fmtTime(at)}`, tone: "sky" }));
+  slots.forEach((ml, at) => marks.push({ key: `water-${at}`, at, text: `${ml} ml · ${fmtTime(at)}`, tone: "sky" }));
   for (const h of opts.habits ?? []) {
     const text = h.note ? `${h.label} · ${h.note}` : h.label;
     const time = fmtTime(h.at);
-    marks.push({ key: `habit-${h.id}`, at: h.at, text: `✓ ${text}`, time, tone: "emerald", title: `${text} · done ${time}`, ms: new Date(`${date}T${hhmm(h.at)}`).getTime() });
+    marks.push({ key: `habit-${h.id}`, at: h.at, text, time, tone: "emerald", title: `${text} · done ${time}`, ms: new Date(`${date}T${hhmm(h.at)}`).getTime() });
   }
   // Tasks and checklist items ticked off on this day, at the time they were ticked.
   const doneToday = (ms?: number) => ms !== undefined && toDateString(new Date(ms)) === date;
@@ -73,12 +73,12 @@ export function dayMarks(log: DayLog, todos: Todo[], date: string, opts: { lane?
   for (const t of todos) {
     if (t.completed && doneToday(t.doneAt) && !(opts.lane && t.start !== undefined)) {
       const time = fmtTime(minuteOf(t.doneAt!));
-      marks.push({ key: `done-${t.id}`, at: minuteOf(t.doneAt!), text: `✓ ${t.text}`, time, tone: "emerald", title: `${t.text} · done ${time}`, ms: t.doneAt });
+      marks.push({ key: `done-${t.id}`, at: minuteOf(t.doneAt!), text: t.text, time, tone: "emerald", title: `${t.text} · done ${time}`, ms: t.doneAt });
     }
     for (const st of t.subtasks ?? [])
       if (st.done && doneToday(st.doneAt)) {
         const time = fmtTime(minuteOf(st.doneAt!));
-        marks.push({ key: `done-${t.id}-${st.id}`, at: minuteOf(st.doneAt!), text: `✓ ${st.text}`, time, tone: "emerald", title: `${st.text} (${t.text}) · done ${time}`, ms: st.doneAt });
+        marks.push({ key: `done-${t.id}-${st.id}`, at: minuteOf(st.doneAt!), text: st.text, time, tone: "emerald", title: `${st.text} (${t.text}) · done ${time}`, ms: st.doneAt });
       }
   }
   return marks;
@@ -90,7 +90,7 @@ export function dayMarks(log: DayLog, todos: Todo[], date: string, opts: { lane?
 // Ticks within TICK_MERGE_MS of the one before merge into one mark with a count; marks are then pushed
 // down so they never sit closer than one mark's height, while each keeps its real time.
 export const TICK_MERGE_MS = 2 * 60 * 1000;
-export type LaneMark = { key: string; at: number; y: number; icon: string; time: string; text: string; tone: DayMark["tone"]; count: number; items: { text: string; time: string }[]; title: string };
+export type LaneMark = { key: string; at: number; y: number; icon: "check" | "sun" | "moon" | "drop"; time: string; text: string; tone: DayMark["tone"]; count: number; items: { text: string; time: string }[]; title: string };
 
 export const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 const within = (ms: number) => {
@@ -107,13 +107,13 @@ export function groupMarks(marks: DayMark[]): LaneMark[] {
     const g = tickGroup.marks;
     const first = g[0];
     const time = hhmm(first.at);
-    const items = g.map((m) => ({ text: m.text.replace(/^✓ /, ""), time: hhmm(m.at) }));
+    const items = g.map((m) => ({ text: m.text, time: hhmm(m.at) }));
     const span = g.length > 1 ? ` · within ${within(g[g.length - 1].ms! - first.ms!)}` : "";
     out.push({
       key: g.length > 1 ? `ticks-${first.key}` : first.key,
       at: first.at,
       y: first.at,
-      icon: g.length > 1 ? `✓${g.length}` : "✓",
+      icon: "check",
       time,
       text: g.length > 1 ? `Ticked ${time}${span}` : first.text,
       tone: "emerald",
@@ -134,7 +134,7 @@ export function groupMarks(marks: DayMark[]): LaneMark[] {
       }
       continue;
     }
-    const icon = m.key === "wake" ? "🌅" : m.key === "sleep" ? "😴" : "💧";
+    const icon = m.key === "wake" ? "sun" : m.key === "sleep" ? "moon" : "drop";
     const clock = m.clock ?? m.at;
     out.push({ key: m.key, at: m.at, y: m.at, icon, time: hhmm(clock), text: m.text, tone: m.tone, count: 1, items: [], title: m.title ?? m.text });
   }

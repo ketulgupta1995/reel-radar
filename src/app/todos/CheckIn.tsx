@@ -102,7 +102,7 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; l
             </>
           )}
         </button>
-        <button onClick={() => drink(WATER_STEP)} aria-label="More water" className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-bf-water px-2.5 text-bf-water-ink active:scale-95">
+        <button onClick={() => drink(WATER_STEP)} aria-label="More water" className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-bf-water px-2.5 text-bf-water-ink active:scale-95">
           <Icon name="drop" />
           <span data-testid="water-total">{litres(water)}</span>
           <Icon name="plus" className="text-base" />
@@ -116,10 +116,10 @@ export const CheckIn = forwardRef<HTMLDivElement, { date: string; now: number; l
   const bed = logs[bedDay]?.sleep;
   const value = boxes ? VALUE : `${VALUE} !text-sm`;
   return (
-    <section aria-label="Check-in" ref={ref} tabIndex={-1} className={`flex flex-col gap-3 bg-bf-s1 focus:outline-none ${boxes ? "rounded-[20px] p-3.5" : "rounded-xl px-3 py-1"}`}>
+    <section aria-label="Check-in" ref={ref} tabIndex={-1} className={`flex flex-col gap-3 bg-bf-s1 focus:outline-none ${boxes ? "rounded-2xl p-3.5" : "rounded-xl px-3 py-1"}`}>
       {boxes && (
         <div className="flex items-center justify-between">
-          <h2 className="text-[22px] font-black leading-none tracking-tight [font-stretch:112%]">Check-in</h2>
+          <h2 className="text-xl font-black leading-none tracking-tight [font-stretch:112%]">Check-in</h2>
           {onFold && (
             <button onClick={onFold} aria-expanded aria-label="Fold the check-in" className="-my-3 -mr-2 grid h-11 w-11 place-items-center text-bf-muted">
               <Icon name="chevronUp" className="text-lg" />

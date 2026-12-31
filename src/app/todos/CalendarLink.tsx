@@ -8,10 +8,10 @@ import { getTodayDate } from "@/lib/todos/todos";
 // (encrypted), and the timeline shows that day's events as grey blocks. The address never comes back
 // to the page once saved.
 
-const PANEL = "rounded-[16px] bg-bf-s1 p-3.5";
+const PANEL = "rounded-2xl bg-bf-s1 p-3.5";
 const FIELD = "min-w-0 flex-1 rounded-lg bg-bf-s2 px-2.5 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
-const PRIMARY = "shrink-0 rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-black uppercase text-bf-bg disabled:opacity-40";
-const NOTE = "mt-2.5 font-bfm text-[11px] text-bf-muted";
+const PRIMARY = "shrink-0 rounded-lg bg-bf-ink px-3.5 py-2 text-xs font-extrabold text-bf-bg disabled:opacity-40";
+const NOTE = "mt-2.5 text-xs text-bf-muted";
 export const CALENDAR_TTL = 60 * 60 * 1000; // the calendar is read at most once an hour per day shown
 const CACHE_KEY = "reel-radar-calendar-cache"; // this device only, not synced
 const REFRESH_EVENT = "calendar-refresh";
@@ -117,10 +117,10 @@ export function CalendarSync() {
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button onClick={sync} disabled={busy} className="shrink-0 rounded-[10px] bg-bf-s2 px-3 py-2 text-xs font-black uppercase disabled:opacity-40">
+      <button onClick={sync} disabled={busy} className="shrink-0 rounded-lg bg-bf-s2 px-3 py-2 text-xs font-extrabold disabled:opacity-40">
         {busy ? "Syncing…" : "Sync now"}
       </button>
-      <span role="status" className="font-bfm text-[11px] text-bf-muted">
+      <span role="status" className="text-xs text-bf-muted">
         {message ?? "The calendar is read once an hour."}
       </span>
     </div>
@@ -177,8 +177,8 @@ export function CalendarLink() {
       {state === "on" ? (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
-            <p className="font-bfm text-[12px] font-bold">Connected. Your events show on the timeline as grey blocks.</p>
-            <button onClick={remove} disabled={busy} className="shrink-0 rounded-[10px] bg-bf-s2 px-3 py-2 text-xs font-black uppercase text-bf-late disabled:opacity-40">
+            <p className="text-xs font-bold">Connected. Your events show on the timeline as grey blocks.</p>
+            <button onClick={remove} disabled={busy} className="shrink-0 rounded-lg bg-bf-s2 px-3 py-2 text-xs font-extrabold text-bf-late disabled:opacity-40">
               Disconnect
             </button>
           </div>
@@ -192,7 +192,7 @@ export function CalendarLink() {
           }}
           className="flex flex-col gap-2"
         >
-          <label htmlFor="calendar-address" className="font-bfm text-[12px] font-bold">
+          <label htmlFor="calendar-address" className="text-xs font-bold">
             Secret address in iCal format
           </label>
           <div className="flex gap-2">
@@ -207,7 +207,7 @@ export function CalendarLink() {
         In Google Calendar, open the calendar's settings, scroll to “Integrate calendar”, and copy “Secret address in iCal format”. Anyone with that address can read the calendar, so it is stored encrypted on the server and never shown here again. Events are read only: nothing is written back to Google.
       </p>
       {message && (
-        <p role="status" className="mt-2 font-bfm text-[11px] font-bold">
+        <p role="status" className="mt-2 text-xs font-bold">
           {message}
         </p>
       )}

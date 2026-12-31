@@ -92,7 +92,7 @@ export function DayProgress({ todos }: { todos: Todo[] }) {
   );
 }
 
-const BTN = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold max-lg:flex-1 lg:min-h-9 lg:rounded-[10px] lg:px-3.5 lg:text-[13px]";
+const BTN = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold max-lg:flex-1 lg:min-h-9 lg:rounded-lg lg:px-3.5 lg:text-[13px]";
 const DARK = `${BTN} bg-bf-ontag text-white`;
 const LINED = `${BTN} border-2 border-bf-ontag`;
 
@@ -141,9 +141,9 @@ export function CurrentCard({
   const kicker = [f ? "Focusing" : "", shown?.tag ? tagLabel(shown.tag) : "", steps].filter(Boolean).join(" · ");
   const text = f ? focus!.text : shown!.text;
   return (
-    <section aria-label={f ? "Focusing" : "Under way"} className="relative flex flex-col rounded-[20px] p-4 text-bf-ontag lg:rounded-2xl lg:py-3" style={{ background: tagColor(shown?.tag ?? "") }}>
+    <section aria-label={f ? "Focusing" : "Under way"} className="relative flex flex-col rounded-2xl p-4 text-bf-ontag lg:rounded-2xl lg:py-3" style={{ background: tagColor(shown?.tag ?? "") }}>
       {kicker && <div className="mb-1 font-bfm text-xs font-bold leading-4 lg:mb-0 lg:text-[11px]">{kicker}</div>}
-      <h2 className="break-words text-[25px] font-black leading-[27px] tracking-tight [font-stretch:112%] lg:text-[23px] lg:leading-[27px]">
+      <h2 className="break-words text-2xl font-black leading-[27px] tracking-tight [font-stretch:112%] lg:text-2xl lg:leading-[27px]">
         {shown ? (
           <button onClick={() => onOpen(shown)} aria-label={`Open “${text}”`} className="text-left">
             {text}
@@ -156,7 +156,7 @@ export function CurrentCard({
       <NowLine now={now} inCard />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <span className="font-bfm text-[32px] font-bold leading-[34px] tracking-tighter tabular-nums lg:text-xl lg:leading-6" data-testid={f ? "focus-clock" : undefined}>
+          <span className="font-bfm text-3xl font-bold leading-[34px] tracking-tighter tabular-nums lg:text-xl lg:leading-6" data-testid={f ? "focus-clock" : undefined}>
             {f ? f.clock : fmtClock(Math.max(0, left))}
           </span>
           <span className="text-sm font-bold">{f ? f.note : `left, ends ${clock12(end)}`}</span>
@@ -199,8 +199,8 @@ export function CurrentCard({
 // Every task on the day is ticked: how many, the wrap-up (on today) and a head start on the next day.
 export function AllDone({ count, today, dayName, nextName, onWrapUp, onNext }: { count: number; today: boolean; dayName: string; nextName: string; onWrapUp: () => void; onNext: () => void }) {
   return (
-    <section aria-label="All done" className="bf-pop rounded-[20px] bg-gold p-4 text-bf-ontag lg:rounded-2xl">
-      <h2 className="text-[22px] font-black leading-tight tracking-tight [font-stretch:112%]">All done for {dayName}</h2>
+    <section aria-label="All done" className="bf-pop rounded-2xl bg-gold p-4 text-bf-ontag lg:rounded-2xl">
+      <h2 className="text-xl font-black leading-tight tracking-tight [font-stretch:112%]">All done for {dayName}</h2>
       <p className="mt-1 text-sm font-semibold">
         {count} {count === 1 ? "task" : "tasks"} done. Take a breath, or get a head start.
       </p>

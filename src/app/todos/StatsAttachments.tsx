@@ -7,6 +7,7 @@ import { syncLists } from "@/lib/todos/lists";
 import { getTodayDate, syncAllPlanner, syncBin } from "@/lib/todos/todos";
 import { formatShortDate } from "./planner";
 import { Card } from "./StatsParts";
+import { Icon } from "./Icon";
 
 // Stats → App: the space attachments take in the database, every file largest first with where it's
 // attached, and ways to delete them for good. Opening it is one read (/api/media lists sizes, not files).
@@ -61,7 +62,7 @@ export function AttachmentsCard() {
   const leftover = useMemo(() => (files ? leftoverMedia(files, uses) : []), [files, uses]);
   const old = useMemo(() => (files ? oldTaskMedia(files, uses, getTodayDate(), days) : []), [files, uses, days]);
   if (failed) return <Card title="Attachments">{<p className="text-sm text-bf-muted">Couldn&apos;t load the list of attachments. Try again later.</p>}</Card>;
-  if (!files) return <Card title="Attachments">{<p className="font-bfm text-[11px] text-bf-muted">Loading…</p>}</Card>;
+  if (!files) return <Card title="Attachments">{<p className="text-xs text-bf-muted">Loading…</p>}</Card>;
 
   const byKind = (Object.keys(KIND_LABEL) as MediaKind[]).map((k) => ({ kind: k, files: files.filter((f) => MEDIA_TYPES[f.mime] === k) }));
   const picked = files.filter((f) => selected.has(f.id));
@@ -108,11 +109,11 @@ export function AttachmentsCard() {
 
       {files.length > 0 && (
         <div className="mt-3 flex flex-col gap-2">
-          {!synced && <p className="font-bfm text-[11px] text-bf-late">Couldn&apos;t reach every device&apos;s copy, so the clean-ups are off for now.</p>}
-          <button disabled={!synced || !leftover.length || busy} onClick={() => setConfirm(leftover)} className="rounded-[10px] bg-bf-s2 px-3 py-2 text-left text-[13px] font-bold disabled:opacity-40">
+          {!synced && <p className="text-xs text-bf-late">Couldn&apos;t reach every device&apos;s copy, so the clean-ups are off for now.</p>}
+          <button disabled={!synced || !leftover.length || busy} onClick={() => setConfirm(leftover)} className="rounded-lg bg-bf-s2 px-3 py-2 text-left text-[13px] font-bold disabled:opacity-40">
             Delete leftover files{leftover.length ? ` · ${countText(leftover)}` : " · none"}
           </button>
-          <div className="flex flex-wrap items-center gap-2 rounded-[10px] bg-bf-s2 px-3 py-2 text-[13px] font-bold">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-bf-s2 px-3 py-2 text-[13px] font-bold">
             <button disabled={!synced || !old.length || busy} onClick={() => setConfirm(old)} className="text-left underline disabled:no-underline disabled:opacity-40">
               Delete attachments on tasks finished over
             </button>
@@ -141,7 +142,7 @@ export function AttachmentsCard() {
         <>
           <div className="mt-4 flex items-center justify-between gap-2">
             <span className="font-bfm text-[11px] uppercase tracking-[.06em] text-bf-muted">Largest first</span>
-            <button disabled={!picked.length || busy} onClick={() => setConfirm(picked)} className="rounded-[10px] bg-bf-ink px-3 py-1.5 text-[13px] font-bold text-bf-bg disabled:opacity-40">
+            <button disabled={!picked.length || busy} onClick={() => setConfirm(picked)} className="rounded-lg bg-bf-ink px-3 py-1.5 text-[13px] font-bold text-bf-bg disabled:opacity-40">
               Delete selected{picked.length ? ` · ${countText(picked)}` : ""}
             </button>
           </div>
@@ -159,7 +160,7 @@ export function AttachmentsCard() {
                       <img src={mediaUrl(f.id)} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-md object-cover" />
                     ) : (
                       <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-bf-s2 text-lg">
-                        {kind === "voice" ? "🎙" : isText(f.mime) ? "📝" : "📄"}
+                        <Icon name={kind === "voice" ? "mic" : "file"} />
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
@@ -177,14 +178,14 @@ export function AttachmentsCard() {
 
       {confirm && (
         <div role="alertdialog" aria-label="Delete attachments" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-[16px] bg-bf-bg p-4 text-bf-ink">
+          <div className="w-full max-w-sm rounded-2xl bg-bf-bg p-4 text-bf-ink">
             <p className="font-extrabold">Delete {countText(confirm)}? This can&apos;t be undone.</p>
             <p className="mt-1 text-sm text-bf-muted">They disappear from their tasks and list items, and from older backups too.</p>
             <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setConfirm(null)} disabled={busy} className="rounded-[10px] bg-bf-s2 px-3 py-2 text-[13px] font-bold">
+              <button onClick={() => setConfirm(null)} disabled={busy} className="rounded-lg bg-bf-s2 px-3 py-2 text-[13px] font-bold">
                 Cancel
               </button>
-              <button onClick={() => remove(confirm)} disabled={busy} className="rounded-[10px] bg-bf-late px-3 py-2 text-[13px] font-bold text-bf-bg">
+              <button onClick={() => remove(confirm)} disabled={busy} className="rounded-lg bg-bf-late px-3 py-2 text-[13px] font-bold text-bf-bg">
                 {busy ? "Deleting…" : "Delete"}
               </button>
             </div>

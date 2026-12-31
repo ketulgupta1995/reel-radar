@@ -9,11 +9,11 @@ import { CalendarSync, clearCalendarCache } from "./CalendarLink";
 // then Connect Google. Once connected, tick the calendars to show; shared ones (a work calendar shared with this
 // account) are listed too, and give each ticked one a tag that its events' tasks get. Nothing is written back to Google.
 
-const PANEL = "rounded-[16px] bg-bf-s1 p-3.5";
+const PANEL = "rounded-2xl bg-bf-s1 p-3.5";
 const FIELD = "min-w-0 flex-1 rounded-lg bg-bf-s2 px-2.5 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
-const PRIMARY = "shrink-0 rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-black uppercase text-bf-bg disabled:opacity-40";
-const SECONDARY = "shrink-0 rounded-[10px] bg-bf-s2 px-3 py-2 text-xs font-black uppercase disabled:opacity-40";
-const NOTE = "mt-2.5 font-bfm text-[11px] text-bf-muted";
+const PRIMARY = "shrink-0 rounded-lg bg-bf-ink px-3.5 py-2 text-xs font-extrabold text-bf-bg disabled:opacity-40";
+const SECONDARY = "shrink-0 rounded-lg bg-bf-s2 px-3 py-2 text-xs font-extrabold disabled:opacity-40";
+const NOTE = "mt-2.5 text-xs text-bf-muted";
 
 type Status = { keys: boolean; clientId?: string; connected: boolean; calendars?: { id: string; name: string; on: boolean; tag?: string }[]; error?: string };
 
@@ -88,7 +88,7 @@ export function GoogleConnect() {
 
   return (
     <section aria-label="Connect Google" className={PANEL}>
-      <p className="font-bfm text-[12px] font-bold">Sign in with Google</p>
+      <p className="text-xs font-bold">Sign in with Google</p>
       {status === null ? (
         <p className={NOTE}>Checking…</p>
       ) : !status.keys ? (
@@ -99,11 +99,11 @@ export function GoogleConnect() {
           }}
           className="mt-2 flex flex-col gap-2"
         >
-          <label htmlFor="google-client-id" className="font-bfm text-[11px] font-bold">
+          <label htmlFor="google-client-id" className="text-xs font-bold">
             Client ID
           </label>
           <input id="google-client-id" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="….apps.googleusercontent.com" autoComplete="off" className={FIELD} />
-          <label htmlFor="google-client-secret" className="font-bfm text-[11px] font-bold">
+          <label htmlFor="google-client-secret" className="text-xs font-bold">
             Client secret
           </label>
           <div className="flex gap-2">
@@ -131,18 +131,18 @@ export function GoogleConnect() {
         <div className="mt-2 flex flex-col gap-2">
           {status.error ? (
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-bfm text-[11px] font-bold text-bf-late">{status.error}</p>
+              <p className="text-xs font-bold text-bf-late">{status.error}</p>
               <a href="/api/calendar/google/connect" className={PRIMARY}>
                 Connect again
               </a>
             </div>
           ) : (
             <fieldset>
-              <legend className="font-bfm text-[11px] text-bf-muted">Calendars on the timeline, and the tag their tasks get</legend>
+              <legend className="text-xs text-bf-muted">Calendars on the timeline, and the tag their tasks get</legend>
               <ul className="mt-1 flex flex-col gap-1">
                 {(status.calendars ?? []).map((c) => (
                   <li key={c.id} className="flex items-center gap-2">
-                    <label className="flex min-w-0 flex-1 items-center gap-2 font-bfm text-[12px] font-semibold">
+                    <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold">
                       <input type="checkbox" checked={c.on} disabled={busy} onChange={() => toggle(c.id)} />
                       <span className="truncate">{c.name}</span>
                     </label>
@@ -174,7 +174,7 @@ export function GoogleConnect() {
         </div>
       )}
       {message && (
-        <p role="status" className="mt-2 font-bfm text-[11px] font-bold">
+        <p role="status" className="mt-2 text-xs font-bold">
           {message}
         </p>
       )}

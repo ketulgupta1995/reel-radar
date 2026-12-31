@@ -137,7 +137,7 @@ export function WeekCalendar({ date, today, todos, onPick }: { date: string; tod
                   onClick={() => onPick(d)}
                   aria-label={label(d)}
                   aria-current={d === date ? "date" : undefined}
-                  className={`flex h-7 flex-col items-center justify-center rounded-[10px] ${d === date ? "bg-bf-ink text-bf-bg" : "hover:bg-bf-s2"}`}
+                  className={`flex h-7 flex-col items-center justify-center rounded-lg ${d === date ? "bg-bf-ink text-bf-bg" : "hover:bg-bf-s2"}`}
                 >
                   <span className="text-[13px] font-extrabold leading-none tabular-nums">
                     {Number(d.slice(8))}

@@ -12,6 +12,7 @@ import { BodyTrends, PatternsCard, TimeFitCard } from "./StatsInsights";
 import { HabitsSection } from "./StatsHabits";
 import { YearSection } from "./StatsYear";
 import { AttachmentsCard } from "./StatsAttachments";
+import { Icon } from "./Icon";
 
 type Range = "7" | "30" | "90" | "all";
 const RANGES: { id: Range; label: string }[] = [
@@ -79,21 +80,21 @@ export function Stats({ onOpenReview, onOpenToday, onOpenGoals }: { onOpenReview
 
   return (
     <div className="flex flex-col gap-3">
-      <div role="group" aria-label="Section" className="grid grid-cols-5 rounded-[14px] bg-bf-s1 p-1 text-sm font-extrabold">
+      <div role="group" aria-label="Section" className="grid grid-cols-5 rounded-2xl bg-bf-s1 p-1 text-sm font-extrabold">
         {SECTIONS.map((s) => (
-          <button key={s.id} onClick={() => setSection(s.id)} aria-pressed={section === s.id} className={`rounded-[10px] py-2 ${section === s.id ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
+          <button key={s.id} onClick={() => setSection(s.id)} aria-pressed={section === s.id} className={`rounded-lg py-2 ${section === s.id ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
             {s.label}
           </button>
         ))}
       </div>
       {section === "year" && <YearSection days={days} logs={logs} today={today} onOpenGoals={onOpenGoals} />}
       {section !== "year" && <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="font-bfm text-[11px] text-bf-muted">
+        <p className="text-xs text-bf-muted">
           {formatShortDate(from)} – {formatShortDate(today)} · {offline ? "this browser's copy (couldn't reach the server)" : "across all your devices"}
         </p>
-        <div role="group" aria-label="Period" className="flex rounded-[12px] bg-bf-s1 p-1 text-xs font-extrabold">
+        <div role="group" aria-label="Period" className="flex rounded-xl bg-bf-s1 p-1 text-xs font-extrabold">
           {RANGES.map((r) => (
-            <button key={r.id} onClick={() => setRange(r.id)} aria-pressed={range === r.id} className={`rounded-[9px] px-2.5 py-1.5 ${range === r.id ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
+            <button key={r.id} onClick={() => setRange(r.id)} aria-pressed={range === r.id} className={`rounded-lg px-2.5 py-1.5 ${range === r.id ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
               {r.label}
             </button>
           ))}
@@ -105,7 +106,7 @@ export function Stats({ onOpenReview, onOpenToday, onOpenGoals }: { onOpenReview
       {section === "tasks" && (
         <>
           {!stats ? null : stats.total === 0 ? (
-            <div className="rounded-[16px] border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">
+            <div className="rounded-2xl border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">
               No tasks in this period yet.{" "}
               <button onClick={onOpenToday} className="font-bold text-bf-ink underline">
                 Plan your day
@@ -121,7 +122,7 @@ export function Stats({ onOpenReview, onOpenToday, onOpenGoals }: { onOpenReview
       )}
       {section === "app" && (
         <>
-          {usage ? <UsageChart buckets={usage} range={range} today={today} /> : <p className="p-6 text-center font-bfm text-[11px] text-bf-muted">Loading…</p>}
+          {usage ? <UsageChart buckets={usage} range={range} today={today} /> : <p className="p-6 text-center text-xs text-bf-muted">Loading…</p>}
           <AttachmentsCard />
         </>
       )}
@@ -232,7 +233,7 @@ function HoursChart({ stats }: { stats: PlannerStats }) {
               {b.plannedMinutes > 0 && <div className={`absolute inset-x-0 bottom-0 rounded-t border-b-0 ${PLANNED}`} style={{ height: `${(b.plannedMinutes / max) * 100}%` }} />}
               {b.doneMinutes > 0 && <div className="absolute inset-x-[3px] bottom-0 rounded-t bg-bf-ink" style={{ height: `${(b.doneMinutes / max) * 100}%` }} />}
             </div>
-            <span className="mt-1.5 h-3 whitespace-nowrap font-bfm text-[10px] text-bf-muted">{i % labelEvery === 0 ? formatShortDate(b.start) : ""}</span>
+            <span className="mt-1.5 h-3 whitespace-nowrap font-bfm text-[11px] text-bf-muted">{i % labelEvery === 0 ? formatShortDate(b.start) : ""}</span>
           </div>
         ))}
       </div>
@@ -280,7 +281,7 @@ function UsageChart({ buckets, range, today }: { buckets: UsageBucket[]; range: 
                 <div className="w-1/2 rounded-t bg-bf-ink" style={{ height: `${(d.reads / max) * 100}%` }} />
                 <div className="w-1/2 rounded-t bg-bf-water-ink" style={{ height: `${(d.writes / max) * 100}%` }} />
               </div>
-              <span className="mt-1.5 h-3 whitespace-nowrap font-bfm text-[10px] text-bf-muted">{i % labelEvery === 0 ? formatShortDate(d.date) : ""}</span>
+              <span className="mt-1.5 h-3 whitespace-nowrap font-bfm text-[11px] text-bf-muted">{i % labelEvery === 0 ? formatShortDate(d.date) : ""}</span>
             </div>
           ))}
         </div>
@@ -324,7 +325,7 @@ function UnscheduledChart({ days, from, today }: { days: Record<string, Todo[]>;
       </div>
       <div className="mt-1.5 flex gap-0.5">
         {u.days.map((d, i) => (
-          <span key={d.date} className="h-3 min-w-0 flex-1 whitespace-nowrap font-bfm text-[10px] text-bf-muted">
+          <span key={d.date} className="h-3 min-w-0 flex-1 whitespace-nowrap font-bfm text-[11px] text-bf-muted">
             {i % labelEvery === 0 ? formatShortDate(d.date) : ""}
           </span>
         ))}
@@ -385,7 +386,7 @@ function CarriedList({ stats, onOpenReview }: { stats: PlannerStats; onOpenRevie
                 {c.days} {c.days === 1 ? "day" : "days"}
               </span>
               {c.times > 1 && <span className="rounded-full bg-bf-s2 px-2 py-0.5 font-bfm text-[11px] tabular-nums">{c.times} times</span>}
-              <span className={`font-bfm text-[11px] font-bold ${c.completed ? "" : "text-bf-muted"}`}>{c.completed ? "✓ Done" : "Open"}</span>
+              <span className={`font-bfm text-[11px] font-bold ${c.completed ? "" : "text-bf-muted"}`}>{c.completed && <Icon name="check" className="mr-1" />}{c.completed ? "Done" : "Open"}</span>
             </li>
           ))}
         </ul>

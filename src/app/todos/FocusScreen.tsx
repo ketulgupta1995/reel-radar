@@ -6,6 +6,7 @@ import { tagColor, tagLabel } from "@/lib/todos/plannerSettings";
 import { SOUNDS, saveFocusSound, useFocusSound } from "@/lib/todos/focusSound";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { focusClock, useClock } from "./CurrentCard";
+import { Icon } from "./Icon";
 
 const GROUND = "#c9c9d1"; // under the tag's colour, which is see-through for a task without a tag
 
@@ -32,7 +33,7 @@ export function FocusScreen({ session, onClose, onStop, onKeepGoing, onChanged }
       <div className="flex items-center justify-between">
         <span className="font-bfm text-[11px] font-bold uppercase tracking-[.08em] opacity-75">Focus{f.todo?.tag ? ` · ${tagLabel(f.todo.tag)}` : ""}</span>
         <button onClick={onClose} aria-label="Minimise focus" className="px-2 py-1 text-xl">
-          ✕
+          <Icon name="x" />
         </button>
       </div>
       <h2 className="mt-1 break-words text-[clamp(26px,6vw,44px)] font-black leading-[1.05] [font-stretch:115%]">{session.step ?? session.text}</h2>
@@ -40,7 +41,7 @@ export function FocusScreen({ session, onClose, onStop, onKeepGoing, onChanged }
       <div className={`mt-3 font-bfm text-[clamp(72px,22vw,190px)] font-bold leading-none tracking-tighter tabular-nums ${f.over ? "opacity-70" : ""}`} data-testid="focus-big-clock">
         {f.clock}
       </div>
-      <div className="font-bfm text-xs opacity-75">{f.note} · the screen stays on</div>
+      <div className="text-xs opacity-75">{f.note} · the screen stays on</div>
       {sound.on && (
         <div role="group" aria-label="Focus sound" className="mt-1 flex flex-wrap gap-1.5">
           {SOUNDS.map((s) => (
@@ -62,7 +63,7 @@ export function FocusScreen({ session, onClose, onStop, onKeepGoing, onChanged }
                 aria-pressed={s.done}
                 className="flex w-full items-center gap-2.5 rounded-lg bg-black/10 px-3 py-2.5 text-left font-bold"
               >
-                <span aria-hidden>{s.done ? "☑" : "☐"}</span>
+                <Icon name={s.done ? "checklist" : "box"} className="text-lg" />
                 <span className={s.done ? "line-through opacity-60" : ""}>{s.text}</span>
               </button>
             </li>

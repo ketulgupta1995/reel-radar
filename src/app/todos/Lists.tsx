@@ -39,6 +39,7 @@ import { MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, isPhoto, shrinkImage, uploadM
 import { MediaStrip, VoiceButton } from "./media";
 import { Arrange, DropLine, OrderHandle } from "./Arrange";
 import { moveBefore, moveBy, useListReorder, type ListReorder } from "./useListReorder";
+import { Icon } from "./Icon";
 
 const SELECTED_KEY = "reel-radar-lists-selected";
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -269,7 +270,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
               <div className="mb-3">
                 <Arrange
                   label="Arrange lists"
-                  rows={active.map((l) => ({ id: l.id, name: `${l.icon ?? "📌"} ${l.name}` }))}
+                  rows={active.map((l) => ({ id: l.id, name: `${l.icon ? `${l.icon} ` : ""}${l.name}` }))}
                   onOrder={(ids) => {
                     reorderLists(ids);
                     refresh();
@@ -280,7 +281,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
             ) : browsing && !results ? (
               <>
               {active.length > 1 && (
-                <button onClick={() => setArranging(true)} className="mb-2 self-end font-bfm text-xs font-bold text-bf-muted underline">
+                <button onClick={() => setArranging(true)} className="mb-2 self-end text-xs font-bold text-bf-muted underline">
                   Arrange lists
                 </button>
               )}
@@ -289,7 +290,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                   const left = totalPrice(loadItems(l.id));
                   if (deleting === l.id) {
                     return (
-                      <li key={l.id} className="flex min-h-[120px] flex-col justify-between gap-2 rounded-[16px] bg-bf-s1 p-3.5 text-sm">
+                      <li key={l.id} className="flex min-h-[120px] flex-col justify-between gap-2 rounded-2xl bg-bf-s1 p-3.5 text-sm">
                         <span>
                           Delete <b>{l.name}</b> and everything in it?
                         </span>
@@ -314,10 +315,10 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                   }
                   return (
                     <li key={l.id} className="relative">
-                      <button onClick={() => pick(l.id)} className="flex min-h-[120px] w-full flex-col gap-1.5 rounded-[16px] bg-bf-s1 p-3.5 text-left">
-                        <span className="text-2xl">{l.icon ?? "📌"}</span>
+                      <button onClick={() => pick(l.id)} className="flex min-h-[120px] w-full flex-col gap-1.5 rounded-2xl bg-bf-s1 p-3.5 text-left">
+                        <span className="text-2xl">{l.icon ?? <Icon name="list" />}</span>
                         <b className="break-words text-base font-black [font-stretch:110%]">{l.name}</b>
-                        <small className="font-bfm text-[11px] text-bf-muted">
+                        <small className="text-xs text-bf-muted">
                           {counts[l.id] ?? 0} open{left ? ` · ${rupees(left)} still to get` : ""}
                         </small>
                       </button>
@@ -332,7 +333,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                           title="Archive"
                           className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
                         >
-                          🗄️
+                          <Icon name="archive" className="text-base" />
                         </button>
                         <button
                           onClick={() => setDeleting(l.id)}
@@ -340,14 +341,14 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                           title="Delete"
                           className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
                         >
-                          🗑️
+                          <Icon name="trash" className="text-base" />
                         </button>
                       </span>
                     </li>
                   );
                 })}
                 <li>
-                  <button onClick={() => setCreating((c) => !c)} aria-expanded={creating} className="grid min-h-[120px] w-full place-items-center rounded-[16px] border-2 border-dashed border-bf-line font-extrabold text-bf-muted">
+                  <button onClick={() => setCreating((c) => !c)} aria-expanded={creating} className="grid min-h-[120px] w-full place-items-center rounded-2xl border-2 border-dashed border-bf-line font-extrabold text-bf-muted">
                     + New list
                   </button>
                 </li>
@@ -355,14 +356,14 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
               {archived.length > 0 && (
                 <section className="mb-3">
                   <button onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived} className="px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
-                    Archived · {archived.length} {showArchived ? "▴" : "▾"}
+                    Archived · {archived.length} <Icon name={showArchived ? "chevronUp" : "chevronDown"} />
                   </button>
                   {showArchived && (
                     <ul aria-label="Archived lists" className="flex flex-col gap-1">
                       {archived.map((l) => (
-                        <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-[12px] bg-bf-s1 px-3 py-2 text-sm">
+                        <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-bf-s1 px-3 py-2 text-sm">
                           <button onClick={() => pick(l.id)} className="min-w-0 flex-1 break-words text-left font-bold">
-                            {l.icon ?? "📌"} {l.name} <span className="font-bfm text-[11px] font-normal text-bf-muted">{counts[l.id] ?? 0} open</span>
+                            {l.icon ? `${l.icon} ` : ""}{l.name} <span className="font-bfm text-[11px] font-normal text-bf-muted">{counts[l.id] ?? 0} open</span>
                           </button>
                           <button
                             onClick={() => {
@@ -383,7 +384,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
               </>
             ) : (
               !results && (
-                <button onClick={() => setBrowsing(true)} className="mb-2 self-start font-bfm text-xs text-bf-muted">
+                <button onClick={() => setBrowsing(true)} className="mb-2 self-start text-xs text-bf-muted">
                   ‹ All lists
                 </button>
               )
@@ -435,13 +436,13 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                       aria-label="Add a photo"
                       className="h-10 rounded-xl border border-bf-s2 bg-bf-s1 px-3 text-sm text-bf-ink disabled:opacity-40"
                     >
-                      📷
+                      <Icon name="camera" className="text-base" />
                     </button>
                     <VoiceButton disabled={!!busy} onRecorded={(blob, s) => attach(null, blob, s)} />
                     <button
                       type="submit"
                       disabled={!draft.trim()}
-                      className="h-10 rounded-xl bg-bf-ink px-4 text-sm font-black uppercase text-bf-bg disabled:opacity-40"
+                      className="h-10 rounded-xl bg-bf-ink px-4 text-sm font-extrabold text-bf-bg disabled:opacity-40"
                     >
                       Add
                     </button>
@@ -505,7 +506,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
               <div className="mt-6">
                 <div className="mb-2 flex items-center justify-between text-sm">
                   <button onClick={() => setShowDone((s) => !s)} className="text-bf-muted">
-                    {showDone ? "▾" : "▸"} Done ({done.length})
+                    <Icon name={showDone ? "chevronDown" : "chevronRight"} /> Done ({done.length})
                   </button>
                   {!results && selected && (
                     <span className="flex items-center gap-4">
@@ -566,7 +567,7 @@ function NewListForm({ onCreate, onCancel }: { onCreate: (name: string, icon?: s
           aria-label="List name"
           className="h-10 min-w-0 flex-1 rounded-xl border border-bf-s2 bg-bf-s1 px-3 text-sm outline-none placeholder:text-bf-muted focus:border-bf-ink"
         />
-        <button type="submit" disabled={!name.trim()} className="h-10 rounded-xl bg-bf-ink px-4 text-sm font-black uppercase text-bf-bg disabled:opacity-40">
+        <button type="submit" disabled={!name.trim()} className="h-10 rounded-xl bg-bf-ink px-4 text-sm font-extrabold text-bf-bg disabled:opacity-40">
           Create
         </button>
         {onCancel && (
@@ -623,7 +624,7 @@ function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: Reme
             aria-label="Rename list"
             className="h-10 min-w-0 flex-1 rounded-xl border border-bf-s2 bg-bf-s1 px-3 text-sm outline-none focus:border-bf-ink"
           />
-          <button type="submit" className="h-10 rounded-xl bg-bf-ink px-4 text-sm font-black uppercase text-bf-bg">
+          <button type="submit" className="h-10 rounded-xl bg-bf-ink px-4 text-sm font-extrabold text-bf-bg">
             Save
           </button>
         </div>
@@ -655,10 +656,10 @@ function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: Reme
           aria-expanded={menu}
           className="grid h-8 w-8 place-items-center rounded-lg bg-bf-s1 text-base font-black"
         >
-          ⋯
+          <Icon name="more" />
         </button>
         {menu && (
-          <span role="menu" className="absolute right-0 top-9 z-20 flex w-56 flex-col rounded-[12px] bg-bf-bg p-1 text-[13px] font-bold shadow-xl ring-1 ring-bf-line">
+          <span role="menu" className="absolute right-0 top-9 z-20 flex w-56 flex-col rounded-xl bg-bf-bg p-1 text-[13px] font-bold shadow-xl ring-1 ring-bf-line">
             <button role="menuitem" onClick={() => (setEditing(true), setMenu(false))} className="rounded-lg px-2.5 py-2 text-left hover:bg-bf-s1">
               Edit list
             </button>
@@ -738,15 +739,15 @@ function ItemRow({ item, open, listName, reorder, onMoveBy, ...a }: RowProps) {
         />
         <button onClick={() => a.onOpen(item.id)} className="min-w-0 flex-1 text-left" aria-expanded={open}>
           <span className={`block break-words ${item.done ? "text-bf-muted line-through" : ""}`}>
-            {item.pinned && <span className="mr-1">⭐</span>}
+            {item.pinned && <Icon name="pin" className="mr-1 text-gold" />}
             {item.text}
           </span>
           <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-bf-muted">
             {listName && <span>{listName}</span>}
             {item.price !== undefined && <span className="font-bold text-bf-ink">{rupees(item.price)}</span>}
-            {item.link && <span>🔗 {linkHost(item.link)}</span>}
-            {photos > 0 && <span>📷 {photos}</span>}
-            {voices > 0 && <span>🎙 {voices}</span>}
+            {item.link && <span><Icon name="link" className="mr-1" />{linkHost(item.link)}</span>}
+            {photos > 0 && <span><Icon name="camera" className="mr-1" />{photos}</span>}
+            {voices > 0 && <span><Icon name="mic" className="mr-1" />{voices}</span>}
             {item.note && !open && <span className="truncate">{item.note.split("\n")[0]}</span>}
           </span>
         </button>
@@ -771,7 +772,7 @@ function ItemRow({ item, open, listName, reorder, onMoveBy, ...a }: RowProps) {
             title="Delete"
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-bf-muted transition"
           >
-            🗑
+            <Icon name="trash" className="text-base" />
           </button>
         )}
         {reorder && <OrderHandle name={item.text} lifted={lifted} onStart={(e) => reorder.start(e, item.id)} onMoveBy={(by) => onMoveBy?.(by)} />}
@@ -870,7 +871,8 @@ function ItemDetails({ item, lists, busy, onChange, onDelete, onPhoto, onVoice, 
           disabled={busy || full}
           className="flex h-10 items-center rounded-xl border border-bf-s2 bg-bf-s1 px-3 text-bf-ink disabled:opacity-40"
         >
-          📷 Photo
+          <Icon name="camera" className="mr-1.5" />
+          Photo
         </button>
         <VoiceButton disabled={busy || full} onRecorded={(blob, s) => onVoice(item.id, blob, s)} />
         <button
@@ -878,7 +880,8 @@ function ItemDetails({ item, lists, busy, onChange, onDelete, onPhoto, onVoice, 
           onClick={() => save({ pinned: !item.pinned })}
           className="h-10 rounded-xl border border-bf-s2 bg-bf-s1 px-3 text-bf-ink"
         >
-          {item.pinned ? "Unpin" : "⭐ Pin"}
+          <Icon name="pin" className="mr-1.5" />
+          {item.pinned ? "Unpin" : "Pin"}
         </button>
         <input type="date" value={planDate} onChange={(e) => setPlanDate(e.target.value)} aria-label="Day to add it to" className="h-10 rounded-xl bg-bf-s2 px-2 text-sm font-bold text-bf-ink focus:outline-none" />
         <button

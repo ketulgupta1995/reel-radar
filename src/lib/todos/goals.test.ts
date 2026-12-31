@@ -62,6 +62,7 @@ describe("judgeGoal", () => {
     const g = { kind: "number" as const, target: 12, unit: "books" };
     expect(judge(g, "2026-01-05")?.status).toBe("on"); // too early to tell
     expect(judge(g, "2026-07-01")).toMatchObject({ status: "behind", label: "0 of 12 books", detail: "2 books a month gets you there" });
+    expect(judge({ ...g, target: 6 }, "2026-07-01")?.detail).toBe("1 book a month gets you there");
     expect(judge({ ...g, entries: [entry("2026-02-01", 6), entry("2025-12-01", 50)] }, "2026-07-01")).toMatchObject({ status: "on", fraction: 0.5 });
     expect(judge({ ...g, entries: [entry("2026-02-01", 12)] }, "2026-07-01")?.status).toBe("reached");
     expect(judge({ ...g, by: undefined }, "2026-07-01")?.status).toBeNull();

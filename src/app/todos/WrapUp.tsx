@@ -22,7 +22,7 @@ function Note({ value, label, hint, onChange }: { value: string; label: string; 
 export const WrapUp = forwardRef<HTMLElement, { date: string; log: DayLog; open?: number; onChange: (log: DayLog) => void }>(function WrapUp({ date, log, open, onChange }, ref) {
   const note = (field: "well" | "bad" | "improve", label: string, hint: string) => <Note value={log[field] ?? ""} label={label} hint={hint} onChange={(v) => onChange(updateDayLog(date, { [field]: v }))} />;
   return (
-    <section aria-label="Wrap-up" ref={ref} className="rounded-[14px] border-2 border-dashed border-bf-line px-3.5 pb-1 pt-0.5">
+    <section aria-label="Wrap-up" ref={ref} className="rounded-2xl border-2 border-dashed border-bf-line px-3.5 pb-1 pt-0.5">
       <h3 className="flex items-baseline gap-2 py-2.5 text-[15px] font-extrabold">
         Wrap-up
         {open ? <span className="font-bfm text-[11px] font-medium text-bf-muted">{open} still open</span> : null}

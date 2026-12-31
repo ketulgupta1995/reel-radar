@@ -8,10 +8,10 @@ export function Arrange({ label, rows, onOrder, onDone }: { label: string; rows:
   const ids = rows.map((r) => r.id);
   const reorder = useListReorder((id, before) => onOrder(moveBefore(ids, id, before)));
   return (
-    <section aria-label={label} className="flex flex-col gap-2 rounded-[14px] bg-bf-s1 p-2.5">
+    <section aria-label={label} className="flex flex-col gap-2 rounded-2xl bg-bf-s1 p-2.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-bfm text-[11px] text-bf-muted">Drag ⋮⋮ to move, or focus it and press ↑ ↓.</p>
-        <button onClick={onDone} className="rounded-[10px] bg-bf-ink px-3 py-1.5 text-xs font-black uppercase text-bf-bg">
+        <p className="text-xs text-bf-muted">Drag ⋮⋮ to move, or focus it and press ↑ ↓.</p>
+        <button onClick={onDone} className="rounded-lg bg-bf-ink px-3 py-1.5 text-xs font-extrabold text-bf-bg">
           Done
         </button>
       </div>
@@ -24,7 +24,7 @@ export function Arrange({ label, rows, onOrder, onDone }: { label: string; rows:
                 key={r.id}
                 data-reorder-id={r.id}
                 style={lifted ? { transform: `translateY(${reorder.drag!.dy}px)` } : undefined}
-                className={`flex items-center gap-2 rounded-[10px] bg-bf-s2 px-3 py-2 text-sm font-bold ${lifted ? "relative z-10 shadow-lg" : ""}`}
+                className={`flex items-center gap-2 rounded-lg bg-bf-s2 px-3 py-2 text-sm font-bold ${lifted ? "relative z-10 shadow-lg" : ""}`}
               >
                 <span className="min-w-0 flex-1 break-words">{r.name}</span>
                 <OrderHandle name={r.name} lifted={lifted} onStart={(e) => reorder.start(e, r.id)} onMoveBy={(by) => onOrder(moveBy(ids, r.id, by))} />

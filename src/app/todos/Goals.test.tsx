@@ -147,9 +147,9 @@ describe("Goals in Plans", () => {
     await screen.findByRole("heading", { name: "Run" });
     option("Run", "Mark done");
     expect(loadGoals()[0].doneAt).toBeTypeOf("number");
-    expect(screen.queryByText("✓ Run")).toBeNull(); // folded away
-    fireEvent.click(screen.getByText("Achieved · 1 ▾"));
-    expect(screen.getByText("✓ Run")).toBeTruthy();
+    expect(screen.queryByText("Run")).toBeNull(); // folded away
+    fireEvent.click(screen.getByText("Achieved · 1"));
+    expect(screen.getByText("Run")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Reopen “Run”"));
     expect(loadGoals()[0].doneAt).toBeUndefined();
     expect(screen.queryByText(/^Achieved/)).toBeNull();
@@ -174,7 +174,7 @@ describe("Goals in Plans", () => {
     setGoalDone(loadGoals()[0].id, true);
     render(<GoalsPage />);
     expect(await screen.findByText(/No goals yet/)).toBeTruthy();
-    expect(screen.getByText("Achieved · 1 ▾")).toBeTruthy();
+    expect(screen.getByText("Achieved · 1")).toBeTruthy();
   });
 
   it("colours a tile by the tag its steps use most, and outlines one with no next step", async () => {
@@ -251,7 +251,7 @@ describe("archiving goals", () => {
     expect(loadTodos(TODAY)[0].goalId).toBe(run.id); // its tasks keep the link
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Run" })).toBeNull());
     expect(screen.queryByText("Arrange goals")).toBeNull(); // one active goal left
-    fireEvent.click(screen.getByText("Archived · 1 ▾"));
+    fireEvent.click(screen.getByText("Archived · 1"));
     fireEvent.click(screen.getByLabelText("Unarchive “Run”"));
     expect(loadGoals()[0].archivedAt).toBeUndefined();
     expect(await screen.findByRole("heading", { name: "Run" })).toBeTruthy();
@@ -263,8 +263,8 @@ describe("archiving goals", () => {
     setGoalDone(loadGoals()[0].id, true);
     setGoalArchived(loadGoals()[0].id, true);
     render(<Goals onOpenDay={onOpenDay} onMessage={onMessage} initialArchived />);
-    expect(await screen.findByText("✓ Run")).toBeTruthy();
-    expect(screen.getByText("Archived · 1 ▴")).toBeTruthy();
+    expect(await screen.findByText("Run")).toBeTruthy();
+    expect(screen.getByText("Archived · 1")).toBeTruthy();
     expect(screen.queryByText(/^Achieved/)).toBeNull();
   });
 
@@ -337,7 +337,7 @@ describe("goals with a plan", () => {
     render(<GoalsPage />);
     fireEvent.click(await screen.findByText("Did it today"));
     expect(await screen.findByText("1 of 3 days this week")).toBeTruthy();
-    fireEvent.click(screen.getByText("✓ Done today"));
+    fireEvent.click(screen.getByText("Done today"));
     expect(await screen.findByText("0 of 3 days this week")).toBeTruthy();
   });
 

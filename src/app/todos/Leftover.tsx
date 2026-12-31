@@ -89,7 +89,7 @@ export function Leftover({ day, laptop }: { day: Day; laptop: boolean }) {
                     </small>
                     {moved >= SLIPPING_AFTER && <small className="block text-xs font-semibold">Drop it or break it down?</small>}
                   </div>
-                  <button onClick={() => add(o)} aria-label={`${isToday ? "Today" : "Add"}: ${o.todo.text}`} className="min-h-11 rounded-xl bg-bf-ink px-3 text-[13px] font-extrabold text-bf-bg">
+                  <button onClick={() => add(o)} aria-label={`${isToday ? "Today" : "Add"}: ${o.todo.text}`} className="min-h-11 rounded-lg bg-bf-bg px-3 text-[13px] font-extrabold lg:min-h-9 lg:bg-bf-s2">
                     {isToday ? "Today" : "Add"}
                   </button>
                   <button onClick={() => setMore((m) => (m === o.todo.id ? null : o.todo.id))} aria-expanded={more === o.todo.id} aria-label={`More for ${o.todo.text}`} className="grid h-11 w-10 place-items-center text-lg">

@@ -40,8 +40,8 @@ describe("Events", () => {
     expect(names).toEqual(["Party", "Call", "Goa trip", "Mom"]);
     expect(rows[1]).toContain("tomorrow");
     expect(rows[0]).toContain("today");
-    expect(rows[2]).toContain("in 12 days12d");
-    expect(rows[3]).toContain("every year · in 16 days");
+    expect(rows[2]).toContain("in 12 days");
+    expect(rows[3]).toContain("every yearin 16 days");
     expect(screen.getByText("Past · 1")).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Past events" })).getByText("Exam")).toBeTruthy();
     expect((form().getByLabelText("Event name") as HTMLInputElement).value).toBe("");

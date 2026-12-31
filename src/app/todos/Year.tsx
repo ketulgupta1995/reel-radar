@@ -78,9 +78,9 @@ export function Year({ year, onOpenDay, onOpenMonth }: { year: number; onOpenDay
           );
         })}
       </div>
-      {!holidaysKnown(year) && <p className="font-bfm text-[11px] text-bf-muted">Only the holidays with a fixed date are known for {year}.</p>}
+      {!holidaysKnown(year) && <p className="text-xs text-bf-muted">Only the holidays with a fixed date are known for {year}.</p>}
       {ahead.length > 0 && !hidden.includes("holiday") && (
-        <details open={laptop} className="rounded-[16px] bg-bf-s1 px-3.5 py-3">
+        <details open={laptop} className="rounded-2xl bg-bf-s1 px-3.5 py-3">
           <summary className="cursor-pointer select-none text-sm font-extrabold">Long weekends · {ahead.length}</summary>
           <ul aria-label="Long weekends" className="mt-2 grid gap-x-5 gap-y-1 md:grid-cols-2 xl:grid-cols-3">
             {ahead.map((b) => (
@@ -107,7 +107,7 @@ export function Year({ year, onOpenDay, onOpenMonth }: { year: number; onOpenDay
         </details>
       )}
       {grid(months.filter((m) => !past.includes(m)))}
-      {!hidden.includes("holiday") && <p className="font-bfm text-[11px] text-bf-muted">Holidays are the central government&apos;s list for Delhi. Your state or office may differ, and Eid, Muharram and Milad can move by a day.</p>}
+      {!hidden.includes("holiday") && <p className="text-xs text-bf-muted">Holidays are the central government&apos;s list for Delhi. Your state or office may differ, and Eid, Muharram and Milad can move by a day.</p>}
     </div>
   );
 }
@@ -117,12 +117,12 @@ function MonthCard({ month, today, marks, onOpenDay, onOpenMonth }: { month: str
   const name = LONG.format(new Date(first + "T00:00:00"));
   const length = new Date(+month.slice(0, 4), +month.slice(5), 0).getDate();
   return (
-    <section aria-label={`${name} ${month.slice(0, 4)}`} className="flex gap-3.5 rounded-[16px] bg-bf-s1 p-3">
+    <section aria-label={`${name} ${month.slice(0, 4)}`} className="flex gap-3.5 rounded-2xl bg-bf-s1 p-3">
       <div className="shrink-0">
         <button onClick={() => onOpenMonth(first)} aria-label={`Open ${name}`} className="mb-1 min-h-8 text-left text-[15px] font-black uppercase [font-stretch:115%]">
           {name} ›
         </button>
-        <div aria-hidden className="grid grid-cols-[repeat(7,20px)] gap-px text-center font-bfm text-[10px] leading-5">
+        <div aria-hidden className="grid grid-cols-[repeat(7,20px)] gap-px text-center font-bfm text-[11px] leading-5">
           {LETTERS.map((l, i) => (
             <span key={i} className="text-bf-muted">
               {l}
@@ -135,7 +135,7 @@ function MonthCard({ month, today, marks, onOpenDay, onOpenMonth }: { month: str
             const date = shiftDate(first, i);
             const mark = marks.find((m) => m.date === date);
             return (
-              <span key={date} className={`rounded-[5px] ${mark ? `font-bold ${STYLE[mark.kind]}` : date < today ? "text-bf-muted" : ""} ${date === today ? "outline outline-2 outline-bf-ink" : ""}`}>
+              <span key={date} className={`rounded-md ${mark ? `font-bold ${STYLE[mark.kind]}` : date < today ? "text-bf-muted" : ""} ${date === today ? "outline outline-2 outline-bf-ink" : ""}`}>
                 {i + 1}
               </span>
             );
@@ -147,7 +147,7 @@ function MonthCard({ month, today, marks, onOpenDay, onOpenMonth }: { month: str
           {marks.map((m) => (
             <li key={m.key}>
               <button onClick={() => onOpenDay(m.date)} aria-label={`${m.text}, ${formatShortDate(m.date)}, ${m.kind}`} className={`flex min-h-9 w-full items-center gap-1.5 text-left text-[13px] font-semibold ${m.date < today ? "opacity-60" : ""}`}>
-                <span className={`w-6 shrink-0 rounded-[5px] text-center font-bfm text-[11px] font-bold leading-5 ${STYLE[m.kind]}`}>{Number(m.date.slice(8))}</span>
+                <span className={`w-6 shrink-0 rounded-md text-center font-bfm text-[11px] font-bold leading-5 ${STYLE[m.kind]}`}>{Number(m.date.slice(8))}</span>
                 <span className="line-clamp-2 min-w-0 break-words leading-tight">
                   {m.emoji ? `${m.emoji} ` : ""}
                   {m.text}

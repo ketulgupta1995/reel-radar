@@ -65,9 +65,9 @@ const GROUPS: { title: string | null; screens: Screen[] }[] = [
 const SCREENS = GROUPS.flatMap((g) => g.screens);
 
 const FIELD = "min-w-0 rounded-lg bg-bf-s2 px-2.5 py-1.5 text-sm font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink";
-const PRIMARY = "shrink-0 rounded-[10px] bg-bf-ink px-3.5 py-2 text-xs font-black uppercase text-bf-bg disabled:opacity-40";
-const PANEL = "rounded-[16px] bg-bf-s1 p-3.5";
-const NOTE = "mt-2.5 font-bfm text-[11px] text-bf-muted";
+const PRIMARY = "shrink-0 rounded-lg bg-bf-ink px-3.5 py-2 text-xs font-extrabold text-bf-bg disabled:opacity-40";
+const PANEL = "rounded-2xl bg-bf-s1 p-3.5";
+const NOTE = "mt-2.5 text-xs text-bf-muted";
 
 const SYNC_TEXT = { idle: "Up to date when this tab opens or comes back into view", syncing: "Syncing…", synced: "Synced", error: "Couldn't reach the server. Changes stay on this device until the next sync." };
 
@@ -79,7 +79,7 @@ export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
       <div className="flex items-center gap-3">
-        <button onClick={view ? () => setView(null) : onClose} className="self-start font-bfm text-xs text-bf-muted lg:hidden">
+        <button onClick={view ? () => setView(null) : onClose} className="self-start text-xs text-bf-muted lg:hidden">
           {view ? "‹ Settings" : "‹ Back"}
         </button>
         <h2 className={`text-[26px] font-black uppercase [font-stretch:125%] ${view ? "max-lg:hidden" : ""}`}>Settings</h2>
@@ -92,10 +92,10 @@ export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day
               <ul className="flex flex-col gap-1.5">
                 {g.screens.map((s) => (
                   <li key={s.id}>
-                    <button onClick={() => setView(s.id)} aria-current={screen.id === s.id ? "true" : undefined} className={`flex w-full items-center gap-3 rounded-[14px] px-3.5 py-3 text-left ${screen.id === s.id ? "bg-bf-s1 lg:ring-2 lg:ring-bf-ink" : "bg-bf-s1"}`}>
+                    <button onClick={() => setView(s.id)} aria-current={screen.id === s.id ? "true" : undefined} className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left ${screen.id === s.id ? "bg-bf-s1 lg:ring-2 lg:ring-bf-ink" : "bg-bf-s1"}`}>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-extrabold">{s.title}</span>
-                        <span className="block font-bfm text-[11px] text-bf-muted">{s.id === "sync" ? SYNC_TEXT[day.syncStatus] : s.sub}</span>
+                        <span className="block text-xs text-bf-muted">{s.id === "sync" ? SYNC_TEXT[day.syncStatus] : s.sub}</span>
                       </span>
                       {s.id === "sync" && <SyncDot status={day.syncStatus} />}
                       {s.id === "reminders" && <span className="font-bfm text-[11px] font-bold">{reminders.lead === null ? "Off" : leadLabel(reminders.lead)}</span>}
@@ -109,18 +109,18 @@ export function Settings({ day, reminders, onClose, theme, onTheme }: { day: Day
             </section>
           ))}
           {/* The site-wide Log out button is hidden here on a phone, behind the tab bar. */}
-          <button onClick={logout} className="flex w-full items-center rounded-[14px] bg-bf-s1 px-3.5 py-3 text-left text-[15px] font-extrabold text-bf-late lg:hidden">
+          <button onClick={logout} className="flex w-full items-center rounded-2xl bg-bf-s1 px-3.5 py-3 text-left text-[15px] font-extrabold text-bf-late lg:hidden">
             Log out
           </button>
         </nav>
         <div className={`flex min-w-0 flex-1 flex-col gap-3 lg:max-w-2xl ${view ? "" : "max-lg:hidden"}`}>
-          <h2 className="text-[26px] font-black uppercase [font-stretch:125%] lg:text-[20px]">{screen.title}</h2>
+          <h2 className="text-[26px] font-black uppercase [font-stretch:125%] lg:text-xl">{screen.title}</h2>
           {screen.id === "appearance" && <Appearance theme={theme} onTheme={onTheme} />}
           {screen.id === "log" && <LogItems onMessage={day.flash} remindersOn={reminders.lead !== null} />}
           {screen.id === "tags" && <Tags onMessage={day.flash} />}
           {screen.id === "templates" && day.date && (
             <>
-              <p className="font-bfm text-[11px] text-bf-muted">Saving and applying use the day open on Today: {formatDate(day.date)}.</p>
+              <p className="text-xs text-bf-muted">Saving and applying use the day open on Today: {formatDate(day.date)}.</p>
               <Templates date={day.date} onApplied={() => day.refresh()} onMessage={day.flash} />
             </>
           )}
@@ -152,7 +152,7 @@ function Appearance({ theme, onTheme }: { theme: ThemeChoice; onTheme: (t: Theme
     <section className={PANEL}>
       <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-2">
         {THEMES.map((t) => (
-          <button key={t.id} onClick={() => onTheme(t.id)} aria-pressed={theme === t.id} className={`flex flex-col items-center gap-2 rounded-[14px] bg-bf-s2 p-3 ${theme === t.id ? "ring-2 ring-bf-ink" : ""}`}>
+          <button key={t.id} onClick={() => onTheme(t.id)} aria-pressed={theme === t.id} className={`flex flex-col items-center gap-2 rounded-2xl bg-bf-s2 p-3 ${theme === t.id ? "ring-2 ring-bf-ink" : ""}`}>
             <span aria-hidden className={`h-12 w-full rounded-lg ring-1 ring-bf-line ${t.swatch}`} />
             <span className="text-sm font-extrabold">{t.label}</span>
           </button>
@@ -183,7 +183,7 @@ function ReminderScreen({ reminders }: { reminders: Reminders }) {
         {options.map(([value, label]) => {
           const on = (reminders.lead === null ? "" : String(reminders.lead)) === value;
           return (
-            <button key={label} onClick={() => reminders.change(value)} aria-pressed={on} className={`rounded-[10px] px-3 py-2 text-xs font-extrabold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}>
+            <button key={label} onClick={() => reminders.change(value)} aria-pressed={on} className={`rounded-lg px-3 py-2 text-xs font-extrabold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}>
               {label}
             </button>
           );
@@ -194,7 +194,7 @@ function ReminderScreen({ reminders }: { reminders: Reminders }) {
         <h3 className="text-sm font-black">The planner asks</h3>
         <div role="group" aria-label="The planner asks" className="mt-2 flex gap-1.5">
           {[true, false].map((want) => (
-            <button key={String(want)} onClick={() => changeChecks(want ? (checks ?? DEFAULT_CHECKS) : null)} aria-pressed={!!checks === want} className={`rounded-[10px] px-3 py-2 text-xs font-extrabold ${!!checks === want ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}>
+            <button key={String(want)} onClick={() => changeChecks(want ? (checks ?? DEFAULT_CHECKS) : null)} aria-pressed={!!checks === want} className={`rounded-lg px-3 py-2 text-xs font-extrabold ${!!checks === want ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}>
               {want ? "On" : "Off"}
             </button>
           ))}
@@ -217,7 +217,7 @@ function ReminderScreen({ reminders }: { reminders: Reminders }) {
 
 function FocusSounds() {
   const sound = useFocusSound();
-  const chip = (on: boolean) => `rounded-[10px] px-3 py-2 text-xs font-extrabold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`;
+  const chip = (on: boolean) => `rounded-lg px-3 py-2 text-xs font-extrabold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`;
   return (
     <section className={PANEL}>
       <div role="group" aria-label="Focus sounds" className="flex gap-1.5">
@@ -450,7 +450,7 @@ function LogItems({ onMessage, remindersOn }: { onMessage: (text: string) => voi
         {items.map((item, i) => (
           <li key={item.id + item.label + JSON.stringify(item.target ?? null)} className="flex flex-col gap-1">
             <div className="flex items-center gap-1.5">
-              <span className="w-12 shrink-0 font-bfm text-[10.5px] font-bold uppercase text-bf-muted">{item.kind === "tick" ? "Tick" : (item.unit ?? "Number")}</span>
+              <span className="w-12 shrink-0 font-bfm text-[11px] font-bold uppercase text-bf-muted">{item.kind === "tick" ? "Tick" : (item.unit ?? "Number")}</span>
               <RenameField label={item.label} name={`Rename ${item.label}`} onRename={rename(item)} />
               <button onClick={() => moveLogItem(item.id, -1)} disabled={i === 0} aria-label={`Move ${item.label} up`} className={arrow}>
                 ↑
@@ -465,7 +465,7 @@ function LogItems({ onMessage, remindersOn }: { onMessage: (text: string) => voi
             {targeting === item.id ? (
               <TargetEditor item={item} onDone={() => setTargeting(null)} onMessage={onMessage} />
             ) : (
-              <button onClick={() => setTargeting(item.id)} aria-label={`Target for ${item.label}`} className="ml-[54px] self-start font-bfm text-[11px] text-bf-muted underline-offset-2 hover:underline">
+              <button onClick={() => setTargeting(item.id)} aria-label={`Target for ${item.label}`} className="ml-[54px] self-start text-xs text-bf-muted underline-offset-2 hover:underline">
                 {item.target ? `Target: ${targetLabel(item)}` : item.remindAt === undefined ? "+ Target or time" : "+ Target"}
                 {item.remindAt !== undefined && <span> · reminds at {fmtTime(item.remindAt)}</span>}
               </button>
@@ -508,7 +508,7 @@ function WaterGoal({ onMessage }: { onMessage: (text: string) => void }) {
   };
   return (
     <label className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold">
-      <span className="w-12 shrink-0 font-bfm text-[10.5px] font-bold uppercase text-bf-muted">💧</span>
+      <span className="w-12 shrink-0 font-bfm text-[11px] font-bold uppercase text-bf-muted">Litres</span>
       <span className="flex-1">Water goal</span>
       <input
         type="number"
@@ -635,7 +635,7 @@ function TargetEditor({ item, onDone, onMessage }: { item: LogItemDef; onDone: (
               {DAY_LETTER[d]}
             </button>
           ))}
-          <span className="self-center font-bfm text-[10.5px] text-bf-muted">{days.length && days.length < 7 ? dayList(days) : "every day"}</span>
+          <span className="self-center font-bfm text-[11px] text-bf-muted">{days.length && days.length < 7 ? dayList(days) : "every day"}</span>
         </div>
       )}
       {/* An at-most habit has nothing to do, so nothing to be reminded of. */}

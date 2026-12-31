@@ -68,20 +68,20 @@ describe("dayMarks", () => {
       D
     );
     expect(marks.map((m) => [m.key, m.at, m.text])).toEqual([
-      ["wake", 400, "🌅 Woke 6:40 AM"],
-      ["sleep", 1390, "😴 Sleep 11:10 PM"],
-      ["water-480", 480, "💧 250 ml · 8 AM"],
-      ["water-495", 495, "💧 250 ml · 8:15 AM"],
-      ["water-600", 600, "💧 500 ml · 10 AM"],
-      ["done-Gym", 470, "✓ Gym"],
-      ["done-Gym-s", 440, "✓ Stretch"],
+      ["wake", 400, "Woke 6:40 AM"],
+      ["sleep", 1390, "Sleep 11:10 PM"],
+      ["water-480", 480, "250 ml · 8 AM"],
+      ["water-495", 495, "250 ml · 8:15 AM"],
+      ["water-600", 600, "500 ml · 10 AM"],
+      ["done-Gym", 470, "Gym"],
+      ["done-Gym-s", 440, "Stretch"],
     ]);
     expect(marks.find((m) => m.key === "done-Gym")).toMatchObject({ time: "7:50 AM", tone: "emerald", title: "Gym · done 7:50 AM" });
     expect(dayMarks({}, [], D)).toEqual([]);
   });
 
   it("puts a bedtime after midnight at the end of the day, not the start", () => {
-    expect(dayMarks({ sleep: "00:30" }, [], D)).toEqual([{ key: "sleep", at: 1425, text: "😴 Sleep 12:30 AM (after midnight)", tone: "violet", clock: 30 }]);
+    expect(dayMarks({ sleep: "00:30" }, [], D)).toEqual([{ key: "sleep", at: 1425, text: "Sleep 12:30 AM (after midnight)", tone: "violet", clock: 30 }]);
   });
 });
 
@@ -98,14 +98,14 @@ describe("the Done lane", () => {
 
   it("puts a mark at the time the unscheduled task was ticked, with a short time", () => {
     const [m] = groupMarks(dayMarks({}, [done("Reply to Ana", at(10, 12))], D, { lane: true }));
-    expect(m).toMatchObject({ icon: "✓", time: "10:12", at: 612, count: 1, text: "✓ Reply to Ana" });
+    expect(m).toMatchObject({ icon: "check", time: "10:12", at: 612, count: 1, text: "Reply to Ana" });
   });
 
   it("merges ticks within two minutes of the one before, with a count, the first time and how close they were", () => {
     const marks = groupMarks(dayMarks({}, [done("A", at(10, 12, 0)), done("B", at(10, 12, 20)), done("C", at(10, 12, 40)), done("D", at(10, 15, 0))], D, { lane: true }));
     expect(marks).toHaveLength(2);
-    expect(marks[0]).toMatchObject({ icon: "✓3", time: "10:12", count: 3, title: "Ticked 10:12 · within 40 s", items: [{ text: "A", time: "10:12" }, { text: "B", time: "10:12" }, { text: "C", time: "10:12" }] });
-    expect(marks[1]).toMatchObject({ icon: "✓", time: "10:15", count: 1 });
+    expect(marks[0]).toMatchObject({ icon: "check", time: "10:12", count: 3, title: "Ticked 10:12 · within 40 s", items: [{ text: "A", time: "10:12" }, { text: "B", time: "10:12" }, { text: "C", time: "10:12" }] });
+    expect(marks[1]).toMatchObject({ icon: "check", time: "10:15", count: 1 });
   });
 
   it("orders ticks in the same minute by the second they happened, not by name", () => {
@@ -125,7 +125,7 @@ describe("the Done lane", () => {
 
   it("doesn't merge wake, sleep or water, and shows a bedtime after midnight at its real time", () => {
     const marks = groupMarks(dayMarks({ wake: "07:10", sleep: "00:30", drinks: [{ at: 660, ml: 250 }] }, [], D, { lane: true }));
-    expect(marks.map((m) => [m.icon, m.time, m.at])).toEqual([["🌅", "07:10", 430], ["💧", "11:00", 660], ["😴", "00:30", 1425]]);
+    expect(marks.map((m) => [m.icon, m.time, m.at])).toEqual([["sun", "07:10", 430], ["drop", "11:00", 660], ["moon", "00:30", 1425]]);
   });
 
   it("pushes a mark down when it would sit closer than one mark's height, and keeps its real time", () => {
@@ -239,7 +239,7 @@ describe("dayLine", () => {
     const habits = [{ id: "bath", label: "Bath", at: 545 }];
     expect(show(dayLine(day, { date: D, now: 1400, habits }))).toEqual(["done Walk", "habit habit-bath", "done Mail", "now 1400 -"]);
     const marks = laneMarks({}, day, D, 1, 0, [...habits, { id: "read", label: "Read", at: 591, note: "20 min" }]);
-    expect(marks.map((m) => `${m.icon} ${m.time}`)).toEqual(["✓ 08:34", "✓ 09:05", "✓2 09:50"]);
+    expect(marks.map((m) => `${m.icon} ${m.time}`)).toEqual(["check 08:34", "check 09:05", "check 09:50"]);
     expect(marks[2].items.map((i) => i.text)).toEqual(["Mail", "Read · 20 min"]);
   });
 

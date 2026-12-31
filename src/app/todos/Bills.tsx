@@ -44,7 +44,7 @@ export function Bills({ list, today, onChanged, onMessage }: { list: DueBill[]; 
   return (
     <ul aria-label="Bills due" className="flex flex-col gap-1.5">
       {list.map((b) => (
-        <li key={`${b.id}:${b.date}`} className="flex min-h-[46px] items-center gap-2 rounded-xl bg-bf-s2 pl-3 lg:min-h-10 lg:rounded-[10px]">
+        <li key={`${b.id}:${b.date}`} className="flex min-h-[46px] items-center gap-2 rounded-xl bg-bf-s2 pl-3 lg:min-h-10 lg:rounded-lg">
           <Icon name="due" className={`shrink-0 text-base ${b.date < today ? "text-bf-late" : "text-bf-muted"}`} />
           <span className="flex min-w-0 flex-1 flex-col py-1.5">
             <span className="break-words text-[15px] font-bold leading-tight lg:text-sm lg:leading-tight">{b.name}</span>

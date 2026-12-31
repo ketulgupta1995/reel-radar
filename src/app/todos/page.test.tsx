@@ -705,9 +705,10 @@ describe("adding", () => {
     fireEvent.change(input, { target: { value: "Gym 6pm 45m #health !high" } });
     expect(extras()).not.toContain("hidden");
     const preview = screen.getByTestId("quick-add-preview").textContent!;
-    expect(preview).toContain("⏰ 6 PM · 45m");
+    expect(preview).toContain("6 PM · 45m");
     expect(preview).toContain("# Health");
-    expect(preview).toContain("⚑ High");
+    expect(preview).toContain("High");
+    expect(screen.getByTestId("quick-add-preview").querySelector('[data-icon="flag"]')).toBeTruthy();
     fireEvent.submit(input);
     expect(loadTodos(T)[0]).toMatchObject({ text: "Gym", start: 1080, duration: 45, tag: "health", priority: "high" });
     expect(line().getByText("Gym")).toBeTruthy(); // it has a time, so it's on the timeline
@@ -736,13 +737,13 @@ describe("adding", () => {
     await waitFor(() => expect(within(where).getByText("List · 🎧 Wishlist")).toBeTruthy());
     fireEvent.change(where, { target: { value: `list:${list.id}` } });
     fireEvent.change(screen.getByLabelText("Add a task"), { target: { value: "Headphones ₹2,999 amazon.in/x" } });
-    expect(screen.getByTestId("quick-add-preview").textContent).toBe("₹2,999 · 🔗 link");
+    expect(screen.getByTestId("quick-add-preview").textContent).toBe("₹2,999 · link");
     fireEvent.submit(screen.getByLabelText("Add a task"));
     expect(await flashed("Added to Wishlist")).toBeTruthy();
     expect(loadItems(list.id)[0]).toMatchObject({ text: "Headphones", price: 2999, link: "https://amazon.in/x" });
     expect(loadTodos(T)).toEqual([]);
     fireEvent.change(screen.getByLabelText("Add a task"), { target: { value: "Socks amazon.in/s" } });
-    expect(screen.getByTestId("quick-add-preview").textContent).toBe("🔗 link");
+    expect(screen.getByTestId("quick-add-preview").textContent).toBe("link");
     fireEvent.change(screen.getByLabelText("Add a task"), { target: { value: "Scarf ₹900" } });
     expect(screen.getByTestId("quick-add-preview").textContent).toBe("₹900");
     fireEvent.change(where, { target: { value: "day" } });
@@ -815,7 +816,7 @@ describe("adding by voice", () => {
     expect(screen.getByRole("button", { name: "Stop listening" }).getAttribute("aria-pressed")).toBe("true");
     rec.hear(["call bank tomorrow 4 p.m. 15 minutes", true], ["ignored", false]);
     expect(input.value).toBe("call bank tomorrow 4 pm 15m");
-    expect(screen.getByTestId("quick-add-preview").textContent).toContain("⏰ 4 PM · 15m");
+    expect(screen.getByTestId("quick-add-preview").textContent).toContain("4 PM · 15m");
     expect(screen.getByRole("button", { name: "Say a task" }).getAttribute("aria-pressed")).toBe("false");
     fireEvent.submit(input);
     await waitFor(() => expect(loadTodos("2026-11-09")[0]).toMatchObject({ text: "call bank", start: 16 * 60, duration: 15 }));

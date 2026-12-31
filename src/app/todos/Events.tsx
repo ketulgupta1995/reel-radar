@@ -6,6 +6,7 @@ import { MAX_PREP, isMade, isPast, nextDate, prepDay, prepIdeas, upcoming, type 
 import { MAX_EVENT_NAME, MAX_PREP_TEXT, deleteEvent, loadEvents, saveEvent, useEvents } from "@/lib/todos/plannerSettings";
 import { getTodayDate, syncPlanner } from "@/lib/todos/todos";
 import { formatShortDate } from "./planner";
+import { Icon } from "./Icon";
 
 // Countdown events: Plans → Events to add, change and delete them, and the heads-up on Today shows them.
 
@@ -60,7 +61,7 @@ export function Events() {
 
   return (
     <div className="flex flex-col gap-3">
-      <form onSubmit={submit} aria-label={draft.id ? "Change event" : "New event"} className="flex flex-col gap-2 rounded-[16px] bg-bf-s1 p-3">
+      <form onSubmit={submit} aria-label={draft.id ? "Change event" : "New event"} className="flex flex-col gap-2 rounded-2xl bg-bf-s1 p-3">
         <div className="flex gap-2">
           <input value={draft.emoji} onChange={(e) => setDraft({ ...draft, emoji: e.target.value })} placeholder="🎂" aria-label="Emoji" maxLength={8} className={`${FIELD} w-12 text-center`} />
           <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Goa trip, Mom's birthday…" aria-label="Event name" maxLength={MAX_EVENT_NAME} className={`${FIELD} flex-1`} />
@@ -91,7 +92,7 @@ export function Events() {
                     ))}
                 </select>
                 <button type="button" onClick={() => setDraft({ ...draft, prep: draft.prep.filter((x) => x.id !== s.id) })} aria-label={`Remove step ${i + 1}`} className="min-h-9 shrink-0 px-2 opacity-60">
-                  ✕
+                  <Icon name="x" />
                 </button>
               </div>
             ))}
@@ -112,11 +113,11 @@ export function Events() {
         <div className="flex justify-end">
           <span className="flex gap-1.5">
             {draft.id && (
-              <button type="button" onClick={() => setDraft(blank())} className="rounded-[10px] bg-bf-s2 px-3 py-2 text-[13px] font-bold">
+              <button type="button" onClick={() => setDraft(blank())} className="rounded-lg bg-bf-s2 px-3 py-2 text-[13px] font-bold">
                 Cancel
               </button>
             )}
-            <button type="submit" className="rounded-[10px] bg-bf-ink px-3 py-2 text-[13px] font-bold text-bf-bg">
+            <button type="submit" className="rounded-lg bg-bf-ink px-3 py-2 text-[13px] font-bold text-bf-bg">
               {draft.id ? "Save" : "Add event"}
             </button>
           </span>
@@ -135,7 +136,7 @@ export function Events() {
       )}
 
       {coming.length === 0 && !past.length ? (
-        <p className="rounded-[16px] border-2 border-dashed border-bf-line p-8 text-center text-sm text-bf-muted">No events yet. Add a trip, a birthday or a deadline to count down to.</p>
+        <p className="rounded-2xl border-2 border-dashed border-bf-line p-8 text-center text-sm text-bf-muted">No events yet. Add a trip, a birthday or a deadline to count down to.</p>
       ) : (
         <ul aria-label="Events" className="flex flex-col gap-1.5">
           {coming.map((u) => (
@@ -160,16 +161,16 @@ export function Events() {
 function EventRow({ u, onEdit }: { u: Upcoming; onEdit: (e: PlannerEvent) => void }) {
   const e = u.event;
   return (
-    <li className={`flex items-center gap-3 rounded-[12px] px-3 py-2.5 ${u.days === 0 ? "bg-gold text-bf-ontag" : "bg-bf-s1"}`}>
+    <li className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${u.days === 0 ? "bg-gold text-bf-ontag" : "bg-bf-s1"}`}>
       <span aria-hidden className="text-xl">
-        {e.emoji ?? "📅"}
+        {e.emoji ?? <Icon name="calendar" />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-extrabold">{e.name}</span>
-        <span className="block font-bfm text-[11px] opacity-70">
+        <span className="block break-words font-extrabold leading-tight">{e.name}</span>
+        <span className="block text-xs opacity-70">
           {formatShortDate(u.date)}
           {e.yearly ? " · every year" : ""}
-          {u.days >= 0 ? ` · ${away(u.days)}` : ""}
+          {u.days === 0 ? ` · ${away(u.days)}` : ""}
         </span>
         {u.days >= 0 && !!e.prep?.length && (
           <span className="mt-0.5 block break-words text-xs">
@@ -180,12 +181,12 @@ function EventRow({ u, onEdit }: { u: Upcoming; onEdit: (e: PlannerEvent) => voi
           </span>
         )}
       </span>
-      {u.days > 0 && <span className="font-bfm text-lg font-black tabular-nums">{u.days}d</span>}
+      {u.days > 0 && <span className="shrink-0 text-sm font-bold tabular-nums">{away(u.days)}</span>}
       <button onClick={() => onEdit(e)} aria-label={`Change ${title(e)}`} className="rounded-lg px-2 py-1 text-xs font-bold underline">
         Edit
       </button>
       <button onClick={() => deleteEvent(e.id)} aria-label={`Delete ${title(e)}`} className="px-1 opacity-60">
-        ✕
+        <Icon name="x" />
       </button>
     </li>
   );

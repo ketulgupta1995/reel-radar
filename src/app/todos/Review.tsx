@@ -33,6 +33,7 @@ import {
 import { DAY_NAMES, fmtDuration, formatShortDate } from "./planner";
 import { SlippingHint } from "./Slipping";
 import { daysUntil, dueLabel } from "./Deadlines";
+import { Icon } from "./Icon";
 
 const STEPS = ["Look back", "Unfinished tasks", "Plan ahead"];
 const NEW_LIST = "new";
@@ -157,18 +158,18 @@ export function Review({ onDone, onOpenWeek }: { onDone: () => void; onOpenWeek:
 
             <div className="mt-6 flex items-center justify-between">
               {step > 0 ? (
-                <button onClick={() => setStep(step - 1)} className="rounded-[10px] bg-bf-s1 px-4 py-2 text-sm font-bold">
+                <button onClick={() => setStep(step - 1)} className="rounded-lg bg-bf-s1 px-4 py-2 text-sm font-bold">
                   Back
                 </button>
               ) : (
                 <span />
               )}
               {step < STEPS.length - 1 ? (
-                <button onClick={() => setStep(step + 1)} className="rounded-[10px] bg-bf-ink px-4 py-2 text-sm font-black uppercase text-bf-bg">
+                <button onClick={() => setStep(step + 1)} className="rounded-lg bg-bf-ink px-4 py-2 text-sm font-extrabold text-bf-bg">
                   Next
                 </button>
               ) : (
-                <button onClick={finish} className="rounded-[10px] bg-bf-ink px-4 py-2 text-sm font-black uppercase text-bf-bg">
+                <button onClick={finish} className="rounded-lg bg-bf-ink px-4 py-2 text-sm font-extrabold text-bf-bg">
                   Finish review
                 </button>
               )}
@@ -217,7 +218,7 @@ function LookBack({ start, end, version }: { start: string; end: string; version
     <div className="space-y-5">
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {tiles.map((t) => (
-          <div key={t.label} className="rounded-[14px] bg-bf-s1 px-3 py-2.5 sm:px-4 sm:py-3">
+          <div key={t.label} className="rounded-2xl bg-bf-s1 px-3 py-2.5 sm:px-4 sm:py-3">
             <div className="truncate text-[11px] font-bfm uppercase text-bf-muted">{t.label}</div>
             <div className="mt-1 text-lg font-semibold sm:text-2xl">{t.value}</div>
             <div className="text-[11px] text-bf-muted sm:text-xs">{t.sub}</div>
@@ -229,7 +230,7 @@ function LookBack({ start, end, version }: { start: string; end: string; version
           <h3 className="font-black uppercase [font-stretch:110%]">Your goals</h3>
           <ul className="mt-2 space-y-2 text-sm">
             {progress.map((p) => (
-              <li key={p.goal.id} className="rounded-[14px] bg-bf-s1 px-3 py-2.5">
+              <li key={p.goal.id} className="rounded-2xl bg-bf-s1 px-3 py-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="min-w-0 break-words font-medium">{p.goal.name}</span>
                   <span className="shrink-0 text-xs text-bf-muted">
@@ -258,7 +259,8 @@ function LookBack({ start, end, version }: { start: string; end: string; version
             {stats.carried.map((c) => (
               <li key={c.id + c.to} className="flex items-center justify-between gap-3 py-1.5">
                 <span className="min-w-0 break-words text-bf-ink">{c.text}</span>
-                <span className="shrink-0 text-xs text-bf-muted">{c.completed ? "✓ Done" : `${c.days} ${c.days === 1 ? "day" : "days"} late`}</span>
+                <span className="shrink-0 text-xs text-bf-muted">{c.completed && <Icon name="check" className="mr-1" />}
+                  {c.completed ? "Done" : `${c.days} ${c.days === 1 ? "day" : "days"} late`}</span>
               </li>
             ))}
           </ul>
@@ -302,7 +304,7 @@ function Triage({
   onList: (item: OverdueTodo, listId: string) => void;
   onAddStep: (item: OverdueTodo, text: string) => void;
 }) {
-  if (!open.length) return <p className="rounded-[14px] bg-bf-s1 p-8 text-center text-bf-muted">Nothing left unfinished. Nice.</p>;
+  if (!open.length) return <p className="rounded-2xl bg-bf-s1 p-8 text-center text-bf-muted">Nothing left unfinished. Nice.</p>;
   return (
     <div>
       <p className="mb-3 text-sm text-bf-muted">
@@ -310,7 +312,7 @@ function Triage({
       </p>
       <ul className="space-y-3">
         {open.map((item) => (
-          <li key={item.todo.id} className="rounded-[14px] bg-bf-s1 p-3 text-sm">
+          <li key={item.todo.id} className="rounded-2xl bg-bf-s1 p-3 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="min-w-0 break-words font-medium">{item.todo.text}</span>
               <span className="text-xs text-bf-muted">
@@ -409,7 +411,7 @@ function DayPlan({ date, todos, repeating, minutes, goalId, onAdd }: { date: str
     onAdd();
   };
   return (
-    <li className="rounded-[14px] bg-bf-s1 p-3 text-sm">
+    <li className="rounded-2xl bg-bf-s1 p-3 text-sm">
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-medium">
           {DAY_NAMES[new Date(date + "T00:00:00").getDay()]}, {formatShortDate(date)}
@@ -449,10 +451,10 @@ function Finished({ tally, onDone }: { tally: Tally; onDone: () => void }) {
     tally.added && `${tally.added} added to your plan`,
   ].filter(Boolean);
   return (
-    <div className="mt-6 rounded-[16px] bg-gold p-8 text-center text-bf-ontag">
+    <div className="mt-6 rounded-2xl bg-gold p-8 text-center text-bf-ontag">
       <p className="text-lg font-semibold">Review done</p>
       {parts.length > 0 && <p className="mt-1 text-sm">{parts.join(" · ")}</p>}
-      <button onClick={onDone} className="mt-4 inline-block rounded-[10px] bg-bf-ink px-4 py-2 text-sm font-black uppercase text-bf-bg">
+      <button onClick={onDone} className="mt-4 inline-block rounded-lg bg-bf-ink px-4 py-2 text-sm font-extrabold text-bf-bg">
         Back to Plans
       </button>
     </div>

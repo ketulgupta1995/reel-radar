@@ -381,11 +381,11 @@ export function Today({ day, reminders, onSearch, onOpenEvents, onNewTask, onMom
         {last && (goalsOpen || fitting.length === 1) && (
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {fitting.length > 1 && (
-              <button onClick={() => addOffers(fitting)} className="min-h-10 rounded-[10px] bg-bf-ink px-3.5 text-[13px] font-extrabold text-bf-bg lg:min-h-8">
+              <button onClick={() => addOffers(fitting)} className="min-h-10 rounded-lg bg-bf-ink px-3.5 text-[13px] font-extrabold text-bf-bg lg:min-h-8">
                 Add all {fitting.length}
               </button>
             )}
-            <button onClick={() => put("away")} className="min-h-10 rounded-[10px] bg-bf-s2 px-3.5 text-[13px] font-extrabold lg:min-h-8">
+            <button onClick={() => put("away")} className="min-h-10 rounded-lg bg-bf-s2 px-3.5 text-[13px] font-extrabold lg:min-h-8">
               Not today
             </button>
           </div>

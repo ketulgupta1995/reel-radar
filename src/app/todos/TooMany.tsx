@@ -20,7 +20,7 @@ export function TooMany({ goal, load, later, fit, onFit }: { goal: Goal; load: L
   const others = load.rows.length - 1;
   return (
     <>
-      <section aria-label="Time goals need" className="rounded-[14px] bg-bf-s2 p-3.5">
+      <section aria-label="Time goals need" className="rounded-2xl bg-bf-s2 p-3.5">
         <div className="flex gap-6">
           <p className="flex-1">
             <span className="block font-bfm text-[11px] text-bf-muted">All goals need</span>

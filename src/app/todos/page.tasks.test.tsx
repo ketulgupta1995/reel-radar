@@ -238,7 +238,7 @@ describe("attachments on a task", () => {
     fireEvent.click(details().getByLabelText("Close"));
     fireEvent.click(tasks().getByLabelText("Open “Full”"));
     expect(details().getByText(/That's the most a task can hold/)).toBeTruthy();
-    expect((details().getByText("📎 File") as HTMLButtonElement).disabled).toBe(true);
+    expect((details().getByText("File") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("records a voice note onto the task, and drops an upload whose task went meanwhile", async () => {
@@ -589,16 +589,16 @@ describe("the add box's options", () => {
     open();
     fireEvent.click(await screen.findByText("More options"));
     fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2026-11-12" } });
-    fireEvent.click(screen.getByText("↻ Repeat"));
+    fireEvent.click(screen.getByText("Repeat"));
     expect((screen.getByLabelText("Deadline") as HTMLInputElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("How it repeats"), { target: { value: "every" } });
     add("Water plants");
     const t = loadTodos(T).find((x) => x.text === "Water plants")!;
     expect(t.dailyId).toBeTruthy();
     expect(t.due).toBeUndefined();
-    fireEvent.click(screen.getByText("↻ Repeat"));
+    fireEvent.click(screen.getByText("Repeat"));
     expect(screen.getByLabelText("How it repeats")).toBeTruthy();
-    fireEvent.click(screen.getByText("↻ Repeat"));
+    fireEvent.click(screen.getByText("Repeat"));
     expect(screen.queryByLabelText("How it repeats")).toBeNull();
     fireEvent.click(screen.getByText("More options"));
     expect(screen.queryByLabelText("Start time")).toBeNull();
@@ -620,12 +620,12 @@ describe("the day by the hour (phone)", () => {
     await show();
     const timeline = within(screen.getByRole("region", { name: "Hours" }));
     expect(timeline.getByLabelText("Now, 9:40 AM")).toBeTruthy();
-    expect(timeline.getByText("9:30 AM – 11 AM · ⏱ 20m")).toBeTruthy();
+    expect(timeline.getByText("9:30 AM – 11 AM · 20m spent")).toBeTruthy();
     expect(timeline.getByText("Done")).toBeTruthy();
     // The Done lane holds what has no block: wake and water. Gym's block shows its own tick time instead.
-    expect(timeline.getAllByTestId("day-mark").map((m) => m.textContent)).toEqual(["🌅06:40", "💧09:15"]);
-    expect(timeline.getAllByTestId("day-mark").map((m) => m.title)).toEqual(["🌅 Woke 6:40 AM", "💧 250 ml · 9:15 AM"]);
-    expect(within(timeline.getByText("Gym").closest("[data-block]") as HTMLElement).getByText("✓ 07:50")).toBeTruthy();
+    expect(timeline.getAllByTestId("day-mark").map((m) => m.textContent)).toEqual(["06:40", "09:15"]);
+    expect(timeline.getAllByTestId("day-mark").map((m) => m.title)).toEqual(["Woke 6:40 AM", "250 ml · 9:15 AM"]);
+    expect(within(timeline.getByText("Gym").closest("[data-block]") as HTMLElement).getByText("07:50")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Timeline" })).toBeNull(); // the other view
     fireEvent.click(timeline.getByLabelText("Mark “Report” done"));
     expect(loadTodos(T).find((t) => t.id === "Report")!.completed).toBe(true);
@@ -652,7 +652,7 @@ describe("the day by the hour (phone)", () => {
     await show();
     const lane = () => within(screen.getByRole("region", { name: "Hours" }));
     const marks = () => lane().getAllByTestId("day-mark");
-    expect(marks().map((m) => m.textContent)).toEqual(["✓08:00", "✓309:12", "✓09:20"]);
+    expect(marks().map((m) => m.textContent)).toEqual(["08:00", "309:12", "09:20"]);
     // A tap on a single mark shows its full text, and another tap puts it away.
     fireEvent.click(marks()[0]);
     expect(lane().getByTestId("mark-popover").textContent).toBe("Reply to Ana · done 8 AM");
@@ -669,7 +669,7 @@ describe("the day by the hour (phone)", () => {
     // Marks never sit on top of each other: close ones are pushed down, keeping their real times.
     const top = (el: HTMLElement) => parseFloat(el.style.top);
     expect(top(marks()[2]) - top(marks()[1])).toBeGreaterThanOrEqual(22);
-    expect(marks()[2].textContent).toBe("✓09:20");
+    expect(marks()[2].textContent).toBe("09:20");
   });
 
   it("adds a task in a tapped slot, and Escape leaves it", async () => {
@@ -801,7 +801,7 @@ describe("the day by the hour (laptop)", () => {
     open();
     await grid();
     const marks = within(screen.getByRole("region", { name: "Hours" })).getAllByTestId("day-mark");
-    expect(marks.map((m) => m.textContent)).toEqual(["🌅06:40", "💧06:45", "✓08:05"]);
+    expect(marks.map((m) => m.textContent)).toEqual(["06:40", "06:45", "08:05"]);
   });
 
   it("opens a task from the hours in the large window, since a block there can't grow", async () => {

@@ -26,6 +26,7 @@ import { weekStart } from "@/lib/todos/plannerStats";
 import { activeLogItems, tagColor } from "@/lib/todos/plannerSettings";
 import { DAY_NAMES, HOUR_PX, SNAP, clampStart, fmtDuration, fmtTime, formatShortDate, getRelativeDateLabel, layoutBlocks, shiftMonth, snap, useBlockResize } from "./planner";
 import { Year } from "./Year";
+import { Icon } from "./Icon";
 
 export type CalendarView = "week" | "month" | "year";
 const HEAT = ["bg-gold/25", "bg-gold/45", "bg-gold/70", "bg-gold"];
@@ -139,13 +140,13 @@ function WeekRows({ data, onOpenDay, flash }: { data: Week; onOpenDay: (date: st
             onDragOver={(e) => dragOver(e, d, null)}
             onDragLeave={() => setOver(null)}
             onDrop={(e) => drop(e, d, "keep")}
-            className={`rounded-[14px] bg-bf-s1 px-3 py-2.5 ${d === today ? "ring-2 ring-bf-ink" : ""} ${over?.date === d ? "ring-2 ring-gold" : ""} ${past ? "opacity-80" : ""}`}
+            className={`rounded-2xl bg-bf-s1 px-3 py-2.5 ${d === today ? "ring-2 ring-bf-ink" : ""} ${over?.date === d ? "ring-2 ring-gold" : ""} ${past ? "opacity-80" : ""}`}
           >
             <div className="flex items-baseline gap-2">
               <button onClick={() => onOpenDay(d)} aria-label={`Open ${getRelativeDateLabel(d)}`} className="flex items-baseline gap-1.5 text-left text-xs font-black uppercase [font-stretch:115%]">
                 {DAY_NAMES[weekday(d)]}
                 <b className="font-bfm text-lg leading-none">{Number(d.slice(8))}</b>
-                {d === today && <span className="font-bfm text-[10px] font-bold normal-case text-bf-muted">Today</span>}
+                {d === today && <span className="font-bfm text-[11px] font-bold normal-case text-bf-muted">Today</span>}
               </button>
               <span className="ml-auto font-bfm text-[11px] font-bold tabular-nums text-bf-muted">{past ? (list.length ? `${done} of ${list.length} done` : "Nothing planned") : list.length ? `${done}/${list.length}` : ""}</span>
             </div>
@@ -157,16 +158,17 @@ function WeekRows({ data, onOpenDay, flash }: { data: Week; onOpenDay: (date: st
                     draggable
                     onDragStart={(e) => dragStart(e, t, d)}
                     title={`${t.text} · ${fmtTime(t.start!)}`}
-                    className={`flex cursor-grab items-baseline gap-2 rounded-md bg-bf-s2 py-1 pl-2 pr-1.5 text-[12.5px] font-bold ${t.completed ? "line-through opacity-50" : ""}`}
+                    className={`flex cursor-grab items-baseline gap-2 rounded-md bg-bf-s2 py-1 pl-2 pr-1.5 text-[13px] font-bold ${t.completed ? "line-through opacity-50" : ""}`}
                     style={{ boxShadow: `inset 3px 0 0 ${tagColor(t.tag ?? "")}` }}
                   >
-                    <span className="w-14 shrink-0 font-bfm text-[10.5px] font-medium text-bf-muted">{fmtTime(t.start!)}</span>
+                    <span className="w-14 shrink-0 font-bfm text-[11px] font-medium text-bf-muted">{fmtTime(t.start!)}</span>
                     <span className="min-w-0 truncate">{t.text}</span>
                   </li>
                 ))}
                 {due.map((t) => (
                   <li key={`due-${t.id}`} className="truncate px-1 font-bfm text-[11px] font-bold text-bf-late">
-                    ⚑ Deadline · {t.text}
+                    <Icon name="due" className="mr-1" />
+                    Deadline · {t.text}
                   </li>
                 ))}
                 {loose > 0 && <li className="px-1 font-bfm text-[11px] text-bf-muted">+ {loose} unscheduled</li>}
@@ -175,7 +177,7 @@ function WeekRows({ data, onOpenDay, flash }: { data: Week; onOpenDay: (date: st
           </div>
         );
       })}
-      <p className="px-1 font-bfm text-[11px] text-bf-muted">Tap a day to open it · drag a block to another day to move it</p>
+      <p className="px-1 text-xs text-bf-muted">Tap a day to open it · drag a block to another day to move it</p>
     </div>
   );
 }
@@ -204,7 +206,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
   return (
     <div className="flex flex-col gap-2">
       <WeekSummary days={days} week={week} />
-      <div ref={scrollRef} className="h-[70vh] overflow-auto rounded-[14px]">
+      <div ref={scrollRef} className="h-[70vh] overflow-auto rounded-2xl">
         <div className="sticky top-0 z-30 bg-bf-bg pb-1.5">
           <div className={cols}>
             <div />
@@ -212,7 +214,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
               const list = week[d] ?? [];
               const done = list.filter((t) => t.completed).length;
               return (
-                <button key={d} onClick={() => onOpenDay(d)} aria-label={`Open ${getRelativeDateLabel(d)}`} className={`rounded-t-[14px] bg-bf-s1 px-2 pt-2 text-left ${d === today ? "ring-2 ring-inset ring-bf-ink" : ""}`}>
+                <button key={d} onClick={() => onOpenDay(d)} aria-label={`Open ${getRelativeDateLabel(d)}`} className={`rounded-t-2xl bg-bf-s1 px-2 pt-2 text-left ${d === today ? "ring-2 ring-inset ring-bf-ink" : ""}`}>
                   <span className="flex justify-between text-xs font-black uppercase [font-stretch:115%]">
                     {DAY_NAMES[weekday(d)]} {Number(d.slice(8))}
                     <span className="font-bfm font-medium text-bf-muted">{list.length ? `${done}/${list.length}` : "–"}</span>
@@ -225,7 +227,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
             })}
           </div>
           <div className={cols}>
-            <div className="py-1.5 text-right font-bfm text-[10px] leading-tight text-bf-muted">To do</div>
+            <div className="py-1.5 text-right font-bfm text-[11px] leading-tight text-bf-muted">To do</div>
             {days.map((d) => {
               const loose = (week[d] ?? []).filter((t) => t.start === undefined && !t.completed);
               return (
@@ -235,7 +237,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
                   onDragOver={(e) => dragOver(e, d, null)}
                   onDragLeave={() => setOver(null)}
                   onDrop={(e) => drop(e, d, null)}
-                  className={`h-[5.25rem] space-y-1 overflow-y-auto overscroll-contain rounded-b-[14px] bg-bf-s1 p-1 ${over?.date === d && over.minutes === null ? "ring-2 ring-inset ring-gold" : ""}`}
+                  className={`h-[5.25rem] space-y-1 overflow-y-auto overscroll-contain rounded-b-2xl bg-bf-s1 p-1 ${over?.date === d && over.minutes === null ? "ring-2 ring-inset ring-gold" : ""}`}
                 >
                   {loose.map((t) => (
                     <div
@@ -247,15 +249,16 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
                       className="cursor-grab truncate rounded-md bg-bf-s2 px-1.5 py-0.5 text-[11px] font-bold"
                       style={t.tag ? { boxShadow: `inset 3px 0 0 ${tagColor(t.tag)}` } : undefined}
                     >
-                      {t.due && <span className="mr-0.5 text-bf-late">⚑</span>}
+                      {t.due && <Icon name="due" className="mr-0.5 text-bf-late" />}
                       {t.text}
                     </div>
                   ))}
                   {(dues[d] ?? [])
                     .filter((t) => !loose.some((l) => l.id === t.id))
                     .map((t) => (
-                      <button key={`due-${t.id}`} onClick={() => onOpenDay(d)} className="block w-full truncate px-1 text-left font-bfm text-[10px] font-bold text-bf-late">
-                        ⚑ {t.text} due
+                      <button key={`due-${t.id}`} onClick={() => onOpenDay(d)} className="block w-full truncate px-1 text-left font-bfm text-[11px] font-bold text-bf-late">
+                        <Icon name="due" className="mr-0.5" />
+                        {t.text} due
                       </button>
                     ))}
                 </div>
@@ -266,7 +269,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
         <div className={cols} style={{ height: 24 * HOUR_PX }}>
           <div className="relative">
             {Array.from({ length: 23 }, (_, i) => (
-              <span key={i} className="absolute right-1 -translate-y-1/2 font-bfm text-[10px] text-bf-muted" style={{ top: (i + 1) * HOUR_PX }}>
+              <span key={i} className="absolute right-1 -translate-y-1/2 font-bfm text-[11px] text-bf-muted" style={{ top: (i + 1) * HOUR_PX }}>
                 {fmtTime((i + 1) * 60).replace(" ", "")}
               </span>
             ))}
@@ -278,7 +281,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
               <div
                 key={d}
                 data-day-column={d}
-                className="relative rounded-[8px] bg-bf-s1/60"
+                className="relative rounded-lg bg-bf-s1/60"
                 onDragOver={(e) => dragOver(e, d, minutesAt(e))}
                 onDragLeave={() => setOver(null)}
                 onDrop={(e) => drop(e, d, minutesAt(e))}
@@ -288,7 +291,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
                 ))}
                 {over?.date === d && over.minutes !== null && (
                   <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-gold" style={{ top: (over.minutes / 60) * HOUR_PX }}>
-                    <span className="absolute -top-2.5 right-0 rounded bg-gold px-1 font-bfm text-[10px] font-bold text-bf-ontag">
+                    <span className="absolute -top-2.5 right-0 rounded bg-gold px-1 font-bfm text-[11px] font-bold text-bf-ontag">
                       {over.copy ? "Copy · " : ""}
                       {fmtTime(over.minutes)}
                     </span>
@@ -306,7 +309,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
                       onDragStart={(e) => (resize.active.current ? e.preventDefault() : dragStart(e, t, d))}
                       onClick={() => !resize.active.current && onOpenDay(d)}
                       title={`${t.text} · ${fmtTime(t.start!)}–${fmtTime(t.start! + duration)}`}
-                      className={`absolute inset-x-0.5 z-10 cursor-grab overflow-hidden rounded-[6px] px-1.5 py-0.5 text-[10.5px] font-extrabold leading-tight text-bf-ontag ${t.completed ? "opacity-40" : ""} ${resizing ? "ring-2 ring-bf-ink" : ""}`}
+                      className={`absolute inset-x-0.5 z-10 cursor-grab overflow-hidden rounded-md px-1.5 py-0.5 text-[11px] font-extrabold leading-tight text-bf-ontag ${t.completed ? "opacity-40" : ""} ${resizing ? "ring-2 ring-bf-ink" : ""}`}
                       style={{ top: ((t.start! + (lanes.get(t.id)?.shift ?? 0)) / 60) * HOUR_PX + 1, height: Math.max((duration / 60) * HOUR_PX - 2, 18), background: tagColor(t.tag ?? "") }}
                     >
                       <div className="flex items-start gap-1">
@@ -317,13 +320,13 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
                             reload();
                           }}
                           aria-label={t.completed ? `Mark “${t.text}” not done` : `Mark “${t.text}” done`}
-                          className="mt-px grid h-3 w-3 shrink-0 place-items-center rounded-sm border border-bf-ontag text-[8px]"
+                          className="mt-px grid h-3 w-3 shrink-0 place-items-center rounded-sm border border-bf-ontag text-[11px]"
                         >
-                          {t.completed ? "✓" : ""}
+                          {t.completed && <Icon name="check" />}
                         </button>
                         <span className={`min-w-0 truncate ${t.completed ? "line-through" : ""}`}>{t.text}</span>
                       </div>
-                      {(resizing || duration >= 45) && <div className="truncate font-bfm text-[9.5px] font-medium opacity-75">{resizing ? `${fmtTime(t.start!)} – ${fmtTime(t.start! + duration)}` : fmtTime(t.start!)}</div>}
+                      {(resizing || duration >= 45) && <div className="truncate font-bfm text-[11px] font-medium opacity-75">{resizing ? `${fmtTime(t.start!)} – ${fmtTime(t.start! + duration)}` : fmtTime(t.start!)}</div>}
                       <div onPointerDown={(e) => resize.start(e, t, d)} data-testid="resize-handle" className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize touch-none" />
                     </div>
                   );
@@ -333,7 +336,7 @@ function WeekColumns({ data, now, onOpenDay, flash }: { data: Week; now: number;
           })}
         </div>
       </div>
-      <p className="font-bfm text-[11px] text-bf-muted">Drag to move between days · hold Ctrl/Alt to copy · drag a bottom edge to resize · click a day to open it</p>
+      <p className="text-xs text-bf-muted">Drag to move between days · hold Ctrl/Alt to copy · drag a bottom edge to resize · click a day to open it</p>
     </div>
   );
 }
@@ -369,16 +372,16 @@ function Month({ anchor, onOpenDay }: { anchor: string; onOpenDay: (date: string
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-3 gap-1.5">
         {tiles.map((t) => (
-          <div key={t.label} className="rounded-[14px] bg-bf-s1 px-3 py-2.5">
-            <div className="truncate font-bfm text-[10.5px] uppercase text-bf-muted">{t.label}</div>
+          <div key={t.label} className="rounded-2xl bg-bf-s1 px-3 py-2.5">
+            <div className="truncate font-bfm text-[11px] uppercase text-bf-muted">{t.label}</div>
             <div className="mt-1 text-lg font-black [font-stretch:110%] lg:text-2xl">{t.value}</div>
-            <div className="font-bfm text-[10.5px] text-bf-muted">{t.sub}</div>
+            <div className="font-bfm text-[11px] text-bf-muted">{t.sub}</div>
           </div>
         ))}
       </div>
       <div className="grid max-w-3xl grid-cols-7 gap-[5px]">
         {WEEK_ORDER.map((d) => (
-          <div key={d} className="pb-0.5 text-center font-bfm text-[10.5px] text-bf-muted">
+          <div key={d} className="pb-0.5 text-center font-bfm text-[11px] text-bf-muted">
             {DAY_NAMES[d]}
           </div>
         ))}
@@ -394,20 +397,20 @@ function Month({ anchor, onOpenDay }: { anchor: string; onOpenDay: (date: string
               onClick={() => onOpenDay(d.date)}
               aria-label={label(d, score)}
               aria-current={d.date === today ? "date" : undefined}
-              className={`flex aspect-square flex-col justify-between rounded-[10px] p-1.5 text-left font-bfm text-[13px] font-bold ${level ? `${HEAT[level - 1]} ${level >= 3 ? "text-bf-ontag" : ""}` : "bg-bf-s1"} ${d.date > today ? "opacity-60" : ""} ${
+              className={`flex aspect-square flex-col justify-between rounded-lg p-1.5 text-left font-bfm text-[13px] font-bold ${level ? `${HEAT[level - 1]} ${level >= 3 ? "text-bf-ontag" : ""}` : "bg-bf-s1"} ${d.date > today ? "opacity-60" : ""} ${
                 d.date === today ? "ring-2 ring-bf-ink" : ""
               }`}
             >
               <span>{Number(d.date.slice(8))}</span>
-              <span className="flex items-end justify-between text-[9.5px] font-medium">
-                <span>{score ? `${score}/${items.length}` : ""}</span>
+              <span className="flex w-full items-end justify-between text-[11px] tracking-tight font-medium">
+                <span className="opacity-60">{score ? `${score}/${items.length}` : ""}</span>
                 {d.done > 0 && <span className="text-sm font-bold">{d.done}</span>}
               </span>
             </button>
           );
         })}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-bfm text-[10.5px] text-bf-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-bf-muted">
         <span>Tasks finished</span>
         {HEAT.map((c, i) => (
           <span key={c} className="flex items-center gap-1">
@@ -417,7 +420,7 @@ function Month({ anchor, onOpenDay }: { anchor: string; onOpenDay: (date: string
         ))}
         <span>· corner: day log score</span>
       </div>
-      <details className="font-bfm text-xs text-bf-muted">
+      <details className="text-xs text-bf-muted">
         <summary className="cursor-pointer select-none">View as table</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-left tabular-nums">
@@ -477,16 +480,16 @@ export function Calendar({
     <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-36 pt-3 lg:max-w-[1600px] lg:px-6 lg:pb-12">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-xl font-black uppercase [font-stretch:125%]">{title}</h2>
-        <button onClick={() => step(-1)} aria-label={`Previous ${view}`} className="grid h-9 w-9 place-items-center rounded-[10px] bg-bf-s1">
-          ‹
+        <button onClick={() => step(-1)} aria-label={`Previous ${view}`} className="grid h-9 w-9 place-items-center rounded-lg bg-bf-s1">
+          <Icon name="chevronLeft" />
         </button>
-        <button onClick={() => step(1)} aria-label={`Next ${view}`} className="grid h-9 w-9 place-items-center rounded-[10px] bg-bf-s1">
-          ›
+        <button onClick={() => step(1)} aria-label={`Next ${view}`} className="grid h-9 w-9 place-items-center rounded-lg bg-bf-s1">
+          <Icon name="chevronRight" />
         </button>
       </div>
       <div role="group" aria-label="Calendar view" className="flex max-w-sm gap-1.5">
         {(["week", "month", "year"] as const).map((v) => (
-          <button key={v} onClick={() => onView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold uppercase [font-stretch:115%] ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
+          <button key={v} onClick={() => onView(v)} aria-pressed={view === v} className={`flex-1 rounded-xl py-2.5 text-[13px] font-extrabold capitalize ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
             {v}
           </button>
         ))}

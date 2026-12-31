@@ -194,7 +194,7 @@ export function GoalGuide({ goal, area: startArea, onClose, onSaved }: { goal?: 
                 }}
                 className={`flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-extrabold ${area === a.id ? "bg-bf-ink text-bf-bg" : "bg-bf-s2"}`}
               >
-                <span aria-hidden>{a.emoji}</span>
+                <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: a.color }} />
                 {a.label}
               </button>
             ))}

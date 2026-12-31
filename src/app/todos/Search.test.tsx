@@ -41,18 +41,18 @@ describe("Search", () => {
     search("  DENTIST ");
     tap("Dentist forms");
     expect(onOpenDay).toHaveBeenLastCalledWith("2026-03-09");
-    tap("✓ Call dentist");
+    tap("Call dentist");
     expect(onOpenDay).toHaveBeenLastCalledWith("2026-03-02");
     expect(screen.getByText("ask about the crown")).toBeTruthy();
     expect(screen.queryByText("Gym")).toBeNull();
-    tap("✓ See the dentist twice");
+    tap("See the dentist twice");
     expect(onOpenGoals).toHaveBeenCalled();
     tap("The dentist ran late");
     expect(onOpenDay).toHaveBeenLastCalledWith("2026-03-03");
     expect(screen.getByText(/Went badly/)).toBeTruthy();
     tap("Dentist voucher");
     expect(onOpenItem).toHaveBeenCalledWith(list.id, expect.any(String));
-    expect(screen.getByText("✓ Dentist floss")).toBeTruthy();
+    expect(screen.getByText("Dentist floss")).toBeTruthy();
     expect(screen.getAllByText("Gifts")).toHaveLength(2);
   });
 
@@ -64,7 +64,7 @@ describe("Search", () => {
     render(<PlannerSearchPage />);
     search("swim");
     expect(screen.getByText("Done 2× · last Mar 4")).toBeTruthy();
-    tap("↻ Swim");
+    tap("Swim");
     expect(onOpenDay).toHaveBeenLastCalledWith("2026-03-04");
     expect(screen.getByText("Not done yet")).toBeTruthy();
   });

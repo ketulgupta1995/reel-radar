@@ -10,6 +10,7 @@ import { tagColor } from "@/lib/todos/plannerSettings";
 import type { CalEvent } from "@/lib/todos/calendarIcs";
 import type { DayLog } from "@/lib/todos/todos";
 import { HOUR_PX, LAPTOP_HOUR_PX, SNAP, fmtDuration, fmtTime, layoutBlocks, snap, useBlockResize, useLaptop } from "./planner";
+import { Icon } from "./Icon";
 
 export type ScheduleActions = {
   onOpen: (t: Todo) => void;
@@ -167,7 +168,8 @@ export function Timeline({ todos, log, habits, date, now, actions, external, off
             style={{ top: px(m.y) }}
             className={`absolute right-0.5 z-[15] flex -translate-y-1/2 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-1 py-0.5 font-bfm text-[9.5px] ring-1 ${LANE} ${TONES[m.tone]}`}
           >
-            <span aria-hidden>{m.icon}</span>
+            <Icon name={m.icon} />
+            {m.count > 1 && <span aria-hidden>{m.count}</span>}
             <span aria-hidden>{m.time}</span>
           </button>
         ))}
@@ -250,19 +252,19 @@ export function Timeline({ todos, log, habits, date, now, actions, external, off
                       actions.onTick(t);
                     }}
                     aria-label={t.completed ? `Mark “${t.text}” not done` : `Mark “${t.text}” done`}
-                    className="mt-px grid h-3.5 w-3.5 shrink-0 place-items-center rounded-sm border border-bf-ontag text-[9px]"
+                    className="mt-px grid h-3.5 w-3.5 shrink-0 place-items-center rounded-sm border border-bf-ontag text-[11px]"
                   >
-                    {t.completed ? "✓" : ""}
+                    {t.completed && <Icon name="check" />}
                   </button>
                   <span className={`min-w-0 flex-1 truncate ${t.completed ? "line-through" : ""}`}>{t.text}</span>
                   {t.completed && t.doneAt && (
-                    <span className="shrink-0 font-bfm text-[11px] font-medium opacity-80">✓ {hhmm(new Date(t.doneAt).getHours() * 60 + new Date(t.doneAt).getMinutes())}</span>
+                    <span className="shrink-0 font-bfm text-[11px] font-medium opacity-80"><Icon name="check" className="mr-0.5" />{hhmm(new Date(t.doneAt).getHours() * 60 + new Date(t.doneAt).getMinutes())}</span>
                   )}
                 </div>
                 {(resizing || duration >= 45) && (
                   <div className="truncate font-bfm text-[11px] font-medium opacity-75">
                     {fmtTime(t.start!)} – {fmtTime(t.start! + duration)}
-                    {resizing ? ` · ${fmtDuration(duration)}` : t.spent ? ` · ⏱ ${fmtDuration(t.spent)}` : ""}
+                    {resizing ? ` · ${fmtDuration(duration)}` : t.spent ? ` · ${fmtDuration(t.spent)} spent` : ""}
                   </div>
                 )}
                 <div onPointerDown={(e) => resize.start(e, t, date)} data-testid="resize-handle" title="Drag to change length" className="absolute inset-x-0 bottom-0 h-2.5 cursor-ns-resize touch-none" />

@@ -75,6 +75,29 @@ const PATHS = {
   ),
   // The tab bar's Stats: three bars.
   chart: <path d="M5 20V12M12 20V5M19 20v-9M3 20.5h18" />,
+  moon: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  repeat: <path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3" />,
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />,
+  camera: (
+    <>
+      <path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13" r="3.2" />
+    </>
+  ),
+  trash: <path d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5 7 20h10l1-13.5M10 11v5M14 11v5" />,
+  archive: <path d="M3.5 4.5h17v4h-17zM5 8.5V19.5h14V8.5M10 12.5h4" />,
+  pin: <path d="M9 3.5h6M10 3.5V10l-3.5 4h11L14 10V3.5M12 14v6.5" />,
+  // Lists, and a text file.
+  list: <path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20M4 6.5h.01M4 12h.01M4 17.5h.01" />,
+  file: <path d="M6 3.5h8l4 4V20.5H6zM14 3.5v4h4M9 12.5h6M9 16h6" />,
+  stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />,
+  box: <rect x="4" y="4" width="16" height="16" rx="4" />,
   mic: (
     <>
       <rect x="9" y="3" width="6" height="11" rx="3" />

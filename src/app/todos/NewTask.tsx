@@ -6,7 +6,7 @@ import { activeLists, addTodoToList, useListsSync, type RememberList } from "@/l
 import { deleteMedia, type MediaRef } from "@/lib/todos/media";
 import { activeGoals, useGoals, useTags } from "@/lib/todos/plannerSettings";
 import { parseQuickAdd } from "@/lib/todos/quickAdd";
-import { quickAddChips } from "./AddBox";
+import { QuickAddChips, quickAddChips } from "./AddBox";
 import { ClockTimePicker } from "./ClockTimePicker";
 import { Icon } from "./Icon";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
@@ -98,12 +98,8 @@ export function NewTask({ date, start: from, onClose, onAdded, onMessage }: { da
           </button>
         </div>
         {chips.length > 0 && (
-          <div data-testid="new-task-preview" className="-mt-2 flex flex-wrap gap-1.5">
-            {chips.map((c) => (
-              <span key={c} className="rounded-lg bg-gold px-2 py-0.5 font-bfm text-xs font-bold text-bf-ontag">
-                {c}
-              </span>
-            ))}
+          <div data-testid="new-task-preview" className="-mt-2 flex flex-wrap gap-1.5 text-xs">
+            <QuickAddChips chips={chips} />
           </div>
         )}
         <div className="grid grid-cols-2 gap-8">
@@ -114,7 +110,7 @@ export function NewTask({ date, start: from, onClose, onAdded, onMessage }: { da
                 <div key={i} className="flex items-center gap-2 text-sm">
                   <span className="min-w-0 flex-1 break-words">{s}</span>
                   <button type="button" onClick={() => setSteps((all) => all.filter((_, x) => x !== i))} aria-label={`Remove “${s}”`} className="px-1 text-bf-muted">
-                    ✕
+                    <Icon name="x" />
                   </button>
                 </div>
               ))}
@@ -214,7 +210,7 @@ export function NewTask({ date, start: from, onClose, onAdded, onMessage }: { da
                   <option value="">No list</option>
                   {lists.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.icon ?? "📌"} {l.name}
+                      {l.icon ? `${l.icon} ` : ""}{l.name}
                     </option>
                   ))}
                 </select>

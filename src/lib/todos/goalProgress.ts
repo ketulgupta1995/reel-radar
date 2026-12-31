@@ -143,7 +143,7 @@ export function judgeGoal(g: Goal, input: GoalInput): GoalVerdict | null {
     const weeksLeft = Math.max(1, (days(start > today ? start : today, g.by) + 1) / 7);
     // Small targets are easier to picture by the month: "1 book a month", not "0.2 a week".
     const weekly = left / weeksLeft;
-    const pretty = (n: number) => fmtAmount(g.unit === "₹" ? Math.ceil(n) : Math.ceil(n * 10) / 10, g.unit);
+    const pretty = (n: number) => fmtCount(g.unit === "₹" ? Math.ceil(n) : Math.ceil(n * 10) / 10, g.unit);
     const pace = weekly >= 1 || weeksLeft < 5 ? `${pretty(weekly)} a week` : `${pretty(left / (weeksLeft / 4.345))} a month`;
     const status = gone <= GRACE || paced >= SLACK * (gone / whole) ? "on" : "behind";
     const gap = Math.max(0, gone / whole - paced);

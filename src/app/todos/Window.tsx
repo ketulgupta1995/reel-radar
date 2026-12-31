@@ -29,7 +29,7 @@ export function Window({ label, onClose, children }: { label: string; onClose: (
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={label} onKeyDown={onKeyDown} className="fixed inset-0 z-50 grid place-items-center p-6 max-lg:items-end max-lg:p-0">
       <button type="button" tabIndex={-1} aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-black/50" />
-      <div ref={panel} tabIndex={-1} className={`relative max-h-full w-full max-w-[880px] overflow-y-auto overscroll-contain rounded-[20px] bg-bf-s1 px-7 pb-5 pt-6 max-lg:max-h-[92dvh] max-lg:rounded-b-none max-lg:px-4 max-lg:pt-4 text-bf-ink shadow-2xl focus:outline-none ${PLAIN}`}>
+      <div ref={panel} tabIndex={-1} className={`relative max-h-full w-full max-w-[880px] overflow-y-auto overscroll-contain rounded-2xl bg-bf-s1 px-7 pb-5 pt-6 max-lg:max-h-[92dvh] max-lg:rounded-b-none max-lg:px-4 max-lg:pt-4 text-bf-ink shadow-2xl focus:outline-none ${PLAIN}`}>
         {children}
       </div>
     </div>,

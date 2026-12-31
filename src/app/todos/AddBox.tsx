@@ -7,7 +7,7 @@ import { SHARED_TEXT_KEY, articleUrlIn, type SharedText } from "@/lib/books/arti
 import { addTodo, DEFAULT_DURATION, getTodayDate, normalizeRepeat, repeatsOn, shiftDate, syncPlanner, weekday, type Priority, type RepeatRule } from "@/lib/todos/todos";
 import { activeLists, addItem, parseQuickItem, useListsSync, type RememberList } from "@/lib/todos/lists";
 import { activeGoals, tagLabel, useGoals, useTags, type TagDef } from "@/lib/todos/plannerSettings";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { RepeatPicker, repeatLabel } from "./RepeatPicker";
 import { DAY_NAMES, LengthSelect, fmtDuration, fmtTime, formatShortDate, fromInputTime, getRelativeDateLabel } from "./planner";
 
@@ -113,7 +113,7 @@ export function AddBox({
 
   return (
     <form onSubmit={submit} className="group flex flex-col gap-2">
-      <div className="flex min-h-[52px] items-center rounded-[14px] border-2 border-bf-ink bg-bf-s1 pl-3.5 pr-1 lg:min-h-[42px] lg:rounded-xl lg:pl-3">
+      <div className="flex min-h-[52px] items-center rounded-2xl border-2 border-bf-ink bg-bf-s1 pl-3.5 pr-1 lg:min-h-[42px] lg:rounded-xl lg:pl-3">
         <Icon name="plus" className="mr-2.5 text-lg" />
         <input
           ref={inputRef}
@@ -136,13 +136,13 @@ export function AddBox({
             <Icon name="mic" className="text-lg" />
           </button>
         )}
-        <button type="submit" className={`h-10 shrink-0 rounded-[10px] lg:h-8 lg:rounded-lg bg-bf-ink px-3.5 text-[13px] font-black uppercase text-bf-bg [font-stretch:115%] ${text.trim() ? "" : "hidden"}`}>
+        <button type="submit" className={`h-10 shrink-0 rounded-lg lg:h-8 lg:rounded-lg bg-bf-ink px-3.5 text-[13px] font-extrabold text-bf-bg ${text.trim() ? "" : "hidden"}`}>
           Add
         </button>
       </div>
       {/* Where it goes, the options and the shorthand come up while the box is in use. */}
       <div className={`flex-wrap items-center gap-1.5 text-xs group-focus-within:flex ${text.trim() || more || encode(destination) !== "day" ? "flex" : "hidden"}`}>
-        <label className="flex items-center gap-1.5 font-bfm text-bf-muted">
+        <label className="flex items-center gap-1.5 text-bf-muted">
           to
           <select
             value={encode(destination)}
@@ -174,21 +174,18 @@ export function AddBox({
           </select>
         </label>
         {!toList && (
-          <button type="button" onClick={openMore} aria-expanded={onMore ? undefined : more} className="rounded-lg px-1.5 py-1 font-bfm text-bf-ink underline">
+          <button type="button" onClick={openMore} aria-expanded={onMore ? undefined : more} className="rounded-lg px-1.5 py-1 text-bf-ink underline">
             More options
           </button>
         )}
         <span data-testid="quick-add-preview" className="flex flex-wrap items-center gap-1.5">
-          {chips.map((c) => (
-            <span key={c} className="rounded-lg bg-gold px-2 py-0.5 font-bfm font-bold text-bf-ontag">
-              {c}
-            </span>
-          ))}
+          <QuickAddChips chips={chips} />
           {item && (item.price !== undefined || item.link) && (
-            <span className="rounded-lg bg-gold px-2 py-0.5 font-bfm font-bold text-bf-ontag">
+            <span className={CHIP}>
               {item.price !== undefined ? `₹${item.price.toLocaleString("en-IN")}` : ""}
               {item.price !== undefined && item.link ? " · " : ""}
-              {item.link ? "🔗 link" : ""}
+              {item.link && <Icon name="link" className="mr-1" />}
+              {item.link ? "link" : ""}
             </span>
           )}
           {!text.trim() && !toList && <span className="font-bfm text-bf-muted">6pm · 45m · #work · !high · fri · by fri · daily</span>}
@@ -230,7 +227,7 @@ function ShareSheet({
   return createPortal(
     <div role="dialog" aria-label="Where should this go?" className="fixed inset-0 z-50 flex">
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/45" />
-      <div className="relative mx-auto mt-auto max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink sm:mb-auto sm:rounded-2xl">
+      <div className="relative mx-auto mt-auto max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink sm:mb-auto sm:rounded-2xl">
         <div className="flex items-start gap-2">
           <h2 className="flex-1 text-xl font-black [font-stretch:110%]">Where should this go?</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-bf-s2">
@@ -327,12 +324,13 @@ function MoreOptions({ date, opts, onChange, tags }: { date: string; opts: Optio
         </select>
         <input type="time" value={opts.time} onChange={(e) => set({ time: e.target.value })} aria-label="Start time" className={OPT} />
         <LengthSelect value={opts.duration} onChange={(duration) => set({ duration })} label="Length" className={OPT} />
-        <label className="flex items-center gap-1 font-bfm text-[11px] text-bf-muted">
+        <label className="flex items-center gap-1 text-xs text-bf-muted">
           due
           <input type="date" value={opts.due} disabled={!!opts.repeat} onChange={(e) => set({ due: e.target.value })} aria-label="Deadline" className={`${OPT} disabled:opacity-40`} />
         </label>
         <button type="button" aria-pressed={!!opts.repeat} onClick={() => set({ repeat: opts.repeat ? undefined : {}, due: "" })} className={opts.repeat ? `${OPT} bg-bf-ink text-bf-bg` : OPT}>
-          ↻ Repeat
+          <Icon name="repeat" className="mr-1.5" />
+          Repeat
         </button>
       </div>
       {opts.repeat && <RepeatPicker value={opts.repeat} date={date} onChange={(repeat) => set({ repeat })} />}
@@ -343,19 +341,33 @@ function MoreOptions({ date, opts, onChange, tags }: { date: string; opts: Optio
 
 const longDay = (date: string) => `${DAY_NAMES[weekday(date)]}, ${formatShortDate(date)}`;
 
+const CHIP = "rounded-lg bg-bf-s2 px-2 py-0.5 font-bfm font-bold";
+
 // What the shorthand in the add box will set, one chip each.
-export function quickAddChips(quick: QuickAdd): string[] {
-  const chips: string[] = [];
-  if (quick.start !== undefined) chips.push(`⏰ ${fmtTime(quick.start)}${quick.duration ? ` · ${fmtDuration(quick.duration)}` : ""}`);
-  else if (quick.duration) chips.push(`⏱ ${fmtDuration(quick.duration)} (add a time to schedule it)`);
-  if (quick.priority) chips.push(`⚑ ${quick.priority[0].toUpperCase()}${quick.priority.slice(1)}`);
-  if (quick.tag) chips.push(`# ${tagLabel(quick.tag)}`);
-  if (quick.date) chips.push(`📅 ${longDay(quick.date)}`);
-  if (quick.due && !quick.repeat && !quick.daily) chips.push(`🏁 Due ${longDay(quick.due)}`);
-  if (quick.repeat) chips.push(`↻ ${repeatLabel(quick.repeat)}`);
-  else if (quick.daily) chips.push("↻ Every day");
+export type QuickAddChip = { icon?: IconName; text: string };
+export function quickAddChips(quick: QuickAdd): QuickAddChip[] {
+  const chips: QuickAddChip[] = [];
+  if (quick.start !== undefined) chips.push({ icon: "clock", text: `${fmtTime(quick.start)}${quick.duration ? ` · ${fmtDuration(quick.duration)}` : ""}` });
+  else if (quick.duration) chips.push({ icon: "clock", text: `${fmtDuration(quick.duration)} (add a time to schedule it)` });
+  if (quick.priority) chips.push({ icon: "flag", text: `${quick.priority[0].toUpperCase()}${quick.priority.slice(1)}` });
+  if (quick.tag) chips.push({ text: `# ${tagLabel(quick.tag)}` });
+  if (quick.date) chips.push({ icon: "calendar", text: longDay(quick.date) });
+  if (quick.due && !quick.repeat && !quick.daily) chips.push({ icon: "due", text: `Due ${longDay(quick.due)}` });
+  if (quick.repeat) chips.push({ icon: "repeat", text: repeatLabel(quick.repeat) });
+  else if (quick.daily) chips.push({ icon: "repeat", text: "Every day" });
   return chips;
 }
+
+export const QuickAddChips = ({ chips }: { chips: QuickAddChip[] }) => (
+  <>
+    {chips.map((c) => (
+      <span key={`${c.icon}-${c.text}`} className={CHIP}>
+        {c.icon && <Icon name={c.icon} className="mr-1" />}
+        {c.text}
+      </span>
+    ))}
+  </>
+);
 
 // The browser's speech recognition (Chrome, Edge, Safari; Chrome sends the audio to Google to transcribe).
 type Recognition = {

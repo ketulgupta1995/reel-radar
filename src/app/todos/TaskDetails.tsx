@@ -44,6 +44,7 @@ import { MediaStrip, VoiceButton } from "./media";
 import { RepeatPicker } from "./RepeatPicker";
 import { PLAIN, Window } from "./Window";
 import { LengthSelect, fmtDuration, fmtTime, formatShortDate, getRelativeDateLabel, toInputTime, fromInputTime } from "./planner";
+import { Icon } from "./Icon";
 
 const NEW_LIST = "new";
 const LABEL = "font-bfm text-[11px] uppercase tracking-[.06em] text-bf-muted";
@@ -52,7 +53,7 @@ export const BTN = "rounded-lg bg-bf-s2 px-3 py-2 text-[13px] font-bold";
 export const PRIMARY = "rounded-lg bg-bf-ink px-3 py-2 text-[13px] font-bold text-bf-bg";
 // A window's buttons stay in sight on a short screen while the rest scrolls.
 export const FOOT = "sticky -bottom-5 -mb-5 bg-bf-s1 pb-5";
-export const WIDE = "inline-flex h-10 items-center rounded-[10px] px-4 text-sm font-extrabold";
+export const WIDE = "inline-flex h-10 items-center rounded-lg px-4 text-sm font-extrabold";
 export const PRIORITIES: { id: Priority | undefined; label: string }[] = [
   { id: undefined, label: "None" },
   { id: "high", label: "High" },
@@ -123,17 +124,19 @@ export function Attachments({ media, onAdd, onRemove }: { media: MediaRef[]; onA
       {media.length > 0 && <MediaStrip media={media} onRemove={onRemove} />}
       <div className="flex flex-wrap items-start gap-1.5">
         <button type="button" onClick={() => photo.current?.click()} disabled={full || !!busy} className={`${BTN} disabled:opacity-40`}>
-          📷 Photo
+          <Icon name="camera" className="mr-1.5" />
+          Photo
         </button>
         <button type="button" onClick={() => file.current?.click()} disabled={full || !!busy} className={`${BTN} disabled:opacity-40`}>
-          📎 File
+          <Icon name="clip" className="mr-1.5" />
+          File
         </button>
         <VoiceButton disabled={full || !!busy} onRecorded={(blob, seconds) => void attach(() => uploadMedia(blob, seconds), "Saving voice note…")} />
       </div>
       <input ref={photo} type="file" accept="image/*" onChange={(e) => chosen(e, "photo")} className="hidden" data-testid="task-photo-input" />
       <input ref={file} type="file" accept={FILE_ACCEPT} onChange={(e) => chosen(e, "file")} className="hidden" data-testid="task-file-input" />
-      {busy && <p className="font-bfm text-[11px] text-bf-muted">{busy}</p>}
-      {full && <p className="font-bfm text-[11px] text-bf-muted">That&apos;s the most a task can hold ({MAX_ITEM_MEDIA}).</p>}
+      {busy && <p className="text-xs text-bf-muted">{busy}</p>}
+      {full && <p className="text-xs text-bf-muted">That&apos;s the most a task can hold ({MAX_ITEM_MEDIA}).</p>}
       {error && (
         <p role="alert" className="text-xs text-bf-late">
           {error}
@@ -286,7 +289,7 @@ export function TaskDetails({
         className={`min-w-0 flex-1 bg-transparent ${look === "inline" ? "text-xl" : "text-2xl"} font-black leading-tight [font-stretch:110%] focus:outline-none`}
       />
       <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-bf-s2">
-        ✕
+        <Icon name="x" />
       </button>
     </div>
   );
@@ -324,11 +327,11 @@ export function TaskDetails({
       {todo.subtasks?.map((s) => (
         <div key={s.id} className="flex items-center gap-2">
           <button onClick={() => change(() => toggleSubtask(todo.id, s.id, date))} aria-pressed={s.done} aria-label={`${s.done ? "Untick" : "Tick"} “${s.text}”`} className="text-lg leading-none">
-            {s.done ? "☑" : "☐"}
+            <Icon name={s.done ? "checklist" : "box"} />
           </button>
           <span className={`min-w-0 flex-1 break-words text-sm ${s.done ? "text-bf-muted line-through" : ""}`}>{s.text}</span>
           <button onClick={() => change(() => deleteSubtask(todo.id, s.id, date))} aria-label={`Remove “${s.text}”`} className="px-1 text-bf-muted">
-            ✕
+            <Icon name="x" />
           </button>
         </div>
       ))}
@@ -417,12 +420,12 @@ export function TaskDetails({
         <>
           <RepeatPicker value={repeat} date={date} onChange={(rule) => change(() => setTodoRepeat(todo.id, rule, date))} />
           {daily?.lastDone && (
-            <p className="font-bfm text-xs text-bf-muted">
+            <p className="text-xs text-bf-muted">
               Last done {formatShortDate(daily.lastDone)} · back on {formatShortDate(backOn(daily))}
             </p>
           )}
           {daily?.timesPerWeek && (
-            <p className="font-bfm text-xs text-bf-muted">
+            <p className="text-xs text-bf-muted">
               {timesDone(daily, date)} of {daily.timesPerWeek} this week
             </p>
           )}
@@ -483,7 +486,7 @@ export function TaskDetails({
           <option value="">Choose a list…</option>
           {lists.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.icon ?? "📌"} {l.name}
+              {l.icon ? `${l.icon} ` : ""}{l.name}
             </option>
           ))}
           {!lists.length && <option value={NEW_LIST}>{STARTER_LISTS[1].icon} {STARTER_LISTS[1].name} (new)</option>}
@@ -549,7 +552,7 @@ export function TaskDetails({
     return (
       <div role="dialog" aria-label="Task details" className="fixed inset-0 z-50 flex">
         <button aria-label="Close details" onClick={onClose} className="absolute inset-0 bg-black/45" />
-        <div className="relative mt-auto max-h-[88vh] w-full overflow-y-auto rounded-t-[20px] bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink">
+        <div className="relative mt-auto max-h-[88vh] w-full overflow-y-auto rounded-t-2xl bg-bf-bg px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 text-bf-ink">
           {title}
           <div className="mt-2">{noteBox}</div>
           {!todo.completed && !slips && (
@@ -576,9 +579,9 @@ export function TaskDetails({
 
   const inline = look === "inline";
   const column = `flex min-w-0 flex-col ${inline ? "gap-3.5" : "gap-4"}`;
-  const button = inline ? "inline-flex h-10 items-center rounded-[10px] px-3 text-[13px] font-extrabold" : WIDE;
+  const button = inline ? "inline-flex h-10 items-center rounded-lg px-3 text-[13px] font-extrabold" : WIDE;
   const footer = (
-    <div className={`flex flex-wrap gap-2 border-t border-bf-s2 pt-3.5 ${inline ? "sticky bottom-0 -mb-3.5 rounded-b-[14px] bg-bf-s1 pb-3.5" : FOOT}`}>
+    <div className={`flex flex-wrap gap-2 border-t border-bf-s2 pt-3.5 ${inline ? "sticky bottom-0 -mb-3.5 rounded-b-2xl bg-bf-s1 pb-3.5" : FOOT}`}>
       <button onClick={remove} className={`${button} bg-bf-s2 text-bf-late`}>
         Delete
       </button>
@@ -643,7 +646,7 @@ export function TaskDetails({
   );
   if (inline)
     return (
-      <div ref={inlineRef} role="region" aria-label="Task details" className={`flex scroll-mb-4 scroll-mt-20 flex-col gap-3.5 rounded-[14px] bg-bf-s1 px-[18px] py-3.5 text-bf-ink ring-2 ring-bf-ink ${PLAIN}`}>
+      <div ref={inlineRef} role="region" aria-label="Task details" className={`flex scroll-mb-4 scroll-mt-20 flex-col gap-3.5 rounded-2xl bg-bf-s1 px-[18px] py-3.5 text-bf-ink ring-2 ring-bf-ink ${PLAIN}`}>
         {title}
         {slipping}
         {body}

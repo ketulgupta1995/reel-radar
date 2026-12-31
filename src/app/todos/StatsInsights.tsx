@@ -35,7 +35,7 @@ export function BodyTrends({ logs, from, today, compare }: { logs: Record<string
   const trends = useMemo(() => computeLogTrends(logs, from, today, compare), [logs, from, today, compare]);
   const goal = useWaterGoal();
   if (!trends.sleep.points.concat(trends.water.points, trends.weight.points).some((p) => p.value !== null))
-    return <p className="rounded-[16px] border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">Log sleep, water or weight in the day log to see them here.</p>;
+    return <p className="rounded-2xl border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">Log sleep, water or weight in the day log to see them here.</p>;
 
   const change = (t: Trend, text: (abs: number) => string) => {
     if (t.previous === null || t.average === null) return "";
@@ -206,10 +206,10 @@ function Patterns({ patterns, goal }: { patterns: Pattern[]; goal: number }) {
         {patterns.map((p) => {
           const text = PATTERN_TEXT[p.id];
           return (
-            <li key={p.id} className="rounded-[12px] bg-bf-s2 p-3 text-sm">
+            <li key={p.id} className="rounded-xl bg-bf-s2 p-3 text-sm">
               <div className="font-extrabold">{text.title}</div>
               {!p.enough ? (
-                <p className="mt-1 font-bfm text-[11px] text-bf-muted">
+                <p className="mt-1 text-xs text-bf-muted">
                   Needs at least {MIN_PATTERN_DAYS} days each way, with tasks and a log entry. So far: {p.met.days} and {p.missed.days}.
                 </p>
               ) : (

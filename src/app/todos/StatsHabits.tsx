@@ -8,6 +8,7 @@ import { shiftDate, type DayLog } from "@/lib/todos/todos";
 import { fmtTime, formatShortDate, useLaptop } from "./planner";
 import { Card, Legend, TableToggle, Tiles } from "./StatsParts";
 import { Headline, LineChart } from "./StatsInsights";
+import { Icon } from "./Icon";
 
 // Stats → Habits: one row per day log item (water first), each with its streaks, its rate over the period
 // chosen and the last 30 days; tapping a row opens its 12-month heatmap and, for a number, its trend.
@@ -48,7 +49,7 @@ function HabitTiles({ logs, items, from, today, compare }: { logs: Record<string
       tiles={[
         { label: "Hit rate", value: s.rate === null ? "–" : `${s.rate}%`, sub: change === null ? "habits with a target" : change === 0 ? "same as the period before" : `${change > 0 ? "+" : "−"}${Math.abs(change)} pts vs. the period before` },
         { label: "Perfect days", value: String(s.perfect), sub: `of ${daysIn(from, today)} · every habit met` },
-        { label: "Longest run", value: s.longest ? `🔥 ${streakText(s.longest.streak)}` : "–", sub: s.longest ? s.longest.item.label : "no run going" },
+        { label: "Longest run", icon: s.longest ? "flame" : undefined, value: s.longest ? streakText(s.longest.streak) : "–", sub: s.longest ? s.longest.item.label : "no run going" },
         { label: "Weakest", value: s.weakest ? `${s.weakest.rate}%` : "–", sub: s.weakest ? s.weakest.item.label : "needs two habits" },
       ]}
     />
@@ -127,15 +128,16 @@ function HabitRow({ item, logs, from, today, earliest, periodLabel, open, inline
   const met = row.strip.filter((c) => c.status === "done").length;
 
   return (
-    <li className={`py-2.5 first:pt-0 last:pb-0 ${open && !inline ? "-mx-2 rounded-[10px] bg-bf-s2/60 px-2" : ""}`}>
+    <li className={`py-2.5 first:pt-0 last:pb-0 ${open && !inline ? "-mx-2 rounded-lg bg-bf-s2/60 px-2" : ""}`}>
       <button onClick={onToggle} aria-expanded={open} className="flex w-full items-start justify-between gap-3 text-left">
         <span className="min-w-0">
-          <span className={`block text-[13.5px] font-extrabold ${item.removed ? "text-bf-muted line-through" : ""}`}>{item.label}</span>
-          <span className="block font-bfm text-[10.5px] text-bf-muted">{target || (item.kind === "tick" ? "any day ticked" : "any day logged")}</span>
+          <span className={`block text-[13px] font-extrabold ${item.removed ? "text-bf-muted line-through" : ""}`}>{item.label}</span>
+          <span className="block text-xs text-bf-muted">{target || (item.kind === "tick" ? "any day ticked" : "any day logged")}</span>
         </span>
         <span className="shrink-0 text-right font-bfm text-[11px] tabular-nums">
           <span className="block font-bold">
-            {row.streak.n > 0 ? `🔥 ${streakText(row.streak)}` : "No streak"} · best {streakText(row.best)}
+            {row.streak.n > 0 && <Icon name="flame" className="mr-1 text-orange-500" />}
+            {row.streak.n > 0 ? streakText(row.streak) : "No streak"} · best {streakText(row.best)}
           </span>
           <span className="block text-bf-muted">
             {row.rate === null ? "–" : `${row.rate}% of ${unit}`}
@@ -145,7 +147,7 @@ function HabitRow({ item, logs, from, today, earliest, periodLabel, open, inline
       </button>
       <div role="img" aria-label={`${item.label}, last ${STRIP_DAYS} days: ${met} met`} className="mt-1.5 grid grid-cols-[repeat(30,minmax(0,1fr))] gap-[2px]">
         {row.strip.map((c) => (
-          <span key={c.date} title={cellText(item, c)} className={`h-3 rounded-[2px] ${look(item, c)}`} />
+          <span key={c.date} title={cellText(item, c)} className={`h-3 rounded-sm ${look(item, c)}`} />
         ))}
       </div>
       {open && inline && <HabitYear item={item} logs={logs} today={today} cells={row.cells} />}
@@ -163,6 +165,8 @@ function HabitYear({ item, logs, today, cells }: { item: LogItemDef; logs: Recor
   const months = Array.from({ length: weeks }, (_, w) => {
     const d = year[w * 7].date;
     const prev = w ? year[(w - 1) * 7].date : "";
+    // A year ends in the month it began in, and the first column is often the tail of one: neither leaves room for its name.
+    if (w === 0 && year[Math.min(weeks - 1, 2) * 7].date.slice(5, 7) !== d.slice(5, 7)) return "";
     return d.slice(5, 7) !== prev.slice(5, 7) ? MONTHS[Number(d.slice(5, 7)) - 1] : "";
   });
   const unit = item.target?.kind === "week" ? "weeks" : "days";
@@ -170,20 +174,20 @@ function HabitYear({ item, logs, today, cells }: { item: LogItemDef; logs: Recor
   const format = (v: number) => `${num(v)} ${item.unit ?? ""}`.trim();
 
   return (
-    <div className="mt-3 rounded-[12px] bg-bf-s2/50 p-3">
+    <div className="mt-3 rounded-xl bg-bf-s2/50 p-3">
       <Headline value={rate === null ? "Nothing to rate yet" : `${rate}% of ${unit}`} note="last 12 months" />
       <Legend items={[["bg-gold", "Met"], ["bg-gold/40", "Part way"], [item.target?.kind === "atMost" ? "bg-bf-late" : "bg-bf-s2", item.target?.kind === "atMost" ? "Over" : "Missed"], ["bg-bf-s2 opacity-40", "Day off"]]} />
       <div className="overflow-x-auto">
-        <div className="inline-grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${weeks}, 10px)` }}>
+        <div className="mb-1 grid w-max gap-[2px]" style={{ gridTemplateColumns: `repeat(${weeks}, 10px)` }}>
           {months.map((m, w) => (
-            <span key={w} className="h-3 overflow-visible whitespace-nowrap font-bfm text-[9px] text-bf-muted">
+            <span key={w} className="h-4 w-0 overflow-visible whitespace-nowrap font-bfm text-[11px] text-bf-muted">
               {m}
             </span>
           ))}
         </div>
-        <div role="img" aria-label={`${item.label}, last 12 months: ${rate === null ? "nothing to rate yet" : `${rate}% of ${unit} met`}`} className="inline-grid grid-flow-col grid-rows-7 gap-[2px]" style={{ gridTemplateColumns: `repeat(${weeks}, 10px)` }}>
+        <div role="img" aria-label={`${item.label}, last 12 months: ${rate === null ? "nothing to rate yet" : `${rate}% of ${unit} met`}`} className="grid w-max grid-flow-col grid-rows-7 gap-[2px]" style={{ gridTemplateColumns: `repeat(${weeks}, 10px)` }}>
           {year.map((c) => (
-            <span key={c.date} title={cellText(item, c)} className={`h-[10px] w-[10px] rounded-[2px] ${look(item, c)}`} />
+            <span key={c.date} title={cellText(item, c)} className={`h-[10px] w-[10px] rounded-sm ${look(item, c)}`} />
           ))}
         </div>
       </div>

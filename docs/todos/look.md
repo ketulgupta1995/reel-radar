@@ -25,6 +25,10 @@
   Tapping the open tab again takes it to its start: Today to today, Calendar to this week, Plans to All, and each to the top.
   Goal and list actions sit in ⋯ menus (`role="menu"`, items `menuitem`).
   **Type, corners, icons, motion** (Today's screens): text below 15 px uses only four sizes, `text-[11px]`, `text-xs`, `text-[13px]` and `text-sm` (the timeline's 46 px Done lane keeps 9-9.5 px so its marks fit); corners are `rounded-2xl` for cards, `rounded-xl` for tiles and `rounded-lg` for buttons and inputs, plus `rounded-full` for pills; icons are `<Icon name>` from `todos/Icon.tsx` (inline SVG, `data-icon` for tests), never emoji or text symbols, except emoji a user picked (event emoji).
+  Titles (page, section, day) are the only wide capitals, plus the small mono labels; buttons, tabs and switches are in sentence case.
+  `font-bfm` is for times, counts and dates, not for sentences.
+  On Today the card at now is the only large block of colour, and gold means now or the one main action, so a prompt (`MomentStrip`) is a plain card with a gold button and a list's repeated buttons are `bg-bf-s2`.
+  A goal's colour is its card's left edge and its progress bar, never the whole card.
   Animations run only when `motionOK()` says the device has no reduced-motion preference (false without `matchMedia`, so tests get instant changes unless they stub it): a ticked row draws its check (`.bf-check`) and strikes its text (`.bf-strike`) for `TICK_MS`, then ticks through `withTransition` so rows slide; the day's last tick on today shows `Celebration` (1.6 s burst).
   The time-of-day tint changes only `--bf-bg`, from `data-daypart` set by `useDaypart()` in an effect (globals.css has light, forced-dark and system-dark values).
   **Theme** (`todos/theme.ts`): the choice is `"light" | "dark"` in localStorage `reel-radar-planner-theme` (no key = System), per device, never synced, planner only.

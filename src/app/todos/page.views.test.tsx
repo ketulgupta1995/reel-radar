@@ -275,7 +275,7 @@ describe("calendar", () => {
     expect(await screen.findByText("Nov 9 – Nov 15")).toBeTruthy();
     expect(within(row("2026-11-10")).getByText("Plan")).toBeTruthy();
     expect(within(row("2026-11-10")).getByText("+ 2 unscheduled")).toBeTruthy();
-    expect(within(row("2026-11-12")).getByText("⚑ Deadline · Tax filing")).toBeTruthy();
+    expect(within(row("2026-11-12")).getByText("Deadline · Tax filing")).toBeTruthy();
     expect(within(row("2026-11-11")).queryByText(/Deadline/)).toBeNull(); // done already
     fireEvent.click(screen.getByLabelText("Previous week"));
     fireEvent.click(within(row("2026-11-03")).getByLabelText(/^Open /));
@@ -351,14 +351,14 @@ describe("calendar", () => {
     expect(await heading("Today")).toBeTruthy();
   });
 
-  it("marks deadlines in the To do strip with ⚑, including ones planned on another day", async () => {
+  it("marks deadlines in the To do strip, including ones planned on another day", async () => {
     saveTodos([todo("Tax filing", { due: "2026-11-05" }), todo("Visa", { due: "2026-11-06", start: 600 })], "2026-11-05");
     await openCalendar();
     await screen.findByText("Nov 2 – Nov 8");
     const strip = (d: string) => within(document.querySelector<HTMLElement>(`[data-todo-strip='${d}']`)!);
-    expect(strip("2026-11-05").getByText("⚑")).toBeTruthy();
+    expect(document.querySelector('[data-icon="due"]')).toBeTruthy();
     expect(strip("2026-11-05").getByTitle(/Tax filing · due Nov 5/)).toBeTruthy();
-    fireEvent.click(strip("2026-11-06").getByText("⚑ Visa due"));
+    fireEvent.click(strip("2026-11-06").getByText("Visa due"));
     expect(await heading("Nov 6")).toBeTruthy();
   });
 
@@ -525,7 +525,7 @@ describe("plans", () => {
     fireEvent.change(screen.getByLabelText("Search the whole planner"), { target: { value: "old aim" } });
     expect(screen.getByText("Archived")).toBeTruthy();
     fireEvent.click(screen.getByText("Old aim").closest("button")!);
-    expect(await screen.findByText("Archived · 2 ▴")).toBeTruthy();
+    expect(await screen.findByText("Archived · 2")).toBeTruthy();
     expect(screen.getByLabelText("Unarchive “Old aim”")).toBeTruthy();
   });
 });

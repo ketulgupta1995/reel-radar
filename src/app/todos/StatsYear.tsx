@@ -19,7 +19,7 @@ export function YearSection({ days, logs, today, onOpenGoals }: { days: Record<s
   const [picked, setPicked] = useState<string | null>(null);
   const year = picked ?? years[0];
   const r = useMemo(() => (year ? reviewYear(year, { days, logs, daily: loadDailyTasks(), items: [waterItem(water), ...items], goals: loadGoals() }, today) : null), [year, days, logs, items, water, today]);
-  if (!r) return <p className="rounded-[16px] border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">Nothing here yet. Your year fills in as you use the planner.</p>;
+  if (!r) return <p className="rounded-2xl border-2 border-dashed border-bf-line p-10 text-center text-sm text-bf-muted">Nothing here yet. Your year fills in as you use the planner.</p>;
   const most = Math.max(1, ...r.months.map((m) => m.done));
   const next = nextYear(year, today);
   return (
@@ -32,9 +32,9 @@ export function YearSection({ days, logs, today, onOpenGoals }: { days: Record<s
           </p>
         </div>
         {years.length > 1 && (
-          <div role="group" aria-label="Year" className="flex rounded-[12px] bg-bf-s1 p-1 text-xs font-extrabold">
+          <div role="group" aria-label="Year" className="flex rounded-xl bg-bf-s1 p-1 text-xs font-extrabold">
             {years.map((y) => (
-              <button key={y} onClick={() => setPicked(y)} aria-pressed={y === year} className={`rounded-[9px] px-2.5 py-1.5 ${y === year ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
+              <button key={y} onClick={() => setPicked(y)} aria-pressed={y === year} className={`rounded-lg px-2.5 py-1.5 ${y === year ? "bg-bf-ink text-bf-bg" : "text-bf-muted"}`}>
                 {y}
               </button>
             ))}
@@ -57,7 +57,7 @@ export function YearSection({ days, logs, today, onOpenGoals }: { days: Record<s
               <div key={m.month} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
                 <span className="mb-1 font-bfm text-[11px] tabular-nums text-bf-muted">{m.done}</span>
                 <div className="w-full max-w-[2.5rem] rounded-t bg-bf-ink" style={{ height: `${Math.max(1, Math.round((m.done / most) * 80))}px` }} />
-                <span className="mt-1.5 font-bfm text-[10px] text-bf-muted">{monthName(m.month)}</span>
+                <span className="mt-1.5 font-bfm text-[11px] text-bf-muted">{monthName(m.month)}</span>
               </div>
             ))}
           </div>
@@ -136,7 +136,7 @@ export function YearSection({ days, logs, today, onOpenGoals }: { days: Record<s
             <p className="text-sm text-bf-muted">Not enough to go on yet. Answering “Why did this move?” helps most.</p>
           )}
           {next && (
-            <button onClick={onOpenGoals} className="mt-3 rounded-[10px] bg-bf-ink px-3.5 py-2 text-[13px] font-extrabold text-bf-bg">
+            <button onClick={onOpenGoals} className="mt-3 rounded-lg bg-bf-ink px-3.5 py-2 text-[13px] font-extrabold text-bf-bg">
               Plan goals for {next}
             </button>
           )}

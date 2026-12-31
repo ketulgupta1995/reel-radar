@@ -49,7 +49,7 @@ describe("WeeklyReviewPage", () => {
     expect(screen.getByText("of 1h planned")).toBeTruthy();
     expect(screen.getByText("What kept slipping")).toBeTruthy();
     expect(screen.getByText("2 days late")).toBeTruthy();
-    expect(screen.getByText("✓ Done")).toBeTruthy();
+    expect(screen.getByText("Done")).toBeTruthy();
     expect(screen.getByText("Shipped it")).toBeTruthy();
     expect(screen.getByText("Slept late")).toBeTruthy();
     expect(screen.getByText("Plan less")).toBeTruthy();

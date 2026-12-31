@@ -6,8 +6,9 @@ import { loadGoals } from "@/lib/todos/plannerSettings";
 import { MAX_TASK_HITS, searchNotes, searchTasks } from "@/lib/todos/plannerSearch";
 import { loadAllDayLogs, loadAllTodos, loadDailyTasks, syncAllPlanner } from "@/lib/todos/todos";
 import { formatDate, formatShortDate } from "./planner";
+import { Icon } from "./Icon";
 
-const ROW = "block w-full rounded-[12px] bg-bf-s1 px-3 py-2.5 text-left text-sm hover:ring-2 hover:ring-bf-ink";
+const ROW = "block w-full rounded-xl bg-bf-s1 px-3 py-2.5 text-left text-sm hover:ring-2 hover:ring-bf-ink";
 
 // Everything in the planner, by words: every day's tasks, repeating tasks, day notes, goals and lists.
 // It pulls everything once when opened; typing only reads this browser's copy.
@@ -43,7 +44,7 @@ export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, 
     <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 pb-36 pt-3 lg:px-6 lg:pb-12">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Search</h2>
-        <button onClick={onClose} className="rounded-[10px] bg-bf-s1 px-3 py-2 text-xs font-extrabold uppercase">
+        <button onClick={onClose} className="rounded-lg bg-bf-s1 px-3 py-2 text-xs font-extrabold">
           Close
         </button>
       </div>
@@ -55,11 +56,11 @@ export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, 
         onKeyDown={(e) => e.key === "Escape" && onClose()}
         placeholder="Tasks, notes, goals and lists"
         aria-label="Search the whole planner"
-        className="w-full rounded-[14px] bg-bf-s1 px-4 py-3 text-base font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink"
+        className="w-full rounded-2xl bg-bf-s1 px-4 py-3 text-base font-semibold text-bf-ink placeholder:font-normal placeholder:text-bf-muted focus:outline-none focus:ring-2 focus:ring-bf-ink"
       />
-      {offline && <p className="font-bfm text-[11px] text-bf-muted">Couldn&apos;t reach the server, so this only searches what&apos;s on this device.</p>}
+      {offline && <p className="text-xs text-bf-muted">Couldn&apos;t reach the server, so this only searches what&apos;s on this device.</p>}
 
-      {q && count === 0 && <p className="rounded-[16px] border-2 border-dashed border-bf-line p-8 text-center text-sm text-bf-muted">Nothing matches “{q}”.</p>}
+      {q && count === 0 && <p className="rounded-2xl border-2 border-dashed border-bf-line p-8 text-center text-sm text-bf-muted">Nothing matches “{q}”.</p>}
 
       {results.tasks.length > 0 && (
         <Group title="Tasks" count={results.tasks.length}>
@@ -68,7 +69,7 @@ export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, 
               <button onClick={() => onOpenDay(t.date)} className={ROW}>
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className={`min-w-0 break-words font-bold ${t.completed && !t.repeat ? "text-bf-muted line-through" : ""}`}>
-                    {t.repeat ? "↻ " : t.completed ? "✓ " : ""}
+                    {(t.repeat || t.completed) && <Icon name={t.repeat ? "repeat" : "check"} className="mr-1" />}
                     {t.text}
                   </span>
                   <span className="shrink-0 font-bfm text-[11px] text-bf-muted">
@@ -79,7 +80,7 @@ export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, 
               </button>
             </li>
           ))}
-          {results.tasks.length > MAX_TASK_HITS && <li className="px-1 font-bfm text-[11px] text-bf-muted">Showing the latest {MAX_TASK_HITS}. Add a word to narrow it down.</li>}
+          {results.tasks.length > MAX_TASK_HITS && <li className="px-1 text-xs text-bf-muted">Showing the latest {MAX_TASK_HITS}. Add a word to narrow it down.</li>}
         </Group>
       )}
 
@@ -89,7 +90,7 @@ export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, 
             <li key={g.id}>
               <button onClick={() => onOpenGoals(Boolean(g.archivedAt))} className={ROW}>
                 <span className="break-words font-bold">
-                  {g.doneAt ? "✓ " : ""}
+                  {g.doneAt && <Icon name="check" className="mr-1" />}
                   {g.name}
                 </span>
                 {g.archivedAt && <span className="ml-2 font-bfm text-[11px] text-bf-muted">Archived</span>}
@@ -106,7 +107,7 @@ export function Search({ initialQuery = "", onOpenDay, onOpenGoals, onOpenItem, 
               <button onClick={() => onOpenItem(i.listId, i.id)} className={ROW}>
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className={`min-w-0 break-words font-bold ${i.done ? "text-bf-muted line-through" : ""}`}>
-                    {i.done ? "✓ " : ""}
+                    {i.done && <Icon name="check" className="mr-1" />}
                     {i.text}
                   </span>
                   <span className="shrink-0 font-bfm text-[11px] text-bf-muted">{listOf(i.listId)?.name}</span>
