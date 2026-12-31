@@ -21,7 +21,10 @@
   L jumps to the check-in.
   **Calendar, Plans, Stats** (revamp 2 tickets 4 to 6): the phone week is a card a day (past days summed up; today and later days list blocks, deadlines due that day from `loadAllTodos()`, "+ n unscheduled"); the laptop week's To do strip has a fixed height that scrolls inside itself, so the columns stay aligned, and marks deadlines with ⚑.
   Plans and Stats → Habits pick their laptop layout with `useLaptop()` (not CSS), so a page test is the phone's unless it stubs `matchMedia`, and each section renders once (no hidden duplicates for queries to trip on).
-  Plans opens on All.
+  Plans opens on All, which is Goals on a laptop.
+  A laptop's Plans shows one section at a time in two halves (`Halves`): plain rows on the left, everything about the picked one on the right, so details never repeat under each row.
+  Goals puts what needs something first (`needs`: behind, over, ended or without a next step), in the owner's own order inside each group; red there is only for behind and over.
+  The New button for the section is in Plans' header (`adding`), and Edit is a plain button, not only in the ⋯ menu.
   Tapping the open tab again takes it to its start: Today to today, Calendar to this week, Plans to All, and each to the top.
   Goal and list actions sit in ⋯ menus (`role="menu"`, items `menuitem`).
   **Type, corners, icons, motion** (Today's screens): text below 15 px uses only four sizes, `text-[11px]`, `text-xs`, `text-[13px]` and `text-sm` (the timeline's 46 px Done lane keeps 9-9.5 px so its marks fit); corners are `rounded-2xl` for cards, `rounded-xl` for tiles and `rounded-lg` for buttons and inputs, plus `rounded-full` for pills; icons are `<Icon name>` from `todos/Icon.tsx` (inline SVG, `data-icon` for tests), never emoji or text symbols, except emoji a user picked (event emoji).

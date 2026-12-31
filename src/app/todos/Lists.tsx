@@ -34,6 +34,7 @@ import {
   type RememberList,
 } from "@/lib/todos/lists";
 import { getTodayDate, syncPlanner } from "@/lib/todos/todos";
+import { HalfRow, Halves } from "./Halves";
 import { getRelativeDateLabel } from "./planner";
 import { MAX_ITEM_MEDIA, NOT_A_PHOTO, deleteMedia, isPhoto, shrinkImage, uploadMedia, type MediaRef } from "@/lib/todos/media";
 import { MediaStrip, VoiceButton } from "./media";
@@ -50,7 +51,9 @@ const dropMedia = (media: MediaRef[]) => {
 // The planner's lists as tiles (icon, name, what's open and still to get); a tile opens its list. Same
 // behaviour as the current Lists page: notes, links, prices, photos and voice notes, pins, a Done section,
 // moving between lists, searching them all, and adding an item to a day.
-export function Lists({ initialList, initialItem, startOn = "tiles" }: { initialList?: string; initialItem?: string; startOn?: "tiles" | "list" }) {
+// `split` (a laptop) has them as rows beside the open list; there New list is in Plans' header (`adding`).
+type ListsProps = { initialList?: string; initialItem?: string; startOn?: "tiles" | "list"; split?: boolean; adding?: boolean; onAdding?: (on: boolean) => void; onCount?: (lists: number) => void };
+export function Lists({ initialList, initialItem, startOn = "tiles", split = false, adding = false, onAdding, onCount }: ListsProps) {
   const [mounted, setMounted] = useState(false);
   const [lists, setLists] = useState<RememberList[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,15 +67,21 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
   const [notice, setNotice] = useState("");
   const [unticked, setUnticked] = useState<ListItem[]>([]); // what "Untick all" just unticked, for its Undo
   const [showDone, setShowDone] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [making, setMaking] = useState(false);
   const [arranging, setArranging] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null); // the tile asking "delete this list?"
-  const [browsing, setBrowsing] = useState(startOn === "tiles" && !initialList && !initialItem); // the tiles, before a list is opened
+  const [tiles, setBrowsing] = useState(startOn === "tiles" && !initialList && !initialItem); // the tiles, before a list is opened
   const photoInput = useRef<HTMLInputElement>(null);
   const photoTarget = useRef<string | null>(null);
   const selectedRef = useRef<string | null>(null);
 
+  const browsing = tiles && !split; // the right half always has a list open
+  const creating = making || adding;
+  const doneCreating = () => {
+    setMaking(false);
+    onAdding?.(false);
+  };
   const selected = lists.find((l) => l.id === selectedId);
   const active = lists.filter((l) => !l.archivedAt);
   const archived = lists.filter((l) => l.archivedAt);
@@ -87,6 +96,8 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
     setCounts(openCounts());
     setSelectedId(id);
     setItems(id ? loadItems(id) : []);
+    onCount?.(all.filter((l) => !l.archivedAt).length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -126,13 +137,14 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
     setUnticked([]);
     setOpenId(null);
     setQuery("");
+    doneCreating();
     setBrowsing(false);
     refresh(id);
   };
 
   function createList(name: string, icon?: string) {
     const list = addList(name, icon);
-    setCreating(false);
+    doneCreating();
     setBrowsing(false);
     refresh(list.id);
   }
@@ -226,47 +238,17 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
     },
   };
 
-  return (
-    <div className="flex flex-col gap-3">
-      <input ref={photoInput} type="file" accept="image/*" onChange={onPhotoChosen} className="hidden" data-testid="photo-input" />
-
-      <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-bf-muted">Things to remember that don&apos;t belong to a day.</p>
-          {mounted && lists.length > 0 && (
+  const searchBox = (
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search all lists"
               aria-label="Search all lists"
-              className="h-9 w-full rounded-full border border-bf-s2 bg-bf-s1 px-4 text-sm outline-none placeholder:text-bf-muted focus:border-bf-ink sm:w-56"
+              className={`h-9 w-full rounded-full border border-bf-s2 bg-bf-s1 px-4 text-sm outline-none placeholder:text-bf-muted focus:border-bf-ink ${split ? "" : "sm:w-56"}`}
             />
-          )}
-        </div>
-
-        {!mounted ? null : lists.length === 0 ? (
-          <section className="rounded-2xl border border-bf-s2 bg-bf-s1 p-6 text-center">
-            <p className="text-lg font-semibold">Start a list</p>
-            <p className="mt-1 text-sm text-bf-muted">Pick one to begin, or name your own.</p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {STARTER_LISTS.map((s) => (
-                <button
-                  key={s.name}
-                  onClick={() => createList(s.name, s.icon)}
-                  className="rounded-full border border-bf-s2 bg-bf-s1 px-4 py-2 text-sm"
-                >
-                  {s.icon} {s.name}
-                </button>
-              ))}
-            </div>
-            <div className="mx-auto mt-4 max-w-sm">
-              <NewListForm onCreate={createList} />
-            </div>
-          </section>
-        ) : (
-          <>
-            {browsing && !results && arranging ? (
+  );
+  const arrangeLists = (
               <div className="mb-3">
                 <Arrange
                   label="Arrange lists"
@@ -278,81 +260,9 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                   onDone={() => setArranging(false)}
                 />
               </div>
-            ) : browsing && !results ? (
-              <>
-              {active.length > 1 && (
-                <button onClick={() => setArranging(true)} className="mb-2 self-end text-xs font-bold text-bf-muted underline">
-                  Arrange lists
-                </button>
-              )}
-              <ul aria-label="All lists" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {active.map((l) => {
-                  const left = totalPrice(loadItems(l.id));
-                  if (deleting === l.id) {
-                    return (
-                      <li key={l.id} className="flex min-h-[120px] flex-col justify-between gap-2 rounded-2xl bg-bf-s1 p-3.5 text-sm">
-                        <span>
-                          Delete <b>{l.name}</b> and everything in it?
-                        </span>
-                        <span className="flex items-center gap-3">
-                          <button
-                            onClick={() => {
-                              dropMedia(deleteList(l.id));
-                              setDeleting(null);
-                              refresh();
-                              setNotice(`Deleted “${l.name}”`);
-                            }}
-                            className="font-semibold text-bf-late"
-                          >
-                            Delete
-                          </button>
-                          <button onClick={() => setDeleting(null)} className="text-bf-muted">
-                            Keep
-                          </button>
-                        </span>
-                      </li>
-                    );
-                  }
-                  return (
-                    <li key={l.id} className="relative">
-                      <button onClick={() => pick(l.id)} className="flex min-h-[120px] w-full flex-col gap-1.5 rounded-2xl bg-bf-s1 p-3.5 text-left">
-                        <span className="text-2xl">{l.icon ?? <Icon name="list" />}</span>
-                        <b className="break-words text-base font-black [font-stretch:110%]">{l.name}</b>
-                        <small className="text-xs text-bf-muted">
-                          {counts[l.id] ?? 0} open{left ? ` · ${rupees(left)} still to get` : ""}
-                        </small>
-                      </button>
-                      <span className="absolute right-1.5 top-1.5 flex gap-0.5">
-                        <button
-                          onClick={() => {
-                            archiveList(l.id, true);
-                            refresh();
-                            setNotice(`Archived “${l.name}”`);
-                          }}
-                          aria-label={`Archive “${l.name}”`}
-                          title="Archive"
-                          className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
-                        >
-                          <Icon name="archive" className="text-base" />
-                        </button>
-                        <button
-                          onClick={() => setDeleting(l.id)}
-                          aria-label={`Delete “${l.name}”`}
-                          title="Delete"
-                          className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
-                        >
-                          <Icon name="trash" className="text-base" />
-                        </button>
-                      </span>
-                    </li>
-                  );
-                })}
-                <li>
-                  <button onClick={() => setCreating((c) => !c)} aria-expanded={creating} className="grid min-h-[120px] w-full place-items-center rounded-2xl border-2 border-dashed border-bf-line font-extrabold text-bf-muted">
-                    + New list
-                  </button>
-                </li>
-              </ul>
+  );
+  const archivedFold = (
+    <>
               {archived.length > 0 && (
                 <section className="mb-3">
                   <button onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived} className="px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
@@ -381,20 +291,19 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                   )}
                 </section>
               )}
-              </>
-            ) : (
-              !results && (
-                <button onClick={() => setBrowsing(true)} className="mb-2 self-start text-xs text-bf-muted">
-                  ‹ All lists
-                </button>
-              )
-            )}
+    </>
+  );
+  const body = (
+    <>
             {creating && (
-              <div className="mb-4 rounded-2xl border border-bf-s2 bg-bf-s1 p-4">
-                <NewListForm onCreate={createList} onCancel={() => setCreating(false)} />
+              <div className={split ? "" : "mb-4 rounded-2xl border border-bf-s2 bg-bf-s1 p-4"}>
+                {split && <h3 className="mb-3 text-[26px] font-black leading-tight [font-stretch:110%]">New list</h3>}
+                <NewListForm onCreate={createList} onCancel={doneCreating} />
               </div>
             )}
 
+            {!(split && creating) && (
+              <>
             {results ? (
               <p className="mb-3 text-sm text-bf-muted">
                 {results.length ? `${results.length} found in all lists` : "Nothing matches."}
@@ -404,6 +313,7 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
               !browsing && (
                 <>
                   <ListHeader
+                    split={split}
                     key={selected.id}
                     list={selected}
                     total={total}
@@ -411,7 +321,10 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                     onArchive={(on) => {
                       archiveList(selected.id, on);
                       // Archiving puts the list away, so go back to the tiles; unarchiving stays on it.
-                      if (on) setBrowsing(true);
+                      if (on) {
+                        setBrowsing(true);
+                        if (split) selectedRef.current = null; // on to the next list
+                      }
                       refresh();
                       setNotice(on ? `Archived “${selected.name}”` : `“${selected.name}” is back with your lists`);
                     }}
@@ -540,6 +453,176 @@ export function Lists({ initialList, initialItem, startOn = "tiles" }: { initial
                 )}
               </div>
             )}
+              </>
+            )}
+    </>
+  );
+  const photoPicker = <input ref={photoInput} type="file" accept="image/*" onChange={onPhotoChosen} className="hidden" data-testid="photo-input" />;
+
+  if (split && mounted && lists.length > 0)
+    return (
+      <>
+        {photoPicker}
+        <Halves
+          label={creating ? "New list" : "Open list"}
+          open={creating ? "new" : (selectedId ?? undefined)}
+          left={
+            <>
+              <div className="flex items-center gap-3">
+                {searchBox}
+                {active.length > 1 && !arranging && (
+                  <button onClick={() => setArranging(true)} className="min-h-9 shrink-0 text-xs font-bold text-bf-muted underline">
+                    Arrange lists
+                  </button>
+                )}
+              </div>
+              {arranging ? (
+                arrangeLists
+              ) : (
+                <ul aria-label="All lists" className="flex flex-col gap-2">
+                  {active.map((l) => {
+                    const left = totalPrice(loadItems(l.id));
+                    return (
+                      <li key={l.id}>
+                        <HalfRow on={!results && !creating && l.id === selectedId} onClick={() => pick(l.id)}>
+                          {l.icon && <span className="text-xl">{l.icon}</span>}
+                          <b className="min-w-0 flex-1 break-words text-[15px] font-extrabold leading-tight">{l.name}</b>
+                          <span className="shrink-0 text-[13px] text-bf-muted">
+                            {counts[l.id] ?? 0} open{left ? ` · ${rupees(left)} still to get` : ""}
+                          </span>
+                        </HalfRow>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {archivedFold}
+            </>
+          }
+        >
+          {body}
+        </Halves>
+      </>
+    );
+
+  return (
+    <div className="flex flex-col gap-3">
+      {photoPicker}
+
+      <div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-bf-muted">Things to remember that don&apos;t belong to a day.</p>
+          {mounted && lists.length > 0 && searchBox}
+        </div>
+
+        {!mounted ? null : lists.length === 0 ? (
+          <section className="rounded-2xl border border-bf-s2 bg-bf-s1 p-6 text-center">
+            <p className="text-lg font-semibold">Start a list</p>
+            <p className="mt-1 text-sm text-bf-muted">Pick one to begin, or name your own.</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {STARTER_LISTS.map((s) => (
+                <button
+                  key={s.name}
+                  onClick={() => createList(s.name, s.icon)}
+                  className="rounded-full border border-bf-s2 bg-bf-s1 px-4 py-2 text-sm"
+                >
+                  {s.icon} {s.name}
+                </button>
+              ))}
+            </div>
+            <div className="mx-auto mt-4 max-w-sm">
+              <NewListForm onCreate={createList} />
+            </div>
+          </section>
+        ) : (
+          <>
+            {browsing && !results && arranging ? (
+              arrangeLists
+            ) : browsing && !results ? (
+              <>
+              {active.length > 1 && (
+                <button onClick={() => setArranging(true)} className="mb-2 self-end text-xs font-bold text-bf-muted underline">
+                  Arrange lists
+                </button>
+              )}
+              <ul aria-label="All lists" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {active.map((l) => {
+                  const left = totalPrice(loadItems(l.id));
+                  if (deleting === l.id) {
+                    return (
+                      <li key={l.id} className="flex min-h-[120px] flex-col justify-between gap-2 rounded-2xl bg-bf-s1 p-3.5 text-sm">
+                        <span>
+                          Delete <b>{l.name}</b> and everything in it?
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <button
+                            onClick={() => {
+                              dropMedia(deleteList(l.id));
+                              setDeleting(null);
+                              refresh();
+                              setNotice(`Deleted “${l.name}”`);
+                            }}
+                            className="font-semibold text-bf-late"
+                          >
+                            Delete
+                          </button>
+                          <button onClick={() => setDeleting(null)} className="text-bf-muted">
+                            Keep
+                          </button>
+                        </span>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={l.id} className="relative">
+                      <button onClick={() => pick(l.id)} className="flex min-h-[120px] w-full flex-col gap-1.5 rounded-2xl bg-bf-s1 p-3.5 text-left">
+                        <span className="text-2xl">{l.icon ?? <Icon name="list" />}</span>
+                        <b className="break-words text-base font-black [font-stretch:110%]">{l.name}</b>
+                        <small className="text-xs text-bf-muted">
+                          {counts[l.id] ?? 0} open{left ? ` · ${rupees(left)} still to get` : ""}
+                        </small>
+                      </button>
+                      <span className="absolute right-1.5 top-1.5 flex gap-0.5">
+                        <button
+                          onClick={() => {
+                            archiveList(l.id, true);
+                            refresh();
+                            setNotice(`Archived “${l.name}”`);
+                          }}
+                          aria-label={`Archive “${l.name}”`}
+                          title="Archive"
+                          className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
+                        >
+                          <Icon name="archive" className="text-base" />
+                        </button>
+                        <button
+                          onClick={() => setDeleting(l.id)}
+                          aria-label={`Delete “${l.name}”`}
+                          title="Delete"
+                          className="grid h-8 w-8 place-items-center rounded-lg text-sm text-bf-muted hover:bg-bf-s2"
+                        >
+                          <Icon name="trash" className="text-base" />
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+                <li>
+                  <button onClick={() => setMaking((c) => !c)} aria-expanded={creating} className="grid min-h-[120px] w-full place-items-center rounded-2xl border-2 border-dashed border-bf-line font-extrabold text-bf-muted">
+                    + New list
+                  </button>
+                </li>
+              </ul>
+              {archivedFold}
+              </>
+            ) : (
+              !results && (
+                <button onClick={() => setBrowsing(true)} className="mb-2 self-start text-xs text-bf-muted">
+                  ‹ All lists
+                </button>
+              )
+            )}
+            {body}
           </>
         )}
       </div>
@@ -599,7 +682,7 @@ function IconPicker({ value, onPick }: { value?: string; onPick: (icon: string) 
   );
 }
 
-function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: RememberList; total: number; onChange: () => void; onArchive: (archived: boolean) => void; onDelete: () => void }) {
+function ListHeader({ split, list, total, onChange, onArchive, onDelete }: { split: boolean; list: RememberList; total: number; onChange: () => void; onArchive: (archived: boolean) => void; onDelete: () => void }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
   const [confirming, setConfirming] = useState(false);
@@ -641,11 +724,16 @@ function ListHeader({ list, total, onChange, onArchive, onDelete }: { list: Reme
 
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-lg font-semibold">
+      <h2 className={`flex min-w-0 items-center gap-2 ${split ? "flex-1 text-[26px] font-black leading-tight [font-stretch:110%]" : "text-lg font-semibold"}`}>
         {list.icon && <span>{list.icon}</span>}
-        {list.name}
+        {split ? <span className="min-w-0 break-words">{list.name}</span> : list.name}
       </h2>
-      <span className="relative ml-auto">
+      {split && (
+        <button onClick={() => setEditing(true)} className="min-h-9 rounded-lg bg-bf-s2 px-2.5 text-xs font-extrabold">
+          Edit
+        </button>
+      )}
+      <span className={`relative ${split ? "" : "ml-auto"}`}>
         <button
           onClick={() => {
             setMenu((v) => !v);

@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { getTodayDate, loadDayLog, weekday } from "@/lib/todos/todos";
 import { reviewWeek } from "@/lib/todos/plannerInsights";
+import { activeLists, useListsSync } from "@/lib/todos/lists";
+import { upcoming } from "@/lib/todos/plannerEvents";
+import { useEvents, useGoals } from "@/lib/todos/plannerSettings";
 import { formatShortDate, useLaptop } from "./planner";
 import { Goals } from "./Goals";
 import { Lists } from "./Lists";
@@ -13,7 +16,7 @@ export type PlansView = "all" | "goals" | "lists" | "events" | "review";
 const SECTIONS = ["all", "goals", "lists", "events"] as const;
 
 // The Plans tab: everything bigger than a day. A phone shows one section at a time (or all three
-// stacked); a laptop shows Goals | Lists | the review banner and Coming up side by side. On a Sunday,
+// stacked); a laptop shows one at a time in two halves, rows and the picked one (Goals first, for "all"). On a Sunday,
 // until the week is reviewed, a gold banner opens the weekly review; otherwise a small link does.
 export function Plans({
   view,
@@ -75,27 +78,7 @@ export function Plans({
   const goals = <Goals onOpenDay={onOpenDay} onMessage={onMessage} initialArchived={initialArchived} />;
   const lists = <Lists initialList={initialList} initialItem={initialItem} />;
 
-  if (laptop)
-    return (
-      <div className="mx-auto flex max-w-[1500px] flex-col gap-3 px-6 pb-12 pt-3">
-        <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Plans</h2>
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] items-start gap-5">
-          <section aria-label="Goals" className="flex min-w-0 flex-col gap-2">
-            {heading("Goals")}
-            {goals}
-          </section>
-          <section aria-label="Lists" className="flex min-w-0 flex-col gap-2">
-            {heading("Lists")}
-            {lists}
-          </section>
-          <section aria-label="Coming up" className="flex min-w-0 flex-col gap-3">
-            {review}
-            {heading("Coming up")}
-            <Events />
-          </section>
-        </div>
-      </div>
-    );
+  if (laptop) return <LaptopPlans view={view === "all" ? "goals" : view} onView={onView} banner={reviewDue && week ? review : null} onOpenDay={onOpenDay} onMessage={onMessage} initialList={initialList} initialItem={initialItem} initialArchived={initialArchived} />;
 
   const all = view === "all";
   return (
@@ -126,6 +109,72 @@ export function Plans({
           {all && heading("Coming up")}
           <Events />
         </section>
+      )}
+    </div>
+  );
+}
+
+type Section = "goals" | "lists" | "events";
+const NEW: Record<Section, string> = { goals: "New goal", lists: "New list", events: "New event" };
+
+function LaptopPlans({ view, onView, banner, onOpenDay, onMessage, initialList, initialItem, initialArchived }: { view: Section; onView: (v: PlansView) => void; banner: React.ReactNode; onOpenDay: (date: string) => void; onMessage: (text: string) => void; initialList?: string; initialItem?: string; initialArchived?: boolean }) {
+  const [adding, setAdding] = useState(false); // the header's New button, for the section shown
+  const [lists, setLists] = useState(0);
+  const goals = useGoals().filter((g) => !g.doneAt && !g.archivedAt).length;
+  const coming = upcoming(useEvents(), getTodayDate());
+  const countLists = () => setLists(activeLists().length);
+  useEffect(countLists, []);
+  useListsSync(countLists);
+  const next = coming[0];
+  const go = (v: PlansView) => {
+    setAdding(false);
+    onView(v);
+  };
+  const button = "min-h-9 rounded-lg bg-bf-s2 px-3 text-[13px] font-extrabold";
+  const count = { goals, lists, events: coming.length };
+  return (
+    <div className="mx-auto flex max-w-[1500px] flex-col gap-3 px-6 pb-12 pt-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="text-[26px] font-black uppercase [font-stretch:125%]">Plans</h2>
+        <div role="group" aria-label="Plans view" className="flex gap-1.5">
+          {(["goals", "lists", "events"] as const).map((v) => (
+            <button key={v} onClick={() => go(v)} aria-pressed={view === v} className={`min-h-9 rounded-xl px-5 text-[13px] font-extrabold ${view === v ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-muted"}`}>
+              <span className="capitalize">{v}</span> <span className="font-semibold opacity-80">{count[v]}</span>
+            </button>
+          ))}
+        </div>
+        <span className="ml-auto flex gap-2">
+          {!banner && (
+            <button onClick={() => go("review")} className={button}>
+              Weekly review
+            </button>
+          )}
+          <button onClick={() => setAdding(true)} className={button}>
+            {NEW[view]}
+          </button>
+        </span>
+      </div>
+      {banner}
+      {view === "goals" ? (
+        <Goals
+          split
+          adding={adding}
+          onAdding={setAdding}
+          onOpenDay={onOpenDay}
+          onMessage={onMessage}
+          initialArchived={initialArchived}
+          nextEvent={
+            next && (
+              <button onClick={() => go("events")} className="min-h-9 text-left text-sm text-bf-muted">
+                Next event: <b className="text-bf-ink underline underline-offset-2">{next.event.name}</b>, {next.days === 0 ? "today" : next.days === 1 ? "tomorrow" : `${next.days} days`}
+              </button>
+            )
+          }
+        />
+      ) : view === "lists" ? (
+        <Lists split adding={adding} onAdding={setAdding} onCount={setLists} initialList={initialList} initialItem={initialItem} />
+      ) : (
+        <Events split adding={adding} onAdding={setAdding} />
       )}
     </div>
   );

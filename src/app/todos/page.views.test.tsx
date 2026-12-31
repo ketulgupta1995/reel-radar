@@ -482,17 +482,28 @@ describe("plans", () => {
     expect(screen.getByRole("button", { name: "all" }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("shows three columns on a laptop, with the review banner over Coming up", async () => {
+  it("on a laptop, shows one section at a time with its count, the review banner on top, and a link to the next event", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("1024"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       addGoal("Run");
       addList("Wishlist", "🎧");
+      saveEvent({ name: "Goa", date: "2026-11-20" });
       await openPlans();
+      const tab = (name: RegExp) => within(screen.getByRole("group", { name: "Plans view" })).getByRole("button", { name });
       expect(await screen.findByRole("heading", { name: "Run" })).toBeTruthy();
-      expect(screen.queryByRole("group", { name: "Plans view" })).toBeNull();
-      const right = within(screen.getByRole("region", { name: "Coming up" }));
-      expect(right.getByRole("region", { name: "Weekly review" })).toBeTruthy(); // a Sunday
-      expect(await within(screen.getByRole("region", { name: "Lists" })).findByRole("list", { name: "All lists" })).toBeTruthy();
+      expect(tab(/goals 1/i).getAttribute("aria-pressed")).toBe("true"); // "All" is Goals here
+      expect(screen.getByRole("region", { name: "Weekly review" })).toBeTruthy(); // a Sunday
+      expect(screen.queryByRole("list", { name: "All lists" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Next event: Goa/ }));
+      expect(tab(/events 1/i).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("heading", { name: "Goa" })).toBeTruthy();
+      fireEvent.click(tab(/lists 1/i));
+      expect(await screen.findByRole("list", { name: "All lists" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "New list" }));
+      fireEvent.change(screen.getByLabelText("List name"), { target: { value: "Gifts" } });
+      fireEvent.click(screen.getByText("Create"));
+      expect(tab(/lists 2/i)).toBeTruthy();
+      expect(screen.getByRole("heading", { name: /Gifts/ })).toBeTruthy();
     } finally {
       vi.stubGlobal("matchMedia", undefined);
     }

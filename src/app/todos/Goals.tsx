@@ -6,9 +6,9 @@ import { timesLabel } from "@/lib/todos/goalCoach";
 import { isBookEntry, LINKS_EVENT, measuredGoals, refreshGoalLinks } from "@/lib/todos/goalLinks";
 import { addGoalTask, goalContext, settleStages, stuckBehind, weekSessions } from "@/lib/todos/goalSteps";
 import { habitsThisWeek, verdictOf, type HabitWeek, type Stuck } from "@/lib/todos/goalWork";
-import { BOOKS_SOURCE, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE } from "@/lib/todos/goals";
-import { computeGoalProgress } from "@/lib/todos/plannerInsights";
-import { addGoalEntries, allLogItems, deleteGoal, logGoal, patchGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, skipGoalEntry, tagColor, tagLabel, useGoals, type Goal } from "@/lib/todos/plannerSettings";
+import { BOOKS_SOURCE, fmtAmount, fromMoney, GOAL_AREAS, goalArea, goalYear, isPaused, quarterEnd, SAVINGS_SOURCE, TASKS_SOURCE, WEIGHT_SOURCE, type GoalStage } from "@/lib/todos/goals";
+import { computeGoalProgress, type GoalProgress } from "@/lib/todos/plannerInsights";
+import { addGoalEntries, allLogItems, deleteGoal, loadGoals, logGoal, patchGoal, removeGoalEntry, reorderGoals, setGoalArchived, setGoalDone, setGoalStage, skipGoalEntry, tagColor, tagLabel, useGoals, type Goal } from "@/lib/todos/plannerSettings";
 import { weekStart } from "@/lib/todos/plannerStats";
 import { getTodayDate, loadAllTodos, loadDailyTasks, moveTodoToDate, normalizeRepeat, shiftDate, syncAllPlanner, syncPlanner } from "@/lib/todos/todos";
 import { Arrange } from "./Arrange";
@@ -17,6 +17,7 @@ import { GoalBehind } from "./GoalBehind";
 import { addGoalStep, GoalGuide } from "./GoalGuide";
 import { StepsWindow } from "./GoalSteps";
 import { GoalWeek } from "./GoalWeek";
+import { HalfRow, Halves } from "./Halves";
 import { fmtDuration, formatDate, formatShortDate } from "./planner";
 import { repeatLabel } from "./RepeatPicker";
 import { Icon } from "./Icon";
@@ -32,7 +33,10 @@ function timeLeft(by: string, today: string): string {
 }
 
 // Bigger aims as tiles, in the colour of the tag their tasks use most, with what's been done and the next step.
-export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpenDay: (date: string) => void; onMessage: (text: string) => void; initialArchived?: boolean }) {
+// `split` (a laptop) lists them as rows, the ones that need something first, beside the picked one's tile. There the New
+// goal button is in Plans' header (`adding`), and `nextEvent` joins the line on top.
+type GoalsProps = { onOpenDay: (date: string) => void; onMessage: (text: string) => void; initialArchived?: boolean; split?: boolean; adding?: boolean; onAdding?: (on: boolean) => void; nextEvent?: React.ReactNode };
+export function Goals({ onOpenDay, onMessage, initialArchived = false, split = false, adding = false, onAdding, nextEvent }: GoalsProps) {
   const goals = useGoals();
   const [today, setToday] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -44,6 +48,8 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   const [showAchieved, setShowAchieved] = useState(false);
   const [showArchived, setShowArchived] = useState(initialArchived);
   const [arranging, setArranging] = useState(false);
+  const [picked, setPicked] = useState(""); // the goal in the right half
+  const [showStages, setShowStages] = useState(false);
 
   // Today comes from the browser, so it's read after the first render. Steps can be on any day: pull them all.
   useEffect(() => {
@@ -71,38 +77,48 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
   const areas = GOAL_AREAS.filter((a) => active.some((g) => g.area === a.id));
   const shown = areas.some((a) => a.id === only) ? active.filter((g) => g.area === only) : active;
   // One verdict per goal, for its tile and the summary.
-  const { verdicts, helping, stuck, sessions } = useMemo(() => {
+  const { verdicts, helping, needs, stuck, sessions } = useMemo(() => {
     const verdicts = new Map<string, GoalVerdict>();
     const helping = new Map<string, HabitWeek[]>();
-    if (!today) return { verdicts, helping, stuck: [], sessions: 0 };
+    const needs = new Set<string>(); // behind, over, ended, or without a next step
+    if (!today) return { verdicts, helping, needs, stuck: [], sessions: 0 };
     const ctx = goalContext(today);
+    const [days, daily] = split ? [loadAllTodos(), loadDailyTasks()] : [{}, []];
     for (const g of goals) {
       const v = verdictOf(g, ctx);
       if (v) verdicts.set(g.id, v);
       if (g.habits) helping.set(g.id, habitsThisWeek(g, ctx));
+      const off = v?.status === "behind" || v?.status === "over" || (!!g.by && g.by < today && v?.status !== "reached");
+      if (split && (off || noNextStep(g, computeGoalProgress(g.id, days, daily, weekStart(today), shiftDate(weekStart(today), 6)), v, today))) needs.add(g.id);
     }
-    return { verdicts, helping, stuck: stuckBehind(goals.filter((g) => !g.doneAt && !g.archivedAt), ctx), sessions: weekSessions(ctx, today).length };
+    return { verdicts, helping, needs, stuck: stuckBehind(goals.filter((g) => !g.doneAt && !g.archivedAt), ctx), sessions: weekSessions(ctx, today).length };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [goals, today, version]);
+  }, [goals, today, version, split]);
   const having = (...s: GoalStatus[]) => active.filter((g) => s.includes(verdicts.get(g.id)?.status as GoalStatus)).length;
   const summary = [[having("on"), "on track"], [having("behind", "over"), "need attention"], [having("reached"), "reached"], [having("soon"), "start later"], [having("paused"), "paused"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
   const ahead = today ? stagesAhead(active, today, quarterEnd) : null;
 
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3 rounded-2xl bg-bf-s1 p-2.5 pl-3.5">
-        <p className="min-w-0 flex-1 text-sm font-semibold">{summary.length ? summary.join(" · ") : "What do you want from the year?"}</p>
-        <button onClick={() => setGuide({})} className="shrink-0 rounded-lg bg-bf-s2 px-3.5 py-2 text-xs font-extrabold">
-          New goal
-        </button>
-      </div>
-      {guide && (
+  const closeGuide = () => {
+    setGuide(null);
+    onAdding?.(false);
+  };
+  const tile = (g: Goal, split = false) => (
+    <GoalTile key={g.id} split={split} goal={g} verdict={verdicts.get(g.id) ?? null} habits={helping.get(g.id) ?? []} onEdit={() => setGuide({ goal: g })} onSteps={() => setSteps(g)} today={today!} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
+  );
+  const windows = (
+    <>
+      {(guide || adding) && (
         <GoalGuide
-          goal={guide.goal}
-          area={guide.area}
-          onClose={() => setGuide(null)}
+          goal={guide?.goal}
+          area={guide?.area}
+          onClose={closeGuide}
           onSaved={(text) => {
             setVersion((v) => v + 1);
+            const fresh = loadGoals().find((g) => !goals.some((old) => old.id === g.id));
+            if (fresh) {
+              setPicked(fresh.id);
+              setOnly("");
+            }
             onMessage(text);
           }}
         />
@@ -119,14 +135,10 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
           }}
         />
       )}
-      {sessions > 0 && !arranging && (
-        <button onClick={() => setWeek(true)} className="flex min-h-11 items-center gap-2 rounded-2xl bg-bf-s1 py-2 pl-3.5 pr-2.5 text-left text-sm font-extrabold">
-          <span className="min-w-0 flex-1">
-            {sessions} {sessions === 1 ? "step" : "steps"} for your goals this week
-          </span>
-          <span className="shrink-0 rounded-lg bg-gold px-3 py-2 text-xs text-bf-ontag">Plan them</span>
-        </button>
-      )}
+    </>
+  );
+  const decide = (
+    <>
       {!arranging &&
         stuck.slice(0, 1).map((s) => ( // one at a time; the next comes once it's decided
           <button key={s.goal.id} onClick={() => setBehind(s)} className="flex min-h-11 items-center gap-2 rounded-2xl bg-bf-s1 px-3.5 py-2 text-left text-sm font-extrabold ring-2 ring-bf-late">
@@ -138,25 +150,10 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
           </button>
         ))}
 
-      {ahead && today && !arranging && (
-        <section aria-label="Stages ahead" className="rounded-2xl bg-bf-s1 px-3.5 py-2.5">
-          <h4 className="text-[13px] font-black uppercase [font-stretch:110%]">By {formatShortDate(ahead.by)}</h4>
-          <ul>
-            {ahead.stages.map(({ goal, stage }) => (
-              <li key={stage.id} className="flex items-center gap-2 border-t border-bf-line py-1 text-sm first:border-t-0">
-                <StageTick label={`Finish stage “${stage.text}”`} onClick={() => setGoalStage(goal.id, stage.id, true)} />
-                <span className="min-w-0 flex-1 break-words font-bold">
-                  {stage.text}
-                  <small className={`block text-xs font-normal ${stage.by! < today ? "text-bf-late" : "text-bf-muted"}`}>
-                    {goal.name} · {stage.by! < today ? "was due" : "by"} {formatShortDate(stage.by!)}
-                  </small>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
+    </>
+  );
+  const filter = (
+    <>
       {areas.length > 1 && !arranging && (
         <div role="group" aria-label="Show area" className="flex flex-wrap gap-1.5">
           {[{ id: "", label: "All" }, ...areas].map((a) => (
@@ -167,13 +164,16 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
         </div>
       )}
 
-      {active.length > 1 && !arranging && (
-        <button onClick={() => setArranging(true)} className="self-end text-xs font-bold text-bf-muted underline">
-          Arrange goals
-        </button>
-      )}
+    </>
+  );
+  const arrange = (
+    <>
       {arranging && active.length > 0 && <Arrange label="Arrange goals" rows={active} onOrder={reorderGoals} onDone={() => setArranging(false)} />}
 
+    </>
+  );
+  const empty = (
+    <>
       {today && active.length === 0 && !arranging && (
         <div className="rounded-2xl border-2 border-dashed border-bf-line p-4 text-sm">
           <p className="text-bf-muted">No goals yet. Pick a part of your life to start with, and answer a few short questions. You&apos;ll get examples for {goalYear(today).year}.</p>
@@ -187,14 +187,10 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
           </div>
         </div>
       )}
-      {today && !arranging && (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {shown.map((g) => (
-            <GoalTile key={g.id} goal={g} verdict={verdicts.get(g.id) ?? null} habits={helping.get(g.id) ?? []} onEdit={() => setGuide({ goal: g })} onSteps={() => setSteps(g)} today={today} version={version} onChange={() => setVersion((v) => v + 1)} onOpenDay={onOpenDay} onMessage={onMessage} />
-          ))}
-        </ul>
-      )}
-
+    </>
+  );
+  const folds = (
+    <>
       {achieved.length > 0 && (
         <section>
           <button onClick={() => setShowAchieved((v) => !v)} aria-expanded={showAchieved} className="px-0.5 py-1.5 font-bfm text-[11px] uppercase tracking-[.08em] text-bf-muted">
@@ -237,6 +233,139 @@ export function Goals({ onOpenDay, onMessage, initialArchived = false }: { onOpe
           )}
         </section>
       )}
+    </>
+  );
+
+  if (split) {
+    const groups = [
+      { name: "Needs you", goals: shown.filter((g) => needs.has(g.id)) },
+      { name: "Moving along", goals: shown.filter((g) => !needs.has(g.id)) },
+    ].filter((g) => g.goals.length);
+    const inOrder = groups.flatMap((g) => g.goals);
+    const open = inOrder.find((g) => g.id === picked) ?? inOrder[0];
+    const first = ahead?.stages[0];
+    const link = "min-h-9 text-left text-sm text-bf-muted";
+    return (
+      <div className="flex flex-col gap-3">
+        {windows}
+        {(sessions > 0 || first || nextEvent) && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl bg-bf-s1 py-1.5 pl-4 pr-3">
+            {sessions > 0 && (
+              <p className="flex items-center gap-3 text-sm font-extrabold">
+                {sessions} {sessions === 1 ? "step" : "steps"} for your goals this week
+                <button onClick={() => setWeek(true)} className="min-h-9 rounded-lg bg-gold px-3 text-xs text-bf-ontag">
+                  Plan them
+                </button>
+              </p>
+            )}
+            <span className="flex-1" />
+            {first && ahead && today && (
+              <button onClick={() => setShowStages((v) => !v)} aria-expanded={showStages} className={link}>
+                Next stage: <b className="text-bf-ink">{first.stage.text}</b>, <span className={first.stage.by! < today ? "text-bf-late" : ""}>{first.stage.by! < today ? "was due " : ""}{formatShortDate(first.stage.by!)}</span>{" "}
+                <span className="ml-1 font-bold text-bf-ink underline underline-offset-2">{showStages ? "Hide" : ahead.stages.length > 1 ? `All ${ahead.stages.length} by ${formatShortDate(ahead.by)}` : "Show"}</span>
+              </button>
+            )}
+            {nextEvent}
+            {showStages && ahead && today && (
+              <ul aria-label="Stages ahead" className="grid basis-full grid-cols-3 gap-x-8 border-t border-bf-line pt-1">
+                {ahead.stages.map(({ goal, stage }) => (
+                  <StageAhead key={stage.id} goal={goal} stage={stage} today={today} />
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {decide}
+        {empty}
+        {active.length > 0 && (
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">{filter}</div>
+            {active.length > 1 && !arranging && (
+              <button onClick={() => setArranging(true)} className="min-h-9 text-xs font-bold text-bf-muted underline">
+                Arrange goals
+              </button>
+            )}
+          </div>
+        )}
+        {today && open ? (
+          <Halves
+            label="Picked goal"
+            open={open.id}
+            left={
+              <>
+                {arrange}
+                {!arranging &&
+                  groups.map(({ name, goals }) => (
+                    <section key={name} aria-label={name} className="flex flex-col gap-1.5">
+                      <h3 className="px-0.5 text-sm font-black [font-stretch:110%]">
+                        {name} <span className="font-semibold text-bf-muted">{goals.length}</span>
+                      </h3>
+                      {goals.map((g) => (
+                        <GoalLine key={g.id} goal={g} verdict={verdicts.get(g.id) ?? null} on={g.id === open.id} onPick={() => setPicked(g.id)} />
+                      ))}
+                    </section>
+                  ))}
+                {folds}
+              </>
+            }
+          >
+            <ul>{tile(open, true)}</ul>
+          </Halves>
+        ) : (
+          folds
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-3 rounded-2xl bg-bf-s1 p-2.5 pl-3.5">
+        <p className="min-w-0 flex-1 text-sm font-semibold">{summary.length ? summary.join(" · ") : "What do you want from the year?"}</p>
+        <button onClick={() => setGuide({})} className="shrink-0 rounded-lg bg-bf-s2 px-3.5 py-2 text-xs font-extrabold">
+          New goal
+        </button>
+      </div>
+      {windows}
+      {sessions > 0 && !arranging && (
+        <button onClick={() => setWeek(true)} className="flex min-h-11 items-center gap-2 rounded-2xl bg-bf-s1 py-2 pl-3.5 pr-2.5 text-left text-sm font-extrabold">
+          <span className="min-w-0 flex-1">
+            {sessions} {sessions === 1 ? "step" : "steps"} for your goals this week
+          </span>
+          <span className="shrink-0 rounded-lg bg-gold px-3 py-2 text-xs text-bf-ontag">Plan them</span>
+        </button>
+      )}
+      {decide}
+
+      {ahead && today && !arranging && (
+        <section aria-label="Stages ahead" className="rounded-2xl bg-bf-s1 px-3.5 py-2.5">
+          <h4 className="text-[13px] font-black uppercase [font-stretch:110%]">By {formatShortDate(ahead.by)}</h4>
+          <ul>
+            {ahead.stages.map(({ goal, stage }) => (
+              <StageAhead key={stage.id} goal={goal} stage={stage} today={today} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {filter}
+
+      {active.length > 1 && !arranging && (
+        <button onClick={() => setArranging(true)} className="self-end text-xs font-bold text-bf-muted underline">
+          Arrange goals
+        </button>
+      )}
+      {arrange}
+
+      {empty}
+      {today && !arranging && (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {shown.map((g) => tile(g))}
+        </ul>
+      )}
+
+
+      {folds}
     </div>
   );
 }
@@ -247,6 +376,21 @@ const StageTick = ({ label, onClick }: { label: string; onClick: () => void }) =
   </button>
 );
 
+const StageAhead = ({ goal, stage, today }: { goal: Goal; stage: GoalStage; today: string }) => (
+  <li className="flex items-center gap-2 border-t border-bf-line py-1 text-sm first:border-t-0">
+    <StageTick label={`Finish stage “${stage.text}”`} onClick={() => setGoalStage(goal.id, stage.id, true)} />
+    <span className="min-w-0 flex-1 break-words font-bold">
+      {stage.text}
+      <small className={`block text-xs font-normal ${stage.by! < today ? "text-bf-late" : "text-bf-muted"}`}>
+        {goal.name} · {stage.by! < today ? "was due" : "by"} {formatShortDate(stage.by!)}
+      </small>
+    </span>
+  </li>
+);
+
+// Nothing planned for a goal that wants a next step.
+const noNextStep = (goal: Goal, progress: GoalProgress, verdict: GoalVerdict | null, today: string) => progress.open.length === 0 && progress.repeats.length === 0 && wantsStep(goal, today) && verdict?.status !== "reached";
+
 const STATUS: Record<GoalStatus, string> = { soon: "Starts later", on: "On track", behind: "Behind", over: "Over", reached: "Reached", paused: "Paused" };
 
 const Bar = ({ name, percent, colour }: { name: string; percent: number; colour?: string }) => (
@@ -255,7 +399,29 @@ const Bar = ({ name, percent, colour }: { name: string; percent: number; colour?
   </div>
 );
 
-function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onChange, onOpenDay, onMessage }: { goal: Goal; verdict: GoalVerdict | null; habits: HabitWeek[]; onEdit: () => void; onSteps: () => void; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
+// A goal as one row of the left half: its name, and how far it is.
+function GoalLine({ goal, verdict, on, onPick }: { goal: Goal; verdict: GoalVerdict | null; on: boolean; onPick: () => void }) {
+  const status = verdict?.status;
+  const bad = status === "behind" || status === "over";
+  return (
+    <HalfRow on={on} onClick={onPick}>
+      <span className="min-w-0 flex-1 break-words text-[15px] font-extrabold leading-tight">{goal.name}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px]">
+        <span className="flex justify-between gap-2">
+          <span className="min-w-0 break-words">{verdict ? verdict.label : goal.by ? `By ${formatShortDate(goal.by)}` : "No number or stages yet"}</span>
+          {status && status !== "on" && <b className={`shrink-0 ${bad ? "text-bf-late" : "text-bf-muted"}`}>{STATUS[status]}</b>}
+        </span>
+        {verdict && verdict.fraction !== null && (
+          <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-bf-s2">
+            <span className="block h-full rounded-full bg-bf-ink" style={{ width: `${Math.round(verdict.fraction * 100)}%`, background: goalArea(goal.area)?.color }} />
+          </span>
+        )}
+      </span>
+    </HalfRow>
+  );
+}
+
+function GoalTile({ split, goal, verdict, habits, today, version, onEdit, onSteps, onChange, onOpenDay, onMessage }: { split: boolean; goal: Goal; verdict: GoalVerdict | null; habits: HabitWeek[]; onEdit: () => void; onSteps: () => void; today: string; version: number; onChange: () => void; onOpenDay: (date: string) => void; onMessage: (text: string) => void }) {
   const [amount, setAmount] = useState("");
   const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -278,7 +444,7 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
     onChange();
   };
   const next = progress.open.find((s) => s.date >= today) ?? progress.open[0];
-  const stuck = progress.open.length === 0 && progress.repeats.length === 0 && wantsStep(goal, today) && verdict?.status !== "reached";
+  const stuck = noNextStep(goal, progress, verdict, today);
   const toToday = async () => {
     await syncPlanner([today]);
     moveTodoToDate(next!.todo.id, next!.date, today);
@@ -311,11 +477,14 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
   return (
     <li
       aria-label={goal.name}
-      className={`flex flex-col gap-2 rounded-2xl bg-bf-s1 p-3.5 ${colour ? "pl-5" : ""} ${stuck ? "ring-2 ring-bf-late" : ""}`}
-      style={colour ? { backgroundImage: `linear-gradient(90deg, ${colour} 6px, transparent 6px)` } : undefined}
+      className={split ? "flex flex-col gap-3.5" : `flex flex-col gap-2 rounded-2xl bg-bf-s1 p-3.5 ${colour ? "pl-5" : ""} ${stuck ? "ring-2 ring-bf-late" : ""}`}
+      style={colour && !split ? { backgroundImage: `linear-gradient(90deg, ${colour} 6px, transparent 6px)` } : undefined}
     >
       <div className={`flex items-start justify-between gap-2 font-bfm text-[11px] font-bold uppercase ${muted}`}>
-        <span>{area ? area.label : tag ? tagLabel(tag) : "Goal"}</span>
+        <span>
+          {split && <span aria-hidden className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-bf-ink" style={{ background: colour }} />}
+          {area ? area.label : tag ? tagLabel(tag) : "Goal"}
+        </span>
         <span className="ml-auto flex items-start gap-1.5">
           {goal.by && (
             <span className={daysUntil(goal.by, today) < 0 ? "text-bf-late opacity-100" : ""}>
@@ -363,7 +532,14 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
           </span>
         </span>
       </div>
-      <h3 className="break-words text-lg font-black leading-tight [font-stretch:110%]">{goal.name}</h3>
+      <div className="flex items-start gap-3">
+        <h3 className={`min-w-0 flex-1 break-words font-black leading-tight [font-stretch:110%] ${split ? "text-[26px]" : "text-lg"}`}>{goal.name}</h3>
+        {split && (
+          <button onClick={onEdit} className={`${chip} min-h-9`}>
+            Edit
+          </button>
+        )}
+      </div>
       {goal.why && <p className="break-words text-[13px] font-semibold">{goal.why}</p>}
       {verdict && (
         <div className="flex flex-col gap-1.5">
@@ -537,7 +713,7 @@ function GoalTile({ goal, verdict, habits, today, version, onEdit, onSteps, onCh
           )}
         </div>
       )}
-      {stuck && <p className="text-sm font-bold text-bf-late">No next step planned. What&apos;s the smallest thing you could do? Add a step:</p>}
+      {stuck && <p className={`text-sm font-bold ${split ? "" : "text-bf-late"}`}>No next step planned. What&apos;s the smallest thing you could do? Add a step:</p>}
       {stuck && (
         <button onClick={onSteps} className={`${chip} min-h-9 self-start`}>
           Help me with steps
