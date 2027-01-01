@@ -29,7 +29,7 @@ describe("on a phone", () => {
     openPage(<PaymentsPage />);
     expect(summary()).toBe("5 payments, ₹25,570");
     expect(screen.getByText("5 in December")).toBeTruthy();
-    expect(titles("Yesterday")).toEqual(["CafeMe, 9:12 PM, Google Pay, with Ravi₹450", "VegetablesMeera, cash₹120"]);
+    expect(titles("Yesterday")).toEqual(["CafeMe, 9:12 PM, Google Pay, with Ravi₹450", "VegetablesMeera, bank account₹120"]);
     expect(card("Yesterday").getByText("₹570")).toBeTruthy();
     expect(titles("Wednesday 2 December")).toHaveLength(1);
     expect(titles("Not counted")).toEqual(["TaxiFriday 4 December, Meera’s own, not counted, Google Pay₹90"]);
@@ -105,13 +105,13 @@ it("is a table with the form beside it on a laptop", () => {
 it("calls one typed without a name by its note or category", () => {
   seedMoney({ txns: [pay("2026-12-23", "Payment", 60, { id: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a", source: "gpay", category: "groceries", note: "milk" }), pay("2026-12-23", "Cash", 80, { source: "cash", category: "transport" })] });
   openPage(<PaymentsPage />);
-  expect(titles("Yesterday")).toEqual(["milkFamily, Google Pay₹60", "TransportMe, cash₹80"]);
+  expect(titles("Yesterday")).toEqual(["milkFamily, Google Pay₹60", "TransportMe, bank account₹80"]);
   fireEvent.click(button("Transport"));
   const s = within(screen.getByRole("dialog", { name: "Edit payment" }));
   expect((s.getByLabelText("Paid to") as HTMLInputElement).value).toBe("");
   fireEvent.click(s.getByRole("button", { name: "Family" }));
   fireEvent.click(s.getByRole("button", { name: "Save" }));
-  expect(savedTxns().find((t) => t.amount === 80)).toMatchObject({ payee: "Cash", home: true, personId: "me" });
+  expect(savedTxns().find((t) => t.amount === 80)).toMatchObject({ payee: "Payment", home: true, personId: "me" });
 });
 
 it("leads to sorting while a payee has no sure category", () => {

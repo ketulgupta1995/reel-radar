@@ -13,12 +13,11 @@ import { Sheet } from "./Sheet";
 import { Btn, Chips, Field, LOOK, Muted, Pick } from "./ui";
 import { moneyChanged, useLaptop } from "./useMoney";
 import { day, inr, monthName, rs } from "./format";
-import { APP, CategoryTiles, WhoFor, nameOf } from "./words";
+import { CategoryTiles, WhoFor, lastPaidWith, nameOf, paidWith } from "./words";
 import { WHATS, forWhom, type What } from "./kinds";
 
 const PAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "back"];
 const AMOUNT = /^\d{0,7}(\.\d{0,2})?$/;
-type Source = Exclude<Txn["source"], "manual">;
 
 // A phone gets a number pad, a category and Save, with the rest folded away. A laptop gets a wide form with a box to type
 // the amount in, everything in view, and Enter to save. Both have "Can I afford it?". Digits typed outside a box work too.
@@ -32,7 +31,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
   const [digits, setDigits] = useState(start?.amount ? String(start.amount) : "");
   const [picked, setPicked] = useState<CategoryId | null>(null);
   const [all, setAll] = useState(false);
-  const [source, setSource] = useState<Source>(start?.source ?? "cash");
+  const [source, setSource] = useState<Txn["source"]>(() => start?.source ?? lastPaidWith(data));
   const [more, setMore] = useState(!!start); // a name, what it was and a note, in the keypad's place
   const [date, setDate] = useState(start?.date ?? data.today);
   const [who, setWho] = useState<string>(FAMILY);
@@ -74,25 +73,24 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
   const againButtons = again.length > 0 && (
     <div role="group" aria-label="Again?" className="flex gap-2">
       {again.map((r) => (
-        <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); if (r.source !== "manual") setSource(r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
+        <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); setSource(r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
           <span className="truncate">{r.payee}</span> <span className="shrink-0">{rs(r.amount)}</span>
         </button>
       ))}
     </div>
   );
+  const ways = paidWith(data);
   const picks = (
     <div className="grid grid-cols-2 gap-2">
-      <Pick label="Paid with" icon="cash" value={source} shown={source === "cash" ? "Cash" : APP[source]} onPick={(v) => setSource(v as Source)}>
-        <option value="cash">Cash</option>
-        <option value="gpay">Google Pay</option>
-        <option value="paytm">Paytm</option>
+      <Pick label="Paid with" icon="cash" value={source} shown={ways.find((w) => w.id === source)?.label} onPick={(v) => setSource(v as Txn["source"])}>
+        {ways.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
       </Pick>
       <Pick label="Date" icon="calendar" date max={data.today} value={date} shown={date === data.today ? "Today" : day(date)} onPick={(v) => setDate(v && v <= data.today ? v : data.today)} />
     </div>
   );
   const whatChips = <Chips label="What it was" value={what} onChange={setWhat} options={WHATS} />;
   const whoFor = spending && <WhoFor people={people} value={who} onChange={setWho} />;
-  const hint = <Muted>{source === "cash" ? "Paid by app? You can skip it: the next import brings it in." : "The next import would bring this in by itself. If you add it now, the import won’t count it twice."}</Muted>;
+  const hint = <Muted>{source === "cash" ? "Comes off the cash you counted." : source === "manual" ? "Comes off your bank balance. If a statement has it too, it won’t be counted twice." : "The next import would bring this in by itself. If you add it now, the import won’t count it twice."}</Muted>;
   const leaves = effect(data, amount, what);
 
   if (laptop) {

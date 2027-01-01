@@ -34,6 +34,7 @@
     A typed balance is the truth at that moment; only what happens after it moves the number, and a ticked bill without a payment still counts as paid.
     Saving a bank balance also saves that month's snapshot.
     Cash is left out of savings: use `savingAccounts(data)`, not `holdings`.
+    A typed payment has no time, so one on the day of a typed balance counts as already in it; the balance page lets you say it came after (`sameDayPayments`).
     What typed and worked-out balances don't explain (from 100 rupees) is asked about.
   - **New data is additive**: fields on existing records, or entries in `money-settings` `values`, never a new top-level list (an older open tab drops one on merge).
     Keys: `salaryDay`, `income`, `goal`, `limit:<cat>`, `limit:total`, `target`, `budget:home`, `home:<payee>`, `raise`, `grow`, `grow:funds`, `moved:<account>:<YYYY-MM>`, `about:<key>`, `tip:<id>`, `setup:money`, `spend:from`, `salary:<YYYY-MM>`, `cover:<app>:<person>:<YYYY-MM>` (how far a statement reaches), `notbill:<payee>`, `varies:<payee>`.

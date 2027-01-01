@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { SALARY_BANK, TODAY, button, card, endPage, goTo, openPage, savedSavings, savedTxns, seedMoney } from "@/test/moneyPage";
-import { at, bank, upi } from "@/test/money";
+import { at, bank, pay, upi } from "@/test/money";
 import { CASH_ID } from "@/lib/money/savings";
 import BalancePage from "./page";
 
@@ -99,4 +99,17 @@ describe("when it doesn't match", () => {
     expect(savedTxns().find((t) => t.kind === "income")).toMatchObject({ amount: 1000 });
     expect(screen.queryByRole("region", { name: "More than expected" })).toBeNull();
   });
+});
+
+it("asks whether a payment on the day of the first balance came after it", () => {
+  seedMoney({ savings: { holdings: [bank([["2026-12-10", 50000], [`${TODAY}T10:00`, 46000]])] }, txns: [pay("2026-12-10", "Shoes", 1000), pay("2026-12-11", "Cafe", 500)] });
+  openPage(<BalancePage />);
+  expect(card("Doesn’t match").getByText("₹3,500 left without a record")).toBeTruthy();
+  const shoes = () => card("Before or after?").getByRole("switch", { name: "Shoes, ₹1,000" });
+  expect(card("Before or after?").getAllByRole("switch")).toHaveLength(1);
+  fireEvent.click(shoes());
+  expect(card("Doesn’t match").getByText("₹2,500 left without a record")).toBeTruthy();
+  expect(savedTxns().find((t) => t.payee === "Shoes")!.time).toBe("09:01");
+  fireEvent.click(shoes());
+  expect(card("Doesn’t match").getByText("₹3,500 left without a record")).toBeTruthy();
 });

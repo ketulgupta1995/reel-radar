@@ -1,4 +1,4 @@
-import { ME, entryOf, isImported, isTheirs, normalizeName, spentOf, valueOf, type CategoryId, type MoneySettings, type Txn, type Value } from "@/lib/money/money";
+import { ME, entryOf, isImported, isTheirs, normalizeName, spentOf, unnamed, valueOf, type CategoryId, type MoneySettings, type Txn, type Value } from "@/lib/money/money";
 import type { BigExpense, Holding, Recurring, SavingsDoc } from "@/lib/money/savings";
 import { daysInMonth, keptBy, monthOf, monthsBetween, paymentsFor, recurringActiveIn, recurringChecklist, saveEachMonth, shiftMonth, taxRate, termEnd, tickedWithoutPayment, upcomingExpenses } from "@/lib/money/savingsMath";
 
@@ -58,6 +58,13 @@ export const spendAccount = (savings: SavingsDoc, kind: "bank" | "cash"): Holdin
 
 // A payment with no time counts from the start of its day, so a balance typed that day covers it.
 export const txnMs = (t: Txn) => dayMs(t.date, t.time);
+
+// Cash is only its own pot once it has been counted. Until then there is nothing for a cash payment to come out of, so one
+// counts as paid from the bank; so does one from before the first count.
+export function withoutUncountedCash(savings: SavingsDoc, txns: Txn[]): Txn[] {
+  const first = Math.min(...(spendAccount(savings, "cash")?.balances ?? []).map((b) => b.at));
+  return txns.map((t) => (t.source === "cash" && !(txnMs(t) > first) ? { ...t, source: "manual" as const } : t));
+}
 
 // What a payment does to your bank account. One from a family member's own statement never touches it.
 export function bankMove(t: Txn): number {
@@ -181,6 +188,16 @@ export function unrecorded(data: MoneyData): Unrecorded | null {
   return { accountId: account.id, from: first.at, to: last.at, should, really: last.value, missing: round(should - last.value) };
 }
 
+// Payments with no time on the day a balance was typed count as already in it. These are the ones on the day a stretch that
+// doesn't add up began, and the time that puts one after that balance instead.
+export function sameDayPayments(data: MoneyData, from: number): { after: string; txns: Txn[] } {
+  const next = new Date(from + 60000);
+  const after = `${String(next.getHours()).padStart(2, "0")}:${String(next.getMinutes()).padStart(2, "0")}`;
+  const date = dateOf(from);
+  if (dateOf(next.getTime()) !== date) return { after, txns: [] };
+  return { after, txns: data.txns.filter((t) => t.date === date && !isImported(t) && bankMove(t) !== 0 && (!t.time || t.time === after)) };
+}
+
 export type Gap = { from: number; to: number; came: number; left: number; missing: number }; // left: payments recorded; missing: under 0 when more is there than expected
 
 const gapsKept = new WeakMap<MoneyData, Gap[]>();
@@ -295,7 +312,7 @@ export function billIdeas(data: MoneyData): BillIdea[] {
   const byPayee = new Map<string, Txn[]>();
   for (const t of data.txns) {
     const key = normalizeName(t.payee);
-    if (!key || t.kind !== "spend" || t.personId !== ME || t.source === "cash" || t.oneOff || t.unknown || !months.includes(monthOf(t.date))) continue;
+    if (!key || unnamed(t) || t.kind !== "spend" || t.personId !== ME || t.source === "cash" || t.oneOff || t.unknown || !months.includes(monthOf(t.date))) continue;
     byPayee.set(key, [...(byPayee.get(key) ?? []), t]);
   }
   const out: BillIdea[] = [];
@@ -579,7 +596,7 @@ export function typedTwins(incoming: Txn[], existing: Txn[]): Map<string, Txn> {
 export const joinTyped = (imported: Txn, typed: Txn): Txn => ({
   ...imported,
   category: typed.category,
-  ...(typed.note ? { note: typed.note } : typed.payee && normalizeName(typed.payee) !== normalizeName(imported.payee) && typed.payee !== "Payment" ? { note: typed.payee } : {}),
+  ...(typed.note ? { note: typed.note } : !unnamed(typed) && normalizeName(typed.payee) !== normalizeName(imported.payee) ? { note: typed.payee } : {}),
   ...(typed.oneOff && { oneOff: true as const }),
   ...(typed.home !== undefined && { home: typed.home }),
   ...(typed.kind !== "settlement" && (typed.member ?? (typed.personId !== ME && typed.personId)) && { member: typed.member ?? typed.personId, home: true }),

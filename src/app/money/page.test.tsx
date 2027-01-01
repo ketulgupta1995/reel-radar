@@ -276,7 +276,7 @@ describe("adding a payment on a laptop", () => {
     put(s.getByLabelText("Note"), "lamp");
     fireEvent.click(s.getByRole("button", { name: "Shopping" }));
     fireEvent.submit(amount.form!);
-    expect(savedTxns()).toMatchObject([{ payee: "Corner Shop", amount: 1250.5, category: "shopping", note: "lamp", source: "cash", kind: "spend", date: TODAY }]);
+    expect(savedTxns()).toMatchObject([{ payee: "Corner Shop", amount: 1250.5, category: "shopping", note: "lamp", source: "manual", kind: "spend", date: TODAY }]);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -304,7 +304,7 @@ describe("adding a payment", () => {
   const type = (s: ReturnType<typeof open>, keys: string) => keys.split(" ").forEach((k) => fireEvent.click(s.getByRole("button", { name: k })));
   const words = (s: ReturnType<typeof open>) => s.getByRole("status").textContent;
 
-  it("saves cash from the number pad, and says what it does to your number", () => {
+  it("saves from the number pad, and says what it does to your number", () => {
     seedMoney();
     openPage(<NowPage />);
     const s = open();
@@ -322,7 +322,7 @@ describe("adding a payment", () => {
     for (let i = 0; i < 3; i++) fireEvent.click(s.getByRole("button", { name: "Delete a digit" }));
     fireEvent.click(s.getByRole("button", { name: "Groceries" }));
     fireEvent.click(s.getByRole("button", { name: "Save ₹450" }));
-    expect(savedTxns()).toMatchObject([{ payee: "Cash", amount: 450, category: "groceries", source: "cash", kind: "spend", date: TODAY }]);
+    expect(savedTxns()).toMatchObject([{ payee: "Payment", amount: 450, category: "groceries", source: "manual", kind: "spend", date: TODAY }]);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(card("December").getByText("₹450")).toBeTruthy(); // the page under it has it at once
   });

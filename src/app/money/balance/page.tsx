@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { statementGaps, unrecorded, spendAccount, balanceOf, type MoneyData } from "@/lib/money/moneyNow";
+import { sameDayPayments, statementGaps, unrecorded, spendAccount, balanceOf, type MoneyData } from "@/lib/money/moneyNow";
 import { explainMissing } from "@/lib/money/moneyActions";
+import { updateTxn } from "@/lib/money/money";
 import { removeBalance, saveHolding, setSpendAccount } from "@/lib/money/savings";
 import { AddPayment } from "../AddPayment";
 import { BalanceBox } from "../BalanceBox";
 import { MoneyShell } from "../shared";
-import { Btn, Card, Field, Muted, Rows, Segments, SelectField, Tile } from "../ui";
+import { Btn, Card, Field, Muted, Rows, Segments, SelectField, Switch, Tile } from "../ui";
 import { useMoney } from "../useMoney";
 import { day, moment, monthName, rs } from "../format";
-import { APP } from "../words";
+import { APP, titleOf } from "../words";
 
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString("en-CA");
 
@@ -29,6 +30,8 @@ export default function BalancePage() {
   const now = balanceOf(data, kind);
   const gap = kind === "bank" ? unrecorded(data) : null;
   const off = gap && Math.abs(gap.missing) >= 1 ? gap : null;
+  const sameDay = off && sameDayPayments(data, off.from);
+  const firstTyped = off && account?.balances?.find((b) => b.at === off.from)?.value;
   const changed = (words: string) => {
     setDone(words);
     reload();
@@ -69,6 +72,14 @@ export default function BalancePage() {
           <Btn wide onClick={() => { explainMissing("cash"); changed(`${rs(off.missing)} is now cash you took out.`); }}>I took out cash</Btn>
           <Btn wide onClick={() => setAdding(true)}>It was one payment I’ll add</Btn>
           <Btn wide onClick={() => { explainMissing("unknown"); changed(`${rs(off.missing)} counts as unknown spending. If an import finds it later, this shrinks by itself.`); }}>Leave it as “unknown spending”</Btn>
+        </Card>
+      )}
+      {off && sameDay!.txns.length > 0 && (
+        <Card title="Before or after?">
+          <Muted>You typed {rs(firstTyped!)} {moment(off.from, data.today)}. Switch on what you paid after that, the same day.</Muted>
+          {sameDay!.txns.map((t) => (
+            <Switch key={t.id} label={`${titleOf(t)}, ${rs(t.amount)}`} note={t.time ? "Paid after: it comes off the balance" : "Paid before: already in that balance"} on={!!t.time} onChange={(on) => { updateTxn(t, { time: on ? sameDay!.after : undefined }); changed(""); }} />
+          ))}
         </Card>
       )}
       {off && off.missing < 0 && (

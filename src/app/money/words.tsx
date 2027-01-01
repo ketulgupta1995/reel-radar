@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { CATEGORIES, ME, isImported, isTheirs, peopleOf, unnamed, type CategoryId, type MoneySettings, type Person, type Txn } from "@/lib/money/money";
 import { FAMILY, whoOf } from "@/lib/money/moneyPlan";
+import { spendAccount, type MoneyData } from "@/lib/money/moneyNow";
 import { MoneyIcon, type MoneyIconName } from "./MoneyIcon";
 import { Chips, Row, type Tone } from "./ui";
 import { clock, inr } from "./format";
@@ -21,7 +22,18 @@ export const forSheet = (settings: MoneySettings) => (t: Txn) => {
 // What a payment is called: whom it went to, or for one typed without a name its note or category.
 export const titleOf = (t: Txn) => (!isImported(t) && !t.unknown && unnamed(t) ? t.note || categoryName(t.category) : t.payee);
 export const APP = { gpay: "Google Pay", paytm: "Paytm" } as const;
-export const howPaid = (t: Txn) => (t.source === "cash" ? "cash" : t.source === "manual" ? "typed in" : APP[t.source]);
+export const howPaid = (t: Txn) => (t.source === "cash" ? "cash" : t.source === "manual" ? "bank account" : APP[t.source]);
+
+// The "Paid with" choices. Cash is offered once it has been counted (Accounts > Cash); before that it has nothing to come off.
+export const paidWith = (data: MoneyData): { id: Txn["source"]; label: string }[] => [
+  { id: "manual", label: "Bank account" },
+  { id: "gpay", label: APP.gpay },
+  { id: "paytm", label: APP.paytm },
+  ...(spendAccount(data.savings, "cash") ? [{ id: "cash" as const, label: "Cash" }] : []),
+];
+// What your last typed payment was paid with.
+export const lastPaidWith = ({ txns }: MoneyData): Txn["source"] =>
+  txns.filter((t) => !isImported(t) && !t.unknown && !t.cashOut).sort((a, b) => b.updatedAt - a.updatedAt)[0]?.source ?? "manual";
 
 export const incoming = (t: Txn) => t.kind === "refund" || t.kind === "income" || (t.kind === "transfer" && t.dir === "in");
 export const counted = (t: Txn) => t.kind !== "transfer" && !isTheirs(t);

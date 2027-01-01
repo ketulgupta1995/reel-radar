@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { TODAY, asLaptop, button, card, endPage, meera, openPage, savedTxns, seedMoney } from "@/test/moneyPage";
-import { pay } from "@/test/money";
+import { SALARY_BANK, TODAY, asLaptop, button, card, endPage, meera, openPage, savedTxns, seedMoney } from "@/test/moneyPage";
+import { bank, pay } from "@/test/money";
 import NowPage from "./page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/money" }));
 afterEach(endPage);
 
+const CASH = { ...bank([["2026-12-01", 500]]), id: "cash-in-hand", name: "Cash", spend: "cash" as const };
 const open = () => {
   fireEvent.click(screen.getAllByRole("button", { name: "Add payments" })[0]);
   return within(screen.getByRole("dialog", { name: "Add payments" }));
@@ -44,7 +45,7 @@ it("saves several at once: an amount, a category and whom it was for", () => {
   fireEvent.click(s.getByRole("button", { name: "Save 4 payments, ₹2,520" }));
   const by = (n: number) => savedTxns().find((t) => t.amount === n)!;
   expect(savedTxns()).toHaveLength(4);
-  expect(by(640)).toMatchObject({ payee: "Payment", category: "groceries", home: true, personId: "me", kind: "spend", source: "gpay", date: TODAY });
+  expect(by(640)).toMatchObject({ payee: "Payment", category: "groceries", home: true, personId: "me", kind: "spend", source: "manual", date: TODAY });
   expect(by(640).member).toBeUndefined();
   expect(by(1200)).toMatchObject({ payee: "Shoes", member: "meera", date: "2026-12-23" });
   expect(by(500)).toMatchObject({ kind: "settlement", personId: "meera", payee: "Meera", category: "family" });
@@ -54,7 +55,7 @@ it("saves several at once: an amount, a category and whom it was for", () => {
 });
 
 it("says what is missing, and removes a line", () => {
-  seedMoney();
+  seedMoney({ savings: { holdings: [SALARY_BANK, CASH] } });
   openPage(<NowPage />);
   const s = open();
   expect(line(1).queryByRole("button", { name: /Remove/ })).toBeNull();
@@ -104,4 +105,11 @@ it("is a row for each on a laptop, where Enter adds another", () => {
   expect(screen.getByRole("dialog", { name: "Add a payment" })).toBeTruthy();
   fireEvent.click(button("Close Add a payment"));
   expect(savedTxns()).toEqual([]);
+});
+
+it("offers cash only once it has been counted", () => {
+  seedMoney();
+  openPage(<NowPage />);
+  const choices = [...(open().getByLabelText("Paid with") as HTMLSelectElement).options].map((o) => o.text);
+  expect(choices).toEqual(["Bank account", "Google Pay", "Paytm"]);
 });

@@ -6,12 +6,15 @@ import { daysInMonth, withFdValues } from "@/lib/money/savingsMath";
 import { flush } from "@/lib/sync";
 import { getTodayDate, toDateString } from "@/lib/todos/todos";
 import { ABOUT, ANSWER, LATER_DAYS, type About, type Answer, type TipId } from "@/lib/money/moneyTips";
-import { FRESH_KEY, dayMs, gaps, joinTyped, period, shareKept, spendAccount, txnMs, unrecorded, withBalance, type MoneyData } from "@/lib/money/moneyNow";
+import { FRESH_KEY, dayMs, gaps, joinTyped, period, shareKept, spendAccount, txnMs, unrecorded, withBalance, withoutUncountedCash, type MoneyData } from "@/lib/money/moneyNow";
 
 // What the Money screens do that touches more than one record. Each action reads the latest copy, makes its change with
 // the helpers in money.ts and savings.ts (which save and queue the sync), and leaves the screen to reload.
 
-export const loadMoneyData = (): MoneyData => ({ settings: loadSettings(), txns: loadAllTxns(), savings: withFds(loadSavings()), today: getTodayDate(), now: Date.now() });
+export function loadMoneyData(): MoneyData {
+  const savings = withFds(loadSavings());
+  return { settings: loadSettings(), txns: withoutUncountedCash(savings, loadAllTxns()), savings, today: getTodayDate(), now: Date.now() };
+}
 // FDs are never typed in: their value each month is worked out.
 const withFds = (d: SavingsDoc): SavingsDoc => ({ ...d, snapshots: withFdValues(d.holdings, d.snapshots, getTodayDate()) });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CATEGORIES, addTxn, isImported, peopleOf, type CategoryId, type Person, type Txn } from "@/lib/money/money";
+import { CATEGORIES, addTxn, peopleOf, type CategoryId, type Person, type Txn } from "@/lib/money/money";
 import type { MoneyData } from "@/lib/money/moneyNow";
 import { FAMILY } from "@/lib/money/moneyPlan";
 import { effect } from "./AddPayment";
@@ -12,10 +12,9 @@ import { Btn, INPUT, Pick } from "./ui";
 import { useLaptop } from "./useMoney";
 import { forWhom } from "./kinds";
 import { day, inr, nearDay } from "./format";
-import { APP, categoryName, nameOf, whoOptions } from "./words";
+import { categoryName, lastPaidWith, nameOf, paidWith, whoOptions } from "./words";
 
 type Line = { id: number; amount: string; category: CategoryId | ""; who: string; date: string; name: string; open: boolean };
-type Source = Exclude<Txn["source"], "manual">;
 
 // What was typed and not saved, until the tab closes: a tap beside the form shouldn't lose five payments.
 let draft: Line[] | null = null;
@@ -30,7 +29,7 @@ export function AddSeveral({ data, onOne, onSaved, onClose }: { data: MoneyData;
   const people = peopleOf(data.settings);
   const line = (id: number, date = data.today): Line => ({ id, amount: "", category: "", who: FAMILY, date, name: "", open: false });
   const [lines, setLinesNow] = useState<Line[]>(() => draft ?? [line(1)]);
-  const [source, setSource] = useState<Source>(() => lastSource(data));
+  const [source, setSource] = useState<Txn["source"]>(() => lastPaidWith(data));
   const [tried, setTried] = useState(false);
   const setLines = (next: Line[]) => {
     draft = next.every(blank) ? null : next;
@@ -57,11 +56,10 @@ export function AddSeveral({ data, onOne, onSaved, onClose }: { data: MoneyData;
 
   const saveButton = <Btn look="main" wide disabled={!total} onClick={save}>{total ? `Save ${full.length} payment${full.length === 1 ? "" : "s"}, ${inr(total)}` : "Type an amount"}</Btn>;
   const leaves = <p role="status" className="min-h-[20px] text-sm text-bf-muted">{effect(data, total, "spend")}</p>;
-  const paidWith = (
-    <Pick label="Paid with" icon="cash" value={source} shown={source === "cash" ? "Paid with cash" : `Paid with ${APP[source]}`} onPick={(v) => setSource(v as Source)}>
-      <option value="gpay">Google Pay</option>
-      <option value="paytm">Paytm</option>
-      <option value="cash">Cash</option>
+  const ways = paidWith(data);
+  const paidWithPick = (
+    <Pick label="Paid with" icon="cash" value={source} shown={`Paid with ${ways.find((w) => w.id === source)?.label}`} onPick={(v) => setSource(v as Txn["source"])}>
+      {ways.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
     </Pick>
   );
   return (
@@ -78,19 +76,13 @@ export function AddSeveral({ data, onOne, onSaved, onClose }: { data: MoneyData;
         </ul>
         <div className="grid grid-cols-1 gap-2 lg:flex lg:justify-between">
           <Btn onClick={more}><MoneyIcon name="plus" size={18} /> Another payment</Btn>
-          {paidWith}
+          {paidWithPick}
           <Btn onClick={onOne}>Use the keypad</Btn>
         </div>
         <button type="submit" className="hidden" tabIndex={-1} aria-hidden />
       </form>
     </Sheet>
   );
-}
-
-// What your last typed payment was paid with; most are Google Pay.
-function lastSource({ txns }: MoneyData): Source {
-  const last = txns.filter((t) => !isImported(t) && t.source !== "manual" && !t.unknown).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  return (last?.source as Source | undefined) ?? "gpay";
 }
 
 const GRID = "grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_44px] items-center gap-2";

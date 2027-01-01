@@ -4,7 +4,7 @@ import { SALARY_BANK, TODAY, VALUES, endPage, meera, savedSavings, savedSettings
 import { at, bank, big, pay, upi, val } from "@/test/money";
 import { CASH_ID } from "./savings";
 import { answerTip, explainMissing, finishSetup, loadMoneyData, pastImports, placeMissing, saveAbout, saveImport, saveMonth, typeBalance, undoImport } from "./moneyActions";
-import { balanceOf, freeToSpend, gaps } from "./moneyNow";
+import { balanceOf, freeToSpend, gaps, unrecorded } from "./moneyNow";
 import { answerTo, aboutYou } from "./moneyTips";
 
 afterEach(endPage);
@@ -37,6 +37,18 @@ it("keeps cash as its own count when you already count it", () => {
   explainMissing("cash");
   expect(savedSavings().holdings[1].balances).toHaveLength(1);
   expect(balanceOf(loadMoneyData(), "cash")!.value).toBe(1100); // the cash taken out joins what was counted
+});
+
+it("takes cash payments off the bank until cash has been counted", () => {
+  const txns = [pay("2026-12-12", "Cash", 300, { source: "cash" }), pay("2026-12-20", "Cash", 50, { source: "cash" })];
+  const banks = bank([["2026-12-10", 5000], [TODAY, 4000]]);
+  seedMoney({ txns, savings: { holdings: [banks] } });
+  expect(unrecorded(loadMoneyData())!.missing).toBe(650);
+  expect(savedTxns().map((t) => t.source)).toEqual(["cash", "cash"]); // what is stored stays
+  const cash = { id: CASH_ID, name: "Cash", categoryId: "other", spend: "cash" as const, balances: [{ at: at("2026-12-15"), value: 100 }], updatedAt: 1 };
+  seedMoney({ txns, savings: { holdings: [banks, cash] } });
+  expect(unrecorded(loadMoneyData())!.missing).toBe(700); // the one after the count came out of the cash
+  expect(balanceOf(loadMoneyData(), "cash")!.value).toBe(50);
 });
 
 describe("an import", () => {

@@ -28,7 +28,7 @@ it("shows what was spent on them, and apart from it what came from their own sta
   seed();
   openPage(<FamilyPage />);
   expect(card("Spent on Meera").getByText("₹3,500")).toBeTruthy();
-  expect(rows("Payments")).toEqual(["Bus Pass14 Dec, Meera, typed in₹500", "Meera D3 Dec, Meera, money sent, Google Pay₹3,000", "Shoes15 Nov 2025, Meera, Google Pay₹900"]);
+  expect(rows("Payments")).toEqual(["Bus Pass14 Dec, Meera, bank account₹500", "Meera D3 Dec, Meera, money sent, Google Pay₹3,000", "Shoes15 Nov 2025, Meera, Google Pay₹900"]);
   expect(screen.queryByText("Books")).toBeNull();
   const theirs = card("From Meera’s own statements");
   expect(theirs.getByText(/They aren’t counted/)).toBeTruthy();
