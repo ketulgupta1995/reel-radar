@@ -3,10 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { setValue, valueOf } from "@/lib/money/money";
 import type { MoneyData } from "@/lib/money/moneyNow";
-import { assumed, lasts, monthsTo, yourPlan, type Try } from "@/lib/money/moneyWealth";
+import { assumed, lasts, monthsTo, saveFor, yourPlan, type Try } from "@/lib/money/moneyWealth";
 import { saveExpense, setInflation } from "@/lib/money/savings";
 import { MAX_NAME } from "@/lib/money/savingsLimits";
-import { monthOf, shiftMonth } from "@/lib/money/savingsMath";
+import { monthOf, monthsBetween, shiftMonth } from "@/lib/money/savingsMath";
 import { MoneyShell } from "../shared";
 import { Bar, Big, Btn, COLORS, Card, Chips, Field, INPUT, Kicker, Muted } from "../ui";
 import { useLaptop, useMoney } from "../useMoney";
@@ -116,15 +116,47 @@ function Trying({ data, target, reload }: { data: MoneyData; target: number; rel
       </div>
     </section>
   );
+  const byYear = now !== 0 && <ByYear data={data} target={target} t={t} plan={plan.save} salary={salary} onTry={(save) => put({ save })} />;
   const assumes = <Assumes data={data} reload={reload} />;
   if (laptop)
     return (
       <div className="grid grid-cols-2 items-start gap-5">
-        <div className="space-y-5">{controls}{keep}</div>
+        <div className="space-y-5">{byYear}{controls}{keep}</div>
         <div className="space-y-5">{result}<div className="grid items-start gap-5 xl:grid-cols-2">{pay}{assumes}</div></div>
       </div>
     );
-  return <>{result}{controls}{keep}{pay}{assumes}</>;
+  return <>{result}{byYear}{controls}{keep}{pay}{assumes}</>;
+}
+
+// The other way round: pick a year, and see what each month would have to save to get there by its end.
+function ByYear({ data, target, t, plan, salary, onTry }: { data: MoneyData; target: number; t: Try; plan: number; salary?: number; onTry: (save: number) => void }) {
+  const month = monthOf(data.today);
+  const first = Number(month.slice(0, 4)) + 1;
+  const [year, setYear] = useState(first + 9);
+  const far = monthsBetween(month, `${year}-12`);
+  const fine = year >= first && far <= FAR;
+  const need = fine ? saveFor(data, target, far, t) : null;
+  const flat = fine && t.raise > 0 ? saveFor(data, target, far, { ...t, raise: 0 }) : null;
+  const more = (need ?? 0) - plan;
+  return (
+    <Card title="Get there by a year">
+      <Step label="Reach it by the end of" note="Pick a year" unit=" year" value={year} by={1} max={first + 58} onChange={setYear} />
+      {!fine ? <Muted>Pick a year from {first} to {first + 58}.</Muted> : need === null ? <Muted>No amount gets there by then.</Muted> : (
+        <>
+          <div role="status" className="space-y-1">
+            <Kicker>Save each month</Kicker>
+            <Big>{rs(need)}</Big>
+            <p className="text-[15px] text-bf-muted">
+              {more === 0 ? "The same as your plan." : <><b className={more > 0 ? "text-bf-late" : "text-emerald-300"}>{rs(Math.abs(more))} {more > 0 ? "more" : "less"}</b> than your plan.</>}
+              {salary && need > salary ? " That’s more than your salary." : ""}
+            </p>
+          </div>
+          {flat !== null && <Muted>This goes up {t.raise}% a year with your salary. If it never rises, it’s {rs(flat)} a month.</Muted>}
+          <Btn wide disabled={need === t.save || need === 0} onClick={() => onTry(need)}>{need === t.save ? "Shown in the result" : "Try this amount"}</Btn>
+        </>
+      )}
+    </Card>
+  );
 }
 
 const Hr = () => <div className="border-t border-bf-line/60" />;

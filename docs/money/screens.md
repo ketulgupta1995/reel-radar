@@ -11,6 +11,7 @@
     What it assumes is in `assumed`, and each can be changed: growth after tax from your own accounts' rates (`grow`), 6% for shares and funds (`grow:funds`), prices (`inflation`) and a 5% raise a year (`raise`), which the saving follows.
     A raise isn't certain, so the date if the salary never rises is always shown beside it.
   - **What if** (`/money/what-if`, opened from the target): saving more, a raise, a big purchase and months without pay are only tried on the page (`Try`); nothing is stored until "Make this my plan".
+    "Get there by a year" (`saveFor`) is the other way round: the least to save each month to be there by the end of a picked year.
     `lasts` says how long bank and FD money covers a usual month; locked money is left out.
   - **The month's plan** (`monthPlan`) goes by calendar month: budget = salary - `goal` (without a goal, `limit:total`).
     Spent = payments and bills recorded + what left the bank without a record (`notRecordedIn`, shared by days over a month's end), so payments never have to be complete.

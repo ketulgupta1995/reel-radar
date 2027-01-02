@@ -103,3 +103,21 @@ it("has the choices beside the result on a laptop, and asks for a target first",
   openPage(<WhatIfPage />);
   expect(card("No target yet").getByRole("link", { name: "Set a target" }).getAttribute("href")).toBe("/money");
 });
+
+it("says what to save to get there by a year, and tries it", () => {
+  seed();
+  openPage(<WhatIfPage />);
+  const c = card("Get there by a year");
+  type("Reach it by the end of", "2027");
+  // 5,00,000 in 12 months, in whole thousands.
+  expect(c.getByRole("status").textContent).toBe("Save each month₹42,000₹8,000 less than your plan.");
+  fireEvent.click(c.getByRole("button", { name: "Try this amount" }));
+  expect(result()).toContain("December 2027");
+  expect(c.getByRole("button", { name: "Shown in the result" })).toHaveProperty("disabled", true);
+  expect(savedValue("goal")).toBe(50000);
+  fireEvent.click(button("5%"));
+  press("Reach it by the end of: more");
+  expect(c.getByText(/^This goes up 5% a year/).textContent).toBe("This goes up 5% a year with your salary. If it never rises, it’s ₹21,000 a month.");
+  type("Reach it by the end of", "20");
+  expect(c.getByText("Pick a year from 2027 to 2085.")).toBeTruthy();
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bank, big, data, pay, val } from "@/test/money";
-import { assumed, everything, heldGroups, isLocked, lasts, monthsTo, targetPlan, yearChange, yourPlan } from "./moneyWealth";
+import { assumed, everything, heldGroups, isLocked, lasts, monthsTo, saveFor, targetPlan, yearChange, yourPlan } from "./moneyWealth";
 import type { Holding, Snapshot } from "./savings";
 import { withFdValues } from "./savingsMath";
 
@@ -61,6 +61,14 @@ describe("the target", () => {
     expect(monthsTo(flat, 1100000, { ...T0, buy: 50000, buyAt: 11 })).toBe(10); // there before it is bought
     expect(monthsTo(flat, 1100000, { ...T0, off: 2 }, 20000)).toBe(16); // two months cost 40,000 and save nothing
     expect(monthsTo(flat, 1300000, { ...T0, raise: 50 })).toBe(24); // 11 at 10,000, 12 at 15,000, one at 22,500
+  });
+  it("says what to save to get there in time", () => {
+    const flat = d(still);
+    expect(saveFor(flat, 1100000, 10, T0)).toBe(10000);
+    expect(saveFor(flat, 1100000, 9, T0)).toBe(12000); // 11,112, in whole thousands
+    expect(saveFor(flat, 1100000, 10, { ...T0, buy: 50000, buyAt: 6 })).toBe(15000);
+    expect(saveFor(flat, 1000000, 5, T0)).toBe(0);
+    expect(saveFor(flat, 1100000, 0, T0)).toBeNull();
   });
   it("takes off big expenses when they are due, yearly ones every year, and paid ones never", () => {
     const flat = d(still);

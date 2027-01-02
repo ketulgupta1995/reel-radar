@@ -111,6 +111,24 @@ export function monthsTo(data: MoneyData, target: number, t: Try, usual = usualM
   return null;
 }
 
+const THOUSAND = 1000;
+// The least to save each month, in whole thousands, to reach the target within `n` months. Null when no sane amount does.
+export function saveFor(data: MoneyData, target: number, n: number, t: Try): number | null {
+  const usual = usualMonth(data) ?? 0;
+  const gets = (k: number) => {
+    const at = monthsTo(data, target, { ...t, save: k * THOUSAND }, usual);
+    return at !== null && at <= n;
+  };
+  let [no, yes] = [-1, 1e5]; // ten crore a month
+  if (n < 1 || !gets(yes)) return null;
+  while (yes - no > 1) {
+    const mid = Math.floor((no + yes) / 2);
+    if (gets(mid)) yes = mid;
+    else no = mid;
+  }
+  return yes * THOUSAND;
+}
+
 export const yourPlan = (data: MoneyData): Try => ({ save: valueOf(data.settings, "goal") ?? 0, raise: assumed(data).raise, buy: 0, buyAt: 12, off: 0 });
 
 export type TargetPlan = { target: number; share: number; reached: boolean; month: string | null; flat: string | null; raise: number }; // flat: when the salary never rises
