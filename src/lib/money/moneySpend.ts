@@ -1,5 +1,5 @@
-import { ME, normalizeName, reviewQueue, unnamed, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
-import { addDays, balanceOf, keptRows, monthFlow, monthGaps, partMonth, period, priceChanges, round, statementGaps, sum, unrecorded, usualBy, type Entry, type MoneyData, type PriceChange, type Source, type Unrecorded } from "@/lib/money/moneyNow";
+import { ME, entryOf, normalizeName, reviewQueue, unnamed, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { addDays, balanceOf, keptRows, monthFlow, monthGaps, partMonth, period, priceChanges, round, salaryMonth, statementGaps, sum, unrecorded, usualBy, type Entry, type MoneyData, type PriceChange, type Source, type Unrecorded } from "@/lib/money/moneyNow";
 import { FAMILY, monthPlan, stillFree, whoOf } from "@/lib/money/moneyPlan";
 import { daysInMonth, monthOf, recurringActiveIn, shiftMonth, termEnd } from "@/lib/money/savingsMath";
 
@@ -110,6 +110,35 @@ export function dayBars(data: MoneyData, month: string, who = ALL): DayBar[] {
     d.by.set(e.category, (d.by.get(e.category) ?? 0) + e.amount);
   }
   return days.map(({ by, ...d }) => ({ ...d, categories: [...by].sort((a, b) => b[1] - a[1]).map(([id]) => id) }));
+}
+
+// ---------------- Month by month ----------------
+
+// salary: what came for the month, else the usual one (`guessed`). spent: as on the month's own page, so what left the bank
+// without a record is in it, and in `regular`. part: some of the month was never imported.
+export type MonthBar = { month: string; salary: number; guessed: boolean; other: number; income: number; regular: number; oneOff: number; spent: number; left: number; part: boolean };
+
+// The `most` months up to this one, or up to `month` when that is further back, from the first that has anything recorded.
+export function monthBars(data: MoneyData, month: string, most: number): MonthBar[] {
+  const now = monthOf(data.today);
+  const last = month > shiftMonth(now, -most) ? now : month;
+  const months = Array.from({ length: most }, (_, i) => shiftMonth(last, i + 1 - most));
+  const has = (m: string) => entryOf(data.settings, `salary:${m}`) !== undefined || monthPlan(data, m).spent !== 0 || data.txns.some((t) => t.kind === "income" && t.personId === ME && monthOf(t.date) === m);
+  const first = months.findIndex(has);
+  return (first < 0 ? [] : months.slice(first)).map((m) => {
+    const { income, oneOffs } = monthFlow(data, m);
+    const { salary, spent } = monthPlan(data, m);
+    const guessed = salary > 0 && entryOf(data.settings, `salary:${m}`) === undefined && !data.txns.some((t) => salaryMonth(data.settings, t) === m);
+    return { month: m, salary, guessed, other: round(income - salary), income, regular: round(spent - oneOffs), oneOff: oneOffs, spent, left: round(income - spent), part: partMonth(data, m) || monthGaps(data, m).length > 0 };
+  });
+}
+
+// What an average month of these brings in, costs and leaves; only finished months with everything in them. Null under two.
+export function averageMonth(bars: MonthBar[], now: string): { months: string[]; income: number; spent: number; left: number; guessed: string[] } | null {
+  const whole = bars.filter((b) => b.month < now && !b.part);
+  if (whole.length < 2) return null;
+  const of = (key: "income" | "spent" | "left") => round(sum(whole, (b) => b[key]) / whole.length);
+  return { months: whole.map((b) => b.month), income: of("income"), spent: of("spent"), left: of("left"), guessed: whole.filter((b) => b.guessed).map((b) => b.month) };
 }
 
 // ---------------- Against the month before ----------------

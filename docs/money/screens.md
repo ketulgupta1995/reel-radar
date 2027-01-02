@@ -22,6 +22,7 @@
     `budget:home` is the family's amount for the month and covers its members too.
   - **Spending** (`/money/month`): every number follows the Everyone, Family, member or Me choice (`entriesFor`).
     It compares with the same days of last month, or with a usual month once there are three whole ones (`baseOf`), and "What changed" (`whatChanged`) is by category; there is no list of top shops, since payments are typed without names.
+    "Month by month" (`monthBars`, Everyone only) sets money in beside money spent, one-offs on top, for this month and the 6 before (12 on a laptop); its average (`averageMonth`) is of the last 6 finished months, incomplete ones left out.
   - **Check-in** (`checkIn`, `/money/check-in`): Sundays, one number, the main bank balance; the first one of a month asks for every account but FDs and shows last month's result.
     What is missing between two balances (`gaps`, from 100 rupees) can be placed on the family, you or savings (`placeMissing`), or left as not recorded.
     An account typed for the first time is not counted as money moved.

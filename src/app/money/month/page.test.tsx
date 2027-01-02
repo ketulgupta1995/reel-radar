@@ -44,6 +44,23 @@ describe("this month", () => {
     expect(screen.getByRole("link", { name: "See all 5 payments" })).toBeTruthy();
   });
 
+  it("sets money in beside money spent, month by month, with the average", () => {
+    seed();
+    openPage(<MonthPage />);
+    const chart = () => card("Month by month");
+    expect(within(chart().getByRole("group", { name: "Months" })).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["September 2026: ₹1,20,000 in, ₹4,000 spent", "October 2026: ₹1,20,000 in, ₹4,000 spent", "November 2026: ₹1,20,000 in, ₹4,000 spent", "December 2026: ₹1,20,000 in, ₹78,900 spent"]);
+    expect(chart().getByRole("status").textContent).toBe("December so farMoney in₹1,20,000Salary₹1,20,000Spent₹78,900Regular₹28,900One-off₹50,000Left₹41,100");
+    expect(chart().getByText("Average month").parentElement!.textContent).toBe("Average monthMoney in₹1,20,000Spent₹4,000Left₹1,16,000September to November, one-offs included. September, October and November use your usual salary.");
+    fireEvent.click(chart().getByRole("button", { name: /^October/ }));
+    expect(chart().getByRole("status").textContent).toContain("Your usual salary₹1,20,000");
+    vi.stubGlobal("scrollTo", vi.fn());
+    fireEvent.click(chart().getByRole("button", { name: "Open October" }));
+    expect(window.location.search).toBe("?month=2026-10");
+    expect(chart().getByRole("button", { name: /^October/ }).getAttribute("aria-pressed")).toBe("true");
+    pick("Meera");
+    expect(screen.queryByRole("region", { name: "Month by month" })).toBeNull();
+  });
+
   it("goes day by day, saying what the money went on", () => {
     seed();
     openPage(<MonthPage />);

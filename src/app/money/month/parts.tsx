@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ME, monthOf, peopleOf, type CategoryId } from "@/lib/money/money";
 import { monthGaps, usualBy, type MoneyData, type MonthFlow, type Usual } from "@/lib/money/moneyNow";
-import { ALL, compared, dayBars, differs, monthEnd, type Watch } from "@/lib/money/moneySpend";
+import { ALL, averageMonth, compared, dayBars, differs, monthBars, monthEnd, type Watch } from "@/lib/money/moneySpend";
 import { MoneyIcon, type MoneyIconName } from "../MoneyIcon";
-import { Btn, COLORS, Card, Muted, Row, Rows } from "../ui";
-import { day, listed, longDay, monthName, monthYear, ordinal, rs } from "../format";
+import { Btn, COLORS, Card, Muted, Row, Rows, TextLink } from "../ui";
+import { day, listed, longDay, monthName, monthShort, monthYear, ordinal, rs, tiny } from "../format";
 import { APP, categoryName, nameOf } from "../words";
 
 // The month in the address (?month=YYYY-MM), or "" for this one. Read in an effect: the first render has no address.
@@ -120,6 +120,98 @@ export function DayChart({ data, month, title, who = ALL }: { data: MoneyData; m
     </Card>
   );
 }
+
+const IN = COLORS.kept, REGULAR = COLORS.free, ONE_OFF = COLORS.have;
+
+// Money in beside money spent for each month, one-offs on top of the regular part; the picked month (the page's at first)
+// says its amounts. The average is of the last six finished months, whichever are shown. `onOpen` shows that month on the page.
+export function MonthChart({ data, month, most, onOpen }: { data: MoneyData; month: string; most: number; onOpen: (m: string) => void }) {
+  const [picked, setPicked] = useState(month);
+  const bars = monthBars(data, month, most);
+  const on = bars.find((b) => b.month === picked) ?? bars.at(-1);
+  if (!on || bars.length < 2) return null;
+  const now = monthOf(data.today);
+  const top = Math.max(...bars.flatMap((b) => [b.income, b.spent]), 1);
+  const step = stepFor(top);
+  const lines = Array.from({ length: Math.ceil(top / step) }, (_, i) => (i + 1) * step);
+  const high = lines.at(-1)!;
+  const at = (n: number) => `${(Math.max(0, n) / high) * 100}%`;
+  const parts = bars.filter((b) => b.part);
+  const average = averageMonth(monthBars(data, now, 7), now);
+  const line = (label: string, value: number, color?: string, bold = false) => (
+    <li className={`flex items-center gap-2.5 ${bold ? "font-bold" : color ? "" : "pl-5 text-[13px] text-bf-muted"}`}>
+      {color && <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-sm ${color}`} />}
+      <span className="min-w-0 flex-1">{label}</span>
+      <span className="tabular-nums">{rs(value)}</span>
+    </li>
+  );
+  return (
+    <Card title="Month by month">
+      <ul aria-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-bf-muted">
+        {([["Money in", IN], ["Regular spending", REGULAR], ["One-off", ONE_OFF]] as const).map(([name, color]) => <li key={name} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${color}`} />{name}</li>)}
+      </ul>
+      <div className="relative h-[180px] pr-10 pt-2 lg:h-[240px]">
+        <div aria-hidden className="absolute inset-x-0 bottom-6 top-2">
+          {[0, ...lines].map((n) => (
+            <div key={n} className="absolute inset-x-0 border-t border-bf-line/60" style={{ bottom: at(n) }}>
+              {n > 0 && <span className="absolute right-0 top-0.5 text-xs tabular-nums text-bf-muted">{tiny(n)}</span>}
+            </div>
+          ))}
+        </div>
+        <div role="group" aria-label="Months" className="relative flex h-full">
+          {bars.map((b) => {
+            const is = b === on;
+            return (
+              <button key={b.month} type="button" aria-pressed={is} aria-label={`${monthYear(b.month)}: ${rs(b.income)} in, ${rs(b.spent)} spent`} onClick={() => setPicked(b.month)} className={`flex min-w-0 flex-1 flex-col rounded-lg ${is ? "bg-bf-ink/10" : "hover:bg-bf-ink/5"}`}>
+                <span className="flex w-full flex-1 items-end justify-center gap-[3px] px-1">
+                  <span className={`max-w-[22px] flex-1 rounded-t-sm ${IN}`} style={{ height: at(b.income) }} />
+                  <span className="flex h-full max-w-[22px] flex-1 flex-col justify-end gap-[2px]">
+                    {b.oneOff > 0 && <span className={`rounded-t-sm ${ONE_OFF}`} style={{ height: at(b.oneOff) }} />}
+                    <span className={`${b.oneOff > 0 ? "" : "rounded-t-sm"} ${REGULAR}`} style={{ height: at(b.regular) }} />
+                  </span>
+                </span>
+                <span className={`flex h-6 w-full items-center justify-center text-xs ${is ? "font-extrabold text-gold" : "text-bf-muted"}`}>{monthShort(b.month)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div role="status" className="space-y-2 rounded-xl bg-bf-s2 p-3 text-[15px]">
+        <div className="flex items-center justify-between gap-3">
+          <b>{nameIn(on.month, now)}{on.month === now && " so far"}</b>
+          {on.month !== month && <TextLink onClick={() => onOpen(on.month)}>Open {monthName(on.month)}</TextLink>}
+        </div>
+        <ul className="space-y-1">
+          {line("Money in", on.income, IN, true)}
+          {on.salary > 0 && line(on.guessed ? "Your usual salary" : "Salary", on.salary)}
+          {on.other >= 1 && line("Interest and other", on.other)}
+          {line("Spent", on.spent, undefined, true)}
+          {line("Regular", on.regular, REGULAR)}
+          {line("One-off", on.oneOff, ONE_OFF)}
+        </ul>
+        {!on.part && <p className={`flex justify-between gap-3 border-t border-bf-line/60 pt-2 font-bold ${on.left < 0 ? "text-bf-late" : "text-emerald-300"}`}><span>{on.left < 0 ? "Spent more than came in" : "Left"}</span><span className="tabular-nums">{rs(Math.abs(on.left))}</span></p>}
+        {on.guessed && <Muted>No salary is recorded for this month, so your usual one is used.</Muted>}
+      </div>
+      {average && (
+        <div>
+          <h3 className="text-[15px] font-extrabold">Average month</h3>
+          <dl className="mt-2 grid grid-cols-3 gap-2">
+            {([["Money in", average.income, ""], ["Spent", average.spent, ""], [average.left < 0 ? "Overspent" : "Left", Math.abs(average.left), average.left < 0 ? "text-bf-late" : "text-emerald-300"]] as const).map(([name, n, tone]) => (
+              <div key={name} className="min-w-0"><dt className="text-[13px] text-bf-muted">{name}</dt><dd className={`text-[17px] font-extrabold tabular-nums ${tone}`}>{rs(n)}</dd></div>
+            ))}
+          </dl>
+          <Muted>{monthName(average.months[0])} to {monthName(average.months.at(-1)!)}, one-offs included.{average.guessed.length > 0 && ` ${listed(average.guessed.map(monthName))} ${average.guessed.length === 1 ? "uses" : "use"} your usual salary.`}</Muted>
+        </div>
+      )}
+      {parts.length > 0 && <Muted>{listed(parts.map((b) => monthName(b.month)))} {parts.length === 1 ? "isn’t" : "aren’t"} complete, so the average skips {parts.length === 1 ? "it" : "them"}.</Muted>}
+    </Card>
+  );
+}
+// Round steps for the lines behind the bars: two to four of them.
+const stepFor = (top: number) => {
+  const ten = 10 ** Math.floor(Math.log10(top));
+  return [0.5, 1, 2, 2.5, 5].map((n) => n * ten).find((s) => top / s <= 4)!;
+};
 
 // A finished month in a few lines, and what the next one should look out for.
 export function Summary({ data, month }: { data: MoneyData; month: string }) {

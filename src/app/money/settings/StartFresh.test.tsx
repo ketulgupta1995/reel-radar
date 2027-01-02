@@ -126,8 +126,9 @@ it("doesn't judge the months before it", () => {
   seedMoney({ txns: [upi("2026-11-20", "New Import", 400)], values: fresh(TODAY) });
   openPage(<MonthPage />);
   expect(screen.getByRole("region", { name: "Spent" })).toBeTruthy();
-  expect(screen.queryByText(/left/)).toBeNull();
+  expect(screen.queryByText(/left/i)).toBeNull();
   expect(screen.queryByText(/You kept/)).toBeNull();
+  expect(screen.getByText(/so the average skips it/)).toBeTruthy();
 });
 
 it("says what a month saved only when it was recorded whole", () => {

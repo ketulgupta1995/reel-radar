@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bank, big, bill, data, pay, upi, val } from "@/test/money";
 import { FAMILY } from "./moneyPlan";
-import { afford, baseOf, catchUp, categoriesFor, compared, dayBars, entriesFor, monthEnd, repeats, usualDay, usualMonth, whatChanged } from "./moneySpend";
+import { afford, averageMonth, baseOf, catchUp, categoriesFor, compared, dayBars, entriesFor, monthBars, monthEnd, repeats, usualDay, usualMonth, whatChanged } from "./moneySpend";
 import type { Holding } from "./savings";
 
 const meera = { id: "meera", name: "Meera", aliases: [], updatedAt: 1 };
@@ -97,5 +97,32 @@ describe("a month", () => {
     expect(end).toMatchObject({ month: "2026-12", saved: 100000 - 9300 - 9999 - 700, goal: 30000 });
     expect(end.watch.map((w) => w.kind)).toEqual(["price", "expense", "fd"]);
     expect(monthEnd(data(T, { txns: [...txns, pay("2026-11-20", "Feast", 9000)] }), "2026-11")).toMatchObject({ saved: null, watch: [{ kind: "category", category: "food" }] });
+  });
+});
+
+describe("month by month", () => {
+  const money = (date: string, amount: number, payee = "Interest") => pay(date, payee, amount, { kind: "income", category: "other" });
+  const settings = { values: [val("income", 100000), val("salaryDay", 1), val("salary:2026-11", 110000), val("salary:2026-12", 105000)] };
+  const txns = [pay("2026-10-05", "Shop", 20000), pay("2026-10-06", "Laptop", 90000, { oneOff: true }), money("2026-10-30", 110000, "Employer"), money("2026-11-10", 500), pay("2026-11-12", "Shop", 30000), pay("2026-12-02", "Shop", 4000)];
+  const d = data(T, { settings, txns });
+
+  it("sets what came in beside what was spent, one-offs apart", () => {
+    expect(monthBars(d, "2026-12", 6)).toEqual([
+      { month: "2026-10", salary: 100000, guessed: true, other: 0, income: 100000, regular: 20000, oneOff: 90000, spent: 110000, left: -10000, part: false },
+      { month: "2026-11", salary: 110000, guessed: false, other: 500, income: 110500, regular: 30000, oneOff: 0, spent: 30000, left: 80500, part: false },
+      { month: "2026-12", salary: 105000, guessed: false, other: 0, income: 105000, regular: 4000, oneOff: 0, spent: 4000, left: 101000, part: false },
+    ]);
+  });
+  it("starts at the first month with anything in it, and reaches back to an older one", () => {
+    expect(monthBars(data(T), "2026-12", 6)).toEqual([]);
+    expect(monthBars(d, "2026-11", 2).map((b) => b.month)).toEqual(["2026-11", "2026-12"]);
+    expect(monthBars(d, "2026-10", 2).map((b) => b.month)).toEqual(["2026-10"]);
+  });
+  it("averages finished months with everything in them", () => {
+    const bars = monthBars(d, "2026-12", 6);
+    expect(averageMonth(bars, "2026-12")).toEqual({ months: ["2026-10", "2026-11"], income: 105250, spent: 70000, left: 35250, guessed: ["2026-10"] });
+    expect(averageMonth(bars.map((b) => ({ ...b, part: b.month === "2026-10" })), "2026-12")).toBeNull();
+    const fresh = data(T, { settings: { values: [...settings.values, val("spend:from", 1, { at: new Date("2026-12-10T09:00:00").getTime() })] }, txns });
+    expect(monthBars(fresh, "2026-12", 6).map((b) => b.part)).toEqual([true, true, false]);
   });
 });

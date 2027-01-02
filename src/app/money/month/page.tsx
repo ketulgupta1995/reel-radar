@@ -14,7 +14,7 @@ import { Bar, Big, Btn, COLORS, Card, Kicker, LOOK, Muted, Row, Rows, SplitBar, 
 import { useLaptop, useMoney } from "../useMoney";
 import { day, dayMonth, monthName, rs } from "../format";
 import { TxnRow, WhoFor, about, categoryName, whoName } from "../words";
-import { DayChart, Incomplete, Summary, nameIn, useMonthInAddress } from "./parts";
+import { DayChart, Incomplete, MonthChart, Summary, nameIn, useMonthInAddress } from "./parts";
 
 const times = (n: number) => `${n} payment${n === 1 ? "" : "s"}`;
 
@@ -48,6 +48,7 @@ export default function MonthPage() {
   );
   const parts = {
     spent: <Spent data={data} plan={plan} who={who} entries={entries} />,
+    months: who === ALL && <MonthChart key={month} data={data} month={month} most={laptop ? 13 : 7} onOpen={(m) => { go(m); window.scrollTo({ top: 0 }); }} />,
     where: <Where entries={entries} all={`/money/month/all${past ? `?month=${month}` : ""}`} onOpen={setOpen} />,
     changed: <Changed data={data} month={month} who={who} onOpen={setOpen} />,
     amounts: <Amounts data={data} plan={plan} />,
@@ -71,11 +72,11 @@ export default function MonthPage() {
           {past && who === ALL && <Summary data={data} month={month} />}
           {laptop ? (
             <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-5">
-              <div className="space-y-5">{parts.spent}{parts.where}</div>
+              <div className="space-y-5">{parts.spent}{parts.months}{parts.where}</div>
               <div className="space-y-5">{parts.changed}{parts.amounts}{parts.days}{parts.rest}</div>
             </div>
           ) : (
-            <>{parts.spent}{parts.where}{parts.changed}{parts.amounts}{parts.days}{parts.rest}</>
+            <>{parts.spent}{parts.months}{parts.where}{parts.changed}{parts.amounts}{parts.days}{parts.rest}</>
           )}
         </>
       )}
