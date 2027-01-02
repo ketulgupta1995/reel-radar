@@ -61,6 +61,12 @@ describe("an ICICI statement", () => {
   it("names a payment from its codes", () => {
     expect(readRemarks("VPS/CORNER STORE/202612091200/600000000009/PUNE", "out").name).toBe("CORNER STORE");
     expect(readRemarks("123456789", "out").name).toBe("123456789");
+    expect(readRemarks("LIN/CORNER STORE/202612091200/600000000009/PUNE", "out").name).toBe("CORNER STORE");
+    expect(readRemarks("UPI/600000000009/BH1/XX.abc@demo/AXIS BANK", "out").name).toBe("AXIS BANK"); // no name given
+    expect(readRemarks("UPI/DTAX/tax@demo/CRN1/BANK/600000000010/IC1", "out")).toMatchObject({ what: "tax", upi: "600000000010" });
+    expect(readRemarks("GIB/000/DTAX/1", "out")).toMatchObject({ what: "tax", name: "Tax payment" });
+    expect(readRemarks("IMB/INFT/000000000001/Self", "out")).toMatchObject({ what: "self", name: "Your own account" });
+    expect(readRemarks("NEFT-AB12-DEMO WORKS-DEC 26 PAYROLL1", "in")).toMatchObject({ what: "salary", name: "DEMO WORKS" });
     expect(readRemarks("FD CLOSURE PROCEEDS 1", "in")).toMatchObject({ what: "fd", name: "Fixed deposit closed" });
   });
 });

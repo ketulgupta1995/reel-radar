@@ -63,6 +63,20 @@ describe("sync engine", () => {
     window.removeEventListener(SYNC_EVENT, onSync);
   });
 
+  it("shares the 64 KB browsers allow for keepalive between docs pushed together", async () => {
+    const keys = ["month-1", "month-2", "month-3"];
+    for (const k of keys) {
+      localStorage.setItem(k, JSON.stringify({ items: ["x".repeat(25000)] }));
+      markDirty(k);
+    }
+    await flush(keys);
+    expect(fetchMock.mock.calls.map(([, init]) => init.keepalive)).toEqual([true, true, false]);
+    fetchMock.mockClear();
+    markDirty("month-3");
+    await flush(["month-3"]); // the room is free again
+    expect(fetchMock.mock.calls[0][1].keepalive).toBe(true);
+  });
+
   it("keeps a doc dirty when it changes while its push is out", async () => {
     let finish: (r: Response) => void = () => {};
     fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (finish = r)));

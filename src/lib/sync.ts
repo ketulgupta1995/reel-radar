@@ -97,6 +97,11 @@ function push(key: string): Promise<void> {
   return p;
 }
 
+// keepalive lets a small push finish while the tab closes. Browsers refuse it once all such requests under way come to
+// 64 KB together, so several docs at once (a big Money import) share that room and the rest go out the ordinary way.
+const KEEPALIVE_ROOM = 60000;
+let keptAlive = 0;
+
 async function pushNow(key: string, retry = true): Promise<void> {
   const adapter = adapterFor(key);
   if (!adapter) return;
@@ -104,18 +109,22 @@ async function pushNow(key: string, retry = true): Promise<void> {
   const version = versions.get(key) ?? 0;
   const data = adapter.read();
   const body = JSON.stringify({ key, data, baseEtag: getMeta(key).etag });
+  const size = new Blob([body]).size;
+  const keepalive = keptAlive + size < KEEPALIVE_ROOM;
+  if (keepalive) keptAlive += size;
   let res: Response;
   try {
-    // keepalive lets a small push finish while the tab closes; browsers cap it at 64 KB.
     res = await fetch("/api/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
-      keepalive: body.length < 60000,
+      keepalive,
     });
   } catch (err) {
     console.error(`[Sync] Could not reach /api/sync; ${key} stays saved in this browser.`, err);
     return; // still dirty: the next flush or sync retries
+  } finally {
+    if (keepalive) keptAlive -= size;
   }
 
   if (res.ok) {

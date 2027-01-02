@@ -15,7 +15,7 @@ export type StatementRow = {
   upi: string; // UPI transaction id (Paytm calls it "UPI Ref No"), the same in both people's statements
   account: string; // the bank account it went through, e.g. "ICICI Bank 1234"
   amount: number; // rupees
-  what?: "fd" | "interest" | "card" | "cash"; // a bank statement says more than who it went to
+  what?: "fd" | "interest" | "card" | "cash" | "salary" | "tax" | "self"; // a bank statement says more than who it went to
   cut?: true; // the name may be cut short
 };
 

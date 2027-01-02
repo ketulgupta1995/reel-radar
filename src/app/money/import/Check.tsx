@@ -88,6 +88,7 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
       person: ME,
       txns: added,
       moved: chosen.filter((l) => l.movedFrom).map((l) => l.txn),
+      salaries: new Set(statement.rows.filter((r) => r.what === "salary").map((r) => `gpay:${r.upi}`)),
       same: new Map([...twins].filter(([id]) => isSame(id))),
       period: statement.period ?? { from: dates[0], to: dates.at(-1)! },
     });

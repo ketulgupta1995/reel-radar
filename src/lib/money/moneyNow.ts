@@ -98,6 +98,12 @@ export function salaryMonth(settings: MoneySettings, t: Txn): string | undefined
   });
 }
 
+export function nearestPayday(settings: MoneySettings, date: string): string {
+  const m = monthOf(date);
+  const off = (month: string) => Math.abs(daysFrom(paydayIn(month, salaryDay(settings) ?? 1), date));
+  return [m, shiftMonth(m, 1), shiftMonth(m, -1)].sort((a, b) => off(a) - off(b))[0];
+}
+
 const MOVED = /^moved:(.+):\d{4}-\d{2}$/;
 
 // What you said you put into other accounts, less what payments here already show going there in the month before, so a
@@ -610,12 +616,14 @@ export function typedTwins(incoming: Txn[], existing: Txn[]): Map<string, Txn> {
 
 const sameWay = (x: Txn, t: Txn) => bankMove(x) !== 0 && Math.sign(bankMove(x)) === Math.sign(bankMove(t));
 
+const LUMP_FROM = 1000; // small amounts add up to each other by chance
 // Several payments typed as one: two to four on a bank statement, within three days, that add up to it. `twins` are taken.
 export function typedLumps(incoming: Txn[], existing: Txn[], twins: Map<string, Txn>): Map<string, Txn> {
   const out = new Map<string, Txn>();
   const used = new Set([...twins.values()].map((x) => x.id));
   const typed = existing.filter((x) => !isImported(x) && !x.unknown && !used.has(x.id) && bankMove(x) < 0).sort((a, b) => b.amount - a.amount);
   for (const x of typed) {
+    if (x.amount < LUMP_FROM) continue;
     const apart = (t: Txn) => Math.abs(daysFrom(x.date, t.date));
     const near = incoming
       .filter((t) => t.source === "icici" && sameWay(x, t) && !twins.has(t.id) && !out.has(t.id) && t.amount < x.amount && apart(t) <= 3)

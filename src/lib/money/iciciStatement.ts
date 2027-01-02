@@ -52,23 +52,26 @@ function dateIn(text = ""): string | null {
 }
 const rupees = (text = "") => Number(text.replace(/[,\s]/g, "")) || 0;
 
-const CODES = /^(upi|bil|neft|rtgs|imps|inft|inf|mmt|ach|nach|ecs|vps|ips|iin|bpay|bbps|onl|rchg|top|payc|eba|clg|self|dr|cr)$/i;
+const CODES = /^(upi|bil|neft|rtgs|imps|inft|inf|mmt|ach|nach|ecs|vps|ips|iin|bpay|bbps|onl|rchg|top|payc|eba|clg|imb|lin|self|dr|cr)$/i;
 // The name in the remarks: the first part that is neither a code nor a reference number.
 function nameIn(remarks: string): string {
   const parts = remarks.split(/^(?:NEFT|RTGS|IMPS)-/i.test(remarks) ? "-" : "/").map((p) => p.trim());
-  const name = parts.find((p) => /[a-z]{2}/i.test(p) && !CODES.test(p) && !/\d{6}|^\w*\d\w*$/.test(p));
+  const name = parts.find((p) => /[a-z]{2}/i.test(p) && !CODES.test(p) && !p.includes("@") && !/\d{6}|^\w*\d\w*$/.test(p));
   return (name ?? remarks.trim()).slice(0, 80);
 }
 
 // What the remarks say a row is.
 export function readRemarks(remarks: string, direction: StatementRow["direction"]): Pick<StatementRow, "name" | "what" | "cut"> & { upi?: string } {
   const out = direction === "out";
+  const upi = /^(?:UPI|MMT\/IMPS)\//i.test(remarks) ? remarks.match(/\/(\d{12})(?:\/|$)/)?.[1] : undefined;
   if (/:\s*Int\.?\s?Pd\b/i.test(remarks) || /^Int\.?\s?Pd\b/i.test(remarks)) return { name: "Savings interest", what: "interest" };
   if (/\b(TRF (TO|FROM) FD|FD no\b|FD CLOS|CLOSURE PROCEEDS)/i.test(remarks)) return { name: out ? "Fixed deposit" : "Fixed deposit closed", what: "fd" };
   if (/\bCC BillPay|CREDIT CARD/i.test(remarks) && out) return { name: "Credit card bill", what: "card" };
   if (/^(VAT|MAT|NFS|CCWD|ATM|CASH WDL)\b/i.test(remarks) && out) return { name: "Cash taken out", what: "cash" };
-  const upi = /^(?:UPI|MMT\/IMPS)\//i.test(remarks) ? remarks.match(/\/(\d{12})(?:\/|$)/)?.[1] : undefined;
+  if (/(^|\/)(DTAX|IDTX)\b/i.test(remarks) && out) return { name: "Tax payment", what: "tax", ...(upi && { upi }) };
+  if (/\/INFT\/[^/]*\/Self\b/i.test(remarks)) return { name: "Your own account", what: "self" };
   const name = nameIn(remarks);
+  if (!out && /\b(PAYROLL|SALARY)/i.test(remarks)) return { name, what: "salary" };
   return { name, ...(upi && { upi }), ...(name.length >= 9 && name.length <= 10 && { cut: true as const }) };
 }
 

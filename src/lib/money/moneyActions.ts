@@ -7,7 +7,7 @@ import { daysInMonth, withFdValues } from "@/lib/money/savingsMath";
 import { flush } from "@/lib/sync";
 import { getTodayDate, toDateString } from "@/lib/todos/todos";
 import { ABOUT, ANSWER, LATER_DAYS, type About, type Answer, type TipId } from "@/lib/money/moneyTips";
-import { FRESH_KEY, dayMs, gaps, joinTyped, period, salaryMonth, shareKept, spendAccount, txnMs, unrecorded, withBalance, withoutUncountedCash, type MoneyData } from "@/lib/money/moneyNow";
+import { FRESH_KEY, dayMs, gaps, joinTyped, period, nearestPayday, salaryMonth, shareKept, spendAccount, txnMs, unrecorded, withBalance, withoutUncountedCash, type MoneyData } from "@/lib/money/moneyNow";
 
 // What the Money screens do that touches more than one record. Each action reads the latest copy, makes its change with
 // the helpers in money.ts and savings.ts (which save and queue the sync), and leaves the screen to reload.
@@ -83,11 +83,11 @@ function shrinkUnknown(): void {
 
 // ---------------- Imports ----------------
 
-export type ImportInput = { app: StatementApp; person: string; txns: Txn[]; moved: Txn[]; same: Map<string, Txn>; period?: { from: string; to: string } };
+export type ImportInput = { app: StatementApp; person: string; txns: Txn[]; moved: Txn[]; same: Map<string, Txn>; salaries?: Set<string>; period?: { from: string; to: string } };
 
 // Save a checked statement as one import that can be taken back. `same`: the hand-typed payment each imported one is.
 // `moved`: payments already here as someone else's. The statement's dates are kept as what has been covered.
-export function saveImport({ app, person, txns, moved, same, period: dates }: ImportInput): string {
+export function saveImport({ app, person, txns, moved, same, salaries, period: dates }: ImportInput): string {
   const batch = `${app}:${person}:${Date.now()}`;
   const joined = txns.map((t) => ({ ...(same.has(t.id) ? joinTyped(t, same.get(t.id)!) : t), batch }));
   const gone = txns.flatMap((t) => same.get(t.id) ?? []);
@@ -109,9 +109,10 @@ export function saveImport({ app, person, txns, moved, same, period: dates }: Im
     // Money you said went to someone, under a name the statement didn't give away: known from now on.
     if (app === "icici" && typed?.kind === "settlement" && typed.personId !== ME) addAlias(typed.personId, t.payee);
     // The salary counts as what you said came; the bank knows to the rupee.
-    const month = salaryMonth(settings, t);
-    const said = month && entryOf(settings, `salary:${month}`);
-    if (said && said.value !== t.amount) entries.push({ key: said.key, value: t.amount, ...(said.at !== undefined && { at: said.at }), batch, prev: said.value });
+    // One the bank calls a salary is one, however much it is; it's for the payday it came nearest to.
+    const month = salaries?.has(t.id) ? nearestPayday(settings, t.date) : salaryMonth(settings, t);
+    const said = month ? entryOf(settings, `salary:${month}`) : undefined;
+    if (month && said?.value !== t.amount && (said || salaries?.has(t.id))) entries.push({ key: `salary:${month}`, value: t.amount, at: said?.at ?? (said ? said.updatedAt : dayMs(t.date, "12:00")), batch, ...(said && { prev: said.value }) });
   }
   if (entries.length) putValues(entries);
   shrinkUnknown();

@@ -315,6 +315,16 @@ describe("an ICICI statement", () => {
     expect(dec().map((t) => [t.payee, t.amount]).sort()).toEqual([["Payment", 100], ["Payment", 450], ["Scooter", 9142]]);
     expect(savedSettings().values.find((v) => v.key === "salary:2026-12")).toMatchObject({ value: 90000, at: 5 });
   });
+  it("takes each payday's salary from it, however much it was", async () => {
+    seedMoney({ values: [val("income", 90000), val("salaryDay", 1)] });
+    openPage(<ImportPage />);
+    upload(await iciciXlsx([["30/11/2026", "NEFT-AB1-DEMO WORKS-NOV PAYROLL-1", 0, 150000]], { from: "01/11/2026", to: "30/11/2026" }));
+    await save(1);
+    await ended();
+    expect(savedValue("salary:2026-12")).toBe(150000);
+    fireEvent.click(button(/^Undo ICICI Bank/));
+    expect(savedValue("salary:2026-12")).toBeUndefined();
+  });
   it("says when a row is missing from it", async () => {
     seedMoney();
     openPage(<ImportPage />);

@@ -463,8 +463,8 @@ export function planImport(rows: StatementRow[], ownerId: string, settings: Mone
     if (rule?.kind) kind = rule.kind;
     // An FD here is part of what you type as the bank's balance, so no `dir`: it moves nothing. Money back from a broker was yours.
     const back = source === "icici" && kind === "income" && !r.what && INVEST.test(r.name);
-    if (r.what === "fd" || r.what === "cash" || back) kind = "transfer";
-    const category = r.what === "card" ? "bills" : r.what === "fd" || r.what === "cash" || back ? "other" : kind === "spend" || kind === "refund" ? categorize(r.name, settings.rules) : kind === "income" ? "other" : "family";
+    if (r.what === "fd" || r.what === "cash" || r.what === "self" || back) kind = "transfer";
+    const category = r.what === "card" ? "bills" : r.what === "fd" || r.what === "cash" || r.what === "self" || back ? "other" : kind === "spend" || kind === "refund" ? categorize(r.name, settings.rules) : kind === "income" ? "other" : "family";
     const txn: Txn = {
       id: `gpay:${r.upi}`,
       date: r.date,
