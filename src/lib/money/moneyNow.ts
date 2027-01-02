@@ -518,7 +518,7 @@ export function monthGaps(data: MoneyData, month: string, from = sources(data)):
 
 // ---------------- Usual ----------------
 
-export type Usual = { months: string[]; left: string[]; total: number; full: number; byCategory: Partial<Record<CategoryId, number>>; payees: Map<string, { amount: number; count: number }> };
+export type Usual = { months: string[]; left: string[]; total: number; full: number; byCategory: Partial<Record<CategoryId, number>> };
 
 // What daily spending usually is by `day` of the month: the last three complete months before `month`. `left` lists recent
 // ones skipped because they aren't complete. Null when no month can be used.
@@ -533,7 +533,7 @@ export function usualBy(data: MoneyData, month: string, day: number): Usual | nu
     else months.push(m);
   }
   if (!months.length) return null;
-  const u: Usual = { months, left, total: 0, full: 0, byCategory: {}, payees: new Map() };
+  const u: Usual = { months, left, total: 0, full: 0, byCategory: {} };
   for (const m of months) {
     const flow = monthFlow(data, m);
     u.full += flow.daily / months.length;
@@ -542,27 +542,9 @@ export function usualBy(data: MoneyData, month: string, day: number): Usual | nu
       const part = spentOf(t) / months.length;
       u.total += part;
       u.byCategory[t.category] = (u.byCategory[t.category] ?? 0) + part;
-      const key = `${t.category}:${normalizeName(t.payee)}`;
-      const p = u.payees.get(key) ?? { amount: 0, count: 0 };
-      u.payees.set(key, { amount: p.amount + part, count: p.count + 1 / months.length });
     }
   }
   return u;
-}
-
-export type PayeeRow = { payee: string; key: string; count: number; amount: number; usual: number; usualCount: number };
-
-// Who a category's daily money went to in `month`, biggest first, against what each usually gets by now.
-export function payeesIn(flow: MonthFlow, category: CategoryId, usual: Usual | null): PayeeRow[] {
-  const rows = new Map<string, PayeeRow>();
-  for (const t of flow.dailyTxns) {
-    if (t.category !== category) continue;
-    const key = normalizeName(t.payee);
-    const u = usual?.payees.get(`${category}:${key}`);
-    const row = rows.get(key) ?? { payee: t.payee, key, count: 0, amount: 0, usual: u?.amount ?? 0, usualCount: u?.count ?? 0 };
-    rows.set(key, { ...row, count: row.count + 1, amount: round(row.amount + spentOf(t)) });
-  }
-  return [...rows.values()].sort((a, b) => b.amount - a.amount);
 }
 
 export type Forecast = { total: number; bills: number; daily: number };

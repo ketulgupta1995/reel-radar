@@ -103,7 +103,7 @@ describe("the first questions", () => {
   });
 });
 
-describe("a check-in", () => {
+describe("what nobody recorded, and a month's values", () => {
   const two = { holdings: [bank([["2026-12-20", 50000], [TODAY, 45000]])] };
   it("places what left without a record, so nothing is missing any more", () => {
     seedMoney({ savings: two });

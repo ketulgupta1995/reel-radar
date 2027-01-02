@@ -15,10 +15,10 @@ export function Sheet({ title, onClose, footer, wide = false, children }: { titl
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/60" />
-      <div role="dialog" aria-label={title} aria-modal="true" className={`relative flex max-h-[96dvh] w-full flex-col rounded-t-3xl border border-bf-line/60 bg-bf-s1 shadow-2xl sm:rounded-2xl ${wide ? "sm:max-w-[920px]" : "sm:max-w-[440px]"}`}>
+      <div role="dialog" aria-label={title} aria-modal="true" className={`relative flex max-h-[96dvh] w-full flex-col rounded-t-[26px] border border-bf-line/60 bg-bf-s1 shadow-2xl sm:rounded-[26px] ${wide ? "sm:max-w-[920px]" : "sm:max-w-[440px]"}`}>
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
-          <h2 className="text-xl font-black tracking-tight [font-stretch:112%]">{title}</h2>
-          <button onClick={onClose} aria-label={`Close ${title}`} className="flex h-11 w-11 items-center justify-center rounded-xl bg-bf-s2 text-bf-ink hover:text-gold">
+          <h2 className="text-[22px] font-extrabold tracking-tight">{title}</h2>
+          <button onClick={onClose} aria-label={`Close ${title}`} className="flex h-11 w-11 items-center justify-center rounded-full bg-bf-s2 text-bf-ink hover:text-gold">
             <MoneyIcon name="close" size={18} />
           </button>
         </div>

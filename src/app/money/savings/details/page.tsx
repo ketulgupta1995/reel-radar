@@ -17,7 +17,7 @@ const covered: Record<Place["cover"], (p: Place) => string> = {
   none: () => "Not a bank deposit",
 };
 const coverTone = { covered: "text-emerald-300", over: "text-bf-late", government: "text-bf-muted", none: "text-bf-muted" };
-const SOON = { now: { name: "Now", color: COLORS.kept }, days: { name: "In a few days", color: COLORS.bills }, locked: { name: "Locked", color: "bg-bf-muted" } };
+const SOON = { now: { name: "Now", color: COLORS.kept }, days: { name: "In a few days", color: COLORS.bills }, locked: { name: "Locked", color: COLORS.grey } };
 
 // Banks, tax and growth: the numbers behind Your money.
 export default function DetailsPage() {
@@ -41,10 +41,10 @@ export default function DetailsPage() {
   const cell = "border-b border-bf-line/60 px-2 py-3";
 
   return (
-    <MoneyShell active="future" title="In detail" back={{ href: "/money/savings", label: "Money" }} right={<span className="hidden lg:block"><Btn href="/money/savings/history">Past months</Btn></span>}>
+    <MoneyShell active="future" title="Banks and tax" kicker="Where it’s kept, and what it earns" back={{ href: "/money/savings", label: "Money" }} right={<span className="hidden lg:block"><Btn href="/money/savings/history">Past months</Btn></span>}>
       {!accounts.length && <Card label="Nothing yet"><Muted>Add your savings in Accounts, and this shows where they are and what they earn.</Muted><Btn href="/money/accounts">Open Accounts</Btn></Card>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-5">
-        <div className="space-y-4 lg:space-y-5">
+      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-5">
+        <div className="space-y-3.5 lg:space-y-5">
           {places.length > 0 && (
             <Card title="Where it’s kept">
               {laptop ? (
@@ -53,7 +53,7 @@ export default function DetailsPage() {
                   <tbody>{places.map((p) => <tr key={p.name + p.cover}><th scope="row" className={`${cell} text-left`}>{p.name}</th><td className={`${cell} text-right font-bold`}>{rs(p.value)}</td><td className={`${cell} text-right text-bf-muted`}>{share(p.share)}</td><td className={`${cell} font-semibold ${coverTone[p.cover]}`}>{covered[p.cover](p)}</td></tr>)}</tbody>
                 </table>
               ) : (
-                <Rows>{places.map((p) => <Row key={p.name + p.cover} title={p.name} sub={<>{share(p.share)}, <span className={p.cover === "over" ? "text-bf-late" : ""}>{p.cover === "covered" ? "inside the ₹5 lakh cover" : covered[p.cover](p).replace(/^[GN]/, (c) => c.toLowerCase())}</span></>} value={rs(p.value)} />)}</Rows>
+                <Rows>{places.map((p) => <Row key={p.name + p.cover} icon={p.cover === "none" ? "grow" : "bank"} title={p.name} sub={<>{share(p.share)}, <span className={p.cover === "over" ? "text-bf-late" : ""}>{p.cover === "covered" ? "inside the ₹5 lakh cover" : covered[p.cover](p).replace(/^[GN]/, (c) => c.toLowerCase())}</span></>} value={rs(p.value)} />)}</Rows>
               )}
               {places.some((p) => p.cover === "over") && <Muted>If a bank fails, up to ₹5 lakh of what you have there is insured.</Muted>}
             </Card>
@@ -72,7 +72,7 @@ export default function DetailsPage() {
             </Card>
           )}
         </div>
-        <div className="space-y-4 lg:space-y-5">
+        <div className="space-y-3.5 lg:space-y-5">
           {moved && (
             <Card title={`What moved in ${monthName(month)}`} right={<b className={`text-[13px] tabular-nums ${moved.total < 0 ? "text-bf-late" : "text-emerald-300"}`}>{plus(moved.total)}</b>}>
               {moved.rows.some((r) => Math.abs(r.amount) >= 1) ? <Pairs rows={moved.rows.filter((r) => Math.abs(r.amount) >= 1).map((r) => [r.name, plus(r.amount), r.amount < 0 ? "text-bf-late" : ""])} /> : <Muted>Nothing yet. Record {monthName(month)} to see it.</Muted>}

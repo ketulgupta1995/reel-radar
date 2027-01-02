@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bank, bill, data, pay, upi, val } from "@/test/money";
-import { FAMILY, checkIn, heldBefore, homeOf, monthPlan, stillFree, typedAccounts, whoOf } from "./moneyPlan";
+import { FAMILY, heldBefore, homeOf, monthPlan, stillFree, toRecord, typedAccounts, whoOf } from "./moneyPlan";
 import type { Holding, Snapshot } from "./savings";
 
 const T = "2026-12-24"; // a Thursday
@@ -66,20 +66,14 @@ describe("what is still free", () => {
   });
 });
 
-describe("check-ins", () => {
-  const savings = (last: string, month = "2026-12") => ({ holdings: [bank([[last, 100]]), h("Fund", "mutual-funds"), h("Old", "gold", { archivedMonth: "2026-10" }), h("FD", "fd", { fd: { deposit: 1, start: "2026-01-01", termMonths: 12, compounding: "quarterly", payout: "cumulative", autoRenew: true, rates: [] } })], snapshots: [snap("Fund", month, 500)] });
-  it("are on Sundays, and wait until one is done", () => {
-    expect(checkIn(data(T, { savings: savings("2026-12-20") }))).toEqual({ kind: "week", due: false, next: "2026-12-27", numbers: 1 });
-    expect(checkIn(data(T, { savings: savings("2026-12-19") }))).toEqual({ kind: "week", due: true, next: "2026-12-20", numbers: 1 });
-    expect(checkIn(data("2026-12-27", { savings: savings("2026-12-20") }))).toMatchObject({ due: true, next: "2026-12-27" });
-    expect(checkIn(data(T))).toBeNull();
-    expect(checkIn(data(T, { savings: { holdings: [bank([])] } }))).toMatchObject({ kind: "week", due: true });
-  });
-  it("ask for every account the first time in a month, but not FDs or closed ones", () => {
-    const d = data("2027-01-03", { savings: savings("2026-12-27") });
-    expect(checkIn(d)).toEqual({ kind: "month", due: true, next: "2027-01-03", numbers: 2 });
+describe("once a month", () => {
+  const savings = (month: string) => ({ holdings: [bank([["2026-12-27", 100]]), h("Fund", "mutual-funds"), h("Old", "gold", { archivedMonth: "2026-10" }), h("FD", "fd", { fd: { deposit: 1, start: "2026-01-01", termMonths: 12, compounding: "quarterly", payout: "cumulative", autoRenew: true, rates: [] } })], snapshots: [snap("Fund", month, 500)] });
+  it("asks for every account until each is recorded, but not FDs, closed ones or the main bank", () => {
+    const d = data("2027-01-03", { savings: savings("2026-12") });
+    expect(toRecord(d)).toEqual({ waiting: true });
+    expect(toRecord(data("2027-01-03", { savings: savings("2027-01") }))).toEqual({ waiting: false });
+    expect(toRecord(data(T, { savings: { holdings: [bank([])] } }))).toBeNull();
     expect(typedAccounts(d).map((x) => x.id)).toEqual(["Fund"]);
     expect(heldBefore(d, "Fund")).toBe(500);
   });
 });
-

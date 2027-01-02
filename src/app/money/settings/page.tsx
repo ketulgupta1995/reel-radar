@@ -4,8 +4,6 @@ import { useEffect, useState } from "react";
 import { CATEGORIES, ME, categoryOf, deleteAllMoney, exportMoney, exportMoneyCsv, kindLabel, loadSettings, peopleOf, removePerson, removeRule, restoreMoney, savePerson, setValue, valueOf, type CategoryId, type Person } from "@/lib/money/money";
 import type { MoneyData } from "@/lib/money/moneyNow";
 import { enablePush, loadMoneyAsks, loadReminderLead, saveMoneyAsks, stopPush } from "@/lib/todos/push";
-import { monthPlan } from "@/lib/money/moneyPlan";
-import { monthOf } from "@/lib/money/savingsMath";
 import { NO_MONEY_ASKS, type MoneyAsks } from "@/lib/todos/reminders";
 import { MAX_BACKUP_CHARS } from "@/lib/money/savingsLimits";
 import { DEFAULT_TAX_SLAB, setInflation, setTaxSlab } from "@/lib/money/savings";
@@ -13,7 +11,6 @@ import { logout } from "@/components/LogoutButton";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";
 import { AmountField, Btn, Card, Confirm, Field, LOOK, Muted, Row, Rows, SelectField, Switch } from "../ui";
 import { useMoney } from "../useMoney";
-import { ordinal, rs, worded } from "../format";
 import { categoryName, forSheet } from "../words";
 import { StartFresh } from "./StartFresh";
 
@@ -27,8 +24,8 @@ export default function MoneySettingsPage() {
   const p = { data, reload };
   return (
     <MoneyShell active="settings" title="Settings" kicker="Money" back={TO_MORE} right={<span className="hidden lg:block"><Btn look="danger" onClick={logout}>Log out</Btn></span>}>
-      <div className="gap-5 lg:columns-3 [&>*]:mb-4 [&>*]:break-inside-avoid lg:[&>*]:mb-5">
-        <Goals {...p} />
+      <div className="gap-5 lg:columns-3 [&>*]:mb-3.5 [&>*]:break-inside-avoid lg:[&>*]:mb-5">
+        <Card label="Your plan"><Rows><Row icon="target" title="Your plan" sub="Target, salary, monthly saving" href="/money/plan" /></Rows></Card>
         <Limits {...p} />
         <Taxes {...p} />
         <Family {...p} />
@@ -38,29 +35,6 @@ export default function MoneySettingsPage() {
       </div>
       <span className="lg:hidden"><Btn look="danger" wide onClick={logout}>Log out</Btn></span>
     </MoneyShell>
-  );
-}
-
-function Goals({ data, reload }: Part) {
-  const amount = (label: string, key: string, note?: string) => <AmountField label={label} note={note} value={valueOf(data.settings, key)} onSave={(n) => { setValue(key, n); reload(); }} />;
-  const { budget, home, me } = monthPlan(data, monthOf(data.today));
-  const goal = valueOf(data.settings, "goal");
-  return (
-    <Card title="Your plan">
-      <div className="grid grid-cols-2 gap-2">
-        {amount("Total to reach", "target", valueOf(data.settings, "target") ? worded(valueOf(data.settings, "target")!) : undefined)}
-        {amount("Save each month", "goal")}
-        {amount("Salary", "income")}
-        <SelectField label="Comes on" value={String(valueOf(data.settings, "salaryDay") ?? "")} onChange={(v) => { setValue("salaryDay", v ? Number(v) : undefined); reload(); }}>
-          <option value="">Not set</option>
-          {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{ordinal(i + 1)}</option>)}
-        </SelectField>
-        {amount("Family each month", "budget:home")}
-        {!goal && amount("Spending limit", "limit:total")}
-      </div>
-      <Muted>{!budget ? "Salary less what you save is what a month can spend." : `That leaves ${rs(budget)} a month to spend${home.budget !== undefined && me.budget !== undefined ? `: ${rs(home.budget)} for the family and ${rs(me.budget)} for you` : ""}.`}</Muted>
-      {budget !== null && home.budget !== undefined && me.budget === undefined && <p role="alert" className="text-[13px] text-bf-late">The family’s amount is more than the month can spend.</p>}
-    </Card>
   );
 }
 
@@ -89,12 +63,12 @@ function Taxes({ data, reload }: Part) {
   const slab = valueOf(data.settings, "taxSlab");
   const inflation = valueOf(data.settings, "inflation") ?? 5;
   return (
-    <Card title="Tax and inflation">
+    <Card title="Tax and prices">
       <div className="grid grid-cols-2 gap-2">
         <SelectField label="Tax slab" value={String(slab ?? DEFAULT_TAX_SLAB)} onChange={(v) => { setTaxSlab(Number(v)); reload(); }}>
           {SLABS.map((s) => <option key={s} value={s}>{s}%</option>)}
         </SelectField>
-        <Saved label="Inflation (%)" value={String(inflation)} inputMode="decimal" bad={(v) => (v.trim() !== "" && Number(v) >= 0 && Number(v) <= 20 ? "" : "A number from 0 to 20.")} onSave={(v) => { setInflation(Number(v)); reload(); }} />
+        <Saved label="Prices rise, % a year" value={String(inflation)} inputMode="decimal" bad={(v) => (v.trim() !== "" && Number(v) >= 0 && Number(v) <= 20 ? "" : "A number from 0 to 20.")} onSave={(v) => { setInflation(Number(v)); reload(); }} />
       </div>
       <Muted>Plus 4% cess on the tax.</Muted>
       {slab === undefined && <Btn wide onClick={() => { setTaxSlab(DEFAULT_TAX_SLAB); reload(); }}>{DEFAULT_TAX_SLAB}% is a guess. Yes, it’s right</Btn>}
@@ -175,9 +149,9 @@ function Learned({ data, reload }: Part) {
 }
 
 const ASKS: { id: keyof MoneyAsks; label: string; note?: string }[] = [
-  { id: "statements", label: "Import statements", note: "On the 1st" },
-  { id: "balance", label: "Type your bank balance", note: "Every Sunday" },
-  { id: "bills", label: "Bills due tomorrow" },
+  { id: "statements", label: "Import the statement", note: "Every two weeks, on the 1st and 15th" },
+  { id: "balance", label: "Record funds and other accounts", note: "On the 1st" },
+  { id: "bills", label: "Bills", note: "The day before" },
 ];
 
 function Reminders() {

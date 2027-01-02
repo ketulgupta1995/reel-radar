@@ -1,9 +1,9 @@
 import { ME, entryOf, normalizeName, peopleOf, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
-import { addDays, balanceOf, billsToCome, dateOf, daysFrom, freeToSpend, monthFlow, notRecordedIn, partMonth, perMonth, round, savingAccounts, spendAccount, sum, type Entry, type Free, type MoneyData } from "@/lib/money/moneyNow";
+import { billsToCome, freeToSpend, monthFlow, notRecordedIn, partMonth, perMonth, round, savingAccounts, sum, type Entry, type Free, type MoneyData } from "@/lib/money/moneyNow";
 import { daysInMonth, holdingValue, monthOf, shiftMonth } from "@/lib/money/savingsMath";
 
-// A month's plan: what you want to save comes first, the rest is what the family and you can spend. And when the next
-// check-in is due. Pure, like moneyNow.
+// A month's plan: what you want to save comes first, the rest is what the family and you can spend. And whether
+// this month's values are recorded. Pure, like moneyNow.
 //
 // The rules (see docs/money/screens.md):
 //  - Spent = payments and bills recorded + what left the bank without a record. Balances decide, so payments can be missing.
@@ -93,31 +93,19 @@ export function stillFree(data: MoneyData): StillFree {
   return { plan, bank, amount, by, days, perDay: amount !== null && amount > 0 ? amount / days : 0, state: amount !== null && amount <= -1 ? "over" : fast ? "fast" : "good" };
 }
 
-// ---------------- Check-ins ----------------
+// ---------------- Once a month ----------------
 
-export type CheckIn = {
-  kind: "week" | "month"; // month: the first one of a month, with every account
-  due: boolean; // Sunday has come and nothing was typed since
-  next: string; // the Sunday it is (or was) for
-  numbers: number; // how many there are to type
-};
-
-// Accounts whose value only you know: not FDs (worked out), not the bank you spend from (typed each week).
+// Accounts whose value only you know: not FDs (worked out), not the bank you spend from (its statement says).
 export const typedAccounts = (data: MoneyData) => {
   const month = monthOf(data.today);
   return savingAccounts(data).filter((h) => !h.fd && h.spend !== "bank" && (!h.archivedMonth || h.archivedMonth >= month));
 };
 
-// Check-ins are on Sundays. Null until there is an account you spend from.
-export function checkIn(data: MoneyData): CheckIn | null {
-  if (!spendAccount(data.savings, "bank")) return null;
+// Whether this month's values are still to be recorded. Null when no account needs typing.
+export function toRecord(data: MoneyData): { waiting: boolean } | null {
   const month = monthOf(data.today);
   const accounts = typedAccounts(data);
-  const waiting = accounts.some((h) => !data.savings.snapshots.some((s) => s.id === `${h.id}:${month}`));
-  const sunday = addDays(data.today, -new Date(`${data.today}T00:00:00Z`).getUTCDay());
-  const bank = balanceOf(data, "bank");
-  const due = !bank || daysFrom(sunday, dateOf(bank.at)) < 0;
-  return { kind: waiting ? "month" : "week", due, next: due ? sunday : addDays(sunday, 7), numbers: waiting ? accounts.length + 1 : 1 };
+  return accounts.length ? { waiting: accounts.some((h) => !data.savings.snapshots.some((s) => s.id === `${h.id}:${month}`)) } : null;
 }
 
 // What an account held when it was last typed before this month.

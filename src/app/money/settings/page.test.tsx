@@ -27,39 +27,14 @@ const pick = (label: string, value: string) => fireEvent.change(screen.getByLabe
 const said = () => screen.getByRole("status").textContent;
 
 describe("amounts", () => {
-  it("saves the salary, its day, limits and the goal, and clears them", () => {
+  it("leads to the plan, and keeps a limit for a category", () => {
     seedMoney({ values: [] });
     openPage(<MoneySettingsPage />);
-    type("Salary", "65,000");
-    pick("Comes on", "28");
-    type("Spending limit", "30000");
-    type("Total to reach", "50,00,000");
-    expect(["income", "salaryDay", "limit:total", "target"].map(savedValue)).toEqual([65000, 28, 30000, 5000000]);
-    expect(card("Your plan").getByText("₹50 lakh")).toBeTruthy();
+    expect(card("Your plan").getByRole("link", { name: "Your plan" }).getAttribute("href")).toBe("/money/plan");
     expect(card("Category limits").getByText(/None yet/)).toBeTruthy();
     pick("Add a limit", "food");
     type("Food", "6,000");
     expect(savedValue("limit:food")).toBe(6000);
-    type("Spending limit", "lots");
-    expect(screen.getByText(/Type an amount, like/)).toBeTruthy();
-    type("Spending limit", "");
-    pick("Comes on", "");
-    expect([savedValue("limit:total"), savedValue("salaryDay")]).toEqual([undefined, undefined]);
-  });
-
-  it("says what saving first leaves for the family and for you", () => {
-    seedMoney();
-    openPage(<MoneySettingsPage />);
-    const plan = card("Your plan");
-    expect(plan.getByText("Salary less what you save is what a month can spend.")).toBeTruthy();
-    type("Save each month", "60,000");
-    expect(plan.getByText("That leaves ₹60,000 a month to spend.")).toBeTruthy();
-    expect(plan.queryByLabelText("Spending limit")).toBeNull(); // the plan takes its place
-    type("Family each month", "40,000");
-    expect(plan.getByText("That leaves ₹60,000 a month to spend: ₹40,000 for the family and ₹20,000 for you.")).toBeTruthy();
-    type("Family each month", "70,000");
-    expect(plan.getByRole("alert").textContent).toContain("more than the month can spend");
-    expect([savedValue("goal"), savedValue("budget:home")]).toEqual([60000, 70000]);
   });
 
   it("asks you to confirm the tax slab, and takes inflation", () => {
@@ -70,9 +45,9 @@ describe("amounts", () => {
     expect(screen.queryByRole("button", { name: /is a guess/ })).toBeNull();
     pick("Tax slab", "0");
     expect(savedValue("taxSlab")).toBe(0);
-    type("Inflation (%)", "55");
+    type("Prices rise, % a year", "55");
     expect(screen.getByText("A number from 0 to 20.")).toBeTruthy();
-    const box = screen.getByLabelText("Inflation (%)");
+    const box = screen.getByLabelText("Prices rise, % a year");
     fireEvent.change(box, { target: { value: "6.5" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(savedValue("inflation")).toBe(6.5);
@@ -109,7 +84,7 @@ it("lists what it has learned and forgets one", () => {
 });
 
 describe("reminders", () => {
-  const sw = (name = "Bills due tomorrow") => screen.getByRole("switch", { name });
+  const sw = (name = "Bills") => screen.getByRole("switch", { name });
   const allow = (permission: string, asked = permission) => vi.stubGlobal("Notification", Object.assign(vi.fn(), { permission, requestPermission: vi.fn(async () => asked) }));
 
   it("turns one on and off", async () => {
@@ -135,7 +110,7 @@ describe("reminders", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("blocked"));
     allow("granted");
     push.enable.mockResolvedValue(false);
-    fireEvent.click(sw("Import statements"));
+    fireEvent.click(sw("Import the statement"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn’t turn it on"));
     expect(loadMoneyAsks().statements).toBe(false);
   });
@@ -146,7 +121,7 @@ describe("reminders", () => {
     seedMoney();
     openPage(<MoneySettingsPage />);
     await waitFor(() => expect(push.enable).toHaveBeenCalledTimes(1));
-    expect(sw("Import statements").getAttribute("aria-checked")).toBe("true");
+    expect(sw("Import the statement").getAttribute("aria-checked")).toBe("true");
   });
 });
 

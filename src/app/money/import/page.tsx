@@ -8,8 +8,8 @@ import { sources, type MoneyData } from "@/lib/money/moneyNow";
 import { takeShared } from "@/lib/money/sharedFiles";
 import { daysInMonth } from "@/lib/money/savingsMath";
 import { MoneyIcon } from "../MoneyIcon";
-import { MoneyShell, TO_MORE } from "../shared";
-import { Bar, Btn, COLORS, Card, Chips, LineLink, Muted, Rows, TextLink } from "../ui";
+import { MoneyShell } from "../shared";
+import { Bar, Btn, COLORS, Card, Chips, Muted, NoteLink, Row, Rows, TextLink } from "../ui";
 import { useMoney } from "../useMoney";
 import { day, moment, monthName, rs } from "../format";
 import { APP, firstName, nameOf } from "../words";
@@ -78,7 +78,7 @@ export default function ImportPage() {
     void takeShared().then((list) => (list.length ? read(list) : setShareNote("The shared file didn’t come through. Pick it here instead.")));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!data) return <MoneyShell active="import" />;
+  if (!data) return <MoneyShell active="update" />;
   const people = peopleOf(data.settings);
   const whose = (id: string) => (id === ME ? "your" : id === OTHER ? "someone else’s" : `${nameOf(people, id)}’s`);
   const next = () => read(files.slice(1), owner);
@@ -91,7 +91,7 @@ export default function ImportPage() {
 
   if (step?.statement && !step.trouble && step.data) {
     return (
-      <MoneyShell active="import">
+      <MoneyShell active="update">
         <TextLink onClick={() => void read([])}>‹ Import</TextLink>
         {step.owner === ME ? (
           <Check key={files.length} statement={step.statement} data={step.data} more={files.length - 1} onSaved={onSaved} onCancel={() => void next()} />
@@ -110,7 +110,7 @@ export default function ImportPage() {
   const count = saved.reduce((n, s) => n + s.count, 0);
   const cancel = <Btn onClick={() => void next()}>{files.length > 1 ? "Skip this file" : "Cancel"}</Btn>;
   return (
-    <MoneyShell active="import" title="Import" kicker="ICICI, Google Pay and Paytm" back={TO_MORE}>
+    <MoneyShell active="update" title="Import a statement" kicker="ICICI, Google Pay or Paytm" back={{ href: "/money/update", label: "Update" }}>
       {saved.length > 0 && !step && (
         <Card label="Imported">
           <p role="status" className="flex gap-3 text-[15px]"><span className="text-emerald-300"><MoneyIcon name="check" /></span> Saved {count} payment{count === 1 ? "" : "s"}.</p>
@@ -120,7 +120,7 @@ export default function ImportPage() {
           </div>
         </Card>
       )}
-      {saved.length > 0 && !step && sort > 0 && <LineLink href="/money/sort" icon="other" tone="gold" title={`${sort} payee${sort === 1 ? "" : "s"} to sort`} sub="So your categories are right" value="Sort" valueTone="gold" />}
+      {saved.length > 0 && !step && sort > 0 && <NoteLink href="/money/sort" icon="other" title={`${sort} name${sort === 1 ? "" : "s"} without a category`} sub="Sort them now, one question at a time" />}
       {shareNote && !step && <p role="alert" className="text-sm text-bf-late">{shareNote}</p>}
       {undone && <p role="status" className="text-sm text-emerald-300">{undone}</p>}
 
@@ -151,8 +151,8 @@ export default function ImportPage() {
         </Problem>
       )}
 
-      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className="space-y-4 lg:space-y-5">
+      <div className="grid items-start gap-3.5 lg:grid-cols-2 lg:gap-5">
+        <div className="space-y-3.5 lg:space-y-5">
           <Card title="Whose statement?">
             <Chips label="Whose statement?" value={owner} onChange={setOwner} options={[...people.map((p) => ({ id: p.id, label: p.id === ME ? "Mine" : firstName(p) })), { id: OTHER, label: "Someone else" }]} />
             <Muted>{owner === ME ? "It also reads the name inside the file and tells you if it doesn’t match." : "You can look at where their money went. Nothing from it is saved or added to your spending."}</Muted>
@@ -162,15 +162,15 @@ export default function ImportPage() {
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); pick(e.dataTransfer.files); }}
-            className={`flex min-h-[170px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-4 text-center focus-within:border-gold ${dragging ? "border-gold bg-gold/10" : "border-bf-line hover:border-gold"}`}
+            className={`flex min-h-[150px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border-2 border-dashed p-4 text-center focus-within:border-gold ${dragging ? "border-gold bg-gold/10" : "border-gold/70 hover:border-gold"}`}
           >
-            <MoneyIcon name="file" size={30} />
-            <span className="font-extrabold">{busy ? "Reading…" : "Pick an ICICI, Google Pay or Paytm statement"}</span>
+            <MoneyIcon name="file" size={30} className="text-gold" />
+            <span className="text-lg font-bold">{busy ? "Reading…" : "Pick the file"}</span>
             <span className="text-sm text-bf-muted">Read on this device, never uploaded</span>
             <FileInput label="Statements" onPick={pick} disabled={busy} />
           </label>
         </div>
-        <div className="space-y-4 lg:space-y-5">
+        <div className="space-y-3.5 lg:space-y-5">
           <Coverage data={data} month={month} today={today} />
           <Card title="How to get the file">
             <Muted><b className="text-bf-ink">ICICI Bank:</b> in net banking, open the account’s detailed statement and download it as Excel. If it ends in .xls, save it as .xlsx in Google Sheets or Excel first. It has everything that went through the account, so you don’t need the other two.</Muted>
@@ -184,10 +184,7 @@ export default function ImportPage() {
               <Muted>Every import can be taken back in one go.</Muted>
               <Rows>
                 {past.map((b) => (
-                  <li key={b.batch} className="flex items-center justify-between gap-3 py-1 text-[15px]">
-                    <span><b>{APP[b.app]}</b>{b.person === ME ? "" : `, ${nameOf(people, b.person)}`}<span className="block text-[13px] text-bf-muted">{moment(b.at, data.today)}, {b.count} payment{b.count === 1 ? "" : "s"}</span></span>
-                    <button type="button" aria-label={`Undo ${APP[b.app]} ${moment(b.at, data.today)}`} onClick={() => { const n = undoImport(b.batch); setSaved(saved.filter((s) => s.batch !== b.batch)); setUndone(`Took back ${n} payment${n === 1 ? "" : "s"}.`); reload(); }} className="min-h-[44px] px-2 font-bold text-gold hover:underline">Undo</button>
-                  </li>
+                  <Row key={b.batch} icon="file" title={`${APP[b.app]}${b.person === ME ? "" : `, ${nameOf(people, b.person)}`}`} sub={`${moment(b.at, data.today)}, ${b.count} payment${b.count === 1 ? "" : "s"}`} action={<Btn look="danger" label={`Undo ${APP[b.app]} ${moment(b.at, data.today)}`} onClick={() => { const n = undoImport(b.batch); setSaved(saved.filter((s) => s.batch !== b.batch)); setUndone(`Took back ${n} payment${n === 1 ? "" : "s"}.`); reload(); }}>Undo</Btn>} />
                 ))}
               </Rows>
             </Card>
@@ -212,7 +209,7 @@ const FileInput = ({ label, onPick, disabled }: { label: string; onPick: (f: Fil
   <input aria-label={label} type="file" multiple accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx,.xls" disabled={disabled} className="sr-only" onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
 );
 const PickFile = ({ onPick, children }: { onPick: (f: FileList | null) => void; children: string }) => (
-  <label className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-gold px-4 text-sm font-black text-bf-ontag">
+  <label className="inline-flex min-h-[44px] cursor-pointer items-center rounded-full bg-gold px-4 text-[15px] font-bold text-bf-ontag">
     {children}
     <FileInput label={children} onPick={onPick} />
   </label>

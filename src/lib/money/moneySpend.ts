@@ -1,5 +1,5 @@
 import { ME, entryOf, normalizeName, reviewQueue, unnamed, valueOf, type CategoryId, type Txn } from "@/lib/money/money";
-import { addDays, balanceOf, keptRows, monthFlow, monthGaps, partMonth, period, priceChanges, round, salaryMonth, statementGaps, sum, unrecorded, usualBy, type Entry, type MoneyData, type PriceChange, type Source, type Unrecorded } from "@/lib/money/moneyNow";
+import { addDays, keptRows, monthFlow, monthGaps, partMonth, period, priceChanges, round, salaryMonth, sum, unrecorded, usualBy, type Entry, type MoneyData, type PriceChange, type Unrecorded } from "@/lib/money/moneyNow";
 import { FAMILY, monthPlan, stillFree, whoOf } from "@/lib/money/moneyPlan";
 import { daysInMonth, monthOf, recurringActiveIn, shiftMonth, termEnd } from "@/lib/money/savingsMath";
 
@@ -75,23 +75,15 @@ export function afford(data: MoneyData, amount: number): Afford {
 
 // ---------------- Catch up ----------------
 
-export type CatchUp =
-  | { id: "balance"; expected: number | null; days: number | null }
-  | { id: "gap"; gap: Unrecorded }
-  | { id: "payday" }
-  | { id: `statement:${string}`; source: Source & { days: number } }
-  | { id: "sort"; payees: number; total: number };
+export type CatchUp = { id: "gap"; gap: Unrecorded } | { id: "payday" } | { id: "sort"; payees: number; total: number };
 
-// The few things that keep the numbers right, in the order worth doing them.
+// The few things only you can answer that keep the numbers right, in the order worth doing them.
 export function catchUp(data: MoneyData): CatchUp[] {
-  const bank = balanceOf(data, "bank");
   const gap = unrecorded(data);
   const sort = reviewQueue(data.txns, data.settings.rules, data.settings.values);
   return [
-    ...(!bank || bank.daysOld >= 7 ? [{ id: "balance" as const, expected: bank?.value ?? null, days: bank?.daysOld ?? null }] : []),
     ...(gap && Math.abs(gap.missing) >= 100 ? [{ id: "gap" as const, gap }] : []),
     ...(!period(data).set ? [{ id: "payday" as const }] : []),
-    ...statementGaps(data).map((source) => ({ id: `statement:${source.key}` as const, source })),
     ...(sort.length ? [{ id: "sort" as const, payees: sort.length, total: sum(sort, (i) => i.total) }] : []),
   ];
 }
@@ -172,8 +164,9 @@ export const differs = (diff: number, usual: number) => Math.abs(diff) >= Math.m
 
 type Tally = { amount: number; usual: number; count: number; usualCount: number; by: Map<string, number> };
 
-// A month against its base, one-offs left out of both: the whole difference, and the categories that differ, the biggest first.
-export function compared(data: MoneyData, month: string, who = ALL): { base: Base; diff: number; changed: Change[] } | null {
+// A month against its base, one-offs left out of both: the whole difference, every category, and
+// the ones that clearly differ, the biggest difference first. This is the one "usual" the pages show.
+export function compared(data: MoneyData, month: string, who = ALL): { base: Base; diff: number; all: Change[]; changed: Change[] } | null {
   const base = baseOf(data, month);
   if (!base) return null;
   const rows = new Map<CategoryId, Tally>();
@@ -189,14 +182,37 @@ export function compared(data: MoneyData, month: string, who = ALL): { base: Bas
   };
   add(month, 1);
   for (const m of base.months) add(m, -1 / base.months.length);
-  const changed = [...rows].map(([id, r]): Change => {
+  const all = [...rows].map(([id, r]): Change => {
     const diff = round(r.amount - r.usual);
     const most = [...r.by].sort((a, b) => (diff > 0 ? b[1] - a[1] : a[1] - b[1]))[0];
     return { id, amount: round(r.amount), usual: round(r.usual), diff, more: r.count - Math.round(r.usualCount), who: r.by.size > 1 ? most[0] : null };
-  });
-  return { base, diff: round(sum(changed, (c) => c.diff)), changed: changed.filter((c) => differs(c.diff, c.usual)).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)) };
+  }).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  return { base, diff: round(sum(all, (c) => c.diff)), all, changed: all.filter((c) => differs(c.diff, c.usual)) };
 }
 export const whatChanged = (data: MoneyData, month: string): Change[] => compared(data, month)?.changed ?? [];
+
+export type PayeeRow = { payee: string; key: string; count: number; amount: number; usual: number; usualCount: number };
+
+// Who a category's money went to in a month, biggest first, against what each got in the month's base. One-offs are left out.
+export function payeesFor(data: MoneyData, month: string, category: CategoryId, who = ALL): PayeeRow[] {
+  const base = baseOf(data, month);
+  const rows = new Map<string, PayeeRow>();
+  const regular = (m: string) => entriesFor(data, m, who).filter((e) => e.category === category && e.part !== "oneOff");
+  for (const e of regular(month)) {
+    const key = normalizeName(e.payee);
+    const r = rows.get(key) ?? { payee: e.payee, key, count: 0, amount: 0, usual: 0, usualCount: 0 };
+    rows.set(key, { ...r, count: r.count + 1, amount: round(r.amount + e.amount) });
+  }
+  for (const m of base?.months ?? []) {
+    for (const e of regular(m)) {
+      const r = rows.get(normalizeName(e.payee));
+      if (!r || Number(e.date.slice(8)) > base!.day) continue;
+      r.usual += e.amount / base!.months.length;
+      r.usualCount += 1 / base!.months.length;
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.amount - a.amount);
+}
 
 export type CategoryRow = { id: CategoryId; amount: number; count: number };
 export function categoriesFor(entries: Entry[]): CategoryRow[] {
@@ -218,9 +234,10 @@ export function usualMonth(data: MoneyData): number | null {
 export type Watch = { id: string } & ({ kind: "price"; change: PriceChange } | { kind: "expense"; name: string; due: string; needs: number } | { kind: "fd"; name: string; date: string; holdingId: string } | { kind: "category"; category: CategoryId; diff: number });
 export type MonthEnd = { month: string; saved: number | null; goal: number | undefined; spent: number; changed: Change[]; watch: Watch[] };
 
-// A finished month in a few lines: what it left, what was different, and what the next one should look out for.
+// A finished month in a few lines: what it left (not said when part of it was never recorded), what was different, and what the next one should look out for.
 export function monthEnd(data: MoneyData, month: string): MonthEnd {
   const flow = monthFlow(data, month);
+  const { spent } = monthPlan(data, month); // what nobody recorded is in it, as on the month's own page
   const next = shiftMonth(month, 1);
   const changed = whatChanged(data, month);
   const dearer = priceChanges(data, month).filter((c) => c.now > c.was);
@@ -235,5 +252,5 @@ export function monthEnd(data: MoneyData, month: string): MonthEnd {
     }),
     ...(up ? [{ id: `category:${up.id}`, kind: "category" as const, category: up.id, diff: up.diff }] : []),
   ];
-  return { month, saved: flow.income && !partMonth(data, month) ? round(flow.income - flow.spent) : null, goal: valueOf(data.settings, "goal"), spent: flow.spent, changed: changed.slice(0, 3), watch };
+  return { month, saved: flow.income && !partMonth(data, month) && !monthGaps(data, month).length ? round(flow.income - spent) : null, goal: valueOf(data.settings, "goal"), spent, changed: changed.slice(0, 3), watch };
 }

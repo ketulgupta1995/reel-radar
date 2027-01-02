@@ -7,13 +7,14 @@ import { balanceOf } from "@/lib/money/moneyNow";
 import { AddButton } from "./AddPayment";
 import { FirstTime } from "./FirstTime";
 import { MoneyIcon } from "./MoneyIcon";
-import { CheckInLine, NoBalance, ThisMonth, Wealth, WorthDoing } from "./NowParts";
-import { MoneyShell } from "./shared";
-import { Btn } from "./ui";
+import { CanSpend, NoBalance, Suggestions, YouHave } from "./NowParts";
+import { MoneyShell, ROUND } from "./shared";
+import { NoteLink } from "./ui";
 import { hideAmounts, useMoney } from "./useMoney";
 import { longDay } from "./format";
+import { reach } from "./words";
 
-// Now: everything you have and where it is heading, what this month can still spend, and what is worth doing.
+// Now: what this month can still spend, everything you have, and what is worth doing.
 export default function NowPage() {
   const { data, reload, synced, hidden } = useMoney();
   if (!data) return <MoneyShell active="now" />;
@@ -23,22 +24,23 @@ export default function NowPage() {
   return (
     <MoneyShell
       active="now"
-      title="Now"
-      kicker={longDay(data.today)}
+      title={longDay(data.today)}
       right={
         <>
-          <Btn onClick={() => hideAmounts(!hidden)} label={hidden ? "Show amounts" : "Hide amounts"}><MoneyIcon name={hidden ? "eye" : "eyeOff"} size={18} /> {hidden ? "Show" : "Hide"}</Btn>
-          <span className="hidden lg:block [&>a]:min-h-[48px]"><Btn href="/money/check-in">Check in</Btn></span>
+          <button type="button" onClick={() => hideAmounts(!hidden)} aria-label={hidden ? "Show amounts" : "Hide amounts"} className={ROUND}><MoneyIcon name={hidden ? "eye" : "eyeOff"} /></button>
           <AddButton />
         </>
       }
     >
       {!balanceOf(data, "bank") && <NoBalance data={data} onSaved={reload} />}
-      <Wealth data={data} onChange={reload} />
-      <GoalNote source={SAVINGS_SOURCE} />
-      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <ThisMonth data={data} />
-        <div className="min-w-0 space-y-4 lg:space-y-5"><WorthDoing data={data} /><CheckInLine data={data} /></div>
+      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-5">
+        <CanSpend data={data} />
+        <div className="min-w-0 space-y-3.5 lg:space-y-5">
+          <YouHave data={data} />
+          <GoalNote source={SAVINGS_SOURCE} />
+          <NoteLink href="/money/update" icon="import" title="Update your money" sub={reach(data)} />
+          <Suggestions data={data} />
+        </div>
       </div>
     </MoneyShell>
   );

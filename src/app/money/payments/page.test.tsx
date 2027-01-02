@@ -117,8 +117,8 @@ it("calls one typed without a name by its note or category", () => {
 it("leads to sorting while a payee has no sure category", () => {
   seedMoney({ txns: [upi("2026-12-20", "Zed Traders", 100, { category: "other" })] });
   openPage(<PaymentsPage />);
-  const link = screen.getByRole("link", { name: /1 payee to sort/ });
+  const link = screen.getByRole("link", { name: /^1 name without a category/ });
   expect(link.getAttribute("href")).toBe("/money/sort");
   search("zed");
-  expect(screen.queryByRole("link", { name: /to sort/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /without a category/ })).toBeNull();
 });

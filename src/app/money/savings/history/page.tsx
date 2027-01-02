@@ -110,7 +110,7 @@ export default function PastMonthsPage() {
                           </td>
                         );
                       })}
-                      <td data-testid={`total-${m}`} className={`${cell} whitespace-nowrap text-right font-black`}>{rs(grid.total(m))}</td>
+                      <td data-testid={`total-${m}`} className={`${cell} whitespace-nowrap text-right font-extrabold`}>{rs(grid.total(m))}</td>
                       <td className={`${cell} whitespace-nowrap text-right font-bold ${d < 0 ? "text-bf-late" : d > 0 ? "text-emerald-300" : "text-bf-muted"}`}>{Math.abs(d) >= 1 ? plus(d) : "–"}</td>
                     </tr>
                   );
@@ -146,7 +146,7 @@ export default function PastMonthsPage() {
         </span>
       </div>
       <div role="group" aria-label="Month" className="grid grid-cols-6 gap-1.5">
-        {half.map((m) => <button key={m} type="button" aria-pressed={m === month} aria-label={monthYear(m)} disabled={m > now} onClick={() => go(m)} className={`min-h-[44px] rounded-xl text-sm font-extrabold disabled:opacity-35 ${m === month ? "bg-bf-ink text-bf-bg" : "bg-bf-s1 text-bf-ink"}`}>{monthShort(m)}</button>)}
+        {half.map((m) => <button key={m} type="button" aria-pressed={m === month} aria-label={monthYear(m)} disabled={m > now} onClick={() => go(m)} className={`min-h-[44px] rounded-2xl text-sm font-extrabold disabled:opacity-35 ${m === month ? "bg-gold text-bf-ontag" : "bg-bf-s1 text-bf-ink"}`}>{monthShort(m)}</button>)}
       </div>
       <Card title={monthYear(month)} right={changes > 0 && <span className="text-[13px] text-gold">{changes} change{changes === 1 ? "" : "s"}</span>}>
         {grid.columns.filter((c) => c.holdings.some((h) => counts(h, month))).map((c) => {

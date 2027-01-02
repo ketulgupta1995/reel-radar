@@ -102,9 +102,9 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
   const family = people.filter((p) => p.id !== ME);
   return (
     <>
-      <h1 className="text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">{waiting ? `${waiting} payment${waiting === 1 ? " needs" : "s need"} you` : "Ready to save"}</h1>
-      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className="space-y-4 lg:space-y-5">
+      <h1 className="text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{waiting ? `${waiting} payment${waiting === 1 ? " needs" : "s need"} you` : "Ready to save"}</h1>
+      <div className="grid items-start gap-3.5 lg:grid-cols-2 lg:gap-5">
+        <div className="space-y-3.5 lg:space-y-5">
           <Card label="What this statement brings">
             <Kicker>Your {APP[statement.app]}{from && to ? `, ${day(from)} to ${day(to)}` : ""}</Kicker>
             <div className="grid grid-cols-2 gap-2">
@@ -124,7 +124,7 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
                 const id = t.id;
                 const answer = (one: boolean) => setSame({ ...same, ...Object.fromEntries([t, ...rest].map((x) => [x.id, one])) });
                 return (
-                  <div key={id} className="space-y-3 rounded-xl bg-bf-s2 p-3.5">
+                  <div key={id} className="space-y-3 rounded-2xl bg-bf-s2 p-3.5">
                     <Head t={t} sub={[APP[statement.app], weekday(t.date), t.time && clock(t.time)].filter(Boolean).join(", ")} />
                     {rest.map((x) => <Head key={x.id} t={x} sub={weekday(x.date)} />)}
                     <Chips on="s2" label={`Is ${t.payee} the one you typed?`} value={same[id] === undefined ? undefined : same[id] ? "one" : "two"} onChange={(v) => answer(v === "one")} options={[{ id: "one", label: rest.length ? "Typed as one" : "Same one" }, { id: "two", label: rest.length ? "Something else" : "Two payments" }]} />
@@ -142,7 +142,7 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
             </Card>
           )}
         </div>
-        <div className="space-y-4 lg:space-y-5">
+        <div className="space-y-3.5 lg:space-y-5">
           {asks.length > 0 && (
             <Card title="What are these?">
               {asks.map((a) => {
@@ -158,7 +158,7 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
                 };
                 const first = a.txns[0];
                 return (
-                  <div key={a.payee} className="space-y-3 rounded-xl bg-bf-s2 p-3.5">
+                  <div key={a.payee} className="space-y-3 rounded-2xl bg-bf-s2 p-3.5">
                     <Head t={first} total={a.total} sub={a.txns.length === 1 ? `${weekday(first.date)}, first time` : `${a.txns.length} payments, first time`} />
                     <Chips on="s2" label={`What is ${a.payee}?`} value={filed[a.payee]} onChange={pick} options={options} />
                   </div>

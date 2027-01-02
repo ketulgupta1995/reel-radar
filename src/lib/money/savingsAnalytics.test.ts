@@ -41,10 +41,14 @@ describe("liquidity and return", () => {
     const b = liquidity([...holdings, h("gold", "gold"), h("mine", "custom")], [...snapshots, snap("gold", "2026-12", 50000), snap("mine", "2026-12", 50000)], cats, "2026-12");
     expect(b.map((x) => [x.id, x.value])).toEqual([
       ["now", 400000],
-      ["days", 300000],
-      ["locked", 400000],
+      ["days", 600000],
+      ["locked", 100000],
     ]);
     expect(liquidity([], [], cats, "2026-12").every((x) => x.share === 0)).toBe(true);
+    // An NPS account is locked by its name, whatever its kind, and your own word wins.
+    const nps = { ...h("x", "custom"), name: "NPS" };
+    const at = (extra: Partial<Holding>) => liquidity([{ ...nps, ...extra }], [snap("x", "2026-12", 5)], cats, "2026-12").find((b) => b.value)!.id;
+    expect([at({}), at({ locked: false })]).toEqual(["locked", "days"]);
   });
 
   it("weights the after-tax return by value", () => {

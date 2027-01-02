@@ -44,7 +44,7 @@ export function placeMissing(as: "home" | "me" | "saved"): void {
   addTxn({ ...when, payee: "Not recorded", kind: "spend", oneOff: true, unknown: true, home: as === "home" });
 }
 
-// The first check-in of a month: what each account holds now, and what of that you put in from the bank (under 0: took out).
+// Once a month: what each account holds now, and what of that you put in from the bank (under 0: took out).
 export function saveMonth(values: Record<string, number>, moved: Record<string, number>): void {
   const { now, today } = loadMoneyData();
   const month = monthOf(today);

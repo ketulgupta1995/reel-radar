@@ -2,13 +2,14 @@ import { valueOf } from "@/lib/money/money";
 import { inflationOf, round, savingAccounts, slabTax, sum, sweepOf, type MoneyData } from "@/lib/money/moneyNow";
 import { usualMonth } from "@/lib/money/moneySpend";
 import type { Holding } from "@/lib/money/savings";
+import { isLocked } from "@/lib/money/savingsAnalytics";
 import { afterTax, categoryOf, fdMatured, fdRate, holdingValue, monthOf, monthTotals, monthsBetween, shiftMonth, termEnd } from "@/lib/money/savingsMath";
 
 // Everything you have: how much, how it grew, when it reaches your target, and what of it can be used. Pure, like moneyNow.
 
 export const everything = (data: MoneyData): number => round(sum(savingAccounts(data), (h) => holdingValue(h, monthOf(data.today), data.savings.snapshots)));
 
-// ---------------- This year ----------------
+// ---------------- The last 12 months ----------------
 
 export type YearChange = { since: string; change: number; saved: number; earned: number }; // since: the month it is counted from
 
@@ -36,7 +37,7 @@ export function growth({ savings, settings }: Pick<MoneyData, "savings" | "setti
   return { change, earned };
 }
 
-// What this year added, and how much of it you put in. A bank account's change is money you kept or spent. Anything with a
+// What the last 12 months added (or the months since the first recorded one), and how much of it you put in. A bank account's change is money you kept or spent. Anything with a
 // price of its own (funds, shares, gold, PPF, NPS) earned whatever you didn't say you put in; an FD, whatever is over its deposit.
 export function yearChange(data: MoneyData): YearChange | null {
   const { savings, today, settings } = data;
@@ -45,12 +46,17 @@ export function yearChange(data: MoneyData): YearChange | null {
   const totals = monthTotals(accounts, savings.snapshots, today);
   if (totals.length < 2) return null;
   const first = totals[0].month;
-  // In January a year has hardly begun, so it is the last 12 months.
-  const newYear = now.endsWith("-01") ? shiftMonth(now, -12) : `${Number(now.slice(0, 4)) - 1}-12`;
-  const since = first > newYear ? first : newYear;
+  const yearAgo = shiftMonth(now, -12);
+  const since = first > yearAgo ? first : yearAgo;
   if (since >= now) return null;
   const { change, earned } = growth({ savings, settings }, accounts, since, now);
   return { since, change: round(change), saved: round(change - earned), earned: round(earned) };
+}
+
+// The total at the end of each of those months, up to now, for a graph.
+export function yearTotals(data: MoneyData): number[] {
+  const since = shiftMonth(monthOf(data.today), -12);
+  return monthTotals(savingAccounts(data), data.savings.snapshots, data.today).filter((m) => m.month >= since).map((m) => round(m.total)).slice(-13);
 }
 
 // ---------------- The target ----------------
@@ -158,10 +164,6 @@ export function lasts(data: MoneyData): Lasts | null {
 
 // ---------------- What can be used ----------------
 
-// PF, PPF and NPS are locked until you're older, unless you said otherwise about the account.
-const LOCKED_NAME = /\b(nps|ppf|epf|vpf|pf|pension)\b/i;
-export const isLocked = (h: Holding, categories: { id: string }[]) => h.locked ?? (categoryOf(h, categories) === "pf-ppf" || LOCKED_NAME.test(h.name));
-
 export type HeldRow = { id: string; holding: Holding; part?: "everyday" | "sweep"; value: number; was: number }; // was: last month
 export type HeldGroup = { id: "ready" | "safe" | "locked"; value: number; rows: HeldRow[] };
 
@@ -186,4 +188,17 @@ export function heldGroups(data: MoneyData): HeldGroup[] {
   return (["ready", "safe", "locked"] as const)
     .map((id) => ({ id, value: round(sum(groups[id], (r) => r.value)), rows: groups[id].sort((a, b) => Number(b.part === "everyday") - Number(a.part === "everyday") || b.value - a.value) }))
     .filter((g) => g.rows.length);
+}
+
+export type AccountCard = { holding: Holding; value: number; was: number; locked: boolean; toSpend: number | null }; // toSpend: the everyday part of an account with a sweep-in FD
+
+// Each account once: the one you spend from first, then what can be used, then what is locked, the largest first.
+export function accountCards(data: MoneyData): AccountCard[] {
+  const cards = new Map<string, AccountCard>();
+  for (const g of heldGroups(data))
+    for (const { holding, part, value, was } of g.rows) {
+      const had = cards.get(holding.id);
+      cards.set(holding.id, { holding, value: round((had?.value ?? 0) + value), was, locked: g.id === "locked", toSpend: part === "everyday" ? value : (had?.toSpend ?? null) });
+    }
+  return [...cards.values()].sort((a, b) => Number(b.holding.spend === "bank") - Number(a.holding.spend === "bank") || Number(a.locked) - Number(b.locked) || b.value - a.value);
 }

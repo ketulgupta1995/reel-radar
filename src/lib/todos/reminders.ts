@@ -249,11 +249,12 @@ export const validMoneyAsks = (v: unknown): v is MoneyAsks =>
 
 export const moneyTime = (minutes: number) => minutes >= MONEY_AT && minutes < MONEY_AT + MONEY_FOR;
 
-// The ones that only need the calendar: statements on the 1st, the bank balance on Sundays.
+// The ones that only need the calendar: the bank statement on the 1st and 15th, and what FDs and funds are worth (`balance`, the
+// name devices already send) on the 1st.
 export function dueMoneyAsks(date: string, minutes: number, asks: MoneyAsks): { key: string; title: string; body: string }[] {
   if (!moneyTime(minutes)) return [];
   return [
-    ...(asks.statements && date.endsWith("-01") ? [{ key: `${date}:money-statements`, title: "Import last month’s statements", body: "Google Pay and Paytm, so the month is complete." }] : []),
-    ...(asks.balance && new Date(`${date}T00:00:00Z`).getUTCDay() === 0 ? [{ key: `${date}:money-balance`, title: "Your weekly Money check-in", body: "One number: what your main bank shows now." }] : []),
+    ...(asks.statements && /-(01|15)$/.test(date) ? [{ key: `${date}:money-statements`, title: "Import your bank statement", body: "Then your spending is complete." }] : []),
+    ...(asks.balance && date.endsWith("-01") ? [{ key: `${date}:money-balance`, title: "Record your funds and other accounts", body: "Once a month, about two minutes." }] : []),
   ];
 }

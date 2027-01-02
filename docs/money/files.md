@@ -4,11 +4,12 @@ What each file is for, where its name doesn't say it. Not a full list: use CodeG
 
 ## Pages (`src/app/money/`)
 
-Money, three tabs (rules in "Money: Now, Spending, Your money"): page.tsx Now (NowParts: everything you have and the target, this month, worth doing, the next check-in; Afford "Can I afford it?"; FirstTime until it is set up),
-check-in/ the weekly and monthly check-in,
+Money, three tabs (rules in "Money: Now, Spending, Your money"): page.tsx Now (NowParts: this month's ring, everything you have, suggestions; Afford "Can I afford it?"; FirstTime until it is set up),
+update/ (the statement, what is missing, the month's other accounts),
+plan/ (target, salary, saving, the family's amount),
+check-in/ and catch-up/ (redirects to update/),
 suggestions/ (the list, [id]/ one of them or `about`, the questions; words.tsx what each says),
-worked/ how "still free" is made up,
-catch-up/ (CatchUp, the few things that keep the numbers right),
+worked/ how "Can spend" is made up,
 more/ a phone's list of the pages the laptop's rail has,
 sort/ one question at a time for payments with an unsure category (Undo, It varies),
 balance/ typing the bank and cash balance (BalanceBox) and explaining what doesn't add up,
@@ -17,23 +18,26 @@ payments/ every payment (search, filters),
 accounts/ (AccountForm),
 what-if/ (try changes to the target, save them as the plan),
 import/ (page the steps, Check.tsx the check before saving your own, Look.tsx someone else's, only looked at; undo),
-month/ = the Spending tab (parts.tsx holds its pieces: DayChart, MonthChart, CategoryBars, Summary),
-month/all/ "Where it went" (every category, limits, whom it was for, one-offs, changed bills) and month/[category]/,
+month/ = the Spending tab (address.ts which month and whose; Compare.tsx; parts.tsx: DayChart, MonthChart, Saved, Watch),
+month/compare/, month/months/,
+month/all/ "Limits and one-offs" and month/[category]/,
 bills/ (BillForm),
 settings/ (backup, reminders, StartFresh, Log out),
 savings/ = the Money tab ("Your money"): page,
 expenses/ (ExpenseForm),
 update/ (record this month),
 history/ (Past months: a grid on a laptop, by kind or by account),
-details/,
+details/ (Banks and tax),
 holding/[id]/,
 CategorySheet,
 boxes,
 parts,
 amount.ts (Indian-format parse/format).
 Shared: useMoney.ts (`useMoney()` = one `MoneyData` per reload plus the sync; hide amounts; `useLaptop`),
-ui.tsx (buttons, cards, rows, fields),
-shared.tsx (MoneyShell, Meter, CARD, FIELD),
+ui.tsx (buttons, cards, rows, fields, bars),
+charts.tsx (Ring, LineGraph),
+colors.ts (a colour for each icon),
+shared.tsx (MoneyShell, the tabs and the rail's list),
 Sheet.tsx,
 format.ts (amounts and dates),
 words.tsx and kinds.ts (what a payment is called),
@@ -50,15 +54,15 @@ layout.tsx (fonts, `.bf` always dark)
 - **savings.ts**: Money Savings doc (`money-savings`): categories, holdings, monthly snapshots, big expenses, recurring items, ticks; write helpers, merge, sync, taxSlab/inflation settings ("use client")
 - **payeeName.ts**: normalizeName() (no "use client", so the server's bill reminder can use it)
 - **moneyNow.ts**: What the Money screens say, as pure functions over one `MoneyData`: pay period, balance, gaps between typed balances, bills to come and bill ideas, money kept for big expenses, freeToSpend, monthFlow, statement gaps, a usual month, forecast, typed payments a statement repeats, a year ahead
-- **moneySpend.ts**: Spending over the same `MoneyData` (pure): usualDay, afford, repeats, catchUp, dayBars, entriesFor, compared, whatChanged, monthEnd
-- **moneyPlan.ts**: A month's plan (pure): whoOf, homeOf, monthPlan, stillFree, and when the next check-in is (`checkIn`)
-- **moneyWealth.ts**: Everything you have (pure): everything, yearChange, assumed, targetPlan, monthsTo, lasts, heldGroups, isLocked
+- **moneySpend.ts**: Spending over the same `MoneyData` (pure): usualDay, afford, repeats, catchUp, dayBars, entriesFor, compared, payeesFor, monthBars, monthEnd
+- **moneyPlan.ts**: A month's plan (pure): whoOf, homeOf, monthPlan, stillFree, and whether the month's other accounts are still to record (`toRecord`)
+- **moneyWealth.ts**: Everything you have (pure): everything, yearChange, yearTotals, accountCards, assumed, targetPlan, monthsTo, lasts, heldGroups
 - **moneyTips.ts**: Suggestions (pure): which apply, in which order, and what you answered (`tips`)
 - **sharedFiles.ts**: Statement PDFs shared from the phone, waiting in Cache Storage `money-shared`: takeShared (reads and empties it), forgetShared (on log out)
 - **moneyActions.ts**: Money's writes that touch more than one list: typeBalance, placeMissing, saveMonth, explainMissing, answerTip, saveAbout, saveImport/undoImport, notABill, finishSetup; and loadMoneyData ("use client")
 - **savingsMath.ts**: Every Savings number as pure functions (no "use client", `today` passed in): month totals and carry-forward, FD terms/value/interest/renewal check, rates after tax, FY interest, TDS and tax due, big expenses and what is kept for them, recurring paid state, the monthly plan, the growth table, `withFdValues`, `shareTotal`.
   Ignores orphans (snapshots with no holding, ticks with no recurring item) and files an unknown category under "other"
-- **savingsAnalytics.ts**: Where savings are (`placesOf`: deposits by bank against `DEPOSIT_COVER`, the 5 L DICGC cover, the rest by kind), how soon they can be used (`liquidity`), and `blendedReturn` (value-weighted after-tax rate)
+- **savingsAnalytics.ts**: Where savings are (`placesOf`: deposits by bank against `DEPOSIT_COVER`, the 5 L DICGC cover, the rest by kind), how soon they can be used (`liquidity`, `isLocked`), and `blendedReturn` (value-weighted after-tax rate)
 - **moneyFamily.ts**: Parses the starter family from MONEY_MY_NAMES and MONEY_FAMILY (server only)
 - **gpayStatement.ts**: Statement PDF reader (no PDF library), Google Pay rows, parseStatementPdf(); tested with src/test/gpayPdf.ts
 - **paytmStatement.ts**: Paytm statement rows (year from the period, sign gives direction); same reader and test helper

@@ -42,10 +42,10 @@ describe("buttons", () => {
 describe("Money's reminders", () => {
   const all = { statements: true, balance: true, bills: true };
   const titles = (date: string, minutes: number, asks = all) => dueMoneyAsks(date, minutes, asks).map((a) => a.title);
-  it("come at nine: statements on the 1st, the balance on Sundays", () => {
-    expect(titles("2026-11-01", 540)).toEqual(["Import last month’s statements", "Your weekly Money check-in"]); // a Sunday
-    expect(titles("2026-12-01", 599)).toEqual(["Import last month’s statements"]);
-    expect(titles("2026-12-24", 540)).toEqual([]);
+  it("come at nine: the statement on the 1st and 15th, other accounts on the 1st", () => {
+    expect(titles("2026-11-01", 540)).toEqual(["Import your bank statement", "Record your funds and other accounts"]);
+    expect(titles("2026-12-15", 599)).toEqual(["Import your bank statement"]);
+    expect(titles("2026-12-27", 540)).toEqual([]); // a Sunday: no weekly check-in any more
     expect(titles("2026-11-01", 539)).toEqual([]);
     expect(titles("2026-11-01", 600)).toEqual([]);
     expect(titles("2026-11-01", 540, { ...all, statements: false, balance: false })).toEqual([]);

@@ -21,10 +21,10 @@ describe("the list", () => {
     });
     openPage(<BillsPage />);
     expect(screen.getByText("December, 2 of 4 paid")).toBeTruthy();
-    expect(card("Your monthly plan").getByText("salary on the 1st")).toBeTruthy();
+    expect(card("Each month").getByText("salary on the 1st")).toBeTruthy();
     // 1,20,000 − bills 23,700 − SIP 15,000 − 12,000 for the trip
-    expect(card("Your monthly plan").getByText("₹69,300")).toBeTruthy();
-    expect(card("Still to pay").getByText("Tap a bill to change or delete it.")).toBeTruthy();
+    expect(card("Each month").getByText("₹69,300")).toBeTruthy();
+    expect(card("Still to pay").getByText(/^Tap a bill to change or delete it\./)).toBeTruthy();
     expect(rows("Still to pay")).toEqual(["Index SIP5 Dec, to savings₹15,000Paid", "Internet27 Dec₹1,200Paid"]);
     expect(rows("Paid")).toEqual(["Rent2 Dec, found in Google Pay₹22,000Undo", "Video Club7 Dec, was ₹500₹650Undo"]);
     expect(rows("Not this month")).toEqual(["NextStarts in February 2027₹10", "OldEnded in October 2026₹20"]);
@@ -47,7 +47,7 @@ describe("the list", () => {
     seedMoney({ savings: { recurring: [sip, bill("Huge", 200000, 1)], ticks: [{ id: "index-sip:2026-12", state: "paid", skip: true, updatedAt: 1 }] } });
     const { unmount } = openPage(<BillsPage />);
     expect(rows("Paid")[0]).toContain("Skipped this month");
-    expect(card("Your monthly plan").getByText("₹95,000 short")).toBeTruthy();
+    expect(card("Each month").getByText("₹95,000 short")).toBeTruthy();
     unmount();
     seedMoney({ values: [] });
     openPage(<BillsPage />);

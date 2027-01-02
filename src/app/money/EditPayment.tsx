@@ -60,12 +60,12 @@ export function EditPayment({ txn, people, today, onDone }: { txn: Txn; people: 
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3 rounded-xl bg-bf-s2 p-3">
+      <div className="flex items-start justify-between gap-3 rounded-2xl bg-bf-s2 p-3">
         <div className="min-w-0">
           <div className="break-words text-lg font-bold">{titleOf(txn)}</div>
           <div className="text-sm text-bf-muted">{[weekday(txn.date), txn.time && clock(txn.time), howPaid(txn)].filter(Boolean).join(", ")}</div>
         </div>
-        <div className={`shrink-0 text-xl font-black tabular-nums ${TONE[toneOf(txn)]}`}>{amountOf(txn)}</div>
+        <div className={`shrink-0 text-xl font-extrabold tabular-nums ${TONE[toneOf(txn)]}`}>{amountOf(txn)}</div>
       </div>
 
       {typed && (

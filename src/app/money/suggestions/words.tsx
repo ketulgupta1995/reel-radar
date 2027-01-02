@@ -4,14 +4,7 @@ import type { MoneyIconName } from "../MoneyIcon";
 import type { CategoryId } from "@/lib/money/money";
 import { listed, rs, short, worded } from "../format";
 
-export const TIP_ICON: Record<TipId, { icon: MoneyIconName | CategoryId; tone: string }> = {
-  about: { icon: "family", tone: "text-gold" },
-  health: { icon: "health", tone: "text-bf-late" },
-  term: { icon: "shield", tone: "text-gold" },
-  safety: { icon: "wallet", tone: "text-emerald-300" },
-  banks: { icon: "bank", tone: "text-sky-300" },
-  invest: { icon: "grow", tone: "text-emerald-300" },
-};
+export const TIP_ICON: Record<TipId, MoneyIconName | CategoryId> = { about: "family", health: "health", term: "shield", safety: "wallet", banks: "bank", invest: "grow" };
 
 const NUMBER = ["no one", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const number = (n: number) => NUMBER[n] ?? String(n);

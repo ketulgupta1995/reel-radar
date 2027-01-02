@@ -73,7 +73,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
   const againButtons = again.length > 0 && (
     <div role="group" aria-label="Again?" className="flex gap-2">
       {again.map((r) => (
-        <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); setSource(r.source === "icici" ? "manual" : r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
+        <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); setSource(r.source === "icici" ? "manual" : r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
           <span className="truncate">{r.payee}</span> <span className="shrink-0">{rs(r.amount)}</span>
         </button>
       ))}
@@ -118,7 +118,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
         <form id={form} onSubmit={submit} className="grid grid-cols-2 items-start gap-8 pt-1">
           <div className="min-w-0 space-y-4">
             <div className="space-y-2">
-              <label className="flex items-center gap-1 rounded-2xl border border-bf-line/60 bg-bf-s2 px-4 py-3 text-[44px] font-black leading-none tracking-tight [font-stretch:112%] focus-within:border-gold">
+              <label className="flex items-center gap-1 rounded-2xl border border-bf-line/60 bg-bf-s2 px-4 py-3 text-[44px] font-extrabold leading-none tracking-tight focus-within:border-gold">
                 <span aria-hidden className="text-bf-muted">₹</span>
                 <input autoFocus aria-label="Amount" inputMode="decimal" autoComplete="off" placeholder="0" value={digits} onChange={(e) => typed(e.target.value)} className="w-full min-w-0 bg-transparent tabular-nums text-bf-ink outline-none placeholder:text-bf-muted/60" />
               </label>
@@ -149,7 +149,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
   return (
     <Sheet title="Add a payment" onClose={onClose} footer={footer}>
       <div className="space-y-3">
-        <p aria-live="polite" aria-label="Amount" className="text-center text-[52px] font-black leading-none tracking-tight tabular-nums [font-stretch:112%]">
+        <p aria-live="polite" aria-label="Amount" className="text-center text-[52px] font-extrabold leading-none tracking-tight tabular-nums">
           ₹{(digits.split(".")[0] ? Number(digits.split(".")[0]) : 0).toLocaleString("en-IN")}
           {digits.includes(".") && `.${digits.split(".")[1]}`}
         </p>
@@ -171,7 +171,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
         ) : (
           <div className="grid grid-cols-3 gap-2">
             {PAD.map((k) => (
-              <button key={k} type="button" onClick={() => press(k)} aria-label={k === "back" ? "Delete a digit" : undefined} className="flex min-h-[46px] items-center justify-center rounded-xl bg-bf-s2 text-xl font-extrabold hover:bg-bf-line/60">
+              <button key={k} type="button" onClick={() => press(k)} aria-label={k === "back" ? "Delete a digit" : undefined} className="flex min-h-[46px] items-center justify-center rounded-2xl bg-bf-s2 text-xl font-extrabold hover:bg-bf-line/60">
                 {k === "back" ? <MoneyIcon name="erase" size={22} /> : k}
               </button>
             ))}
@@ -207,11 +207,11 @@ export function AddButton({ bar = false }: { bar?: boolean }) {
   return (
     <>
       {bar ? (
-        <button type="button" onClick={open} aria-label="Add payments" className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gold text-bf-ontag">
+        <button type="button" onClick={open} aria-label="Add payments" className="flex h-14 w-14 items-center justify-center rounded-full bg-gold text-bf-ontag">
           <MoneyIcon name="plus" size={26} />
         </button>
       ) : (
-        <button type="button" onClick={open} className="hidden min-h-[48px] items-center gap-2 rounded-xl bg-gold px-5 text-sm font-black text-bf-ontag hover:bg-gold/90 lg:inline-flex">
+        <button type="button" onClick={open} className="hidden min-h-[48px] items-center gap-2 rounded-full bg-gold px-5 text-[15px] font-bold text-bf-ontag hover:bg-gold/90 lg:inline-flex">
           <MoneyIcon name="plus" size={18} /> Add payments
         </button>
       )}

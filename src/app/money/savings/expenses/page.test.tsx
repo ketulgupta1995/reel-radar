@@ -18,11 +18,11 @@ it("lists what is kept for each", () => {
   seed(big("Trip", 60000, "2027-05", { kept: 10000, keptMonth: "2026-12", note: "Goa" }), big("Insurance", 24000, "2027-02", { yearly: true, kept: 24000, keptMonth: "2026-12" }), big("Tyres", 9000, "2026-11"));
   openPage(<BigExpensesPage />);
   expect(screen.getByText("₹93,000 in the next 12 months")).toBeTruthy();
-  expect(card("Kept").getByText("₹34,000")).toBeTruthy();
+  expect(screen.getByText("₹34,000")).toBeTruthy();
   const list = rows("Coming up");
   expect(list[0]).toContain("Was due in November");
-  expect(list[1]).toBe("InsuranceFebruary, every year. Ready₹24,000of ₹24,000EditPaid");
-  expect(list[2]).toBe("TripMay. ₹10,000 a monthGoa₹10,000of ₹60,000EditPaid");
+  expect(list[1]).toBe("InsuranceFebruary, every year₹24,000 of ₹24,000. ReadyEditPaid");
+  expect(list[2]).toBe("TripMayGoa₹10,000 of ₹60,000. Keep ₹10,000 a monthEditPaid");
 });
 
 it("marks one paid, adds next year's, and takes it back", () => {

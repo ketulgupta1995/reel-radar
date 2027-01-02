@@ -109,7 +109,7 @@ describe("the list", () => {
   it("has the open ones, the ones dealt with, and brings one back", () => {
     seedMoney({ values: [...PLAN, ...about(), val("tip:health", 1), val("tip:term", 3)], savings: money(50000) });
     openPage(<SuggestionsPage />);
-    expect(card("Worth doing").getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Build a safety fundLess than a month of spending is in the bankSee why"]);
+    expect(card("Worth doing").getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Build a safety fundLess than a month of spending is in the bank"]);
     expect(card("Dealt with").getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Get health insuranceDoneBring back", "Get term insuranceNot for meBring back"]);
     fireEvent.click(button("Bring back: Get health insurance"));
     expect(savedValue("tip:health")).toBeUndefined();

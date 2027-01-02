@@ -12,7 +12,7 @@
   The push's `act` becomes `?do=`.
   Auto-plan is the morning plan and the re-plan (missed blocks are placed again).
   **Habit times**: `LogItemDef.remindAt` (additive, set by `setLogRemind`, water included) reminds at that minute, whatever the lead, if `dueHabits()` finds the habit not done, not on a day off and its week's target not met; at-most habits never remind.
-  **Money's reminders** (`MoneyAsks {statements, balance, bills}`, Money › Settings, sent as `money` with the subscription; `lead` may then be null, and `stopPush()` keeps the subscription while the other app still needs it): at 9:00 local, statements on the 1st, the weekly check-in on Sundays, bills due tomorrow.
+  **Money's reminders** (`MoneyAsks {statements, balance, bills}`, Money › Settings, sent as `money` with the subscription; `lead` may then be null, and `stopPush()` keeps the subscription while the other app still needs it): at 9:00 local, the bank statement on the 1st and 15th, other accounts’ values (`balance`) on the 1st, bills due tomorrow.
   Their text never holds an amount or a name.
   Bills read `money-savings` and the month's doc once a day per device (`<date>:money-bills`).
   The server reads `planner-settings` each run and `planner-log` only when a habit's time has come.

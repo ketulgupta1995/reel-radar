@@ -33,31 +33,29 @@ describe("Now", () => {
     expect(pulls.map((r) => r.url.searchParams.get("keys"))).toEqual(["money-settings,money-savings,money-2026-12"]);
   });
 
-  it("shows everything you have, what this month has left, and the next check-in", () => {
+  it("shows what this month has left, everything you have, and when it was last updated", () => {
     seedMoney({
       values: [...PLAN, val("target", 1000000)],
       txns: [upi("2026-12-09", "Anand Kirana", 5000, { category: "groceries" }), upi("2026-12-10", "Cafe", 2000)],
       savings: { holdings: [SALARY_BANK, fund], snapshots: [inBank("2025-12", 50000), inBank("2026-12", 80000), held("2025-12", 100000), held("2026-12", 120000)], recurring: [net, sip] },
     });
     openPage(<NowPage />);
-    const all = card("Everything you have");
-    expect(all.getByTitle("₹2,00,000").textContent).toBe("₹2.0 L");
-    expect(all.getByText(/you saved/).textContent).toBe("Up ₹50,000 this year: ₹30,000 you saved and ₹20,000 it earned.");
-    expect(all.getByRole("img", { name: "20% of the way to ₹10 lakh" })).toBeTruthy();
-    expect(all.getByText(/^You’d get there in/).textContent).toMatch(/^You’d get there in \w+ 202\d if your salary rises 5% a year, or in \w+ 202\d if it never does\.$/);
-    expect(all.getByRole("link", { name: /^What if you save more/ }).getAttribute("href")).toBe("/money/what-if");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Thursday 24 December");
     const month = card("December");
     // 1,20,000 - 60,000 to save - 7,000 spent - the 1,000 bill to come. The SIP is savings.
     expect(month.getByText("₹52,000")).toBeTruthy();
-    expect(month.getByText("₹7,000")).toBeTruthy();
-    expect(month.getByText("of ₹60,000")).toBeTruthy();
-    expect(month.getByText("about ₹6,500 a day")).toBeTruthy();
-    expect(month.getByText("On track")).toBeTruthy();
-    expect(month.getByText(/you’ll save your/).textContent).toBe("Stay within that and you’ll save your ₹60,000 this month.");
+    expect(month.getByText("until 31 December")).toBeTruthy();
+    expect(month.getByText("₹6,500 a day")).toBeTruthy();
+    expect(month.getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Spent ₹7,000", "Bills to come ₹1,000"]);
+    expect(month.queryByRole("note")).toBeNull();
     expect(month.getByRole("link", { name: "How it’s worked out" }).getAttribute("href")).toBe("/money/worked");
-    const next = screen.getByRole("link", { name: /Next check-in on Sunday/ });
-    expect(next.getAttribute("href")).toBe("/money/check-in");
-    expect(next.textContent).toContain("1 number");
+    const all = card("You have");
+    expect(all.getByTitle("₹2,00,000").textContent).toBe("₹2 lakh");
+    expect(all.getByRole("link").getAttribute("href")).toBe("/money/savings");
+    expect(all.getByText(/in 12 months/).textContent).toBe("▲ Up ₹50,000 in 12 months");
+    const update = screen.getByRole("link", { name: /^Update your money/ });
+    expect(update.getAttribute("href")).toBe("/money/update");
+    expect(update.textContent).toContain("10 Dec");
   });
 
   it("goes by the bank when it has less than the plan", () => {
@@ -75,57 +73,23 @@ describe("Now", () => {
   });
 
   it("says when the month is over its plan, and what is still saved", () => {
-    const spend = (n: number) => [upi("2026-12-10", "Sofa shop", n, { category: "shopping" })];
     const say = (n: number, savings = {}) => {
-      seedMoney({ values: PLAN, txns: spend(n), savings });
+      seedMoney({ values: PLAN, txns: [upi("2026-12-10", "Sofa shop", n, { category: "shopping" })], savings });
       const { unmount } = openPage(<NowPage />);
       const text = screen.getByRole("region", { name: "December" }).textContent;
       unmount();
       return text;
     };
-    expect(say(70000)).toMatch(/Over.*Over by₹10,000.*That still saves about ₹50,000 of the ₹60,000 you wanted\./);
+    expect(say(70000)).toMatch(/Over by₹10,000.*That still saves about ₹50,000 of the ₹60,000 you wanted\./);
     expect(say(130000)).toContain("At this rate nothing is saved this month.");
-    expect(say(57000)).toContain("A bit fast");
+    expect(say(57000)).toContain("A bit fast for the 24th.");
     expect(say(0, { holdings: [bank([[TODAY, 400]])], recurring: [net] })).toMatch(/Over by₹600.*Your bank’s everyday money doesn’t cover what is still to pay\./);
   });
 
-  it("asks for a target, an amount to save and one for the family, and checks them", () => {
-    seedMoney({ values: VALUES, savings: { holdings: [SALARY_BANK], snapshots: [inBank("2026-12", 80000)] } });
-    openPage(<NowPage />);
-    fireEvent.click(button("Set a target"));
-    const all = card("Everything you have");
-    fireEvent.click(all.getByRole("button", { name: "Save" }));
-    expect(all.getAllByText("Type an amount, like 60,000.")).toHaveLength(2);
-    fireEvent.change(all.getByLabelText("Total to reach"), { target: { value: "1,00,00,000" } });
-    expect(all.getByText("₹1 crore")).toBeTruthy();
-    fireEvent.change(all.getByLabelText("Save each month"), { target: { value: "60,000" } });
-    const home = all.getByLabelText("Of the rest, for the family each month");
-    fireEvent.change(home, { target: { value: "some" } });
-    fireEvent.click(all.getByRole("button", { name: "Save" }));
-    expect(all.getByText("Type an amount, or leave it blank.")).toBeTruthy();
-    expect(savedValue("target")).toBeUndefined();
-    fireEvent.change(home, { target: { value: "40,000" } });
-    fireEvent.click(all.getByRole("button", { name: "Save" }));
-    expect(["target", "goal", "budget:home"].map(savedValue)).toEqual([10000000, 60000, 40000]);
-    expect(card("Everything you have").getByText("₹1 crore")).toBeTruthy();
-  });
-
-  it("says when the target is reached, or too far away", () => {
-    const now = (target: number, goal: number) => {
-      seedMoney({ values: [...VALUES, val("target", target), val("goal", goal)], savings: { holdings: [SALARY_BANK], snapshots: [inBank("2026-12", 80000)] } });
-      const { unmount } = openPage(<NowPage />);
-      const text = screen.getByRole("region", { name: "Everything you have" }).textContent;
-      unmount();
-      return text;
-    };
-    expect(now(50000, 1000)).toContain("You reached your target. Set a new one");
-    expect(now(9000000000, 1)).toContain("At this pace it’s more than 60 years away.");
-  });
-
-  it("says when it all went down, money was taken out or prices fell", () => {
+  it("says when it all went down, and since when", () => {
     seedMoney({ savings: { holdings: [SALARY_BANK, fund], snapshots: [inBank("2026-08", 90000), inBank("2026-12", 80000), held("2026-08", 100000), held("2026-12", 95000)] } });
     openPage(<NowPage />);
-    expect(card("Everything you have").getByText(/you took out/).textContent).toBe("Down ₹15,000 since August: ₹10,000 you took out and ₹5,000 lost to falling prices.");
+    expect(card("You have").getByText(/since August/).textContent).toBe("▼ Down ₹15,000 since August");
   });
 
   it("asks for a balance when none was typed", () => {
@@ -149,41 +113,26 @@ describe("Now", () => {
     openPage(<NowPage />);
     expect(screen.getByRole("link", { name: "Pick the account you spend from" }).getAttribute("href")).toBe("/money/balance");
     expect(screen.getByRole("link", { name: "Add what you have" }).getAttribute("href")).toBe("/money/savings");
-    expect(screen.queryByRole("link", { name: /check-in/ })).toBeNull();
   });
 
-  it("lists the most urgent things worth doing, each with its page", () => {
-    const about = (health: number) => [val("about:spouse", 1), val("about:parents", 2), val("about:siblings", 0), val("about:children", 0), val("about:health", health), val("about:term", 0)];
-    const savings = { holdings: [bank([[TODAY, 700000]], { bank: "City Bank" })], snapshots: [inBank("2026-12", 700000)] };
-    seedMoney({ values: [...VALUES, val("limit:total", 150000), ...about(0)], savings });
+  it("lists the most urgent suggestions, each with its page", () => {
+    const about = [val("about:spouse", 1), val("about:parents", 2), val("about:siblings", 0), val("about:children", 0), val("about:health", 0), val("about:term", 0)];
+    seedMoney({ values: [...VALUES, val("limit:total", 150000), ...about], savings: { holdings: [bank([[TODAY, 700000]], { bank: "City Bank" })], snapshots: [inBank("2026-12", 700000)] } });
     openPage(<NowPage />);
-    const todo = card("Worth doing");
+    const todo = card("Suggestions");
     expect(todo.getAllByRole("listitem").map((x) => x.textContent)).toEqual([
-      "Get health insuranceNo cover for a family of fourSee why",
-      "Get term insuranceThree people depend on your paySee why",
-      "Build a safety fundAbout 4 months of spending is in the bankSee why",
+      "Get health insuranceNo cover for a family of four",
+      "Get term insuranceThree people depend on your pay",
+      "Build a safety fundAbout 4 months of spending is in the bank",
     ]);
-    expect(todo.getByRole("link", { name: "All 4" }).getAttribute("href")).toBe("/money/suggestions");
-    expect(todo.getByRole("link", { name: "See why: Get health insurance" }).getAttribute("href")).toBe("/money/suggestions/health");
+    expect(todo.getByRole("link", { name: "See all" }).getAttribute("href")).toBe("/money/suggestions");
+    expect(todo.getByRole("link", { name: "Get health insurance" }).getAttribute("href")).toBe("/money/suggestions/health");
   });
 
   it("starts with the questions about your family", () => {
     seedMoney();
     openPage(<NowPage />);
-    expect(card("Worth doing").getByRole("link", { name: "Answer: Answer a few quick questions" }).getAttribute("href")).toBe("/money/suggestions/about");
-  });
-
-  it("says when a check-in is waiting, for the week or the whole month", () => {
-    const line = (today: string, typed: string, snapshots: ReturnType<typeof held>[]) => {
-      seedMoney({ today, savings: { holdings: [bank([[typed, 80000]]), fund], snapshots } });
-      const { unmount } = openPage(<NowPage />);
-      const text = screen.getAllByRole("link").find((a) => a.getAttribute("href") === "/money/check-in" && a.textContent !== "Check in")!.textContent;
-      unmount();
-      return text;
-    };
-    expect(line("2026-12-24", "2026-12-15", [held("2026-12", 1000)])).toBe("Your check-in is waitingSince 20 December1 number");
-    expect(line("2026-12-20", "2026-12-15", [held("2026-12", 1000)])).toBe("Today’s check-in1 number".replace("in1", "inSince 20 December1"));
-    expect(line("2026-12-24", "2026-12-15", [held("2026-11", 1000)])).toBe("Your December check-in is waitingEvery account, about 3 minutes2 numbers");
+    expect(card("Suggestions").getByRole("link", { name: "Answer a few quick questions" }).getAttribute("href")).toBe("/money/suggestions/about");
   });
 
   it("hides and shows amounts from its own button, and remembers it", () => {
@@ -218,7 +167,7 @@ describe("the first time", () => {
     fireEvent.click(button("Open Money"));
     expect(savedSavings().holdings).toMatchObject([{ name: "City Bank", spend: "bank" }]);
     expect([savedValue("setup:money"), savedValue("income"), savedValue("salaryDay"), savedValue("salary:2026-12")]).toEqual([1, 90000, 5, 90000]);
-    expect(screen.getByRole("heading", { name: "Now" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Thursday 24 December" })).toBeTruthy();
   });
 
   it("carries on from what is already here: a backup, the same account, and what is kept", async () => {

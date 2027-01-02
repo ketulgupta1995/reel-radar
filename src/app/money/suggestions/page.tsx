@@ -20,7 +20,7 @@ export default function SuggestionsPage() {
       <Card label="Worth doing">{open.length ? <TipRows data={data} /> : <Muted>Nothing to do right now. This looks again whenever your numbers change.</Muted>}</Card>
       {answered.length > 0 && (
         <Card title="Dealt with">
-          <Rows>{answered.map(({ tip, answer }) => <Row key={tip.id} icon={TIP_ICON[tip.id].icon} title={sayTip(tip).title} sub={SAID[answer]} action={<Btn label={`Bring back: ${sayTip(tip).title}`} onClick={() => { answerTip(tip.id, null); reload(); }}>Bring back</Btn>} />)}</Rows>
+          <Rows>{answered.map(({ tip, answer }) => <Row key={tip.id} icon={TIP_ICON[tip.id]} title={sayTip(tip).title} sub={SAID[answer]} action={<Btn label={`Bring back: ${sayTip(tip).title}`} onClick={() => { answerTip(tip.id, null); reload(); }}>Bring back</Btn>} />)}</Rows>
         </Card>
       )}
       {aboutYou(data) && <Btn wide href="/money/suggestions/about">Change what you told the app</Btn>}

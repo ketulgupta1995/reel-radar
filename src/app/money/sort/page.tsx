@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { categoryOf, fileUnder, isImported, normalizeName, payeeVaries, reviewQueue, unsort, type CategoryId, type ReviewItem } from "@/lib/money/money";
 import { MoneyIcon } from "../MoneyIcon";
-import { Btn, Muted } from "../ui";
+import { Btn, IconTile, Muted } from "../ui";
 import { useMoney } from "../useMoney";
 import { clock, day, dayMonth, inr, listed, nearDay, rs } from "../format";
 import { categoryName } from "../words";
@@ -42,15 +42,15 @@ export default function SortPage() {
       <button type="button" onClick={() => { unsort(last.item); busy.current = ""; setDone(done.slice(0, -1)); reload(); }} className="min-h-[44px] shrink-0 px-2 font-bold text-gold hover:underline">Undo</button>
     </p>
   );
-  const close = <button type="button" onClick={leave} aria-label="Close sorting" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-bf-s2 hover:text-gold"><MoneyIcon name="close" size={18} /></button>;
+  const close = <button type="button" onClick={leave} aria-label="Close sorting" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bf-s2 hover:text-gold"><MoneyIcon name="close" size={18} /></button>;
   const frame = "mx-auto flex min-h-dvh max-w-[560px] flex-col gap-4 px-4 pt-5 lg:pt-12";
 
   if (!item)
     return (
       <main className={`${frame} pb-10`}>
         <div>{close}</div>
-        <h1 className="text-[34px] font-black leading-tight tracking-tight [font-stretch:112%]">{items.length ? "That’s all for now" : "All sorted"}</h1>
-        <Muted>{items.length ? `You skipped ${items.length}. They stay under Catch up until you’re ready.` : "Your category totals are complete."}</Muted>
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-tight">{items.length ? "That’s all for now" : "All sorted"}</h1>
+        <Muted>{items.length ? `You skipped ${items.length}. They stay under Update until you’re ready.` : "Your category totals are complete."}</Muted>
         {undo}
         <Btn look="main" wide onClick={leave}>Done</Btn>
         {items.length > 0 && <Btn wide onClick={() => setSkipped([])}>Show the skipped ones</Btn>}
@@ -73,7 +73,7 @@ export default function SortPage() {
       {undo}
       <div>
         <p className="text-[15px] text-bf-muted">{item.one ? "What did you buy from" : "What do you buy from"}</p>
-        <h1 className="break-words text-[34px] font-black leading-[1.1] tracking-tight [font-stretch:112%]">{item.payee}?</h1>
+        <h1 className="break-words text-[30px] font-extrabold leading-[1.1] tracking-tight">{item.payee}?</h1>
         <p className="mt-2.5 text-[15px] text-bf-muted">
           <b className="text-bf-ink">{item.one ? rs(item.total) : `${item.txns.length} payment${item.txns.length === 1 ? "" : "s"}, ${rs(item.total)}`}</b>{" "}
           {dates[0] === dates.at(-1) ? `on ${day(dates[0])}` : `since ${dayMonth(dates[0])}`}{item.one && item.txns[0].time ? `, ${clock(item.txns[0].time)}` : ""}
@@ -83,8 +83,8 @@ export default function SortPage() {
         {TILES.map((id) => {
           const likely = item.choices.includes(id);
           return (
-            <button key={id} type="button" onClick={answer(id)} aria-label={categoryOf(id).label} className={`flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-2xl border-2 bg-bf-s1 text-sm font-bold hover:border-gold ${likely ? "border-gold text-gold" : "border-transparent"}`}>
-              <MoneyIcon name={id} size={22} />
+            <button key={id} type="button" onClick={answer(id)} aria-label={categoryOf(id).label} className={`flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[18px] border-2 bg-bf-s1 text-sm font-bold hover:border-gold ${likely ? "border-gold text-gold" : "border-transparent"}`}>
+              <IconTile name={id} />
               <span className="text-bf-ink">{categoryName(id)}</span>
             </button>
           );
@@ -96,7 +96,7 @@ export default function SortPage() {
       </div>
       <Muted>{guess}{item.one ? "Only this payment is filed, because it varies." : item.txns.length === 1 ? "One tap files it, and every later payment." : `One tap files all ${item.txns.length}, and every later payment.`}</Muted>
       {!item.one && (
-        <section aria-label="To jog your memory" className="space-y-2 rounded-2xl bg-bf-s1 p-4">
+        <section aria-label="To jog your memory" className="space-y-2 rounded-[22px] bg-bf-s1 p-[18px]">
           <p className="text-[13px] text-bf-muted">To jog your memory{more > recent.length ? `, the last ${recent.length}` : ""}</p>
           <ul className="space-y-1.5 text-sm">
             {recent.map((t) => <li key={t.id} className="flex justify-between gap-3"><span className="min-w-0 break-words">{nearDay(t.date, data.today)}{t.time && `, ${clock(t.time)}`}{t.note && `, ${t.note}`}</span><b className="tabular-nums">{inr(t.amount)}</b></li>)}

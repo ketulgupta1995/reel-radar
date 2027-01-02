@@ -90,7 +90,7 @@ function List({ title, data, txns, action, onMove }: { title: string; data: Mone
   if (!txns.length) return null;
   return (
     <section aria-label={title}>
-      <button type="button" aria-expanded={most > 0} onClick={() => setMost(most ? 0 : STEP)} className="flex min-h-[44px] w-full items-center justify-between text-[15px] font-extrabold hover:text-gold">
+      <button type="button" aria-expanded={most > 0} onClick={() => setMost(most ? 0 : STEP)} className="flex min-h-[44px] w-full items-center justify-between text-[15px] font-bold hover:text-gold">
         {title} ({txns.length})<MoneyIcon name="next" size={16} className={most ? "-rotate-90" : "rotate-90"} />
       </button>
       {most > 0 && <Rows>{txns.slice(0, most).map((t) => <Row key={t.id} icon={iconOf(t)} title={titleOf(t)} sub={about(t, data.settings, dayYear(t.date))} value={amountOf(t)} action={<Btn label={`${action} ${titleOf(t)}, ${dayYear(t.date)}`} onClick={() => onMove(t)}>{action}</Btn>} />)}</Rows>}

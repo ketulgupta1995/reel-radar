@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { sameDayPayments, statementGaps, unrecorded, spendAccount, balanceOf, type MoneyData } from "@/lib/money/moneyNow";
-import { explainMissing } from "@/lib/money/moneyActions";
+import { gaps, sameDayPayments, statementGaps, unrecorded, spendAccount, balanceOf, type MoneyData } from "@/lib/money/moneyNow";
+import { explainMissing, placeMissing } from "@/lib/money/moneyActions";
 import { updateTxn } from "@/lib/money/money";
 import { removeBalance, saveHolding, setSpendAccount } from "@/lib/money/savings";
 import { AddPayment } from "../AddPayment";
 import { BalanceBox } from "../BalanceBox";
 import { MoneyShell } from "../shared";
-import { Btn, Card, Field, Muted, Rows, Segments, SelectField, Switch, Tile } from "../ui";
+import { Big, Btn, Card, Chips, Field, Kicker, Muted, Row, Rows, Segments, SelectField, Switch } from "../ui";
 import { useMoney } from "../useMoney";
-import { day, moment, monthName, rs } from "../format";
+import { day, moment, rs } from "../format";
 import { APP, titleOf } from "../words";
 
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString("en-CA");
+
+type Place = "home" | "me" | "saved" | "cash" | "unknown";
+const PLACES: { id: Place; label: string }[] = [{ id: "home", label: "Family" }, { id: "me", label: "Me" }, { id: "saved", label: "Moved to savings" }, { id: "cash", label: "I took out cash" }, { id: "unknown", label: "Leave it as unknown" }];
 
 // Type what the bank (or cash) really holds, and deal with what doesn't add up.
 export default function BalancePage() {
@@ -36,21 +39,29 @@ export default function BalancePage() {
     setDone(words);
     reload();
   };
+  const placeable = (gaps(data).at(-1)?.missing ?? 0) > 0;
+  const place = (to: Place) => {
+    const amount = rs(off!.missing);
+    if (to === "cash") { explainMissing("cash"); return changed(`${amount} is now cash you took out.`); }
+    if (to === "unknown") { explainMissing("unknown"); return changed(`${amount} counts as unknown spending. If an import finds it later, this shrinks by itself.`); }
+    placeMissing(to);
+    changed(to === "saved" ? `${amount} is now money moved to savings, so it isn’t spent.` : `${amount} now counts as spent ${to === "home" ? "for the family" : "on you"}.`);
+  };
   const at = off ? { date: dateOf(off.to), time: new Date(off.to).toTimeString().slice(0, 5) } : null;
 
   return (
-    <MoneyShell active="accounts" wide={false} title={kind === "cash" ? "Cash" : (account?.name ?? "Your bank account")} back={{ href: "/money/accounts", label: "Accounts" }}>
+    <MoneyShell active="accounts" wide={false} title={kind === "cash" ? "Cash" : "Bank balance"} kicker={kind === "bank" ? account?.name : undefined} back={{ href: "/money/accounts", label: "Accounts" }}>
       <Segments label="Account" value={kind} onChange={(k) => { setKind(k); setDone(""); }} options={[{ id: "bank", label: "Bank" }, { id: "cash", label: "Cash" }]} />
       {kind === "bank" && !account ? (
         <PickAccount data={data} onPicked={reload} />
       ) : (
         <Card label="Balance now">
-          {now && <Muted>From what’s recorded, it should be about {rs(now.value)}.</Muted>}
+          {now && <div><Kicker>It should be about</Kicker><Big>{rs(now.value)}</Big></div>}
           <BalanceBox
             key={kind}
             kind={kind}
-            label={kind === "bank" ? "What does your bank app say now?" : "How much cash do you have?"}
-            note={kind === "bank" ? "Counts everything up to this moment, so later imports of older payments won’t change it." : "Cash you spend after this comes off it. Cash you take out goes on it."}
+            label={kind === "bank" ? "What does your bank app show now?" : "How much cash do you have?"}
+            note={kind === "bank" ? `${account?.everyday === undefined ? "The whole balance" : "Include the sweep-in FD"}, as your bank app shows it. Later imports of older payments won’t change it.` : "Cash you spend after this comes off it. Cash you take out goes on it."}
             button="Save balance"
             onSaved={() => changed("Saved.")}
           />
@@ -59,19 +70,12 @@ export default function BalancePage() {
       )}
 
       {off && off.missing > 0 && (
-        <Card title="Doesn’t match" right={<span className="text-sm text-bf-muted">since {day(dateOf(off.from))}</span>}>
-          <div className="grid grid-cols-2 gap-2">
-            <Tile label="Should be" value={rs(off.should)} />
-            <Tile label="Really is" value={rs(off.really)} />
-          </div>
-          <div>
-            <b className="text-bf-late">{rs(off.missing)} left without a record</b>
-            <Muted>Until you find it, {monthName(at!.date.slice(0, 7))}’s spending is too low.{likely(data)}</Muted>
-          </div>
-          <Btn look="main" wide href="/money/import">Import a statement</Btn>
-          <Btn wide onClick={() => { explainMissing("cash"); changed(`${rs(off.missing)} is now cash you took out.`); }}>I took out cash</Btn>
+        <Card title={`${rs(off.missing)} isn’t recorded`}>
+          <Muted>Since {day(dateOf(off.from))} it left the bank without a payment here: {rs(off.should)} should be there, and {rs(off.really)} is.{likely(data)}</Muted>
+          <Btn look="main" wide href="/money/import">Import a statement to find it</Btn>
+          <p className="text-[15px] font-bold">Or say where it went. A guess is fine.</p>
+          <Chips label="Where did it go?" value={undefined} onChange={place} options={PLACES.filter((p) => placeable || (p.id !== "home" && p.id !== "me" && p.id !== "saved"))} />
           <Btn wide onClick={() => setAdding(true)}>It was one payment I’ll add</Btn>
-          <Btn wide onClick={() => { explainMissing("unknown"); changed(`${rs(off.missing)} counts as unknown spending. If an import finds it later, this shrinks by itself.`); }}>Leave it as “unknown spending”</Btn>
         </Card>
       )}
       {off && sameDay!.txns.length > 0 && (
@@ -83,12 +87,8 @@ export default function BalancePage() {
         </Card>
       )}
       {off && off.missing < 0 && (
-        <Card title="More than expected" right={<span className="text-sm text-bf-muted">since {day(dateOf(off.from))}</span>}>
-          <div className="grid grid-cols-2 gap-2">
-            <Tile label="Should be" value={rs(off.should)} />
-            <Tile label="Really is" value={rs(off.really)} />
-          </div>
-          <Muted>{rs(-off.missing)} came in without a record: a refund, interest, or money someone sent you. The number on Now already includes it.</Muted>
+        <Card title={`${rs(-off.missing)} more than expected`}>
+          <Muted>Since {day(dateOf(off.from))} it came in without a record: a refund, interest, or money someone sent you. {rs(off.should)} should be there, and {rs(off.really)} is. The number on Now already includes it.</Muted>
           <Btn look="main" wide onClick={() => setAdding(true)}>Add it as income</Btn>
           <Btn wide href="/money/import">Import a statement</Btn>
         </Card>
@@ -98,13 +98,7 @@ export default function BalancePage() {
         <Card title="Balances you’ve typed">
           <Rows>
             {[...account.balances].reverse().slice(0, 12).map((b) => (
-              <li key={b.at} className="flex items-center justify-between gap-3 py-1.5 text-[15px]">
-                <span className="text-bf-muted">{moment(b.at, data.today).replace(/^on /, "").replace(/^./, (c) => c.toUpperCase())}</span>
-                <span className="flex items-center gap-1">
-                  <b className="tabular-nums">{rs(b.value)}</b>
-                  <button type="button" onClick={() => { removeBalance(account.id, b.at); changed("Taken back."); }} aria-label={`Take back the balance typed ${moment(b.at, data.today)}`} className="min-h-[44px] px-2 text-sm font-bold text-bf-muted hover:text-bf-late">Undo</button>
-                </span>
-              </li>
+              <Row key={b.at} icon="clock" title={rs(b.value)} sub={`Typed ${moment(b.at, data.today)}`} action={<Btn label={`Take back the balance typed ${moment(b.at, data.today)}`} onClick={() => { removeBalance(account.id, b.at); changed("Taken back."); }}>Undo</Btn>} />
             ))}
           </Rows>
         </Card>

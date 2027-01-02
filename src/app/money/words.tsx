@@ -2,10 +2,10 @@
 import type { ReactNode } from "react";
 import { CATEGORIES, ME, isImported, isTheirs, peopleOf, unnamed, type CategoryId, type MoneySettings, type Person, type Txn } from "@/lib/money/money";
 import { FAMILY, whoOf } from "@/lib/money/moneyPlan";
-import { spendAccount, type MoneyData } from "@/lib/money/moneyNow";
+import { balanceOf, sources, spendAccount, type MoneyData } from "@/lib/money/moneyNow";
 import { MoneyIcon, type MoneyIconName } from "./MoneyIcon";
 import { Chips, Row, type Tone } from "./ui";
-import { clock, inr } from "./format";
+import { clock, dayMonth, inr, listed, moment } from "./format";
 
 const SHORT: Partial<Record<CategoryId, string>> = { food: "Food", entertainment: "Fun", family: "Money sent", personal: "Personal", bills: "Bills" };
 export const categoryName = (id: CategoryId) => SHORT[id] ?? CATEGORIES.find((c) => c.id === id)?.label.split(" ")[0] ?? "Other";
@@ -23,6 +23,17 @@ export const forSheet = (settings: MoneySettings) => (t: Txn) => {
 export const titleOf = (t: Txn) => (!isImported(t) && !t.unknown && unnamed(t) ? t.note || categoryName(t.category) : t.payee);
 export const APP = { gpay: "Google Pay", paytm: "Paytm", icici: "ICICI Bank" } as const;
 export const howPaid = (t: Txn) => (t.source === "cash" ? "cash" : t.source === "manual" ? "bank account" : APP[t.source]);
+
+// Your own statements, and how far each reaches. On ICICI's is everything the apps paid, so an app that is no further isn't here.
+export const statements = (data: MoneyData) => sources(data);
+// "Statement is up to 10 January", else when the balance was typed.
+export function reach(data: MoneyData): string {
+  const list = statements(data);
+  if (list.length === 1) return `Statement is up to ${dayMonth(list[0].upTo)}`;
+  if (list.length) return listed(list.map((s, i) => `${APP[s.app]} ${i ? "" : "is up "}to ${dayMonth(s.upTo)}`));
+  const bank = balanceOf(data, "bank");
+  return bank ? `Balance typed ${moment(bank.at, data.today)}` : "Import a statement or type your balance";
+}
 
 // The "Paid with" choices. Cash is offered once it has been counted (Accounts > Cash); before that it has nothing to come off.
 export const paidWith = (data: MoneyData): { id: Txn["source"]; label: string }[] => [
@@ -66,7 +77,7 @@ export const WhoFor = ({ people, value, onChange, all }: { people: Person[]; val
 export function CategoryTiles({ value, onChange, all, onMore }: { value: CategoryId; onChange: (c: CategoryId) => void; all: boolean; onMore: () => void }) {
   const first: CategoryId[] = ["groceries", "bills", "shopping", "education", "food", "health", "transport"];
   const shown = all ? CATEGORIES.map((c) => c.id) : first.includes(value) ? first : [value, ...first.slice(0, 6)];
-  const look = (on: boolean) => `flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-bold ${on ? "bg-bf-ink text-bf-bg" : "bg-bf-s2 text-bf-ink hover:text-gold"}`;
+  const look = (on: boolean) => `flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-xs font-bold ${on ? "bg-gold text-bf-ontag" : "bg-bf-s2 text-bf-ink hover:text-gold"}`;
   return (
     <div role="group" aria-label="Category" className="grid grid-cols-4 gap-2">
       {shown.map((id) => (

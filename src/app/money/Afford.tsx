@@ -40,15 +40,15 @@ export function Afford({ data, amount, name, onChange, onSaved, onClose }: { dat
       footer={<div className="grid grid-cols-2 gap-2.5"><Btn onClick={onChange}>I bought it</Btn><Btn look="main" onClick={onClose}>Done</Btn></div>}
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-bf-s2 p-3 pl-4">
-          <div className="min-w-0"><div className="truncate text-[13px] text-bf-muted">{name || "This costs"}</div><div className="text-2xl font-black tracking-tight tabular-nums [font-stretch:112%]">{rs(amount)}</div></div>
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-bf-s2 p-3 pl-4">
+          <div className="min-w-0"><div className="truncate text-[13px] text-bf-muted">{name || "This costs"}</div><div className="text-2xl font-extrabold tracking-tight tabular-nums">{rs(amount)}</div></div>
           <Btn look="raised" onClick={onChange}>Change</Btn>
         </div>
         <div role="status">
-          <p className={`text-[34px] font-black leading-tight tracking-tight [font-stretch:112%] ${!a.plan && !a.bank ? "" : a.fits ? "text-emerald-300" : "text-bf-late"}`}>{!a.plan && !a.bank ? "Can’t say yet" : a.fits ? "Yes, you can" : "Not this month"}</p>
+          <p className={`text-[30px] font-extrabold leading-tight tracking-tight ${!a.plan && !a.bank ? "" : a.fits ? "text-emerald-300" : "text-bf-late"}`}>{!a.plan && !a.bank ? "Can’t say yet" : a.fits ? "Yes, you can" : "Not this month"}</p>
           <p className="mt-1 text-[15px] text-bf-muted">{why}</p>
         </div>
-        <ul className="divide-y divide-bf-line/60">
+        <ul className="rounded-[22px] bg-bf-s2 px-3.5 py-1">
           {a.plan && <Line icon="target" title="This month’s plan" sub={a.plan.after + amount >= 0 ? `${rs(a.plan.after + amount)} left before this` : "Used up already"} after={a.plan.after} bad="over" />}
           {a.bank && <Line icon="bank" title="Your bank" sub="After bills and big expenses" after={a.bank.after} bad="short" />}
         </ul>
@@ -58,20 +58,20 @@ export function Afford({ data, amount, name, onChange, onSaved, onClose }: { dat
           <section aria-label="Better ways" className="space-y-2.5">
             <h3 className="text-[17px] font-extrabold">Better ways</h3>
             {a.later && (
-              <div className="flex items-center gap-3 rounded-xl bg-bf-s2 p-3.5">
-                <span className="text-gold"><MoneyIcon name="calendar" /></span>
+              <div className="flex items-center gap-3 rounded-2xl bg-bf-s2 p-3.5">
+                <IconTile name="calendar" />
                 <div className="text-[15px]"><b>Buy it after {dayMonth(a.later.date)}</b><div className="text-[13px] text-bf-muted">Leaves about {rs(a.later.left)} after bills and usual spending</div></div>
               </div>
             )}
             {a.save && !saving && (
-              <button type="button" onClick={() => setSaving(true)} className="flex w-full items-center gap-3 rounded-xl bg-bf-s2 p-3.5 text-left hover:bg-bf-line/60">
-                <span className="text-emerald-300"><MoneyIcon name="target" /></span>
+              <button type="button" onClick={() => setSaving(true)} className="flex w-full items-center gap-3 rounded-2xl bg-bf-s2 p-3.5 text-left hover:bg-bf-line/60">
+                <IconTile name="target" paint="violet" />
                 <span className="flex-1 text-[15px]"><b>Save up for it</b><span className="block text-[13px] text-bf-muted">{rs(a.save.each)} from {COUNT[a.save.months] ?? `${a.save.months} salaries`}, ready in {monthName(a.save.due)}</span></span>
                 <MoneyIcon name="next" size={18} className="text-bf-muted" />
               </button>
             )}
             {a.save && saving && (
-              <form className="space-y-3 rounded-xl bg-bf-s2 p-3.5" onSubmit={(e) => { e.preventDefault(); if (what.trim()) keep(); }}>
+              <form className="space-y-3 rounded-2xl bg-bf-s2 p-3.5" onSubmit={(e) => { e.preventDefault(); if (what.trim()) keep(); }}>
                 <Field label="What are you saving for?" autoFocus maxLength={MAX_NAME} value={what} onChange={setWhat} />
                 <Muted>It joins your big expenses: {rs(a.save.each)} is set aside from each salary until {monthName(a.save.due)}.</Muted>
                 <Btn look="main" wide type="submit" disabled={!what.trim()}>Keep {rs(a.save.each)} a month</Btn>

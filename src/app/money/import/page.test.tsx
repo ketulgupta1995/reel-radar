@@ -58,7 +58,7 @@ describe("a statement", () => {
     upload(gpayPdf([row("12", "Ramesh Kumar", "103", "500")]));
     await save(1);
     await ended();
-    expect(screen.getByRole("link", { name: /1 payee to sort/ }).getAttribute("href")).toBe("/money/sort");
+    expect(screen.getByRole("link", { name: /^1 name without a category/ }).getAttribute("href")).toBe("/money/sort");
   });
 
   it("asks whether a payment is the one you typed", async () => {
@@ -125,7 +125,7 @@ describe("whose it is", () => {
     expect(card("Every payment").getAllByRole("listitem")).toHaveLength(9);
     fireEvent.click(button("Only the biggest"));
     fireEvent.click(button("Close and forget it"));
-    await waitFor(() => expect(title()).toBe("Import"));
+    await waitFor(() => expect(title()).toBe("Import a statement"));
     expect(screen.queryByText("Alpha Store")).toBeNull();
     nothingKept();
     expect(fetch.mock.calls.length).toBe(calls);
@@ -139,7 +139,7 @@ describe("whose it is", () => {
     upload(pdfOf());
     await waitFor(() => expect(title()).toBe("Someone else’s statement"));
     fireEvent.click(button("‹ Import"));
-    await waitFor(() => expect(title()).toBe("Import"));
+    await waitFor(() => expect(title()).toBe("Import a statement"));
     nothingKept();
   });
 
@@ -164,7 +164,7 @@ describe("whose it is", () => {
     fireEvent.click(within(c).getByRole("button", { name: "Just look at it" }));
     await waitFor(() => expect(title()).toBe("Meera’s statement"));
     fireEvent.click(button("Close and forget it"));
-    await waitFor(() => expect(title()).toBe("Import"));
+    await waitFor(() => expect(title()).toBe("Import a statement"));
     nothingKept();
   });
 
@@ -176,7 +176,7 @@ describe("whose it is", () => {
     fireEvent.click(within(c).getByRole("button", { name: "It’s mine, import it" }));
     expect(await screen.findByRole("region", { name: "What this statement brings" })).toBeTruthy();
     fireEvent.click(button("Cancel"));
-    await waitFor(() => expect(title()).toBe("Import"));
+    await waitFor(() => expect(title()).toBe("Import a statement"));
   });
 
   it("takes payments imported before under someone else's name as yours", async () => {
@@ -204,7 +204,7 @@ describe("when something is wrong", () => {
     fireEvent.click(button("Go on anyway"));
     expect(await screen.findByRole("region", { name: "What this statement brings" })).toBeTruthy();
     fireEvent.click(button("‹ Import"));
-    await waitFor(() => expect(title()).toBe("Import"));
+    await waitFor(() => expect(title()).toBe("Import a statement"));
   });
 
   it("explains a file it can't read, and goes on to the next one", async () => {

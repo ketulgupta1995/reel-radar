@@ -13,7 +13,7 @@ import { useLaptop, useMoney } from "../useMoney";
 import { formatAmount, parseAmount } from "../savings/amount";
 import { listed, monthYear, rs, worded } from "../format";
 
-const BACK = { href: "/money", label: "Now" };
+const BACK = { href: "/money/savings", label: "Money" };
 const FAR = 720; // how far the sums look, in months
 const months = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
 const span = (n: number) => [n >= 12 && `${Math.floor(n / 12)} year${n < 24 ? "" : "s"}`, n % 12 > 0 && months(n % 12)].filter(Boolean).join(" ");
@@ -21,11 +21,11 @@ const span = (n: number) => [n >= 12 && `${Math.floor(n / 12)} year${n < 24 ? ""
 // Try saving more, a raise, a big purchase or months without pay against the target. Nothing is saved until "Make this my plan".
 export default function WhatIfPage() {
   const { data, reload } = useMoney();
-  if (!data) return <MoneyShell active="now" />;
+  if (!data) return <MoneyShell active="future" />;
   const target = valueOf(data.settings, "target");
   return (
-    <MoneyShell active="now" title="What if" kicker="Nothing changes until you say so" back={BACK}>
-      {target && valueOf(data.settings, "goal") ? <Trying data={data} target={target} reload={reload} /> : <Card label="No target yet"><Muted>Set a total to reach and an amount to save each month first. Then you can try changes to it here.</Muted><Btn look="main" href="/money">Set a target</Btn></Card>}
+    <MoneyShell active="future" title="Your target" kicker="Nothing changes until you say so" back={BACK}>
+      {target && valueOf(data.settings, "goal") ? <Trying data={data} target={target} reload={reload} /> : <Card label="No target yet"><Muted>Set a total to reach and an amount to save each month first. Then you can try changes to it here.</Muted><Btn look="main" wide href="/money/plan">Set a target</Btn></Card>}
     </MoneyShell>
   );
 }
@@ -67,11 +67,11 @@ function Trying({ data, target, reload }: { data: MoneyData; target: number; rel
   const result = (
     <Card label="The result">
       <Kicker>You’d reach {worded(target)} in</Kicker>
-      <Big>{when(then)}</Big>
+      <Big tone="gold">{when(then)}</Big>
       <p role="status" className={`text-[15px] font-bold ${diff !== null && diff <= 0 ? "text-emerald-300" : "text-bf-late"}`}>{then === null ? "This doesn’t reach your target within 60 years." : diff === null ? "Your plan today doesn’t get there within 60 years." : diff === 0 ? "The same month as your plan." : `${span(Math.abs(diff))} ${diff > 0 ? "later" : "sooner"} than your plan`}</p>
       <Line label="Your plan today" value={when(now)}><Bar value={now ?? FAR} max={most} color={COLORS.grey} label={`Your plan today: ${when(now)}`} /></Line>
       <Line label="With these changes" value={when(then)}><Bar value={then ?? FAR} max={most} label={`With these changes: ${when(then)}`} /></Line>
-      <div className="rounded-xl bg-bf-s2 p-3"><Line label="If your salary never rises" value={when(flat)} /></div>
+      <div className="rounded-2xl bg-bf-s2 p-3"><Line label="If your salary never rises" value={when(flat)} /></div>
       <Muted>{worded(target)} in today’s prices. Big expenses are already taken off.</Muted>
     </Card>
   );
@@ -176,7 +176,7 @@ function Step({ label, note, value, by, max = 1e9, unit, onChange, children }: {
     const n = v.trim() ? parseAmount(v.replace("%", "")) : 0;
     if (n !== null && n <= max) onChange(unit === " months" ? Math.floor(n) : n);
   };
-  const press = (n: number, sign: string, name: string) => <button type="button" aria-label={`${label}: ${name}`} disabled={n < 0 && value <= 0} onClick={() => to(value + n)} className="h-[46px] w-12 shrink-0 rounded-xl bg-bf-s2 text-2xl font-extrabold hover:text-gold disabled:opacity-40">{sign}</button>;
+  const press = (n: number, sign: string, name: string) => <button type="button" aria-label={`${label}: ${name}`} disabled={n < 0 && value <= 0} onClick={() => to(value + n)} className="h-11 w-11 shrink-0 rounded-full bg-bf-s2 text-2xl font-bold hover:text-gold disabled:opacity-40">{sign}</button>;
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">

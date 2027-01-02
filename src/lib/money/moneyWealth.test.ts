@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bank, big, data, pay, val } from "@/test/money";
-import { assumed, everything, heldGroups, isLocked, lasts, monthsTo, saveFor, targetPlan, yearChange, yourPlan } from "./moneyWealth";
+import { accountCards, assumed, everything, heldGroups, lasts, monthsTo, saveFor, targetPlan, yearChange, yearTotals, yourPlan } from "./moneyWealth";
+import { isLocked } from "./savingsAnalytics";
 import type { Holding, Snapshot } from "./savings";
 import { withFdValues } from "./savingsMath";
 
@@ -12,7 +13,7 @@ const snaps = (id: string, byMonth: Record<string, number>): Snapshot[] => Objec
 const fd = (id: string, start: string, deposit: number, extra: Partial<Holding> = {}, termMonths = 24) => h(id, "fd", { fd: { deposit, start, termMonths, compounding: "quarterly", payout: "cumulative", autoRenew: false, rates: [{ from: start, rate: 8, confirmed: true }] }, ...extra });
 const build = (holdings: Holding[], snapshots: Snapshot[], values = [] as ReturnType<typeof val>[], today = T) => data(today, { settings: { values }, savings: { categories, holdings, snapshots: withFdValues(holdings, snapshots, today) } });
 
-describe("this year", () => {
+describe("the last 12 months", () => {
   it("splits what was added into what you saved and what it earned", () => {
     const d = build(
       [bank([]), h("Fund", "mutual-funds"), h("Shares", "stocks")],
@@ -23,7 +24,7 @@ describe("this year", () => {
     expect(yearChange(d)).toEqual({ since: "2025-12", change: 65000, saved: 62000, earned: 3000 });
     expect(everything(d)).toBe(245000);
   });
-  it("counts an account opened this year as put in, and one sold as not lost", () => {
+  it("counts an account opened since as put in, and one sold as not lost", () => {
     const d = build(
       [bank([]), h("New", "mutual-funds"), h("Sold", "mutual-funds", { archivedMonth: "2026-06" })],
       [...snaps("bank-1", { "2025-12": 1000, "2026-12": 1000 }), ...snaps("New", { "2026-03": 5000, "2026-12": 5600 }), ...snaps("Sold", { "2025-12": 8000, "2026-06": 9000 })],
@@ -40,11 +41,18 @@ describe("this year", () => {
     const ended = build([bank([]), fd("Done", "2025-06-10", 100000, { archivedMonth: "2026-06" }, 12)], snaps("bank-1", { "2025-12": 1, "2026-12": 1 }));
     expect(yearChange(ended)!.earned).toBeGreaterThan(3000);
   });
-  it("starts at the first month there is, and in January looks back 12 months", () => {
+  it("starts at the first month there is, and never more than 12 months back", () => {
     const fund = [h("Fund", "mutual-funds")];
     expect(yearChange(build(fund, snaps("Fund", { "2026-08": 100, "2026-12": 300 })))).toMatchObject({ since: "2026-08", change: 200 });
     expect(yearChange(build(fund, snaps("Fund", { "2025-11": 100, "2026-01": 150, "2027-01": 300 }), [], "2027-01-05"))).toMatchObject({ since: "2026-01", change: 150 });
     expect(yearChange(build(fund, snaps("Fund", { "2026-12": 300 })))).toBeNull();
+    expect(yearChange(build(fund, snaps("Fund", { "2025-01": 100, "2025-06": 150, "2026-06": 300 }), [], "2026-06-05"))).toMatchObject({ since: "2025-06", change: 150 });
+  });
+  it("gives each month's total for the graph, one not typed keeping the month before", () => {
+    const fund = [h("Fund", "mutual-funds"), h("Gold", "stocks")];
+    expect(yearTotals(build(fund, [...snaps("Fund", { "2026-09": 100, "2026-11": 300 }), ...snaps("Gold", { "2026-10": 50 })]))).toEqual([100, 150, 350, 350]);
+    expect(yearTotals(build(fund, snaps("Fund", { "2024-01": 100 })))).toHaveLength(13);
+    expect(yearTotals(build(fund, []))).toEqual([]);
   });
 });
 
@@ -133,4 +141,12 @@ describe("what can be used", () => {
     expect(isLocked(h("Fund", "mutual-funds", { locked: true }), categories)).toBe(true);
     expect(isLocked(h("Fund", "mutual-funds"), categories)).toBe(false);
   });
+});
+
+it("has each account once, the main bank first and locked ones last", () => {
+  const d = build(
+    [h("NPS", "other"), h("Fund", "mutual-funds"), h("Small", "bank"), bank([], { everyday: 25000 })],
+    [...snaps("NPS", { "2026-12": 900000 }), ...snaps("Fund", { "2026-11": 400000, "2026-12": 500000 }), ...snaps("Small", { "2026-12": 10 }), ...snaps("bank-1", { "2026-12": 100000 })],
+  );
+  expect(accountCards(d).map((c) => [c.holding.id, c.value, c.was, c.locked, c.toSpend])).toEqual([["bank-1", 100000, 0, false, 25000], ["Fund", 500000, 400000, false, null], ["Small", 10, 0, false, null], ["NPS", 900000, 0, true, null]]);
 });

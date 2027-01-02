@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { MAX_NAME } from "@/lib/money/savingsLimits";
 import { removeCategory, saveCategory, type Holding, type SavingsCategory } from "@/lib/money/savings";
-import { FIELD, Sheet } from "../shared";
+import { Sheet } from "../shared";
+import { Btn, INPUT } from "../ui";
 import { MoneyIcon } from "../MoneyIcon";
 
 const PALETTE = ["#f87171", "#fb923c", "#a3e635", "#2dd4bf", "#38bdf8", "#818cf8", "#e879f9", "#fb7185"];
@@ -26,7 +27,7 @@ function NameField({ category, rename }: { category: SavingsCategory; rename: (c
         if (e.key === "Escape") commit();
       }}
       onBlur={commit}
-      className={`${FIELD} min-w-0 flex-1`}
+      className={`${INPUT} min-w-0 flex-1`}
     />
   );
 }
@@ -96,26 +97,24 @@ export function CategorySheet({
           <li key={c.id} className="flex items-center gap-2">
             <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} />
             <NameField key={c.name} category={c} rename={rename} />
-            <button aria-label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className="h-11 w-11 rounded-xl border border-bf-line/60 disabled:opacity-30">
+            <button aria-label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className="h-11 w-11 shrink-0 rounded-full bg-bf-s2 hover:text-gold disabled:opacity-30">
               ↑
             </button>
-            <button aria-label={`Move ${c.name} down`} disabled={i === categories.length - 1} onClick={() => move(i, 1)} className="h-11 w-11 rounded-xl border border-bf-line/60 disabled:opacity-30">
+            <button aria-label={`Move ${c.name} down`} disabled={i === categories.length - 1} onClick={() => move(i, 1)} className="h-11 w-11 shrink-0 rounded-full bg-bf-s2 hover:text-gold disabled:opacity-30">
               ↓
             </button>
-            <button aria-label={`Remove ${c.name}`} onClick={() => remove(c)} className="flex h-11 w-11 items-center justify-center rounded-xl border border-bf-line/60 text-red-300">
+            <button aria-label={`Remove ${c.name}`} onClick={() => remove(c)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bf-s2 text-bf-late">
               <MoneyIcon name="close" size={18} />
             </button>
           </li>
         ))}
       </ul>
       <div className="mt-4 flex gap-2">
-        <input aria-label="New kind" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} placeholder="New kind" className={`${FIELD} min-w-0 flex-1`} />
-        <button onClick={add} className="min-h-11 rounded-xl bg-gold px-4 text-sm font-semibold text-bf-ontag">
-          Add
-        </button>
+        <input aria-label="New kind" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} placeholder="New kind" className={`${INPUT} min-w-0 flex-1`} />
+        <Btn look="main" onClick={add}>Add</Btn>
       </div>
       {message && (
-        <p role="alert" className="mt-3 text-sm text-red-400">
+        <p role="alert" className="mt-3 text-sm text-bf-late">
           {message}
         </p>
       )}

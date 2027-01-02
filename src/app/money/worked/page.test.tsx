@@ -23,15 +23,17 @@ it("lists the plan and the bank line by line, and which one decides", () => {
   expect(sum.getByText("− ₹1,250")).toBeTruthy(); // the average of the last three bills
   expect(sum.queryByText(/Meera/)).toBeNull(); // nobody is owed anything
   expect(sum.getByText("Everything kept so far, not only this month’s share")).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("How ₹17,200 is worked out"); // 20,000 - 600 - 950 - 1,250
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Can spend");
+  expect(screen.getByText("Until 31 December")).toBeTruthy();
   expect(card("How sure is this?").getByText(/typed in on 21 Dec at 9:00 AM: ₹60,000\. What’s recorded since then took off ₹500\. Cash was counted on 20 Dec at 10:00 AM\. Power is a guess/)).toBeTruthy();
-  expect(card("Which one decides").getByText("your plan for December")).toBeTruthy();
+  expect(sum.getByText("Your bank can cover it")).toBeTruthy();
+  expect(sum.getByText("The lower of the two is used. Now that is your plan.")).toBeTruthy();
   const plan = card("Your plan for December");
   expect(plan.getByText("− ₹1,00,000")).toBeTruthy();
   expect(plan.getByText("Spent on the family").closest("li")!.textContent).toContain("− ₹950");
   expect(plan.getByText("Spent on you").closest("li")!.textContent).toContain("− ₹600");
   expect(plan.getByText("Bills still to come")).toBeTruthy();
-  expect(plan.getByText("Left to spend").parentElement!.textContent).toBe("Left to spend₹17,200");
+  expect(plan.getByText("Can spend").parentElement!.textContent).toBe("Can spend₹17,200"); // 20,000 - 600 - 950 - 1,250
 });
 
 it("leaves the sweep-in FD out, and lets it hold what is kept", () => {
@@ -39,8 +41,8 @@ it("leaves the sweep-in FD out, and lets it hold what is kept", () => {
   openPage(<WorkedPage />);
   expect(card("Your bank").getByText("− ₹1,75,000")).toBeTruthy();
   expect(card("Your bank").getByText("The sweep-in FD holds it")).toBeTruthy();
-  expect(card("Your bank").getByText("Your bank could cover").parentElement!.textContent).toBe("Your bank could cover₹25,000");
-  expect(card("No plan yet").getByRole("link", { name: "Set them" }).getAttribute("href")).toBe("/money/settings");
+  expect(card("Your bank").getByText("Can spend").parentElement!.textContent).toBe("Can spend₹25,000");
+  expect(card("No plan yet").getByRole("link", { name: "Set them" }).getAttribute("href")).toBe("/money/plan");
 });
 
 it("counts what nobody recorded, by a spending limit when there is no goal", () => {
@@ -48,20 +50,18 @@ it("counts what nobody recorded, by a spending limit when there is no goal", () 
   openPage(<WorkedPage />);
   const plan = card("Your plan for December");
   expect(plan.getByText("Your spending limit")).toBeTruthy();
-  expect(plan.getByText("It left the bank between two check-ins")).toBeTruthy();
-  expect(plan.getByText("Left to spend").parentElement!.textContent).toBe("Left to spend₹15,000");
+  expect(plan.getByText("It left the bank without a payment here")).toBeTruthy();
+  expect(plan.getByText("Can spend").parentElement!.textContent).toBe("Can spend₹15,000");
 });
 
 it("says when money is short, over the plan, or there is no balance", () => {
   seedMoney({ values: [...VALUES, val("limit:total", 100)], txns: [upi("2026-12-22", "Cafe", 500)], savings: { holdings: [bank([[TODAY, 500]])], recurring: [bill("Rent", 900, 26)] } });
   const { unmount } = openPage(<WorkedPage />);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("How ₹1,300 over is worked out");
   expect(card("Your plan for December").getByText("Over by").parentElement!.textContent).toBe("Over by₹1,300");
   expect(card("Your bank").getByText("Your bank is short by")).toBeTruthy();
   expect(card("How sure is this?").getByText(/The bills have fixed amounts/)).toBeTruthy();
   unmount();
   seedMoney({ savings: { holdings: [] } });
   openPage(<WorkedPage />);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("How this is worked out");
-  expect(screen.getByRole("link", { name: "Type your balance" }).getAttribute("href")).toBe("/money/check-in");
+  expect(screen.getByRole("link", { name: "Type your balance" }).getAttribute("href")).toBe("/money/balance");
 });

@@ -78,7 +78,7 @@ export function BillForm({ item, start, data, onSaved }: { item?: Recurring; sta
         <Field label="Last month" type="month" value={last} onChange={setLast} note="Blank: no end" />
       </div>
       {left !== null && (
-        <div className="rounded-xl bg-bf-s2 p-3">
+        <div className="rounded-2xl bg-bf-s2 p-3">
           <div className="flex items-center justify-between gap-3">
             <span className="text-[15px]">Left for daily spending</span>
             <b className={`text-lg tabular-nums ${left < 0 ? "text-bf-late" : "text-gold"}`}>{left < 0 ? `${rs(-left)} short` : rs(left)}</b>

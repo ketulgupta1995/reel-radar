@@ -32,11 +32,11 @@ export function Look({ statement, person, whose, data, more, onClose }: { statem
     <>
       <header>
         {from && to && <p className="mb-1 text-[13px] text-bf-muted">{day(from)} to {day(to)}</p>}
-        <h1 className="break-words text-[34px] font-black leading-none tracking-tight [font-stretch:112%] lg:text-5xl">{whose} statement</h1>
+        <h1 className="break-words text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{whose} statement</h1>
       </header>
       <p role="status" className="flex items-center gap-3 rounded-2xl border border-gold px-4 py-3 text-sm"><span className="text-gold"><MoneyIcon name="eye" size={22} /></span><span><b>Only looking.</b> Nothing is saved or added to your spending.</span></p>
-      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className="space-y-4 lg:space-y-5">
+      <div className="grid items-start gap-3.5 lg:grid-cols-2 lg:gap-5">
+        <div className="space-y-3.5 lg:space-y-5">
           <Card label="Spent">
             <Kicker>Spent</Kicker>
             <Big>{rs(spent.reduce((n, t) => n + worth(t), 0))}</Big>

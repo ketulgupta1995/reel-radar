@@ -39,7 +39,7 @@ export type Holding = {
   spend?: "bank" | "cash";
   balances?: BalanceCheck[]; // balances you typed, oldest first
   everyday?: number; // of the account you spend from: what stays in it, everything above sits in its sweep-in FD
-  locked?: boolean; // can't be used for years (PPF, NPS); without it, see isLocked (moneyWealth)
+  locked?: boolean; // can't be used for years (PPF, NPS); without it, see isLocked (savingsAnalytics)
   updatedAt: number;
 };
 

@@ -44,7 +44,7 @@ export function FirstTime({ data, onDone }: { data: MoneyData; onDone: () => voi
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="pt-4 text-[34px] font-black leading-[1.05] tracking-tight [font-stretch:112%] lg:text-5xl">{hasData ? "Your money, in a new layout" : "Your money, in one place"}</h1>
+      <h1 className="pt-4 text-[30px] font-extrabold leading-tight tracking-tight lg:text-[38px]">{hasData ? "Your money, in a new layout" : "Your money, in one place"}</h1>
       {hasData && (
         <Card label="What came along">
           <ul className="space-y-3">
@@ -90,7 +90,7 @@ export function FirstTime({ data, onDone }: { data: MoneyData; onDone: () => voi
       {hasData && (
         <Card title="Where things went">
           <dl className="space-y-3 text-[15px]">
-            {[["Everything you have", "Now, Money"], ["Payments and bills", "Spending, More"], ["Import", "Spending, More"], ["Settings", "More"]].map(([a, b]) => (
+            {[["Everything you have", "Money"], ["Import and balances", "Now, Update"], ["Payments and bills", "More"], ["Settings", "More"]].map(([a, b]) => (
               <div key={a} className="flex justify-between gap-3">
                 <dt className="text-bf-muted">{a}</dt>
                 <dd className="font-extrabold">{b}</dd>

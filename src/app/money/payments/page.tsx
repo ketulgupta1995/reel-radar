@@ -8,9 +8,8 @@ import { AddButton } from "../AddPayment";
 import { EditPayment } from "../EditPayment";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";
-import { Btn, Card, Muted, Pick, Rows, TONE } from "../ui";
+import { Btn, Card, Muted, NoteLink, Pick, Rows, TONE } from "../ui";
 import { useLaptop, useMoney } from "../useMoney";
-import Link from "next/link";
 import { day, longDay, monthName, monthYear, nearDay, rs } from "../format";
 import { TxnRow, about, amountOf, categoryName, counted, howPaid, titleOf, toneOf, whoName, whoOptions, whyNot } from "../words";
 
@@ -72,7 +71,7 @@ export default function PaymentsPage() {
 
   return (
     <MoneyShell active="payments" title="Payments" kicker={words || picked === ALL ? `${list.length} in all` : `${list.length} in ${short(picked, now)}`} back={TO_MORE} right={<><span className="lg:hidden"><Btn href="/money/import"><MoneyIcon name="import" size={18} /> Import</Btn></span><AddButton /></>}>
-      <label className="flex h-[50px] items-center gap-3 rounded-xl bg-bf-s1 px-4 text-bf-muted focus-within:outline focus-within:outline-2 focus-within:outline-gold">
+      <label className="flex h-[50px] items-center gap-3 rounded-full border border-bf-line bg-bf-bg px-4 text-bf-muted focus-within:outline focus-within:outline-2 focus-within:outline-gold">
         <MoneyIcon name="search" size={18} />
         <input type="search" aria-label="Search every month" placeholder="Search a name, note or amount" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-base text-bf-ink outline-none placeholder:text-bf-muted" />
       </label>
@@ -93,11 +92,7 @@ export default function PaymentsPage() {
         </Pick>
       </div>
       {sort > 0 && !filtered && (
-        <Link href="/money/sort" className="flex min-h-[44px] items-center gap-3 rounded-xl border border-bf-line px-3.5 text-sm font-bold hover:border-gold">
-          <span className="text-sky-300"><MoneyIcon name="other" /></span>
-          <span className="flex-1">{sort} payee{sort === 1 ? "" : "s"} to sort</span>
-          <span className="text-gold">Sort</span>
-        </Link>
+        <NoteLink href="/money/sort" icon="other" title={`${sort} name${sort === 1 ? "" : "s"} without a category`} sub="Sort them, one question at a time" />
       )}
       <p role="status" className={filtered || laptop ? "text-sm text-bf-muted" : "sr-only"}>{summary}</p>
 
@@ -137,7 +132,7 @@ export default function PaymentsPage() {
             <h2>{dated(d)}</h2>
             <span className="tabular-nums">{rs(main.filter((t) => t.date === d).reduce((n, t) => n + spentOf(t), 0))}</span>
           </div>
-          <div className="rounded-2xl bg-bf-s1 px-4 py-1"><Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, data.settings)} onOpen={() => setEditing(t.id)} />)}</Rows></div>
+          <div className="rounded-[22px] bg-bf-s1 px-[18px] py-1.5"><Rows>{txns.map((t) => <TxnRow key={t.id} t={t} sub={about(t, data.settings)} onOpen={() => setEditing(t.id)} />)}</Rows></div>
         </section>
       ))}
       {!laptop && rest.length > 0 && (

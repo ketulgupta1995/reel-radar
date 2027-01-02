@@ -36,21 +36,20 @@ export function placesOf(holdings: Holding[], snapshots: Snapshot[], categories:
 
 export type Bucket = { id: "now" | "days" | "locked"; name: string; color: string; value: number; share: number };
 
-const NOW = ["bank"];
-const LOCKED = ["fd", "pf-ppf"];
+// PF, PPF and NPS are locked until you're older, unless you said otherwise about the account.
+const LOCKED_NAME = /\b(nps|ppf|epf|vpf|pf|pension)\b/i;
+export const isLocked = (h: Holding, categories: { id: string }[]) => h.locked ?? (categoryOf(h, categories) === "pf-ppf" || LOCKED_NAME.test(h.name));
 
-/** How quickly the latest month's money can be used: bank accounts now, FDs and PF/PPF locked, everything else (shares, funds, gold, your own categories) in a few days. */
+/** How quickly the latest month's money can be used: bank accounts now, PF, PPF and NPS locked, everything else in a few days (shares and funds can be sold, an FD broken early). */
 export function liquidity(holdings: Holding[], snapshots: Snapshot[], categories: SavingsCategory[], month: string): Bucket[] {
-  const sum = (test: (cat: string) => boolean) => holdings.filter((h) => test(categoryOf(h, categories))).reduce((n, h) => n + holdingValue(h, month, snapshots), 0);
-  const now = sum((c) => NOW.includes(c));
-  const locked = sum((c) => LOCKED.includes(c));
-  const days = sum((c) => !NOW.includes(c) && !LOCKED.includes(c));
+  const sum = (id: Bucket["id"]) => holdings.filter((h) => (isLocked(h, categories) ? "locked" : categoryOf(h, categories) === "bank" ? "now" : "days") === id).reduce((n, h) => n + holdingValue(h, month, snapshots), 0);
+  const [now, days, locked] = [sum("now"), sum("days"), sum("locked")];
   const total = now + days + locked;
   const share = (v: number) => (total ? v / total : 0);
   return [
     { id: "now", name: "Available now", color: CHART_COLORS[0], value: now, share: share(now) },
     { id: "days", name: "Sell in a few days", color: CHART_COLORS[2], value: days, share: share(days) },
-    { id: "locked", name: "Locked (FD, PF, PPF)", color: CHART_COLORS[6], value: locked, share: share(locked) },
+    { id: "locked", name: "Locked (PF, PPF, NPS)", color: CHART_COLORS[6], value: locked, share: share(locked) },
   ];
 }
 

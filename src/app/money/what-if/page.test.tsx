@@ -101,7 +101,7 @@ it("has the choices beside the result on a laptop, and asks for a target first",
   unmount();
   seedMoney();
   openPage(<WhatIfPage />);
-  expect(card("No target yet").getByRole("link", { name: "Set a target" }).getAttribute("href")).toBe("/money");
+  expect(card("No target yet").getByRole("link", { name: "Set a target" }).getAttribute("href")).toBe("/money/plan");
 });
 
 it("says what to save to get there by a year, and tries it", () => {

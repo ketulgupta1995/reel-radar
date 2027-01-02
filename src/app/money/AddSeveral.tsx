@@ -87,7 +87,7 @@ export function AddSeveral({ data, onOne, onSaved, onClose }: { data: MoneyData;
 
 const GRID = "grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_44px] items-center gap-2";
 function OneLine({ l, n, people, today, laptop, error, onChange, onRemove }: { l: Line; n: number; people: Person[]; today: string; laptop: boolean; error: string; onChange: (c: Partial<Line>) => void; onRemove?: () => void }) {
-  const amount = <input autoFocus aria-label="Amount" aria-invalid={!!error && !amountIn(l)} inputMode="decimal" autoComplete="off" placeholder="₹ Amount" value={l.amount} onChange={(e) => onChange({ amount: e.target.value })} className={`${INPUT} !text-xl !font-black tabular-nums placeholder:!text-base`} />;
+  const amount = <input autoFocus aria-label="Amount" aria-invalid={!!error && !amountIn(l)} inputMode="decimal" autoComplete="off" placeholder="₹ Amount" value={l.amount} onChange={(e) => onChange({ amount: e.target.value })} className={`${INPUT} !text-xl !font-extrabold tabular-nums placeholder:!text-base`} />;
   const category = (
     <Pick label="Category" icon={l.category || undefined} value={l.category} shown={l.category ? categoryName(l.category) : "Category"} onPick={(v) => onChange({ category: v as CategoryId | "" })}>
       <option value="">Category</option>
@@ -103,7 +103,7 @@ function OneLine({ l, n, people, today, laptop, error, onChange, onRemove }: { l
   const near = nearDay(l.date, today);
   const date = <Pick label="Day" date max={today} value={l.date} shown={near.includes(" ") ? day(l.date) : near} onPick={(v) => onChange({ date: v && v <= today ? v : today })} />;
   const name = <input aria-label="Name or note" placeholder="Name or note" maxLength={120} value={l.name} onChange={(e) => onChange({ name: e.target.value })} className={`${INPUT} !font-semibold`} />;
-  const remove = onRemove ? <button type="button" onClick={onRemove} aria-label={`Remove payment ${n}`} className="flex h-11 w-11 items-center justify-center rounded-xl text-bf-muted hover:text-gold"><MoneyIcon name="close" size={18} /></button> : null;
+  const remove = onRemove ? <button type="button" onClick={onRemove} aria-label={`Remove payment ${n}`} className="flex h-11 w-11 items-center justify-center rounded-2xl text-bf-muted hover:text-gold"><MoneyIcon name="close" size={18} /></button> : null;
   const note = error && <p role="alert" className="text-[13px] text-bf-late">{error}</p>;
   if (laptop) return <li aria-label={`Payment ${n}`} className="space-y-1.5"><div className={GRID}>{amount}{category}{who}{date}{name}{remove}</div>{note}</li>;
   return (

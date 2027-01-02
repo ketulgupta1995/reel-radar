@@ -5,7 +5,7 @@
 import { rs } from "../format";
 import { plus } from "./parts";
 
-export const BOX = "h-[46px] w-full rounded-xl border bg-bf-s2 px-3 text-right text-base font-bold tabular-nums text-bf-ink outline-none placeholder:text-bf-muted focus:border-gold";
+export const BOX = "h-[50px] w-full rounded-[14px] border bg-bf-bg px-3 text-right text-base font-bold tabular-nums text-bf-ink outline-none placeholder:text-bf-muted focus:border-gold";
 export function Amount({ name, sub, value, placeholder, changed, bad, onChange }: { name: string; sub: string; value: string; placeholder?: string; changed: boolean; bad: boolean; onChange: (v: string) => void }) {
   return (
     <label className="flex items-center gap-3">
@@ -23,6 +23,6 @@ export const Fixed = ({ name, sub, value }: { name: string; sub: string; value: 
 export const Total = ({ value, change, on }: { value: number; change: number; on: string }) => (
   <div className="flex items-center justify-between gap-3 border-t border-bf-line/60 pt-3.5">
     <b>Total</b>
-    <div className="text-right"><div className="text-2xl font-black tracking-tight tabular-nums [font-stretch:112%]">{rs(value)}</div><div className={`text-[13px] ${change < 0 ? "text-bf-late" : "text-emerald-300"}`}>{plus(change)} on {on}</div></div>
+    <div className="text-right"><div className="text-2xl font-extrabold tracking-tight tabular-nums">{rs(value)}</div><div className={`text-[13px] ${change < 0 ? "text-bf-late" : "text-emerald-300"}`}>{plus(change)} on {on}</div></div>
   </div>
 );

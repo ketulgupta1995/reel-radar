@@ -1,7 +1,11 @@
 # Money: Now, Spending, Your money
 
-- **Money: Now, Spending, Your money** (redesigned 2026-12-25; the owner wants to see everything they have and where it is heading first, and to type one number a week. Numbers only in `moneyNow`, `moneyPlan`, `moneyWealth`, `moneyTips`, `savingsMath` and `savingsAnalytics`; pages display them):
+- **Money: Now, Spending, Your money** (simplified 2027-01-02: one big number or ring on each tab, the rest one tap away; the bank statement replaced the weekly check-in. Numbers only in `moneyNow`, `moneyPlan`, `moneyWealth`, `moneyTips`, `savingsMath` and `savingsAnalytics`; pages display them):
+  - **The pages**: Now has what this month can still spend, everything you have, Update your money, and Suggestions in a card of their own.
+    Spending has the ring and the categories; what compares is on `month/compare`, the months on `month/months`, limits, one-offs and changed bills on `month/all`. A laptop has the first two beside the ring.
+    Your money has the total, each account as a card, the target and big expenses ahead. The amounts everything follows from are on `/money/plan` only.
   - **Everything you have** (`everything`) counts every account, the main bank included; only cash is left out.
+    `accountCards` is one card an account, `yearTotals` the line over the last 12 months.
     `yearChange` splits the change since December (in January, the last 12 months) into saved and earned: a bank account's change is saved, an FD earns what is over its deposit, anything with a price earns whatever you didn't say you put in (`moved:<account>:<YYYY-MM>`).
   - **Start fresh** (Settings › Your data, `startFresh`): deletes the payments added before today (`freshSplit`: the import's time, else `updatedAt`; each can be moved between the two lists first), after a sync and a backup download, and stores `spend:from` (`at` = the start of that day).
     Typed balances are never touched.
@@ -23,11 +27,14 @@
     `budget:home` is the family's amount for the month and covers its members too.
   - **Spending** (`/money/month`): every number follows the Everyone, Family, member or Me choice (`entriesFor`).
     It compares with the same days of last month, or with a usual month once there are three whole ones (`baseOf`), and "What changed" (`whatChanged`) is by category; there is no list of top shops, since payments are typed without names.
-    "Month by month" (`monthBars`, Everyone only) sets money in beside money spent, one-offs on top, for this month and the 6 before (12 on a laptop); its average (`averageMonth`) is of the last 6 finished months, incomplete ones left out.
-  - **Check-in** (`checkIn`, `/money/check-in`): Sundays, one number, the main bank balance; the first one of a month asks for every account but FDs and shows last month's result.
-    What is missing between two balances (`gaps`, from 100 rupees) can be placed on the family, you or savings (`placeMissing`), or left as not recorded.
-    An account typed for the first time is not counted as money moved.
-  - **What can be used** (`heldGroups`): ready, safe (FDs and the sweep-in FD), locked (`Holding.locked`, else PF, PPF and NPS by kind or name).
+    Which month and whose is in the address (`month/address.ts`): `?month=`, and the person after the `#`, which browsers don't send.
+    "Month by month" (`monthBars`, for everyone) sets money in beside money spent, one-offs on top, for this month and the 6 before (12 on a laptop); its average (`averageMonth`) is of the last 6 finished months, incomplete ones left out.
+    A finished month says what it saved (`monthEnd`), unless part of it was never imported.
+  - **Update your money** (`/money/update`): import the bank statement; questions only when there is something to ask (`catchUp`: money with no record, the payday, names without a category); once a month the funds and other accounts (`toRecord`, `/money/savings/update`); or type the bank balance.
+    Recording a month asks how much of an account's change you put in or took out (`moved:…`), not for an account's first amount, which is not counted as money moved.
+    What is missing between two typed balances (`gaps`, from 100 rupees) can be placed on the family, you or savings (`placeMissing`), cash or unknown (`explainMissing`) on the balance page.
+    `/money/check-in` and `/money/catch-up` only redirect here.
+  - **What can be used** (`heldGroups`): ready, safe (FDs and the sweep-in FD), locked (`isLocked`: `Holding.locked`, else PF, PPF and NPS by kind or name). `liquidity` on Banks and tax goes by the same rule.
   - **Suggestions** (`moneyTips`, words in `app/money/suggestions/words.tsx`): rules on this device, most urgent first; investing waits until insurance and the safety fund are dealt with.
     They name kinds of products, never a company, a fund or a share, and nothing is sent anywhere.
     Answers are `tip:<id>` (Not now comes back after `LATER_DAYS`), what you told it `about:<key>`.

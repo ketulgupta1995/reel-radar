@@ -5,11 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import { answerTip, saveAbout } from "@/lib/money/moneyActions";
 import type { MoneyData } from "@/lib/money/moneyNow";
 import { aboutYou, tips, type About, type Answer } from "@/lib/money/moneyTips";
-import { MoneyIcon } from "../../MoneyIcon";
 import { MoneyShell } from "../../shared";
 import { Btn, Card, Chips, Muted } from "../../ui";
 import { useMoney } from "../../useMoney";
-import { TIP_ICON, sayTip } from "../words";
+import { sayTip } from "../words";
 
 // One suggestion: why it matters for you, what to do, and what you say to it. "about" is the questions behind them all.
 export default function SuggestionPage() {
@@ -22,19 +21,18 @@ export default function SuggestionPage() {
   const { open, answered } = tips(data);
   const at = open.findIndex((t) => t.id === id);
   const tip = open[at] ?? answered.find((a) => a.tip.id === id)?.tip;
-  const back = { href: "/money", label: "Now" };
+  const back = { href: "/money/suggestions", label: "Suggestions" };
   if (!tip) return <MoneyShell active="suggestions" title="All done" back={back} wide={false}><Card label="Nothing here"><Muted>This suggestion no longer applies to you.</Muted><Btn href="/money/suggestions">See the others</Btn></Card></MoneyShell>;
   const said = sayTip(tip);
-  const { icon, tone } = TIP_ICON[tip.id];
   const answer = (a: Answer) => { answerTip(tip.id, a); router.push("/money"); };
   return (
     <MoneyShell active="suggestions" title={said.title} kicker={at === 0 ? "Most urgent" : "Suggestion"} back={back} wide={false}>
-      <Card label="Why"><p className="flex gap-3 text-[15px]"><span className={tone}><MoneyIcon name={icon} size={24} /></span><span>{said.why}</span></p></Card>
+      <Card title="Why"><p className="text-base">{said.why}</p></Card>
       <Card title="What to do">
         <ol className="space-y-4">
           {said.steps.map((s, i) => (
             <li key={s.title} className="flex gap-3">
-              <span aria-hidden className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg bg-bf-s2 text-sm font-extrabold">{i + 1}</span>
+              <span aria-hidden className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-gold text-[15px] font-bold text-bf-ontag">{i + 1}</span>
               <div className="text-[15px]"><b>{s.title}</b><Muted>{s.sub}</Muted></div>
             </li>
           ))}

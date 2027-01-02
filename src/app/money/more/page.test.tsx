@@ -9,7 +9,7 @@ import MorePage from "./page";
 vi.mock("next/navigation", () => ({ usePathname: () => "/money/more" }));
 afterEach(endPage);
 
-const links = () => within(screen.getByRole("navigation", { name: "More of Money" })).getAllByRole("link").map((a) => [a.getAttribute("href"), a.textContent]);
+const links = () => within(screen.getByRole("navigation", { name: "More of Money" })).getAllByRole("link").map((a) => [a.getAttribute("href"), (a.closest("li") ?? a).textContent]);
 
 it("lists the other pages, each with where it stands", () => {
   seedMoney({
@@ -19,14 +19,15 @@ it("lists the other pages, each with where it stands", () => {
   });
   openPage(<MorePage />);
   expect(links()).toEqual([
-    ["/money/import", "Import a statementYours is up to 23 Dec"],
-    ["/money/suggestions", "Suggestions1 worth doing"],
+    ["/money/update", "Update your moneyStatement is up to 23 December"],
+    ["/money/plan", "Your planTarget, salary, monthly saving"],
     ["/money/payments", "PaymentsSearch every month"],
-    ["/money/bills", "Bills and SIPs1 of 2 paid in December"],
-    ["/money/accounts", "AccountsBalances, FDs and funds"],
+    ["/money/bills", "Bills and SIPs1 still to pay"],
+    ["/money/savings/expenses", "Big expenses₹20,000 kept so far"],
+    ["/money/accounts", "AccountsBalances, FDs, funds and cash"],
     ["/money/family", "Family₹22,000 spent in December"],
-    ["/money/savings/expenses", "Big expenses₹20,000 kept for one"],
-    ["/money/settings", "SettingsTarget, salary, reminders, backup"],
+    ["/money/suggestions", "Suggestions1 worth doing"],
+    ["/money/settings", "SettingsLimits, tax, names, reminders, backup"],
   ]);
   expect(screen.getAllByRole("link", { name: "More" }).some((a) => a.getAttribute("aria-current") === "page")).toBe(true);
 });
@@ -34,6 +35,6 @@ it("lists the other pages, each with where it stands", () => {
 it("says what each is for before there is anything", () => {
   seedMoney();
   openPage(<MorePage />);
-  expect(links().map(([, t]) => t)).toEqual(expect.arrayContaining(["Import a statementICICI, Google Pay or Paytm, read on this device", "Bills and SIPsRent, subscriptions and SIPs", "Big expensesInsurance, a trip, a new phone"]));
+  expect(links().map(([, t]) => t)).toEqual(expect.arrayContaining(["Bills and SIPsRent, subscriptions and SIPs", "Big expensesInsurance, a trip, a new phone"]));
   expect(links().some(([h]) => h === "/money/family")).toBe(false);
 });

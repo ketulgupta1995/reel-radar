@@ -28,14 +28,14 @@ export default function BigExpensesPage() {
 
   return (
     <MoneyShell active="future" title="Big expenses" kicker={year ? `${rs(year)} in the next 12 months` : undefined} back={{ href: "/money/savings", label: "Money" }}>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-5">
-        <div className="space-y-4 lg:space-y-5">
+      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-5">
+        <div className="space-y-3.5 lg:space-y-5">
           <Card label="Kept">
             <div className="grid grid-cols-2 gap-2">
               <Tile label="Kept so far" value={rs(keptTotal(data))} sub="in your bank account" tone="good" />
               <Tile label="Keep each month" value={rs(keepEach(data))} sub={`from ${monthName(shiftMonth(period(data).payMonth, 1))}`} />
             </div>
-            <Muted>This money stays in the bank account you spend from, so it’s taken out of “free to spend” until you use it.</Muted>
+            <Muted>This money stays in the bank account you spend from, so it isn’t counted as money to spend until you use it.</Muted>
           </Card>
           <Card title="Coming up" right={rows.length > 0 && <span className="text-[13px] text-bf-muted">{rs(rows.reduce((n, e) => n + e.amount, 0))}</span>}>
             {rows.length ? (
@@ -47,7 +47,7 @@ export default function BigExpensesPage() {
             )}
           </Card>
         </div>
-        <div className="space-y-4 lg:space-y-5">
+        <div className="space-y-3.5 lg:space-y-5">
           <Card title="Add a big expense"><ExpenseForm data={data} onSaved={reload} /></Card>
           {events.length > 0 && (
             <Card title="Money coming in">
@@ -57,7 +57,7 @@ export default function BigExpensesPage() {
           {past.length > 0 && (
             <Card title="Paid">
               <Rows>
-                {past.map((e) => <Row key={e.id} title={e.name} sub={`${dayYear(e.paidOn!)}${again(e) ? `, added again for ${Number(e.due.slice(0, 4)) + 1}` : ""}`} value={rs(e.amount)} onClick={() => setEditing(e)} action={<Btn label={`${e.name} isn’t paid`} onClick={act(() => unpayExpense(e.id))}>Undo</Btn>} />)}
+                {past.map((e) => <Row key={e.id} icon="check" title={e.name} sub={`${dayYear(e.paidOn!)}${again(e) ? `, added again for ${Number(e.due.slice(0, 4)) + 1}` : ""}`} value={rs(e.amount)} onClick={() => setEditing(e)} action={<Btn label={`${e.name} isn’t paid`} onClick={act(() => unpayExpense(e.id))}>Undo</Btn>} />)}
               </Rows>
             </Card>
           )}

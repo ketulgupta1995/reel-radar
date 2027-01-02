@@ -4,7 +4,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { loadAllTxns } from "@/lib/money/money";
 import { SALARY_BANK, TODAY, VALUES, button, card, endPage, openPage, savedSavings, savedValue, seedMoney } from "@/test/moneyPage";
 import { at, bank, pay, upi, val } from "@/test/money";
-import CheckInPage from "../check-in/page";
 import MonthPage from "../month/page";
 import NowPage from "../page";
 import MoneySettingsPage from "./page";
@@ -117,7 +116,6 @@ it("takes what was kept as the whole month so far, without counting the old bala
   seedMoney({ txns: kept, values: fresh(TODAY), savings });
   openPage(<NowPage />);
   expect(card("December").getAllByText("₹30,000")).toHaveLength(2); // spent, and left of the plan
-  expect(card("December").getByText("of ₹60,000")).toBeTruthy();
 });
 
 it("doesn't judge the months before it", () => {
@@ -126,21 +124,6 @@ it("doesn't judge the months before it", () => {
   seedMoney({ txns: [upi("2026-11-20", "New Import", 400)], values: fresh(TODAY) });
   openPage(<MonthPage />);
   expect(screen.getByRole("region", { name: "Spent" })).toBeTruthy();
-  expect(screen.queryByText(/left/i)).toBeNull();
-  expect(screen.queryByText(/You kept/)).toBeNull();
-  expect(screen.getByText(/so the average skips it/)).toBeTruthy();
-});
-
-it("says what a month saved only when it was recorded whole", () => {
-  where.path = "/money/check-in";
-  const parts = { txns: [pay("2026-12-22", "Cafe", 500)], savings: { holdings: [bank([["2026-12-24", 80000]]), { id: "fund", name: "Index fund", categoryId: "mutual-funds", updatedAt: 1 }] }, today: "2027-01-03" };
-  const last = (day: string) => {
-    seedMoney({ ...parts, values: fresh(day) });
-    const { unmount } = openPage(<CheckInPage />);
-    fireEvent.change(screen.getByLabelText(/main bank/), { target: { value: "79,000" } });
-    const there = !!screen.queryByRole("region", { name: "Your December" });
-    unmount();
-    return there;
-  };
-  expect([last("2026-12-24"), last("2027-01-02")]).toEqual([true, false]);
+  expect(screen.queryByRole("region", { name: "You saved" })).toBeNull();
+  expect(screen.queryByRole("note")).toBeNull(); // nor is it over anything
 });

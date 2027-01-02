@@ -3,7 +3,7 @@ import { at, bank, big, bill, data, pay, upi, val } from "@/test/money";
 import type { Txn } from "./money";
 import {
   FRESH_KEY, partMonth,
-  balanceOf, bankMove, billGuess, billIdeas, billsToCome, cashMove, forecast, freeToSpend, joinTyped, keptRows, monthFlow, monthGaps, payeesIn, period, priceChanges, salaryMonth,
+  balanceOf, bankMove, billGuess, billIdeas, billsToCome, cashMove, forecast, freeToSpend, joinTyped, keptRows, monthFlow, monthGaps, period, priceChanges, salaryMonth,
   gaps, notRecordedIn, shareKept, sources, statementGaps, sweepOf, typedTwins, unrecorded, usualBy, withBalance,
 } from "./moneyNow";
 
@@ -228,14 +228,6 @@ describe("statements and usual", () => {
     expect(u).toMatchObject({ months: ["2026-10", "2026-09", "2026-08"], left: ["2026-11"], full: 150 });
     expect(u.byCategory.food).toBeCloseTo(100);
     expect(usualBy(data("2026-12-24"), "2026-12", 24)).toBeNull();
-  });
-  it("adds up who got a category, against usual", () => {
-    const past = ["2026-09", "2026-10", "2026-11"].flatMap((m) => [upi(`${m}-03`, "Swiggy", 500), upi(`${m}-28`, "Cafe", 10)]);
-    const now = [1, 2, 3].map((n) => upi(`2026-12-0${n}`, "Swiggy", 500));
-    const d = data("2026-12-29", { txns: [...past, ...now, upi("2026-12-05", "Bus", 40, { category: "transport" }), upi("2026-12-06", "Doctor", 900, { category: "health" })] });
-    const [flow, u] = [monthFlow(d, "2026-12"), usualBy(d, "2026-12", 29)];
-    expect(payeesIn(flow, "food", u)).toEqual([{ payee: "Swiggy", key: "swiggy", count: 3, amount: 1500, usual: 500, usualCount: 1 }]);
-    const less = data("2026-12-29", { txns: past });
   });
   it("forecasts at the pace so far, and in the first week from a usual month", () => {
     const savings = { recurring: [bill("Rent", 1000, 28)] };

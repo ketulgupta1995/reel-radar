@@ -21,10 +21,10 @@ export default function AccountPage() {
   const { data, reload, synced } = useMoney();
   const [editing, setEditing] = useState(false);
   const [all, setAll] = useState(false);
-  const back = { href: "/money/accounts", label: "Accounts" };
+  const back = { href: "/money/savings", label: "Money" };
   const h = data?.savings.holdings.find((x) => x.id === id);
-  if (!data || (!h && !synced)) return <MoneyShell active="accounts" />;
-  if (!h) return <MoneyShell active="accounts" title="Not here" back={back} wide={false}><Card label="No such account"><Muted>This account may have been deleted.</Muted></Card></MoneyShell>;
+  if (!data || (!h && !synced)) return <MoneyShell active="future" />;
+  if (!h) return <MoneyShell active="future" title="Not here" back={back} wide={false}><Card label="No such account"><Muted>This account may have been deleted.</Muted></Card></MoneyShell>;
 
   const { savings, today, settings } = data;
   const month = monthOf(today);
@@ -41,11 +41,11 @@ export default function AccountPage() {
   const act = (fn: () => void) => () => { fn(); reload(); };
 
   return (
-    <MoneyShell active="accounts" title={h.name} back={back} kicker={h.archivedMonth ? `Archived after ${monthYear(h.archivedMonth)}` : undefined}>
+    <MoneyShell active="future" title={h.name} back={back} kicker={h.archivedMonth ? `Archived after ${monthYear(h.archivedMonth)}` : undefined}>
       {next && <Muted>Renewed as <TextLink href={`/money/savings/holding/${next.id}`}>{next.name}</TextLink>. This one is kept for its history.</Muted>}
       {!h.archivedMonth && renewalPrompts([h], month).map((p) => <RenewalAsk key={p.date} prompt={p} onDone={reload} />)}
-      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className="space-y-4 lg:space-y-5">
+      <div className="grid items-start gap-3.5 lg:grid-cols-2 lg:gap-5">
+        <div className="space-y-3.5 lg:space-y-5">
           <Card label="Worth today">
             <Kicker>{h.archivedMonth ? "Last worth" : "Worth today"}</Kicker>
             <Big>{rs(worth)}</Big>
@@ -79,7 +79,7 @@ export default function AccountPage() {
             </Card>
           )}
         </div>
-        <div className="space-y-4 lg:space-y-5">
+        <div className="space-y-3.5 lg:space-y-5">
           {h.fd && <Card title="Rate history"><Pairs rows={rateHistory(h.fd, today).map((x) => [`${dayYear(x.date)}, ${x.label}`, `${x.rate}%${x.pending ? " (not confirmed)" : ""}`])} /></Card>}
           <Card title="Month by month" right={<TextLink href="/money/savings/history?each=1">Edit</TextLink>}>
             {history.length ? <Pairs rows={(all ? history : history.slice(0, MONTHS)).map((x) => [monthYear(x.month), rs(x.value)])} /> : <Muted>Nothing recorded yet.</Muted>}

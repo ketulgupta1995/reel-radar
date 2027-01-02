@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bank, big, bill, data, pay, upi, val } from "@/test/money";
 import { FAMILY } from "./moneyPlan";
-import { afford, averageMonth, baseOf, catchUp, categoriesFor, compared, dayBars, entriesFor, monthBars, monthEnd, repeats, usualDay, usualMonth, whatChanged } from "./moneySpend";
+import { afford, averageMonth, baseOf, catchUp, categoriesFor, compared, dayBars, entriesFor, monthBars, monthEnd, payeesFor, repeats, usualDay, usualMonth, whatChanged } from "./moneySpend";
 import type { Holding } from "./savings";
 
 const meera = { id: "meera", name: "Meera", aliases: [], updatedAt: 1 };
@@ -37,13 +37,13 @@ describe("can I afford it", () => {
 });
 
 it("lists what keeps the numbers right", () => {
-  expect(catchUp(data(T)).map((c) => c.id)).toEqual(["balance", "payday"]);
+  expect(catchUp(data(T)).map((c) => c.id)).toEqual(["payday"]);
   const d = data(T, {
     settings: { people: [meera], values: paidOn(1) },
     savings: { holdings: [bank([["2026-12-01T09:00", 60000], [T, 50000]])] },
     txns: [upi("2026-12-10", "Zed", 1000, { category: "other" }), upi("2026-12-11", "Bus", 950, { personId: "meera" })],
   });
-  expect(catchUp(d)).toMatchObject([{ id: "gap", gap: { missing: 9000 } }, { id: "statement:gpay:me" }, { id: "sort", payees: 1, total: 1000 }] );
+  expect(catchUp(d)).toMatchObject([{ id: "gap", gap: { missing: 9000 } }, { id: "sort", payees: 1, total: 1000 }]);
 });
 
 describe("a month", () => {
@@ -56,6 +56,7 @@ describe("a month", () => {
   });
   it("lists only what differs from usual", () => {
     expect(whatChanged(data(T, { txns }), "2026-12")).toMatchObject([{ id: "food", amount: 9300, usual: 7200, diff: 2100 }]);
+    expect(compared(data(T, { txns }), "2026-12")!.all.map((c) => c.id)).toEqual(["food"]);
     expect(whatChanged(data(T), "2026-12")).toEqual([]);
   });
   it("is held against the same days of last month, then against the usual month", () => {
@@ -96,7 +97,13 @@ describe("a month", () => {
     const end = monthEnd(d, "2026-12");
     expect(end).toMatchObject({ month: "2026-12", saved: 100000 - 9300 - 9999 - 700, goal: 30000 });
     expect(end.watch.map((w) => w.kind)).toEqual(["price", "expense", "fd"]);
+    // What left the bank without a record wasn't saved either.
+    const gone = { ...d, savings: { ...d.savings, holdings: [fd, bank([["2026-12-10", 50000], ["2026-12-20", 49000]])] } };
+    expect(monthEnd(gone, "2026-12")).toMatchObject({ saved: end.saved! - 1000, spent: end.spent + 1000 });
     expect(monthEnd(data(T, { txns: [...txns, pay("2026-11-20", "Feast", 9000)] }), "2026-11")).toMatchObject({ saved: null, watch: [{ kind: "category", category: "food" }] });
+    // Nor is what a half imported month left.
+    const half = { ...d, txns: [...d.txns, upi("2026-12-09", "Cafe", 10)], settings: { ...d.settings, values: [...d.settings.values, val("cover:gpay:me:2026-12", 15)] } };
+    expect(monthEnd(half, "2026-12").saved).toBeNull();
   });
 });
 
@@ -124,5 +131,17 @@ describe("month by month", () => {
     expect(averageMonth(bars.map((b) => ({ ...b, part: b.month === "2026-10" })), "2026-12")).toBeNull();
     const fresh = data(T, { settings: { values: [...settings.values, val("spend:from", 1, { at: new Date("2026-12-10T09:00:00").getTime() })] }, txns });
     expect(monthBars(fresh, "2026-12", 6).map((b) => b.part)).toEqual([true, true, false]);
+  });
+});
+
+describe("who got a category", () => {
+  it("adds up each name against the month's usual, bills in and one-offs out", () => {
+    const before = ["2026-09", "2026-10", "2026-11"].flatMap((m) => [pay(`${m}-03`, "Swiggy", 500), pay(`${m}-28`, "Cafe", 10)]);
+    const now = [pay("2026-12-01", "Swiggy", 500), pay("2026-12-02", "Swiggy", 700), pay("2026-12-05", "Bus", 40, { category: "transport" }), pay("2026-12-06", "Party", 9000, { oneOff: true })];
+    const d = data("2026-12-24", { txns: [...before, ...now] });
+    expect(payeesFor(d, "2026-12", "food")).toMatchObject([{ payee: "Swiggy", key: "swiggy", count: 2, amount: 1200 }]);
+    expect(payeesFor(d, "2026-12", "food")[0].usual).toBeCloseTo(500);
+    expect(payeesFor(d, "2026-12", "food")[0].usualCount).toBeCloseTo(1);
+    expect(payeesFor(data("2026-12-24", { txns: now }), "2026-12", "transport")).toMatchObject([{ payee: "Bus", amount: 40, usual: 0 }]);
   });
 });

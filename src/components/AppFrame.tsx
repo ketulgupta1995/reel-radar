@@ -35,6 +35,9 @@ const PATHS = {
   import: ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"],
   target: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8"],
   bills: ["M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4"],
+  home: ["m3 11 9-8 9 8", "M5 10v11h14V10", "M10 21v-6h4v6"],
+  shield: ["M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"],
+  people: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
   highlight: ["m9 11-6 6v3h9l3-3", "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"],
 } as const;
 
@@ -70,12 +73,13 @@ export function AppFrame({
   railOnTabs = false,
   railFooter,
   aside,
+  solid = false,
   children,
 }: {
   app: AppId;
   label: string;
   tabs: FrameTab[];
-  more?: FrameTab[]; // further pages, under a line in the laptop rail only (Money's Suggestions, Import, Payments, Bills, Accounts, Settings)
+  more?: FrameTab[]; // further pages, under a line in the laptop rail only (Money's Update, Your plan, Payments and the rest)
   action?: ReactNode; // a button in the middle of a phone's tab bar (Money's +)
   status?: ReactNode; // a small line at the end of the top row (on a laptop the row holds only it), rendered once
   hidden?: boolean; // the rail and tab bar step aside (a full-screen piano stage)
@@ -83,6 +87,7 @@ export function AppFrame({
   railOnTabs?: boolean; // a laptop's rail shows only on the tabs' own pages (Books: a book has the whole width)
   railFooter?: ReactNode; // at the foot of the laptop rail (Reel Radar's Rate your history)
   aside?: ReactNode; // a third, 420 px column from lg (Reel Radar's title panel)
+  solid?: boolean; // the rail's current page as a solid gold pill (Money)
   children: ReactNode;
 }) {
   const path = usePathname() ?? tabs[0]?.href ?? "/";
@@ -96,7 +101,7 @@ export function AppFrame({
       key={t.href}
       href={t.href}
       aria-current={t === railActive ? "page" : undefined}
-      className={`flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-[15px] font-bold ${t === railActive ? "bg-gold/15 text-gold" : "text-bf-ink/85 hover:bg-bf-s2"}`}
+      className={`flex min-h-[44px] items-center gap-2.5 px-3 text-[15px] font-bold ${solid ? "rounded-full" : "rounded-xl"} ${t !== railActive ? "text-bf-ink/85 hover:bg-bf-s2" : solid ? "bg-gold text-bf-ontag" : "bg-gold/15 text-gold"}`}
     >
       <FrameIconSvg name={t.icon} /> {t.label}
     </Link>

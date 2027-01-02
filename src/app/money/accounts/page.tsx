@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ME, peopleOf } from "@/lib/money/money";
 import { balanceOf, spendAccount, type Balance, type MoneyData } from "@/lib/money/moneyNow";
+import { isLocked } from "@/lib/money/savingsAnalytics";
 import { entriesFor } from "@/lib/money/moneySpend";
 import type { Holding, SavingsCategory } from "@/lib/money/savings";
 import { categoryOf, fdRate, holdingValue, monthOf, termEnd } from "@/lib/money/savingsMath";
 import { AccountForm } from "../AccountForm";
 import { MoneyIcon } from "../MoneyIcon";
 import { MoneyShell, Sheet, TO_MORE } from "../shared";
-import { Btn, Card, LOOK, Muted, Row, Rows, TextLink } from "../ui";
+import { Btn, Card, Muted, Row, Rows, TextLink } from "../ui";
 import { useMoney } from "../useMoney";
 import { CategorySheet } from "../savings/CategorySheet";
 import { day, dayYear, monthName, monthYear, rs } from "../format";
@@ -40,16 +40,15 @@ export default function AccountsPage() {
     <MoneyShell
       active="accounts"
       title="Accounts"
-      kicker="Everything in one place"
+      kicker="Everything you have added"
       back={TO_MORE}
       right={
         <>
           <span className="hidden lg:block"><Btn look="main" onClick={() => setSheet("add")}><MoneyIcon name="plus" size={18} /> Add an account</Btn></span>
-          <Link href="/money/settings" aria-label="Settings" className={`${LOOK.plain} w-11 !px-0 lg:hidden`}><MoneyIcon name="gear" /></Link>
         </>
       }
     >
-      <div className="gap-5 lg:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid lg:[&>*]:mb-5">
+      <div className="gap-5 lg:columns-2 [&>*]:mb-3.5 [&>*]:break-inside-avoid lg:[&>*]:mb-5">
         <Card title="Money you spend from" right={<b className="tabular-nums">{rs((bank?.value ?? 0) + (cash?.value ?? 0))}</b>}>
           <Rows>
             <Row icon="bank" title={account?.name ?? "Your bank account"} sub={bank ? typed(bank, data) : account ? "No balance typed in yet" : "Pick the one you spend from"} value={bank ? rs(bank.value) : "–"} href="/money/balance" />
@@ -59,14 +58,14 @@ export default function AccountsPage() {
         </Card>
         <Card title="Family">
           {family.length ? (
-            <Rows>{family.map((p) => <Row key={p.id} icon="family" title={p.name.split(" ")[0]} sub={`Spent on them in ${monthName(month)}`} value={rs(spentOn(p.id))} href={`/money/family#${p.id}`} />)}</Rows>
+            <Rows>{family.map((p) => <Row key={p.id} icon="me" title={p.name.split(" ")[0]} sub={`Spent on them in ${monthName(month)}`} value={rs(spentOn(p.id))} href={`/money/family#${p.id}`} />)}</Rows>
           ) : (
             <><Muted>Add the people you pay for, and each payment can say who it was for.</Muted><Btn wide href="/money/settings">Add a person</Btn></>
           )}
         </Card>
         {groups.map(({ c, list }) => (
           <Card key={c.id} title={groupName(c)} right={<b className="tabular-nums">{rs(total(list))}</b>}>
-            <Rows>{list.map((h) => <Row key={h.id} icon={GROWS.has(c.id) ? "grow" : "bank"} title={h.name} sub={about(h, data)} value={rs(holdingValue(h, month, savings.snapshots))} href={`/money/savings/holding/${h.id}`} />)}</Rows>
+            <Rows>{list.map((h) => <Row key={h.id} icon={isLocked(h, savings.categories) ? "lock" : GROWS.has(c.id) ? "grow" : "bank"} title={h.name} sub={about(h, data)} value={rs(holdingValue(h, month, savings.snapshots))} href={`/money/savings/holding/${h.id}`} />)}</Rows>
           </Card>
         ))}
         {!groups.length && <Card title="Savings"><Muted>FDs, funds, PPF, gold: add each once, and Money shows them together.</Muted></Card>}
