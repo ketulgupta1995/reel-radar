@@ -9,22 +9,27 @@
 
 export type StatementRow = {
   date: string; // YYYY-MM-DD
-  time: string; // HH:MM, 24-hour
+  time: string; // HH:MM, 24-hour; "" on a bank statement
   direction: "out" | "in"; // "Paid to" or "Received from"
   name: string; // the other party
   upi: string; // UPI transaction id (Paytm calls it "UPI Ref No"), the same in both people's statements
   account: string; // the bank account it went through, e.g. "ICICI Bank 1234"
   amount: number; // rupees
+  what?: "fd" | "interest" | "card" | "cash"; // a bank statement says more than who it went to
+  cut?: true; // the name may be cut short
 };
 
+export type StatementApp = "gpay" | "paytm" | "icici";
 export type Statement = {
-  app: "gpay" | "paytm";
+  app: StatementApp;
   rows: StatementRow[];
   period?: { from: string; to: string };
   sent?: number; // the totals printed on page 1 (they leave out self transfers)
   received?: number;
   email?: string; // the Google account it's for, printed at the top
-  holder?: string; // the account holder's name, printed at the top of a Paytm statement
+  holder?: string; // the account holder's name, printed at the top of a Paytm or bank statement
+  adds?: boolean; // a bank statement: every balance follows from the one before
+  breakAt?: string; // the day of the first one that doesn't
 };
 
 import { isPaytmText, parsePaytmText } from "./paytmStatement";
@@ -288,6 +293,14 @@ export function parseStatementText(text: string): Statement {
 
 // "8:43", "PM" to "20:43".
 export const clock = (hh: string, mm: string, ampm: string) => `${String((Number(hh) % 12) + (ampm === "PM" ? 12 : 0)).padStart(2, "0")}:${mm}`;
+
+// Any statement Money can read: an ICICI Excel file, or a Google Pay or Paytm PDF.
+export async function parseStatement(bytes: Uint8Array): Promise<Statement> {
+  const start = latin1(bytes.subarray(0, 4));
+  if (start === "PK\x03\x04") return (await import("./iciciStatement")).parseIcici(bytes);
+  if (start === "\xD0\xCF\x11\xE0") throw new Error("This is an older Excel file (.xls). Open it in Excel or Google Sheets, save it as .xlsx, and pick that.");
+  return parseStatementPdf(bytes);
+}
 
 // A Google Pay or Paytm statement, whichever it is.
 export async function parseStatementPdf(bytes: Uint8Array): Promise<Statement> {

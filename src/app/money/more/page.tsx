@@ -52,5 +52,5 @@ function reach(data: MoneyData): string {
   const best = new Map<string, string>();
   for (const s of sources(data)) if ((best.get(s.person) ?? "") < s.upTo) best.set(s.person, s.upTo);
   const parts = [...best].sort((a, b) => Number(b[0] === ME) - Number(a[0] === ME)).map(([id, d], i) => `${id === ME ? "Yours" : `${nameOf(people, id)}’s`} ${i ? "" : "is up "}to ${day(d)}`);
-  return parts.length ? parts.join(", ") : "Google Pay or Paytm, read on this device";
+  return parts.length ? parts.join(", ") : "ICICI, Google Pay or Paytm, read on this device";
 }

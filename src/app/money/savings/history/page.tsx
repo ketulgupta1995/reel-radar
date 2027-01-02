@@ -124,7 +124,7 @@ export default function PastMonthsPage() {
           </div>
           {!each && <Muted>A total you type is shared between that kind’s accounts in proportion to what each held.</Muted>}
         </Card>
-        <Muted>Looking for old payments? Import that month’s Google Pay or Paytm statement and it fills in the spending side.</Muted>
+        <Muted>Looking for old payments? Import that month’s ICICI, Google Pay or Paytm statement and it fills in the spending side.</Muted>
       </MoneyShell>
     );
   }

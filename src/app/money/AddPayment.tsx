@@ -73,7 +73,7 @@ export function AddPayment({ data, start, onSaved, onClose }: { data: MoneyData;
   const againButtons = again.length > 0 && (
     <div role="group" aria-label="Again?" className="flex gap-2">
       {again.map((r) => (
-        <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); setSource(r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
+        <button key={`${r.payee}${r.amount}`} type="button" onClick={() => { setDigits(String(r.amount)); setPayee(r.payee); setPicked(r.category); setSource(r.source === "icici" ? "manual" : r.source); }} className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-bf-s2 px-2 text-[13px] font-bold hover:text-gold">
           <span className="truncate">{r.payee}</span> <span className="shrink-0">{rs(r.amount)}</span>
         </button>
       ))}

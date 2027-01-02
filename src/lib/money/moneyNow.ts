@@ -1,3 +1,4 @@
+import type { StatementApp } from "@/lib/money/gpayStatement";
 import { ME, entryOf, isImported, isTheirs, normalizeName, spentOf, unnamed, valueOf, type CategoryId, type MoneySettings, type Txn, type Value } from "@/lib/money/money";
 import type { BigExpense, Holding, Recurring, SavingsDoc } from "@/lib/money/savings";
 import { daysInMonth, keptBy, monthOf, monthsBetween, paymentsFor, recurringActiveIn, recurringChecklist, saveEachMonth, shiftMonth, taxRate, termEnd, tickedWithoutPayment, upcomingExpenses } from "@/lib/money/savingsMath";
@@ -121,7 +122,7 @@ function movedOut(data: MoneyData, inside: (at: number) => boolean): number[] {
 function transfersBetween(data: MoneyData, inside: (at: number) => boolean): number[] {
   const { holdings } = data.savings;
   const renewals = new Set(holdings.map((h) => h.renewedTo));
-  const recorded = (amount: number, date: string) => data.txns.some((t) => t.kind === "transfer" && Math.abs(t.amount - amount) < 1 && Math.abs(daysFrom(t.date, date)) <= 3);
+  const recorded = (amount: number, date: string) => data.txns.some((t) => t.kind === "transfer" && bankMove(t) !== 0 && Math.abs(t.amount - amount) < 1 && Math.abs(daysFrom(t.date, date)) <= 3);
   return [
     ...movedOut(data, inside),
     ...holdings.flatMap((h) => {
@@ -168,8 +169,8 @@ export function balanceOf(data: MoneyData, kind: "bank" | "cash"): Balance | nul
 export const FRESH_KEY = "spend:from";
 export const countedFrom = (data: Pick<MoneyData, "settings">): number => entryOf(data.settings, FRESH_KEY)?.at ?? 0;
 // A month before the one Start fresh was pressed in: whatever is left of it says nothing about what was saved or what is
-// usual. That month itself is whole, since the payments kept are all of it so far.
-export const partMonth = (data: Pick<MoneyData, "settings">, month: string) => countedFrom(data) > 0 && month < monthOf(dateOf(countedFrom(data)));
+// usual, unless a bank statement has all of it. That month itself is whole, since the payments kept are all of it so far.
+export const partMonth = (data: Pick<MoneyData, "settings">, month: string) => countedFrom(data) > 0 && month < monthOf(dateOf(countedFrom(data))) && valueOf(data.settings, `cover:icici:${ME}:${month}`) !== daysInMonth(month);
 const countedBalances = (data: MoneyData) => (spendAccount(data.savings, "bank")?.balances ?? []).filter((b) => b.at >= countedFrom(data));
 
 export type Unrecorded = { accountId: string; from: number; to: number; should: number; really: number; missing: number };
@@ -458,8 +459,8 @@ export const monthFlow = perMonth((data, month): MonthFlow => {
 
 // ---------------- Statements: what has been imported ----------------
 
-export type Source = { key: string; app: "gpay" | "paytm"; person: string; upTo: string; months: Map<string, { day: number; sure: boolean }> };
-const COVER = /^cover:(gpay|paytm):(.+):(\d{4}-\d{2})$/;
+export type Source = { key: string; app: StatementApp; person: string; upTo: string; months: Map<string, { day: number; sure: boolean }> };
+const COVER = /^cover:(gpay|paytm|icici):(.+):(\d{4}-\d{2})$/;
 
 // Your Google Pay and Paytm and how far it has been imported: from the statements' own dates, or, for imports
 // from before those were kept, from the last payment seen.
@@ -474,12 +475,14 @@ export function sources(data: MoneyData): Source[] {
     if (date > s.upTo) s.upTo = date;
     out.set(key, s);
   };
-  for (const t of data.txns) if (isImported(t) && !isTheirs(t) && t.personId === ME && (t.source === "gpay" || t.source === "paytm") && (spentOf(t) || t.kind === "income")) note(t.source, t.personId, monthOf(t.date), Number(t.date.slice(8)), false);
+  for (const t of data.txns) if (isImported(t) && !isTheirs(t) && t.personId === ME && t.source !== "manual" && t.source !== "cash" && (spentOf(t) || t.kind === "income")) note(t.source, t.personId, monthOf(t.date), Number(t.date.slice(8)), false);
   for (const v of data.settings.values) {
     const m = v.key.match(COVER);
     if (m) note(m[1] as Source["app"], m[2], m[3], Math.min(v.value, daysInMonth(m[3])), true);
   }
-  return [...out.values()].filter((s) => s.person === ME).sort((a, b) => a.key.localeCompare(b.key));
+  // Everything an app pays is on the bank's statement too, so an app isn't behind while the bank reaches as far.
+  const bank = out.get(`icici:${ME}`)?.upTo ?? "";
+  return [...out.values()].filter((s) => s.person === ME && (s.app === "icici" || s.upTo > bank)).sort((a, b) => a.key.localeCompare(b.key));
 }
 
 const QUIET_DAYS = 70; // an app nothing came from for this long isn't in use any more
@@ -573,21 +576,62 @@ export function forecast(data: MoneyData): Forecast {
 // ---------------- Same payment, typed and imported ----------------
 
 // For each payment about to be imported, the hand-typed one it probably is: the same amount, a day apart at most.
+// A bank statement has everything, so whatever you typed must be on it: there, what kind you called it doesn't matter, and
+// income (often typed from memory) may be off by a little.
 export function typedTwins(incoming: Txn[], existing: Txn[]): Map<string, Txn> {
   const counted = (t: Txn) => t.kind === "spend" || t.kind === "settlement" || t.kind === "refund";
-  const typed = existing.filter((t) => !isImported(t) && t.source !== "cash" && !t.unknown && counted(t));
+  const typed = existing.filter((t) => !isImported(t) && t.source !== "cash" && !t.unknown);
   // Whom it was for can differ (the statement doesn't know); money sent to one person is never money sent to another.
-  const sameSort = (x: Txn, t: Txn) => x.kind === t.kind && (t.kind !== "settlement" || x.personId === t.personId);
+  const onePerson = (x: Txn, t: Txn) => x.kind !== "settlement" || t.kind !== "settlement" || x.personId === t.personId;
+  const close = (x: Txn, t: Txn, amount: number, days: number) => Math.abs(x.amount - t.amount) < amount && Math.abs(daysFrom(x.date, t.date)) <= days;
+  const isTwin = (x: Txn, t: Txn) =>
+    t.source !== "icici" ? counted(x) && x.kind === t.kind && onePerson(x, t) && close(x, t, 0.5, 1)
+    : t.kind === "income" ? x.kind === "income" && close(x, t, Math.max(1, t.amount * 0.03), 3)
+    : sameWay(x, t) && onePerson(x, t) && close(x, t, 1, 1);
   const out = new Map<string, Txn>();
   const used = new Set<string>();
   const pairs = incoming
-    .filter((t) => counted(t))
-    .flatMap((t) => typed.filter((x) => sameSort(x, t) && Math.abs(x.amount - t.amount) < 0.5 && Math.abs(daysFrom(x.date, t.date)) <= 1).map((x) => ({ t, x, gap: Math.abs(daysFrom(x.date, t.date)) })))
+    .filter((t) => counted(t) || t.source === "icici")
+    .flatMap((t) => typed.filter((x) => isTwin(x, t)).map((x) => ({ t, x, gap: Math.abs(daysFrom(x.date, t.date)) })))
     .sort((a, b) => a.gap - b.gap || a.t.id.localeCompare(b.t.id));
   for (const { t, x } of pairs) {
     if (out.has(t.id) || used.has(x.id)) continue;
     out.set(t.id, x);
     used.add(x.id);
+  }
+  // Left over on a bank statement: the same day and nearly the same amount is probably a slip in typing.
+  for (const t of incoming) {
+    if (t.source !== "icici" || out.has(t.id)) continue;
+    const x = typed.filter((p) => !used.has(p.id) && sameWay(p, t) && onePerson(p, t) && close(p, t, t.amount * 0.05, 0)).sort((a, b) => Math.abs(a.amount - t.amount) - Math.abs(b.amount - t.amount))[0];
+    if (x) out.set(t.id, x), used.add(x.id);
+  }
+  return out;
+}
+
+const sameWay = (x: Txn, t: Txn) => bankMove(x) !== 0 && Math.sign(bankMove(x)) === Math.sign(bankMove(t));
+
+// Several payments typed as one: two to four on a bank statement, within three days, that add up to it. `twins` are taken.
+export function typedLumps(incoming: Txn[], existing: Txn[], twins: Map<string, Txn>): Map<string, Txn> {
+  const out = new Map<string, Txn>();
+  const used = new Set([...twins.values()].map((x) => x.id));
+  const typed = existing.filter((x) => !isImported(x) && !x.unknown && !used.has(x.id) && bankMove(x) < 0).sort((a, b) => b.amount - a.amount);
+  for (const x of typed) {
+    const apart = (t: Txn) => Math.abs(daysFrom(x.date, t.date));
+    const near = incoming
+      .filter((t) => t.source === "icici" && sameWay(x, t) && !twins.has(t.id) && !out.has(t.id) && t.amount < x.amount && apart(t) <= 3)
+      .sort((a, b) => apart(a) - apart(b) || b.amount - a.amount)
+      .slice(0, 16);
+    let best: { set: Txn[]; far: number } | null = null;
+    const look = (from: number, set: Txn[], total: number) => {
+      if (set.length > 1 && Math.abs(total - x.amount) < 1) {
+        const far = sum(set, apart) + set.length / 10;
+        if (!best || far < best.far) best = { set, far };
+      }
+      if (set.length === 4 || total >= x.amount + 1) return;
+      for (let i = from; i < near.length; i++) look(i + 1, [...set, near[i]], total + near[i].amount);
+    };
+    look(0, [], 0);
+    for (const t of (best as { set: Txn[] } | null)?.set ?? []) out.set(t.id, x);
   }
   return out;
 }
@@ -596,11 +640,14 @@ export function typedTwins(incoming: Txn[], existing: Txn[]): Map<string, Txn> {
 export const joinTyped = (imported: Txn, typed: Txn): Txn => ({
   ...imported,
   category: typed.category,
+  // What you said it was goes before what a bank's short name suggests.
+  ...(imported.source === "icici" && imported.kind !== typed.kind && { kind: typed.kind, personId: typed.personId, saved: typed.saved, dir: typed.dir }),
+  ...(!imported.time && typed.time && { time: typed.time }),
   ...(typed.note ? { note: typed.note } : !unnamed(typed) && normalizeName(typed.payee) !== normalizeName(imported.payee) ? { note: typed.payee } : {}),
   ...(typed.oneOff && { oneOff: true as const }),
   ...(typed.home !== undefined && { home: typed.home }),
   ...(typed.kind !== "settlement" && (typed.member ?? (typed.personId !== ME && typed.personId)) && { member: typed.member ?? typed.personId, home: true }),
-  typed: { id: typed.id, payee: typed.payee, source: typed.source, category: typed.category, date: typed.date, ...(typed.note && { note: typed.note }), ...(typed.time && { time: typed.time }) },
+  typed: { id: typed.id, payee: typed.payee, source: typed.source, category: typed.category, date: typed.date, ...(typed.note && { note: typed.note }), ...(typed.time && { time: typed.time }), ...(typed.amount !== imported.amount && { amount: typed.amount }) },
 });
 
 // ---------------- Rates and accounts ----------------

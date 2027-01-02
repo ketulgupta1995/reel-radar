@@ -2,16 +2,15 @@
 
 import { useMemo, useState } from "react";
 import type { Statement } from "@/lib/money/gpayStatement";
-import { ME, addAlias, normalizeName, peopleOf, planImport, reviewQueue, setRule, spentOf, type CategoryId, type Txn } from "@/lib/money/money";
+import { INVEST, ME, addAlias, isImported, normalizeName, peopleOf, planImport, reviewQueue, setRule, spentOf, type CategoryId, type Txn } from "@/lib/money/money";
 import { saveImport } from "@/lib/money/moneyActions";
-import { typedTwins, unrecorded, type MoneyData } from "@/lib/money/moneyNow";
+import { bankMove, typedLumps, typedTwins, unrecorded, type MoneyData } from "@/lib/money/moneyNow";
 import { MoneyIcon } from "../MoneyIcon";
 import { Btn, Card, Chips, Kicker, Muted, Rows, SelectField, Tile } from "../ui";
 import { clock, day, inr, rs, weekday } from "../format";
-import { APP, amountOf, categoryName, firstName, nameOf } from "../words";
+import { APP, amountOf, categoryName, firstName, nameOf, titleOf } from "../words";
 import { WHATS, asKind, type What } from "../kinds";
 
-const INVEST = /\b(broking|brokers?|securities|mutual|funds?|zerodha|groww|upstox|kuvera|amc|invest\w*|clearing|indian clearing|nps|sip)\b/i;
 const USUAL: CategoryId[] = ["shopping", "groceries", "health", "other"];
 const ALL: CategoryId[] = ["food", "groceries", "shopping", "transport", "health", "entertainment", "bills", "personal", "education", "family", "other"];
 
@@ -38,8 +37,20 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
   const [all, setAll] = useState(false);
 
   const fresh = useMemo(() => plan(statement, data).filter((l) => !l.here && !l.movedFrom).map((l) => l.txn), [statement, data]);
-  const twins = useMemo(() => typedTwins(fresh, data.txns), [fresh, data]);
-  const asks = useMemo(() => reviewQueue(fresh, data.settings.rules, data.settings.values), [fresh, data]);
+  const twins = useMemo(() => {
+    const single = typedTwins(fresh, data.txns);
+    return new Map([...single, ...typedLumps(fresh, data.txns, single)]);
+  }, [fresh, data]);
+  // By typed payment: usually one on the statement, several when they were typed as one.
+  const pairs = [...new Set(twins.values())].map((typed) => ({ typed, found: fresh.filter((t) => twins.get(t.id) === typed) }));
+  // On a bank statement the same day and amount is the same payment, so only the unsure ones are asked about.
+  const sure = (p: (typeof pairs)[number]) => statement.app === "icici" && p.found.length === 1 && p.found[0].date === p.typed.date && Math.abs(p.found[0].amount - p.typed.amount) < 1;
+  const unsure = pairs.filter((p) => !sure(p));
+  // A payment that takes a typed one's place has its category already.
+  const asks = useMemo(
+    () => reviewQueue(fresh.filter((t) => statement.app !== "icici" || !twins.has(t.id) || same[t.id] === false), data.settings.rules, data.settings.values),
+    [fresh, twins, same, statement, data],
+  );
 
   const edit = (id: string, changes: Partial<Txn>) => setLines((ls) => ls.map((l) => (l.txn.id === id ? { ...l, txn: { ...l.txn, ...changes } } : l)));
   const file = (payee: string, label: string, changes: Partial<Txn>) => {
@@ -51,7 +62,7 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
   const chosen = lines.filter((l) => l.include);
   const added = chosen.filter((l) => !l.movedFrom).map((l) => l.txn);
   const isSame = (id: string) => twins.has(id) && same[id] !== false; // unanswered: counted once
-  const waiting = [...twins.keys()].filter((id) => same[id] === undefined).length + asks.filter((a) => !filed[a.payee]).length;
+  const waiting = unsure.filter((p) => same[p.found[0].id] === undefined).length + asks.filter((a) => !filed[a.payee]).length;
 
   const found = statement.rows.filter((r) => r.direction === "out").reduce((n, r) => n + r.amount, 0);
   const before = unrecorded(data);
@@ -85,6 +96,8 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
 
   const [from, to] = statement.period ? [statement.period.from, statement.period.to] : [lines.at(-1)?.txn.date, lines[0]?.txn.date];
   const moved = lines.filter((l) => l.movedFrom);
+  const typedIds = new Set([...twins].filter(([id]) => isSame(id)).map(([, x]) => x.id));
+  const notThere = statement.app !== "icici" || !from || !to ? [] : data.txns.filter((t) => !isImported(t) && !t.unknown && t.date >= from && t.date <= to && bankMove(t) !== 0 && !typedIds.has(t.id));
   const family = people.filter((p) => p.id !== ME);
   return (
     <>
@@ -94,28 +107,37 @@ export function Check({ statement, data, more, onSaved, onCancel }: { statement:
           <Card label="What this statement brings">
             <Kicker>Your {APP[statement.app]}{from && to ? `, ${day(from)} to ${day(to)}` : ""}</Kicker>
             <div className="grid grid-cols-2 gap-2">
-              <Tile label="Filed for you" value={fresh.length - asks.reduce((n, a) => n + a.txns.length, 0)} />
+              <Tile label="Filed for you" value={fresh.filter((t) => statement.app !== "icici" || !isSame(t.id)).length - asks.reduce((n, a) => n + a.txns.length, 0)} />
               <Tile label="Already here" value={lines.filter((l) => l.here).length} />
-              <Tile label="Maybe typed in" value={twins.size} />
+              <Tile label={statement.app === "icici" ? "You typed already" : "Maybe typed in"} value={pairs.length} />
               <Tile label="New names" value={asks.length} />
             </div>
             {statement.sent !== undefined && Math.abs(statement.sent - found) < 0.01 && <p className="flex items-center gap-2 text-sm text-emerald-300"><MoneyIcon name="check" size={18} /> Matches the total printed on the statement</p>}
+            {statement.adds && <p className="flex items-center gap-2 text-sm text-emerald-300"><MoneyIcon name="check" size={18} /> Every balance on it adds up, so nothing is missing</p>}
             {finds >= 1 && <p className="text-[15px]"><b className="text-emerald-300">Finds {rs(finds)} of the missing {rs(before!.missing)}.</b> {after!.missing >= 1 && <span className="text-bf-muted">{rs(after!.missing)} is still without a record.</span>}</p>}
             {moved.length > 0 && <Muted>{moved.length} payment{moved.length === 1 ? " was" : "s were"} imported before as {nameOf(people, moved[0].movedFrom!)}’s, and move{moved.length === 1 ? "s" : ""} to you.</Muted>}
           </Card>
-          {twins.size > 0 && (
+          {(all ? pairs : unsure).length > 0 && (
             <Card title="Same payment?">
-              {[...twins].map(([id, typed]) => {
-                const t = fresh.find((x) => x.id === id)!;
+              {(all ? pairs : unsure).map(({ typed, found: [t, ...rest] }) => {
+                const id = t.id;
+                const answer = (one: boolean) => setSame({ ...same, ...Object.fromEntries([t, ...rest].map((x) => [x.id, one])) });
                 return (
                   <div key={id} className="space-y-3 rounded-xl bg-bf-s2 p-3.5">
                     <Head t={t} sub={[APP[statement.app], weekday(t.date), t.time && clock(t.time)].filter(Boolean).join(", ")} />
-                    <Chips on="s2" label={`Is ${t.payee} the one you typed?`} value={same[id] === undefined ? undefined : same[id] ? "one" : "two"} onChange={(v) => setSame({ ...same, [id]: v === "one" })} options={[{ id: "one", label: "Same one" }, { id: "two", label: "Two payments" }]} />
+                    {rest.map((x) => <Head key={x.id} t={x} sub={weekday(x.date)} />)}
+                    <Chips on="s2" label={`Is ${t.payee} the one you typed?`} value={same[id] === undefined ? undefined : same[id] ? "one" : "two"} onChange={(v) => answer(v === "one")} options={[{ id: "one", label: rest.length ? "Typed as one" : "Same one" }, { id: "two", label: rest.length ? "Something else" : "Two payments" }]} />
                     <Muted>You typed “{[typed.payee, typed.note].filter(Boolean).join(", ")}, {inr(typed.amount)}” {typed.date === t.date ? "that day" : `on ${day(typed.date)}`}.</Muted>
                   </div>
                 );
               })}
-              <Muted>“Same one” keeps your note and category, and counts it once. Not answered counts as the same.</Muted>
+              <Muted>“Same one” or “Typed as one” keeps your note and category, and counts it once. Not answered counts as the same.</Muted>
+            </Card>
+          )}
+          {notThere.length > 0 && (
+            <Card title="Typed, but not on the statement">
+              <Rows>{notThere.map((t) => <li key={t.id} className="flex justify-between gap-3 py-2 text-[15px]"><span><b>{titleOf(t)}</b><span className="block text-[13px] text-bf-muted">{weekday(t.date)}</span></span><b className="tabular-nums">{amountOf(t)}</b></li>)}</Rows>
+              <Muted>They stay as they are. If one is a mistake, or wasn’t paid from this account, change or delete it under Payments.</Muted>
             </Card>
           )}
         </div>
@@ -184,6 +206,6 @@ const Head = ({ t, sub, total }: { t: Txn; sub: string; total?: number }) => (
       <div className="break-words text-[15px] font-bold">{t.payee}</div>
       <div className="text-[13px] text-bf-muted">{sub}</div>
     </div>
-    <b className="shrink-0 tabular-nums">{inr(total ?? spentOf(t))}</b>
+    <b className="shrink-0 tabular-nums">{inr(total ?? (spentOf(t) || t.amount))}</b>
   </div>
 );

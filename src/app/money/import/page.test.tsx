@@ -2,8 +2,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { VALUES, button, card, endPage, goTo, meera, openPage, savedSettings, savedTxns, savedValue, seedMoney } from "@/test/moneyPage";
-import { bank, pay, upi } from "@/test/money";
+import { bank, pay, upi, val } from "@/test/money";
 import { firstPageHeader, gpayPdf, makePdf, paytmPdf, rowText, type FakeRow } from "@/test/gpayPdf";
+import { iciciXlsx, upiRemarks } from "@/test/iciciXlsx";
 import { ME, isTheirs, savePerson } from "@/lib/money/money";
 import ImportPage from "./page";
 
@@ -17,7 +18,7 @@ const row = (day: string, name: string, upiId: string, amount: string, more: Par
 const blinkit = row("09", "BLINKIT", "101", "158");
 const canteen = row("10", "Canteen", "102", "30");
 const pdf = (bytes: Uint8Array, name = "s.pdf") => new File([bytes], name, { type: "application/pdf" });
-const upload = (...files: Uint8Array[]) => fireEvent.change(screen.getByLabelText("Statement PDFs"), { target: { files: files.map((b) => pdf(b)) } });
+const upload = (...files: Uint8Array[]) => fireEvent.change(screen.getByLabelText("Statements"), { target: { files: files.map((b) => pdf(b)) } });
 const title = () => screen.getByRole("heading", { level: 1 }).textContent;
 const save = async (n: number) => fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^Save ${n} new payment`) }));
 const oct = () => savedTxns("2026-10");
@@ -211,7 +212,7 @@ describe("when something is wrong", () => {
     openPage(<ImportPage />);
     upload(new TextEncoder().encode("not a pdf"), gpayPdf([blinkit]), gpayPdf([canteen]));
     const c = await screen.findByRole("region", { name: "This isn’t a statement we can read" });
-    expect(c.textContent).toContain("Only Google Pay and Paytm PDFs work.");
+    expect(c.textContent).toContain("It has to be an ICICI Excel file or a Google Pay or Paytm PDF.");
     fireEvent.click(within(c).getByRole("button", { name: "Skip this file" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save 1 new payment, then the next file" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save 1 new payment" }));
@@ -237,7 +238,7 @@ describe("when something is wrong", () => {
   it("takes a dropped file, and has a message for a file that fails to load", async () => {
     seedMoney({ values: VALUES });
     openPage(<ImportPage />);
-    const box = screen.getByLabelText("Statement PDFs").closest("label")!;
+    const box = screen.getByLabelText("Statements").closest("label")!;
     fireEvent.dragOver(box);
     expect(box.className).toContain("bg-gold/10");
     fireEvent.dragLeave(box);
@@ -281,5 +282,43 @@ describe("shared from the phone", () => {
     goTo("/money/import?shared=1");
     openPage(<ImportPage />);
     expect(await screen.findByText(/didn’t come through/)).toBeTruthy();
+  });
+});
+
+describe("an ICICI statement", () => {
+  const rows = async (skip = -1) => iciciXlsx([
+    ["05/12/2026", upiRemarks("GREEN LEAF", "600000000001"), 450, 0],
+    ["08/12/2026", upiRemarks("GARAGE ONE", "600000000002"), 2384, 0],
+    ["10/12/2026", "BIL/INFT/FLY1/CC BillPay-0000/Self", 6758, 0],
+    ["12/12/2026", upiRemarks("RAMESH KUM", "600000000003"), 90, 0],
+    ["15/12/2026", "NEFT-AB1-DEMO WORKS-DEC PAYROLL-1", 0, 90500],
+  ], { skip });
+  const id = (n: number) => `0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0${n}`;
+  const dec = () => savedTxns("2026-12");
+  it("asks only what is unsure, keeps what you typed once, and can be undone", async () => {
+    const typed = [pay("2026-12-05", "Payment", 450, { id: id(1), category: "food" }), pay("2026-12-08", "Scooter", 9142, { id: id(2), category: "other" }), pay("2026-12-11", "Payment", 100, { id: id(3) })];
+    seedMoney({ txns: typed, values: [val("income", 90000), val("salaryDay", 15), val("salary:2026-12", 90000, { at: 5 })] });
+    openPage(<ImportPage />);
+    upload(await rows());
+    await waitFor(() => expect(title()).toBe("2 payments need you")); // the scooter in two parts, and Ramesh
+    expect(screen.getByText("Every balance on it adds up, so nothing is missing")).toBeTruthy();
+    const q = card("Same payment?");
+    expect(q.queryByText("GREEN LEAF")).toBeNull();
+    fireEvent.click(q.getByRole("button", { name: "Typed as one" }));
+    expect(card("Typed, but not on the statement").getByText("₹100")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("group", { name: "What is RAMESH KUM?" })).getByRole("button", { name: "Groceries" }));
+    await save(5);
+    await ended();
+    expect(dec().map((t) => [t.payee, t.amount, t.category]).sort()).toEqual([["Credit card bill", 6758, "other"], ["DEMO WORKS", 90500, "other"], ["GARAGE ONE", 2384, "other"], ["GREEN LEAF", 450, "food"], ["Payment", 100, "food"], ["RAMESH KUM", 90, "groceries"]]);
+    expect(savedValue("salary:2026-12")).toBe(90500);
+    fireEvent.click(button(/^Undo ICICI Bank/));
+    expect(dec().map((t) => [t.payee, t.amount]).sort()).toEqual([["Payment", 100], ["Payment", 450], ["Scooter", 9142]]);
+    expect(savedSettings().values.find((v) => v.key === "salary:2026-12")).toMatchObject({ value: 90000, at: 5 });
+  });
+  it("says when a row is missing from it", async () => {
+    seedMoney();
+    openPage(<ImportPage />);
+    upload(await rows(2));
+    expect((await screen.findByRole("region", { name: "The balances don’t add up" })).textContent).toContain("12 Dec");
   });
 });

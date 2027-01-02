@@ -21,7 +21,7 @@ export const forSheet = (settings: MoneySettings) => (t: Txn) => {
 };
 // What a payment is called: whom it went to, or for one typed without a name its note or category.
 export const titleOf = (t: Txn) => (!isImported(t) && !t.unknown && unnamed(t) ? t.note || categoryName(t.category) : t.payee);
-export const APP = { gpay: "Google Pay", paytm: "Paytm" } as const;
+export const APP = { gpay: "Google Pay", paytm: "Paytm", icici: "ICICI Bank" } as const;
 export const howPaid = (t: Txn) => (t.source === "cash" ? "cash" : t.source === "manual" ? "bank account" : APP[t.source]);
 
 // The "Paid with" choices. Cash is offered once it has been counted (Accounts > Cash); before that it has nothing to come off.

@@ -1,12 +1,13 @@
 "use client";
 
-import { ME, addTxn, deleteTxn, entryOf, loadAllTxns, loadSettings, monthKey, monthOf, normalizeName, putValues, replaceTxns, shiftMonth, syncMoney, updateTxn, valueOf, type Txn, type Value } from "@/lib/money/money";
+import type { StatementApp } from "@/lib/money/gpayStatement";
+import { ME, addAlias, addTxn, deleteTxn, entryOf, loadAllTxns, loadSettings, monthKey, monthOf, normalizeName, putValues, replaceTxns, shiftMonth, syncMoney, updateTxn, valueOf, type Txn, type Value } from "@/lib/money/money";
 import { CASH_ID, loadSavings, saveBalance, saveHolding, saveSnapshots, setKept, setSpendAccount, syncSavings, type SavingsDoc } from "@/lib/money/savings";
 import { daysInMonth, withFdValues } from "@/lib/money/savingsMath";
 import { flush } from "@/lib/sync";
 import { getTodayDate, toDateString } from "@/lib/todos/todos";
 import { ABOUT, ANSWER, LATER_DAYS, type About, type Answer, type TipId } from "@/lib/money/moneyTips";
-import { FRESH_KEY, dayMs, gaps, joinTyped, period, shareKept, spendAccount, txnMs, unrecorded, withBalance, withoutUncountedCash, type MoneyData } from "@/lib/money/moneyNow";
+import { FRESH_KEY, dayMs, gaps, joinTyped, period, salaryMonth, shareKept, spendAccount, txnMs, unrecorded, withBalance, withoutUncountedCash, type MoneyData } from "@/lib/money/moneyNow";
 
 // What the Money screens do that touches more than one record. Each action reads the latest copy, makes its change with
 // the helpers in money.ts and savings.ts (which save and queue the sync), and leaves the screen to reload.
@@ -82,7 +83,7 @@ function shrinkUnknown(): void {
 
 // ---------------- Imports ----------------
 
-export type ImportInput = { app: "gpay" | "paytm"; person: string; txns: Txn[]; moved: Txn[]; same: Map<string, Txn>; period?: { from: string; to: string } };
+export type ImportInput = { app: StatementApp; person: string; txns: Txn[]; moved: Txn[]; same: Map<string, Txn>; period?: { from: string; to: string } };
 
 // Save a checked statement as one import that can be taken back. `same`: the hand-typed payment each imported one is.
 // `moved`: payments already here as someone else's. The statement's dates are kept as what has been covered.
@@ -103,12 +104,21 @@ export function saveImport({ app, person, txns, moved, same, period: dates }: Im
       entries.push({ key, value: to, batch, prev: had });
     }
   }
+  for (const t of joined) {
+    const typed = same.get(t.id);
+    // Money you said went to someone, under a name the statement didn't give away: known from now on.
+    if (app === "icici" && typed?.kind === "settlement" && typed.personId !== ME) addAlias(typed.personId, t.payee);
+    // The salary counts as what you said came; the bank knows to the rupee.
+    const month = salaryMonth(settings, t);
+    const said = month && entryOf(settings, `salary:${month}`);
+    if (said && said.value !== t.amount) entries.push({ key: said.key, value: t.amount, ...(said.at !== undefined && { at: said.at }), batch, prev: said.value });
+  }
   if (entries.length) putValues(entries);
   shrinkUnknown();
   return batch;
 }
 
-export type PastImport = { batch: string; app: "gpay" | "paytm"; person: string; at: number; count: number };
+export type PastImport = { batch: string; app: StatementApp; person: string; at: number; count: number };
 
 // Imports that can still be taken back, newest first.
 export function pastImports(txns: Txn[]): PastImport[] {
@@ -116,7 +126,7 @@ export function pastImports(txns: Txn[]): PastImport[] {
   for (const t of txns) if (t.batch) counts.set(t.batch, (counts.get(t.batch) ?? 0) + 1);
   return [...counts]
     .flatMap(([batch, count]) => {
-      const m = batch.match(/^(gpay|paytm):(.+):(\d+)$/);
+      const m = batch.match(/^(gpay|paytm|icici):(.+):(\d+)$/);
       return m ? [{ batch, app: m[1] as PastImport["app"], person: m[2], at: Number(m[3]), count }] : [];
     })
     .sort((a, b) => b.at - a.at);
@@ -130,9 +140,9 @@ export function undoImport(batch: string): number {
     const { typed, batch: _b, time: _t, note: _n, ...rest } = t; // eslint-disable-line @typescript-eslint/no-unused-vars
     return [{ ...rest, ...typed, date: typed.date ?? t.date, updatedAt: Date.now() }];
   });
-  replaceTxns(back, gone);
+  replaceTxns([...new Map(back.map((t) => [t.id, t])).values()], gone); // one typed payment can have become several
   const covered = loadSettings().values.filter((v) => v.batch === batch);
-  if (covered.length) putValues(covered.map((v) => (v.prev ? { key: v.key, value: v.prev } : { key: v.key, value: null })));
+  if (covered.length) putValues(covered.map((v) => (v.prev ? { key: v.key, value: v.prev, ...(v.at !== undefined && { at: v.at }) } : { key: v.key, value: null })));
   return gone.length;
 }
 

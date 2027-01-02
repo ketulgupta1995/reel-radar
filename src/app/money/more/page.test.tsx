@@ -34,6 +34,6 @@ it("lists the other pages, each with where it stands", () => {
 it("says what each is for before there is anything", () => {
   seedMoney();
   openPage(<MorePage />);
-  expect(links().map(([, t]) => t)).toEqual(expect.arrayContaining(["Import a statementGoogle Pay or Paytm, read on this device", "Bills and SIPsRent, subscriptions and SIPs", "Big expensesInsurance, a trip, a new phone"]));
+  expect(links().map(([, t]) => t)).toEqual(expect.arrayContaining(["Import a statementICICI, Google Pay or Paytm, read on this device", "Bills and SIPsRent, subscriptions and SIPs", "Big expensesInsurance, a trip, a new phone"]));
   expect(links().some(([h]) => h === "/money/family")).toBe(false);
 });

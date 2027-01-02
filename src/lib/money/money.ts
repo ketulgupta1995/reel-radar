@@ -7,7 +7,7 @@ import { getTodayDate, toDateString } from "@/lib/todos/todos";
 import { MAX_BACKUP_CHARS } from "@/lib/money/savingsLimits";
 import { normalizeName } from "@/lib/money/payeeName";
 import { deleteAllSavings, restoreSavings, savingsBackup, type SavingsDoc } from "@/lib/money/savings";
-import type { StatementRow } from "@/lib/money/gpayStatement";
+import type { StatementApp, StatementRow } from "@/lib/money/gpayStatement";
 
 // The Money app: your spending, income and limits, and whom the spending was for. Money you send a family member is
 // a "settlement" and counts as spent on them; what they buy with it is theirs and isn't counted.
@@ -72,7 +72,7 @@ export type Txn = {
   kind: Kind;
   personId: string; // who paid; for a settlement, who it was sent to
   note?: string;
-  source: "manual" | "cash" | "gpay" | "paytm"; // "cash": logged by hand as paid in cash
+  source: "manual" | "cash" | StatementApp; // "cash": logged by hand as paid in cash
   // All additive (Dec 2026); an older tab keeps them, since it merges payments whole.
   saved?: true; // a transfer that went into your own savings (a SIP)
   cashOut?: true; // a transfer that is cash taken out of the bank
@@ -85,7 +85,7 @@ export type Txn = {
   member?: string; // for this one family member (`home` is true too, for older tabs)
   owedAfter?: number; // from when the app counted what you owed; kept so old copies still read
   batch?: string; // the import that brought it in: `<app>:<person>:<ms>`
-  typed?: { id: string; payee: string; source: Txn["source"]; category: CategoryId; date?: string; note?: string; time?: string }; // the hand-typed payment this imported one replaced
+  typed?: { id: string; payee: string; source: Txn["source"]; category: CategoryId; date?: string; note?: string; time?: string; amount?: number }; // the hand-typed payment this imported one replaced
   updatedAt: number;
 };
 
@@ -320,7 +320,7 @@ export type ReviewItem = { payee: string; txns: Txn[]; total: number; choices: C
 
 
 // Came from a statement, not typed in by hand (which can also be marked as paid by Google Pay or Paytm).
-export const isImported = (t: Txn) => t.id.startsWith("gpay:") || ((t.source === "gpay" || t.source === "paytm") && !UUID.test(t.id));
+export const isImported = (t: Txn) => t.id.startsWith("gpay:") || ((t.source === "gpay" || t.source === "paytm" || t.source === "icici") && !UUID.test(t.id));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
 
 // Imported spending whose category nobody has confirmed: no learned rule for the payee, and either
@@ -375,14 +375,17 @@ export function unsort(item: ReviewItem): void {
 // "Priya Sharma" matches "PRIYA R SHARMA". You are matched by your aliases only, not "Me". When
 // several match, the longest alias wins, so "MEERA VIKRAM SHARMA" is Meera (alias "Meera
 // Vikram Sharma"), not her father (alias "Vikram Sharma").
-export function matchPerson(name: string, people: Person[]): Person | undefined {
-  const words = new Set(normalizeName(name).split(" "));
+// `cut`: the name may stop in the middle of its last word, as banks print it ("Arjun Shar").
+export function matchPerson(name: string, people: Person[], cut = false): Person | undefined {
+  const list = normalizeName(name).split(" ");
+  const words = new Set(list);
+  const last = list.length > 1 && cut && list.at(-1)!.length >= 4 ? list.at(-1)! : undefined;
   let best: Person | undefined;
   let bestLength = 0;
   for (const p of people) {
     for (const alias of [...(p.id === ME ? [] : [p.name]), ...p.aliases]) {
       const want = normalizeName(alias).split(" ").filter(Boolean);
-      if (want.length > bestLength && want.every((w) => words.has(w))) {
+      if (want.length > bestLength && want.every((w) => words.has(w) || (last !== undefined && w.startsWith(last)))) {
         best = p;
         bestLength = want.length;
       }
@@ -430,6 +433,9 @@ export async function seedFamily(): Promise<boolean> {
 
 // ---------------- Import ----------------
 
+// Names of brokers and funds: money to them is probably savings.
+export const INVEST = /\b(broking|brokers?|securities|mutual|funds?|zerodha|groww|upstox|kuvera|amc|invest\w*|clearing|indian clearing|nps|sip)\b/i;
+
 export type ImportRow = { txn: Txn; duplicate: boolean };
 
 // Turn statement rows into transactions for `ownerId`'s statement.
@@ -441,7 +447,7 @@ export function planImport(rows: StatementRow[], ownerId: string, settings: Mone
   const people = peopleOf(settings);
   const paidTo = new Set(rows.filter((r) => r.direction === "out").map((r) => normalizeName(r.name)));
   return rows.map((r) => {
-    const other = matchPerson(r.name, people);
+    const other = r.what ? undefined : matchPerson(r.name, people, r.cut);
     let kind: Kind;
     let personId = ownerId;
     if (r.direction === "out") {
@@ -455,19 +461,23 @@ export function planImport(rows: StatementRow[], ownerId: string, settings: Mone
     // What you said about this payee before ("Moved to savings", "Don't count") goes for money you send them.
     const rule = r.direction === "out" && kind === "spend" ? settings.rules.find((x) => x.payee === normalizeName(r.name)) : undefined;
     if (rule?.kind) kind = rule.kind;
-    const category = kind === "spend" || kind === "refund" ? categorize(r.name, settings.rules) : kind === "income" ? "other" : "family";
+    // An FD here is part of what you type as the bank's balance, so no `dir`: it moves nothing. Money back from a broker was yours.
+    const back = source === "icici" && kind === "income" && !r.what && INVEST.test(r.name);
+    if (r.what === "fd" || r.what === "cash" || back) kind = "transfer";
+    const category = r.what === "card" ? "bills" : r.what === "fd" || r.what === "cash" || back ? "other" : kind === "spend" || kind === "refund" ? categorize(r.name, settings.rules) : kind === "income" ? "other" : "family";
     const txn: Txn = {
       id: `gpay:${r.upi}`,
       date: r.date,
-      time: r.time,
+      ...(r.time && { time: r.time }),
       amount: r.amount,
       payee: r.name,
       category,
       kind,
       personId,
       source,
-      ...(kind === "transfer" && { dir: r.direction }),
-      ...(kind === "transfer" && rule?.saved && { saved: true as const }),
+      ...(kind === "transfer" && r.what !== "fd" && { dir: r.direction }),
+      ...(kind === "transfer" && (rule?.saved || back) && { saved: true as const }),
+      ...(r.what === "cash" && { cashOut: true as const }),
       updatedAt: Date.now(),
     };
     return { txn, duplicate: existing.has(txn.id) };
@@ -480,7 +490,7 @@ export const importTxns = (txns: Txn[]): void => writeTxns(txns);
 
 // A payment from a family member's own statement. You record what you send them, so what they buy with it isn't counted again.
 // One you typed under their name is yours, spent on them.
-export const isTheirs = (t: Txn) => t.personId !== ME && t.kind !== "settlement" && isImported(t) && !/^(gpay|paytm):me:/.test(t.batch ?? "");
+export const isTheirs = (t: Txn) => t.personId !== ME && t.kind !== "settlement" && isImported(t) && !/^(gpay|paytm|icici):me:/.test(t.batch ?? "");
 // Typed without saying who got it.
 export const unnamed = (t: Pick<Txn, "payee">) => ["cash", "payment", ""].includes(normalizeName(t.payee));
 // What a transaction adds to your spending: refunds take it back off.
@@ -588,7 +598,7 @@ export const exportMoneyCsv = (whoFor: (t: Txn) => string): void =>
 // A payment from a backup file is untrusted: only these extra fields are kept, and only in the right shape.
 function cleanExtras(t: Txn): Txn {
   const { saved, cashOut, dir, oneOff, unknown, offLimit, sorted, home, member, owedAfter, batch, typed, ...rest } = t;
-  const was = typed && typeof typed === "object" && [typed.id, typed.payee].every((x) => typeof x === "string") && ["manual", "cash", "gpay", "paytm"].includes(typed.source);
+  const was = typed && typeof typed === "object" && [typed.id, typed.payee].every((x) => typeof x === "string") && ["manual", "cash", "gpay", "paytm", "icici"].includes(typed.source) && (typed.amount === undefined || Number.isFinite(typed.amount));
   return {
     ...rest,
     ...(saved === true && { saved }),

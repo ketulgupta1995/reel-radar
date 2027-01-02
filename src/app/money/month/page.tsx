@@ -64,7 +64,7 @@ export default function MonthPage() {
     >
       {past && <Incomplete data={data} month={month} />}
       {!count && !plan.spent ? (
-        <Card label="Nothing recorded"><Muted>Nothing is recorded for {name}. Add its payments, or import that month’s Google Pay or Paytm statement.</Muted><Btn href="/money/import">Import a statement</Btn></Card>
+        <Card label="Nothing recorded"><Muted>Nothing is recorded for {name}. Add its payments, or import that month’s ICICI, Google Pay or Paytm statement.</Muted><Btn href="/money/import">Import a statement</Btn></Card>
       ) : (
         <>
           <WhoFor people={people} value={who} onChange={setWho} all={ALL} />

@@ -19,7 +19,7 @@ describe("manifest", () => {
   });
 
   it("takes text and PDFs shared from other apps", () => {
-    expect(manifest.share_target).toEqual({ action: "/share", method: "POST", enctype: "multipart/form-data", params: { title: "shared_title", text: "shared_text", url: "shared_url", files: [{ name: "files", accept: ["application/pdf", ".pdf"] }] } });
+    expect(manifest.share_target).toEqual({ action: "/share", method: "POST", enctype: "multipart/form-data", params: { title: "shared_title", text: "shared_text", url: "shared_url", files: [{ name: "files", accept: ["application/pdf", ".pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"] }] } });
   });
 
   it("and the icons load without a session", () => {
@@ -93,6 +93,7 @@ describe("service worker", () => {
       expect(put.mock.calls.map(([k]) => k)).toEqual(["/shared/0", "/shared/1"]);
     });
     it("leaves out what isn't a PDF, is too big, or is past five", async () => {
+      expect((await share([["files", pdf("s.xlsx", "")]])).to).toBe("https://x.test/money/import?shared=1&left=0");
       expect((await share([["files", pdf("x.png", "image/png")]])).to).toBe("https://x.test/money/import?shared=0&left=1");
       expect((await share([["files", pdf("big.pdf", "application/pdf", 10 * 1024 * 1024 + 1)], ["files", pdf()]])).to).toBe("https://x.test/money/import?shared=1&left=1");
       expect((await share(Array.from({ length: 7 }, () => ["files", pdf()] as [string, File]))).to).toBe("https://x.test/money/import?shared=5&left=2");

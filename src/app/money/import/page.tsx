@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { parseStatementPdf, type Statement } from "@/lib/money/gpayStatement";
+import { parseStatement, type Statement } from "@/lib/money/gpayStatement";
 import { ME, guessOwner, loadAllTxns, loadSettings, matchPerson, monthOf, peopleOf, reviewQueue, syncMoney } from "@/lib/money/money";
 import { loadMoneyData, pastImports, undoImport } from "@/lib/money/moneyActions";
 import { sources, type MoneyData } from "@/lib/money/moneyNow";
@@ -51,7 +51,7 @@ export default function ImportPage() {
     setBusy(true);
     try {
       if (person === ME && !anyway && (await syncMoney()) === null) return setStep({ trouble: "offline", owner: person });
-      const statement = await parseStatementPdf(await readBytes(list[0]));
+      const statement = await parseStatement(await readBytes(list[0]));
       const now = loadMoneyData();
       const everyone = peopleOf(now.settings);
       // Someone else's email or name at the top, or a payment to the very person it is meant to belong to.
@@ -68,12 +68,12 @@ export default function ImportPage() {
       setBusy(false);
     }
   };
-  // PDFs from the phone's Share menu: ?shared=<how many are waiting>&left=<how many were refused>. The address is cleared at once.
+  // Statements from the phone's Share menu: ?shared=<how many are waiting>&left=<how many were refused>. The address is cleared at once.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (!q.has("shared")) return;
     window.history.replaceState(null, "", window.location.pathname);
-    if (Number(q.get("left")) > 0) setShareNote("Some files were left out. Share up to 5 PDFs at a time, each under 10 MB.");
+    if (Number(q.get("left")) > 0) setShareNote("Some files were left out. Share up to 5 statements at a time, each under 10 MB.");
     if (!Number(q.get("shared"))) return setShareNote((n) => n || "The shared file didn’t come through. Pick it here instead.");
     void takeShared().then((list) => (list.length ? read(list) : setShareNote("The shared file didn’t come through. Pick it here instead.")));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -110,7 +110,7 @@ export default function ImportPage() {
   const count = saved.reduce((n, s) => n + s.count, 0);
   const cancel = <Btn onClick={() => void next()}>{files.length > 1 ? "Skip this file" : "Cancel"}</Btn>;
   return (
-    <MoneyShell active="import" title="Import" kicker="Google Pay and Paytm" back={TO_MORE}>
+    <MoneyShell active="import" title="Import" kicker="ICICI, Google Pay and Paytm" back={TO_MORE}>
       {saved.length > 0 && !step && (
         <Card label="Imported">
           <p role="status" className="flex gap-3 text-[15px]"><span className="text-emerald-300"><MoneyIcon name="check" /></span> Saved {count} payment{count === 1 ? "" : "s"}.</p>
@@ -132,7 +132,7 @@ export default function ImportPage() {
         </Problem>
       )}
       {step?.trouble === "unreadable" && (
-        <Problem title="This isn’t a statement we can read" text={`${step.message ? `${step.message} ` : ""}Only Google Pay and Paytm PDFs work.`}>
+        <Problem title="This isn’t a statement we can read" text={`${step.message ? `${step.message} ` : ""}It has to be an ICICI Excel file or a Google Pay or Paytm PDF.`}>
           <PickFile onPick={pick}>Pick another file</PickFile>
           {cancel}
         </Problem>
@@ -165,17 +165,18 @@ export default function ImportPage() {
             className={`flex min-h-[170px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-4 text-center focus-within:border-gold ${dragging ? "border-gold bg-gold/10" : "border-bf-line hover:border-gold"}`}
           >
             <MoneyIcon name="file" size={30} />
-            <span className="font-extrabold">{busy ? "Reading…" : "Pick Google Pay or Paytm PDFs"}</span>
+            <span className="font-extrabold">{busy ? "Reading…" : "Pick an ICICI, Google Pay or Paytm statement"}</span>
             <span className="text-sm text-bf-muted">Read on this device, never uploaded</span>
-            <FileInput label="Statement PDFs" onPick={pick} disabled={busy} />
+            <FileInput label="Statements" onPick={pick} disabled={busy} />
           </label>
         </div>
         <div className="space-y-4 lg:space-y-5">
           <Coverage data={data} month={month} today={today} />
-          <Card title="How to get the PDF">
+          <Card title="How to get the file">
+            <Muted><b className="text-bf-ink">ICICI Bank:</b> in net banking, open the account’s detailed statement and download it as Excel. If it ends in .xls, save it as .xlsx in Google Sheets or Excel first. It has everything that went through the account, so you don’t need the other two.</Muted>
             <Muted><b className="text-bf-ink">Google Pay:</b> your profile, then Statement.</Muted>
             <Muted><b className="text-bf-ink">Paytm:</b> Balance &amp; History, then Download Statement.</Muted>
-            <Muted><b className="text-bf-ink">On a phone:</b> share the PDF from either app to My Apps, and it opens here.</Muted>
+            <Muted><b className="text-bf-ink">On a phone:</b> share the file to My Apps, and it opens here.</Muted>
             <Muted>Older months work too, so you can fill in past spending. A family member can send you theirs, and you can look at it here without saving it.</Muted>
           </Card>
           {past.length > 0 && (
@@ -199,7 +200,8 @@ export default function ImportPage() {
 
 // The statement prints what was sent in all; less than that read means a payment may be missing.
 function checkTotal(step: Step): Step {
-  const { sent, rows } = step.statement!;
+  const { sent, rows, breakAt } = step.statement!;
+  if (breakAt) return { ...step, trouble: "short", message: `The balances don’t add up|The one on ${day(breakAt)} doesn’t follow from the one before, so a payment may be missing from the file.` };
   const found = rows.filter((r) => r.direction === "out").reduce((n, r) => n + r.amount, 0);
   if (sent === undefined || Math.abs(sent - found) < 0.01) return { ...step, trouble: undefined };
   const off = Math.abs(sent - found);
@@ -207,7 +209,7 @@ function checkTotal(step: Step): Step {
 }
 
 const FileInput = ({ label, onPick, disabled }: { label: string; onPick: (f: FileList | null) => void; disabled?: boolean }) => (
-  <input aria-label={label} type="file" multiple accept="application/pdf,.pdf" disabled={disabled} className="sr-only" onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
+  <input aria-label={label} type="file" multiple accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx,.xls" disabled={disabled} className="sr-only" onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
 );
 const PickFile = ({ onPick, children }: { onPick: (f: FileList | null) => void; children: string }) => (
   <label className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-gold px-4 text-sm font-black text-bf-ontag">
